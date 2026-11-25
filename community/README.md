@@ -1,0 +1,219 @@
+# 电创导航 · 成员社区（注册审批 + 无 OSS 文字/链接内容）
+
+本目录是成员社区的独立前端，与正式导航首页完全隔离。当前包含两个纵向切片：**① 账号申请 + 管理员审批**；**② 无 OSS 的文字/链接内容**（公开浏览、四类型创作、评论、内容管理、公开资料编辑）。**附件上传/OSS 仍在后续阶段**，本阶段驱动类以仓库链接闭环，界面只注明「附件后续开放」，无假上传按钮。
+
+依据：`docs/contracts/member-community.md`（v1.2.0）。本目录前端 owner 为 `community-ui`；契约与共享集成 owner 为 DeepSeek `community-integration`。
+
+## 1. 重要边界（先读）
+
+- **需要 HTTPS**：社区涉及 Auth 会话与跨域请求，必须在 HTTPS（或 `http://localhost` 调试）下运行。直接双击 `community/index.html`（`file://`）只会显示「社区需 HTTPS」的友好说明，**不承诺可用**（契约 D11 / §4.4）。正式导航首页仍支持 `file://`，不受影响。
+- **公开配置已填**：`config.js` 已填入真实 Supabase Project URL 与 publishable key（仅公开信息）；页面可进入真实 Auth 流程。未配置时仍会显示横幅并禁用按钮，不会伪造成功。
+- **已连接 dev 并完成 A/B/C 联调**：0013/003、0014/004 已在 dev 真实执行（契约 E-04/E-07），7 个 Edge 函数已部署且 `verify_jwt=true`。A、C 已批准，B 已拒绝（用户管理员操作；A/C 公开 `profiles.status=approved`，B 仅用户确认 rejected）。D 为新的虚构 pending 账号，供用户测首次管理列表/详情；v3 的 Alt+Tab 状态保持已人工验收，v4 保留该修复。
+- **无构建 / 无 npm / 无运行时 CDN**：只引用本地 `vendor/` 固定版 supabase-js 与本地 CSS/JS；字体/logo 复用根 `assets/` 的相对路径（只读，不改根资产）。
+- **安全边界在后端**：前端的路由 guard、管理员判断只是引导；真正的权限判定由 Edge 函数与数据库 RLS/事务实时完成。前端无任何提权入口。
+
+## 2. 页面与路由（hash SPA）
+
+| 路由 | 页面 | 说明 |
+| --- | --- | --- |
+| `#/` | 社区入口 | 说明当前先开放账号申请；加入步骤与须知 |
+| `#/login` | 登录 | 邮箱 + 密码；忘记密码提示联系管理员（无自助找回） |
+| `#/register` | 注册并申请 | 匿名：邮箱+密码+申请资料；已登录：仅申请资料（提交/更新/重交） |
+| `#/status` | 本人状态 | 按 `profiles.status` 展示 pending/rejected/approved/disabled/deleting |
+| `#/admin` | 管理 | tabs：账号审批（待审列表+详情+批准/拒绝）／内容管理（公开/隐藏内容 hide/restore/feature/unfeature） |
+| `#/featured` | 社区精选 | 仅 `posts.is_featured`；明确与根 `data/links.js` 无关 |
+| `#/browse/<type>` | 按类型浏览 | board/driver/route/site；类型/标签/标题筛选 + 分页 |
+| `#/p/<post_id>` | 内容详情 | 类型详情 + 平铺评论；获批可评论；管理员可隐藏/精选 |
+| `#/u/<user_id>` | 成员公开主页 | 昵称/头像占位/简介/方向/公开作品；**绝不显示真名/学号/邮箱** |
+| `#/me` | 我的内容 | 草稿/已发布/被隐藏；发布/撤回/编辑入口 |
+| `#/me/new/<type>` | 新建内容 | 四类型表单，保存草稿（PostgREST RLS 列） |
+| `#/me/edit/<post_id>` | 编辑内容 | 草稿走 PATCH 列；已发布走 post-update-published |
+| `#/me/profile` | 我的资料 | 独立表单更新 nickname/bio/direction/homepage（**不走 account-apply**） |
+
+状态行为：
+- `pending`：显示待审批，可更新申请（重新提交回 pending）。
+- `rejected`：显示未通过，可重新提交。
+- `approved`：可创作（`#/me`）；状态页显示获批说明。发布即公开、无预审，管理员可事后隐藏。
+- `disabled` / `deleting`：只给状态说明，无表单。
+
+注册字段（契约 §10.2）：`email` / `password` / `nickname` / `real_name` / `student_id` / `apply_note` / `contact`。真实姓名/学号必填，**仅经 `account-apply` 提交**，不写 localStorage、不写日志。
+
+## 3. 文件清单
+
+```
+community/
+├── index.html                 页面骨架 + meta CSP + 静态 file:// 闸门 + 本地资源引用（?v=5）
+├── config.js                  公开配置（已填 Public URL + publishable key；仅公开信息）
+├── config.example.js          配置示例与说明
+├── README.md                  本文件
+├── assets/
+│   ├── community.css          社区全部样式（独立 :root，复用首页视觉语言）
+│   ├── api.js                 supabase 客户端 + 统一 functions.invoke 封装 + 错误码映射 + 显式列资料读取
+│   └── app.js                 路由/视图/表单/状态/对话框/焦点管理（全部 textContent 安全 DOM）
+├── vendor/
+│   ├── supabase-js-2.119.2.min.js   固定版 UMD（运行时不走 CDN）
+│   ├── LICENSE.supabase-js.txt      MIT 许可原文
+│   ├── README.md                    来源/版本/SHA256/升级规则
+│   └── SHA256SUMS.txt               校验清单
+└── tests/
+    ├── static_checks.py       静态 JS/DOM 契约检查 + 公开配置/远程依赖/敏感信息扫描
+    ├── browser_probe.mjs      headless Edge CDP 真实浏览器界面探针（1440/360/console/guard）
+    ├── browser_stub_probe.mjs 内容切片全链路 fetch-stub 探针（公开/四类型/草稿/发布/撤回/编辑/评论/管理/guard/错误空态/布局/reduced-motion/键盘；不连接真实云）
+    ├── admin_no_refetch_probe.mjs       审批成功本地更新的浏览器 stub 探针（不读管理员凭据）
+    ├── admin_parallel_cache_probe.mjs   初始 profile/list 并行、详情缓存、局部刷新、非 admin 探针
+    ├── status_optimization_probe.mjs    profile/private 并行 + private 失败安全浏览器探针
+    ├── status_approved_ignores_private_probe.mjs  approved 并行读 private 但忽略结果的浏览器探针
+    └── auth_visibility_probe.mjs       同用户 SIGNED_IN/TOKEN_REFRESHED/focus 不清空管理页探针
+```
+
+## 4. 本地预览（已配置，会连接真实 dev）
+
+`file://` 只显示闸门说明。请从仓库根启动本地静态服务器，并打开精确 URL：
+
+```powershell
+python -m http.server 8123 --bind 127.0.0.1 --directory .
+# 浏览器打开 http://127.0.0.1:8123/community/
+```
+
+- `COMMUNITY_ALLOWED_ORIGINS` 已显式包含 `http://127.0.0.1:8123` 与 `http://localhost:8123`；后端不会隐式允许其他 loopback 端口/HTTP origin。生产 Pages origin 仍为 `https://ww2186874-cyber.github.io`。
+- 页面现在会连接真实 dev Auth/Edge；不要用真实个人姓名/学号做测试，也不要在「Confirm email」仍开启时创建会无法登录的测试账号。
+- 若浏览器缓存了旧 `config.js`，请强刷；本地静态服务对静态文件不做缓存保证。
+
+## 5. 自测
+
+```powershell
+# 静态契约/占位/远程依赖/敏感信息扫描（含 node --check 语法检查，若可用）
+python "community\tests\static_checks.py"
+```
+
+脚本检查项见其输出（含 `node --check` 语法检查、CSP/本地资源/无 innerHTML/显式列/16 错误码/公开配置/敏感信息扫描，以及 P0/P1/P3/内容切片 K/`?v=5` 断言）。当前 **81/81 通过**。
+
+内容切片全链路 stub 探针（**不连接真实云**，fetch 被拦截 + 假会话）：
+
+```powershell
+node "community\tests\browser_stub_probe.mjs"
+```
+
+当前 **51 项断言全过、console/exception 为空**：入口四类型+精选+最新、featured 隔离说明、browse 类型/标签/标题筛选与空态、详情 https 链接与评论本地追加/自删、成员主页无私密、我的内容发布/撤回本地更新、新建 site/driver repo 必填校验、编辑草稿预填/保存、资料编辑独立表单、成员访问 admin guard、不存在详情空态、1440/360 无溢出、reduced-motion、键盘焦点、管理员 tabs/内容管理 hide/feature/restore/reason 必填/评论隐藏本地移除。
+
+真实浏览器探针（可选，需本机 Edge/Chrome 与 Node ≥ 21，无 npm）：
+
+```powershell
+# 1. 从仓库根启动本地静态服务器（见第 4 节）
+# 2. 启动 headless Edge 并开调试端口（示例）
+& "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" `
+  --headless=new --disable-gpu --no-first-run --remote-debugging-port=9222 `
+  --user-data-dir="$env:TEMP\dc-edge-profile" --window-size=1440,900 `
+  "http://127.0.0.1:8123/community/"
+# 3. 运行探针
+node "community\tests\browser_probe.mjs" "community\index.html"
+# P0/P1/P3 DOM 探针（复用同一 9222；内部用 API stub，不需要管理员凭据）
+node "community\tests\admin_no_refetch_probe.mjs"
+node "community\tests\admin_parallel_cache_probe.mjs"
+node "community\tests\status_optimization_probe.mjs"
+node "community\tests\status_approved_ignores_private_probe.mjs"
+node "community\tests\auth_visibility_probe.mjs"
+```
+
+探针截图保存到系统临时目录（`%TEMP%\dc-community-shots`，**不入库**）。当前已配置页面探针通过：1440/360 无横向溢出、配置横幅隐藏、注册/登录按钮可用、匿名 `#/status`/`#/admin` guard 正常、`file://` 闸门正常、console 无社区页面错误。**不代表真实注册/审批业务通过。**
+
+P0/P1 探针：
+- `admin_no_refetch_probe.mjs`：stub 管理员列表→详情→批准成功；断言 `admin-read` 只初始列表+详情 2 次，成功后不再发第三次；已处理行移除、计数 0、空态、dialog 关闭、焦点落在空态标题。
+- `admin_parallel_cache_probe.mjs`：stub 管理页初始 `getMyProfile`+`admin-read pending_applications` 同刻启动；详情第二次打开 0 新增请求；手动刷新失败保留旧行并显示局部状态；刷新清详情缓存；非 admin 不发管理请求。
+- `status_optimization_probe.mjs`：stub 注册申请→pending；断言首次 profile/private 同刻启动（并行）、私密失败时不渲染表单且有重试、恢复后表单回来。
+- `status_approved_ignores_private_probe.mjs`：stub approved；private 读取被并行发起但失败结果被忽略，无申请表、无错误页。
+- `auth_visibility_probe.mjs`：stub 管理页已加载列表/详情/批准 dialog；触发同用户 `SIGNED_IN`、`TOKEN_REFRESHED`、`INITIAL_SESSION`、`USER_UPDATED`、`focus`、`visibilitychange`；断言 `admin-read` 次数、行、详情、dialog、焦点、路由全部不变；真正 `SIGNED_OUT` 才关闭 dialog 并跳 `#/login`。
+
+真实 C 测试成员已由用户批准（公开 `profiles.status=approved`）；其 pending 阶段 profile/private 首调用时间差 **0.0–0.1 ms**，private 失败时无表单/有重试，恢复后预填回来。D（`联调测试D-v12ai6`）为新的 pending 测试成员，供用户测首次管理列表/详情；测试密码未保留。**普通首次云端加载耗时未实测、未宣称解决。**
+
+Alt+Tab 根因（已修）：supabase-js 2.119.2 在页面重新可见时调用 `_recoverAndRefresh()`，对**未变化的有效会话也会广播 `SIGNED_IN`**；旧 app 对所有非 INITIAL_SESSION/TOKEN_REFRESHED 事件执行 `renderNav()+onRoute()`，把 `#/admin` 清空重渲染成“正在校验管理员状态…”。现在同用户事件只静默更新 session；只有真正登录/换用户/退出才重路由。**未缓存管理员权限**，后端每次仍重新鉴权。
+
+P3 首载优化：
+- 管理页在 `isAdminHint()` 通过后**同时启动** `getMyProfile()` 与 `admin-read pending_applications`；profile 未 approved 或后端失败仍 guard，非 admin 不发管理请求。
+- 详情按 `user_id` 仅内存缓存，首次仍请求，重复打开 0 新增；审批/拒绝、手动刷新、退出/换用户/离开管理路由清空；详情在途请求复用。
+- 手动刷新列表保留旧行，显示局部“刷新中…/刷新失败，已保留当前列表”，不整屏 loading；失败不清空已读内容。
+- 状态页首次登录也并行 profile/private；pending/rejected 私密失败仍禁止提交；approved 忽略 private 结果、不显示 private 错误。代价是 approved 也会并行发起本人 private 自读（不渲染、不落地）。
+
+## 5b. 内容切片字段口径与真实联调用例（v5）
+
+**字段口径（重要）**：四类型 `details` 键以**已部署的 0014 RPC 白名单 + 契约 §7.7** 为唯一权威。任务口头提到的 `version/test_status/chip/env/refs` **不是后端接受的键**（加入会被 `VALIDATION_FAILED` 拒绝）。前端按白名单实现并做意图映射：
+
+| 类型 | 必填 | 可选 | 意图映射 |
+| --- | --- | --- | --- |
+| board | `function_desc` | `main_chip`/`board_size`/`design_notes`/`repo_url`/`tags` | 主控芯片=main_chip |
+| driver | `platform`、`features`、`repo_url`(本阶段 UI 必填) | `language`/`build_note`/`tags` | 芯片=platform；环境=build_note；无 ZIP 以仓库链接闭环 |
+| route | `difficulty`、`stages` | `weeks`/`prereq`/`resource_urls`/`tags` | 参考链接=resource_urls；stages 可编辑列表 |
+| site | `site_name`、`site_url`、`why` | `tags` | url=site_url；推荐理由=why |
+
+若确需 `version/test_status` 等新键，须先由集成 owner 更新契约 + 0014 + validate.ts 并重新部署，前端再跟进；**本轮不擅自添加后端拒绝的键**。
+
+**写路径**：草稿创建/编辑 = PostgREST RLS 允许列（insert 含 `status:'draft'`；update 仅 `title/summary/details` 且 `status=eq.draft`，不带 status）；发布/撤回 = `post-mutation`；已发布编辑 = `post-update-published`（`attachment_ids:[]`）；评论 = `comment-create`；管理 = `admin-moderate`（reason 必填 1–500）；公开资料 = `PATCH profiles` 仅 nickname/bio/direction/homepage_url。撤回与 hide 均取消精选；feature 仅 published。
+
+**公开读**：显式列 + `author:profiles(...)` 嵌入（posts→profiles 单 FK，无需 hint）；**不嵌 attachments**（避免 profiles↔attachments 双向 FK 歧义与 N+1）；jsonb 标签筛选用 `contains('details->tags', JSON.stringify([tag]))` 生成 `cs.["tag"]`（传数组会被 supabase 转成错误的 Postgres 数组字面量 `cs.{tag}`）。
+
+**需集成 owner 真实联调的用例**（本轮仅 stub/静态自测，未连接真实云做内容业务）：
+
+| # | 用例 | 预期 |
+| --- | --- | --- |
+| C1 | 匿名/未获批登录读 `#/browse`、`#/featured`、`#/p` | 匿名可读 published；pending 登录读公开列表为空（RLS） |
+| C2 | 获批成员建草稿→编辑→发布→撤回 | 状态机正确；撤回回 draft 且取消精选；重复/反向迁移 STATE_CONFLICT |
+| C3 | 已发布编辑 | post-update-published 生效；他人/隐藏帖 FORBIDDEN/STATE_CONFLICT |
+| C4 | 评论 | 获批可发、平铺公开；隐藏/草稿帖不可评；`< >` 与超 2000 拒绝；限流 10/分、100/天 |
+| C5 | 管理 hide/restore/feature/unfeature | 四重实时校验；reason 必填；feature 仅 published；幂等；审计写入 |
+| C6 | admin-read hidden_content | 白名单字段、no-store；非 admin 403 |
+| C7 | 资料编辑 | 昵称唯一冲突 VALIDATION_FAILED；仅公开列可改；不走 account-apply |
+| C8 | 会话过期/网络/CORS | 401 自动登出跳登录；网络重试提示；origin 白名单 |
+| C9 | 真机 1440/360/reduced-motion/键盘 | 无横向溢出、焦点可见、Esc/焦点归还 |
+
+## 6. 真实联调状态与剩余步骤
+
+已完成：
+
+1. **公开配置**：`config.js` 已填真实 Project URL + publishable key（仅公开；不回显 key）；`config.example.js` 保留占位。
+2. **CSP 收紧**：`connect-src 'self' https://dlveuxllnuydzlpmzcqn.supabase.co`，不再使用 `*.supabase.co`，未加 OSS。
+3. **后端就绪**：0013/003、0014/004 已在 dev 真实执行（契约 E-04/E-07）；7 个 Edge 函数已部署且 `verify_jwt=true`；`COMMUNITY_ALLOWED_ORIGINS` 含 Pages origin 与 127/localhost:8123。
+4. **本地联调**：`http://127.0.0.1:8123/community/` 已由后台静态服务提供；浏览器探针 1440/360、注册/登录、匿名 guard、console 通过。
+5. **真实注册/申请/审批**：Confirm email 已由用户关闭；A/B/C 均完成真实 signUp → account-apply；用户完成 A 批准、B 拒绝、C 批准。A/C 有公开 `profiles.status=approved` 证据；B 仅用户确认 rejected（rejected 不在公开 profiles，未独立证明）。A/B/C 均为明确虚构资料；测试密码未写入仓库/报告。
+6. **P0/P1/P3 前端优化**：审批成功后本地移除已处理行、更新计数/空态，不发整表 refetch；冲突失败仍重新拉取。状态页首次登录即并行 profile/private；private 失败不渲染表单并提供重试；approved 忽略 private 结果。管理页初始 profile+list 并行；详情按 user_id 内存缓存；手动刷新保留旧列表并局部提示。
+7. **用户人工验收**：P3 后首次加载体验**有所改善**，但用户体感仍约一秒多、**未精确计时**；仍受单次跨境 RTT 影响。注册/管理员审批切片**用户当前接受**；C 已批准，D 保持 pending。
+
+仍需用户/后续完成：
+
+1. **D 保持 pending，无需处理**：C 已批准；注册/管理员审批切片用户当前接受。本轮不再创建测试账号，不再要求批准 C/D。
+2. **性能口径**：只记录“体验有所改善、未精确计时”；不宣称低于 1 秒、不宣称精确提速比例，也不把 stub 耗时当作真实提速。
+3. **管理员入口视觉复查**：pending 账号的 `#/admin` 视觉 guard 尚未单独截图；直接函数 403 已证。
+4. **可选状态用例**：reject 需要原因；成员可修改后重交回 pending；管理员已获批成员不能 reject（应走 disable，当前 UI 只暴露批准/拒绝，disable/enable 端点由后端支持但 UI 未提供）。
+5. **Pages 部署**：本任务未部署 Pages、未提交；社区页面上线需另行按项目 Git 规则处理。
+
+测试用例草案：
+
+| # | 操作 | 预期 | 证据 |
+| --- | --- | --- | --- |
+| T1 | 虚构成员注册+提交申请 | 返回 pending；状态页显示待审批 | A/B/C 真实通过 |
+| T2 | 管理员登录 `#/admin` | 只显示待审批列表；匿名/非管理员只看到 guard | 匿名 guard 已过；pending 直接调用 403；A/B/C 已完成 |
+| T3 | 打开申请详情 | 白名单含真名/学号/备注/联系方式；不含邮箱 | A/B/C 用户已操作 |
+| T4 | 批准 A / C | 成员 approved；列表更新；审计成功 | A/C 已批准（public profile approved） |
+| T5 | 拒绝 B（需要原因） | 成员 rejected，可修改重交 | B 已通过（用户操作） |
+| T6 | 审批成功后列表不 refetch | 本地移除行、计数/空态更新、无额外 admin-read | P0 浏览器探针通过 |
+| T7 | private 失败安全 | 不渲染表单、给重试；不覆盖旧备注/联系方式 | C 真实 + stub 探针通过 |
+| T8 | 管理首载/详情/刷新 | profile+list 并行；详情二次 0 请求；刷新失败保留旧行 | P3 stub 通过；用户反馈改善但未精确计时 |
+
+不得用真实姓名/学号；不得在 Confirm email 开启时创建无法登录的测试账号。
+
+## 7. 安全与可访问性实现要点
+
+- 所有用户/管理员文本经 `textContent` / 安全 DOM 组装，**无 `innerHTML` 拼接**（静态检查会扫描）。
+- meta CSP：`default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://dlveuxllnuydzlpmzcqn.supabase.co; form-action 'self'; base-uri 'none'; object-src 'none'`。**不含 `frame-ancestors`**（meta 无效，不承诺点击劫持防护，契约 L15）。无 inline script/style，无 OSS 源。
+- 输入框 16px（防 iOS 缩放）、`autocomplete`、可见焦点（`:focus-visible` 红色描边）、原生 `<dialog>` 的 Esc 关闭与焦点归还、`prefers-reduced-motion` 降级、360/1440 无横向溢出。
+- 私密字段（真名/学号/备注/联系方式）只经 `account-apply` 提交；本人资料读取用显式列（`profiles`: `id,status,nickname,created_at`；`profile_private`: `user_id,real_name,student_id,apply_note,contact`），**无 `select=*`**。管理端不展示邮箱。
+- 统一错误处理：16 个错误码友好文案 + `request_id` 透出；会话过期（401）自动登出并跳登录；网络异常给重试提示；不暴露内部栈。
+
+## 8. 已知限制
+
+- 第一版无 SMTP：无邮件验证、无自助找回密码；UI 写明联系管理员人工重置。
+- Confirm email 已由用户关闭；A/B/C 真实 signUp 均返回会话并完成 account-apply。若未来重新开启，`signUp` 可能不返回会话，前端会提示先登录，不伪造申请成功。
+- A、C 已由用户批准（公开 `profiles.status=approved`），B 已由用户拒绝（仅用户确认）；D 保持 pending，无需处理。注册/管理员审批切片用户当前接受；v3 Alt+Tab 状态保持已人工验收，v4 保留该修复。
+- P3 状态页首次登录即并行 profile/private；pending/rejected 私密失败仍禁止提交；approved 会并行发起本人 private 自读但忽略其结果、不显示错误、不写入任何持久存储。
+- P0/P1/P3 的 stub 只证明调用次数/启动时刻/状态保持；用户实测首次加载“有所改善”，但约一秒多且未精确计时，仍受单次跨境 RTT 影响；README 不宣称低于 1 秒或精确提速比例。
+- 点击劫持防护缺失（meta CSP 无法设 `frame-ancestors`，Pages 无响应头），为契约记录的残余风险。
+- 视觉与交互手感由用户人工验收；本 README 不声称审美通过。

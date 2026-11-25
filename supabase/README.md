@@ -1,0 +1,30 @@
+# Supabase 目录说明
+
+本目录是成员社区的后端源、手工安装包与审计材料。唯一权威契约与实施证据在 [`docs/contracts/member-community.md`](../docs/contracts/member-community.md)；本文件只说明目录关系，不替代契约。
+
+## 目录分工
+
+| 路径 | 角色 |
+| --- | --- |
+| `migrations/0001–0014` | 数据库生产源：表、RLS、grant、配额函数、账号工作流、内容工作流。按编号顺序安装；`0015` 清理任务尚未创建。 |
+| `functions/` | 7 个 Edge 函数的生产源：`account-apply`、`admin-review`、`admin-read`、`post-mutation`、`post-update-published`、`comment-create`、`admin-moderate`；`_shared/` 为共享模块。 |
+| `functions/tests/` | 不依赖真实凭据的纯逻辑测试、静态检查与 HTTP 模板；部署前顺序见 `functions/tests/README.md`。 |
+| `manual/001_initial_install.sql` | 由 `migrations/0001–0012` 与 `tests/001` 合并的单文件初始安装包；生成物，不要手改。 |
+| `manual/002_bootstrap_first_admin.sql` | 首个管理员一次性种子模板；执行前替换占位符，不把真实个人资料写回仓库。 |
+| `manual/003_account_workflows.sql` | 已安装 0001–0012 的 dev 追加 0013 + 003 的单事务安装包。 |
+| `manual/004_content_workflows.sql` | 已安装 0001–0013 的 dev 追加 0014 + 004 的单事务安装包。 |
+| `manual/edge/` | 由 `functions/` 生成的 Dashboard 单文件 Edge bundle；`generate_edge_bundles.py` 负责生成，`static_checks.py` / `node_load_check.mjs` 负责校验。生成物不要手改。 |
+| `tests/001–004` | 与迁移配套的目录断言/行为检查；001/003/004 被对应手工安装包内嵌，用于安装时校验。 |
+
+## 当前状态
+
+- `manual/001`、`002`、`003`、`004` 均已由用户按证据 E-01/E-03/E-04/E-07 在唯一 dev 项目执行成功；0014 四个 RPC 与 7 个 Edge 函数已验证为 ACTIVE / `verify_jwt=true`。
+- E-07 只证明真实 SQL、目录、部署与 CORS 检查通过；**真实发布、评论、审批业务未调用**，完整 RLS/上传/权限矩阵与并发仍未验证。
+- 部分手工 SQL 文件的头部写于执行前，可能仍保留“未执行/草案”字样；当前状态以契约 §20.1 的 E-01～E-07 为准，不要据此重跑初始安装器。
+- 本目录不得写入 service_role、数据库密码、PAT、签名 URL、测试邮箱/密码或真实姓名/学号等敏感信息。
+
+## 入口
+
+- 契约与证据：[`../docs/contracts/member-community.md`](../docs/contracts/member-community.md)
+- Edge 测试说明：[`functions/tests/README.md`](functions/tests/README.md)
+- 社区前端：[`../community/README.md`](../community/README.md)

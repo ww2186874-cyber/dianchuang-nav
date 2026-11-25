@@ -53,7 +53,7 @@
 
 ## 改样式、脚本或数据
 
-`index.html` 里引用的 `style.css`、`links.js`、`app.js` 共用同一个版本号参数（当前 `?v=26`）。改过这三个文件中的任意一个，就把这个数字加一，免得浏览器继续用旧缓存。`og:image` 和 `twitter:image` 的地址也要用同一个 `?v=N`（例如 `assets/og-image.png?v=26`），换图后社交平台才更可能刷新缓存。GitHub Pages 自带的缓存是 10 分钟。
+`index.html` 里引用的 `style.css`、`links.js`、`app.js` 共用同一个版本号参数（当前 `?v=27`）。改过这三个文件中的任意一个，就把这个数字加一，免得浏览器继续用旧缓存。`og:image` 和 `twitter:image` 的版本只在图片本身变化时单独升级，当前是 `assets/og-image.png?v=26`，不要求与上面的 `?v=27` 同数。GitHub Pages 自带的缓存是 10 分钟。
 
 ### 视觉样式
 
@@ -65,7 +65,7 @@
 
 ## 发布到 GitHub Pages
 
-用 GitHub 仓库的 Pages 功能，选择主分支的根目录（或 `/docs`，需与仓库设置一致）。网站地址：
+用 GitHub 仓库的 Pages 功能，只选择主分支的根目录（`/docs` 是契约文档目录，不能当站点目录）。网站地址：
 
 https://ww2186874-cyber.github.io/dianchuang-nav/
 
