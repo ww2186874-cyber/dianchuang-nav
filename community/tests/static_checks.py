@@ -109,9 +109,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=5（根正式 v=27 不动）",
-          "?v=5" in html and "?v=4" not in html,
-          "community 资源版本不是 v=5")
+    check("B13 community 静态资源 ?v=6（根正式 v=27 不动）",
+          "?v=6" in html and "?v=5" not in html,
+          "community 资源版本不是 v=6")
 
     # C. JS 安全
     for rel in ["assets/api.js", "assets/app.js"]:
@@ -198,7 +198,28 @@ def main():
     check("K10 精选与根 data/links.js 隔离说明", "data/links.js" in app_js)
     check("K11 附件后续开放说明（无假上传按钮）", "OSS 阶段开放" in app_js and 'type="file"' not in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=5", idx.count("?v=5") >= 5 and "?v=4" not in idx)
+    check("K12 社区资源版本 v=6", idx.count("?v=6") >= 5 and "?v=5" not in idx)
+
+    # L. 公开成员主页（契约 prototype-integration P1）
+    user_start = app_js.find("/* 公开主页")
+    user_end = app_js.find("视图：我的内容", user_start if user_start >= 0 else 0)
+    user_block = app_js[user_start:user_end] if user_start >= 0 and user_end > user_start else ""
+    user_code = strip_js_comments(user_block)
+    check("L1 公开主页为 08 开放头部结构（member-head/avatar/main）",
+          all(c in user_block for c in ['"member-head"', '"avatar-ph member-avatar"', '"member-main"', '"member-name"']))
+    check("L2 公开主页只读公开列 + published 作品",
+          bool(user_block) and "Api.getPublicProfile(id)" in user_block and "Api.listPublished({ authorId: id" in user_block
+          and "getMyPrivate" not in user_code and "profile_private" not in user_code
+          and not re.search(r"\breal_name\b|\bstudent_id\b", user_code))
+    check("L3 作品行链到真实详情路由且带类型/精选/日期",
+          "post-row member-work" in user_block and '"#/p/" + encodeURIComponent(row.id)' in user_block
+          and "typeBadge(row.type)" in user_block and 'el("span", { class: "badge badge-approved" }, "精选")' in user_block)
+    check("L4 无作品时诚实空态（明示隐藏/草稿不出现）",
+          "暂无公开作品" in user_block and "草稿内容不会出现在这里" in user_block)
+    check("L5 不可用状态统一措辞、不枚举个体状态",
+          "该成员主页不可访问" in user_block and "未获批" not in user_code and "已停用" not in user_code)
+    check("L6 空字段整块不渲染（无方向/无简介/无链接不占位）",
+          'if (p.direction)' in user_block and 'if (p.bio)' in user_block and 'if (p.homepage_url)' in user_block)
 
     # D. 公开配置：config.js 允许真实 HTTPS URL + publishable/anon key；示例仍为占位符
     cfg = read("config.js") if exists("config.js") else ""

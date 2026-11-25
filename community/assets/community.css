@@ -342,6 +342,32 @@ a.post-title:hover { color: var(--red-deep); text-decoration: underline; }
 .profile-head .avatar-ph { width: 56px; height: 56px; font-size: 1.4rem; }
 .profile-head h1 { margin: 0; }
 
+/* 公开成员主页（08 视觉：开放头部 + 作品列表；契约 prototype-integration P1） */
+.member-head { display: flex; align-items: flex-start; gap: 18px; flex-wrap: wrap; padding: 2px 0 4px; }
+.member-head .member-avatar { width: 64px; height: 64px; font-size: 1.55rem; font-family: var(--serif); font-weight: 400; }
+.member-main { display: flex; flex-direction: column; gap: 7px; flex: 1 1 320px; min-width: 0; }
+.member-name, .view h1.member-name { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0; font-size: 1.85rem; line-height: 1.25; overflow-wrap: anywhere; }
+.member-name .badge { font-size: .72rem; }
+.member-direction { margin: 0; color: var(--ink-2); font-size: .95rem; overflow-wrap: anywhere; }
+.member-bio { margin: 0; color: var(--ink-2); max-width: 68ch; overflow-wrap: anywhere; }
+.member-link { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 0; font-size: .9rem; }
+.member-link-label { color: var(--muted); }
+.member-link a { overflow-wrap: anywhere; }
+.member-work .post-meta { row-gap: 4px; }
+/* 作品列表嵌在卡片内：去掉行自身的卡片框，改用细分隔线，避免双层边框 */
+.member-works .post-list { gap: 0; }
+.member-works .post-row { background: transparent; border: 0; border-top: 1px solid var(--rule-soft); border-radius: 0; padding: 12px 0; }
+.member-works .post-row:first-child { border-top: 0; padding-top: 4px; }
+.member-works .post-row:last-child { padding-bottom: 2px; }
+/* 空态只在公开主页卡片内收紧，避免影响其他页面的 .empty */
+.member-works .empty p { margin: 0 0 4px; }
+.member-works .empty .btn-row { justify-content: center; margin-top: 12px; }
+@media (max-width: 600px) {
+  .member-head { gap: 14px; }
+  .member-head .member-avatar { width: 52px; height: 52px; font-size: 1.3rem; }
+  .member-name, .view h1.member-name { font-size: 1.55rem; }
+}
+
 .tag-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .tag { padding: 2px 9px; border-radius: 999px; background: var(--paper-3); border: 1px solid var(--rule); font-size: .76rem; color: var(--muted); }
 .detail-list { margin: 0; padding-left: 18px; }

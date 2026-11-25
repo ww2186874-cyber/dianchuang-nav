@@ -61,6 +61,10 @@ const STUB = `(function(){
   profiles[UAU]={id:UAU,nickname:'硬件学长',avatar_attachment_id:null,bio:'爱画板子',direction:'电源 / PCB',homepage_url:'https://example.com',status:'approved',created_at:'2026-01-01T00:00:00Z'};
   profiles[UM]={id:UM,nickname:nick,avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'approved',created_at:'2026-01-01T00:00:00Z'};
   profiles[UA]={id:UA,nickname:'管理员',avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'approved',created_at:'2026-01-01T00:00:00Z'};
+  var UL='44444444-4444-4444-4444-444444444444';
+  profiles[UL]={id:UL,nickname:'超长昵称LONGNICKNAME0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ',avatar_attachment_id:null,
+    bio:'这是一段用于验证换行与溢出的超长简介：'.repeat(6)+'LONGBIO0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
+    direction:'嵌入式硬件 / 电源完整性与信号完整性联合方向测试',homepage_url:'https://example.com/very/long/path?with=query&and=more',status:'approved',created_at:'2026-01-01T00:00:00Z'};
   function author(id){var p=profiles[id];return p?{id:p.id,nickname:p.nickname,avatar_attachment_id:null}:null;}
   function P(id,type,title,status,feat,details,aid){return {id:id,type:type,title:title,summary:title+'摘要',details:details,status:status,is_featured:!!feat,author_id:aid,author:author(aid),published_at:status==='published'?'2026-02-01T00:00:00Z':null,created_at:'2026-01-01T00:00:00Z',updated_at:'2026-02-01T00:00:00Z'};}
   var posts=[
@@ -225,12 +229,36 @@ async function main() {
   rec("comment_own_delete", delOk && (await count(".comment")) === 2);
   rec("post_360_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
 
-  // 成员主页（无私密）
+  // 成员公开主页（契约 P1：08 开放头部 + 公开作品；无私密）
   await nav("#/u/33333333-3333-3333-3333-333333333333");
   const userText = (await txt("#view")) || "";
-  rec("user_public_nick", userText.indexOf("硬件学长") >= 0);
+  rec("user_member_head", (await count(".member-head")) === 1 && (await count(".member-avatar")) === 1 && (await count(".member-main")) === 1);
+  rec("user_public_nick", ((await txt(".member-name")) || "").indexOf("硬件学长") >= 0 && ((await txt(".member-name")) || "").indexOf("已获批") >= 0);
+  rec("user_direction", ((await txt(".member-direction")) || "").trim() === "电源 / PCB");
+  rec("user_bio", ((await txt(".member-bio")) || "").trim() === "爱画板子");
   rec("user_no_private", await ev(ws, `(() => { const dts = Array.from(document.querySelectorAll('#view dt')).map(x => x.textContent); const t = document.querySelector('#view').textContent; return dts.indexOf('真实姓名') < 0 && dts.indexOf('学号') < 0 && t.indexOf('stub@example.com') < 0; })()`));
   rec("user_homepage_link", await ev(ws, `!!Array.from(document.querySelectorAll('#view a[target=_blank]')).find(x => x.href === 'https://example.com/')`));
+  rec("user_works_four", (await count("#user-posts .post-row")) === 4);
+  rec("user_works_count_label", ((await txt("#view .section-head")) || "").indexOf("共 4 篇") >= 0);
+  rec("user_hidden_excluded", userText.indexOf("隐藏站") < 0 && userText.indexOf("我的草稿板") < 0);
+  rec("user_work_featured_badge", (await count("#user-posts .badge-approved")) >= 1);
+  rec("user_work_opens_detail", await (async () => { await ev(ws, `document.querySelector('#user-posts .post-title').click()`); await sleep(900); return (await ev(ws, `location.hash`)).indexOf("#/p/") === 0 && ((await txt("#view h1")) || "").length > 0; })());
+  rec("user_back_restores_profile", await (async () => { await ev(ws, `history.back()`); await sleep(900); return (await ev(ws, `location.hash`)).indexOf("#/u/") === 0 && (await count(".member-head")) === 1; })());
+  // 空态：已获批但无公开作品
+  await nav("#/u/22222222-2222-2222-2222-222222222222");
+  rec("user_works_empty", ((await txt("#view .empty")) || "").indexOf("暂无公开作品") >= 0);
+  rec("user_works_empty_honest", ((await txt("#view .empty")) || "").indexOf("草稿") >= 0);
+  rec("user_no_direction_block", (await count(".member-direction")) === 0);
+  // 不可用：统一措辞、不泄露他人信息
+  await nav("#/u/99999999-9999-9999-9999-999999999999");
+  rec("user_unavailable", ((await txt("#view")) || "").indexOf("该成员主页不可访问") >= 0);
+  rec("user_unavailable_no_leak", await ev(ws, `(() => { const t = document.querySelector('#view').textContent; return t.indexOf('硬件学长') < 0 && t.indexOf('real_name') < 0 && t.indexOf('待审批') < 0 && t.indexOf('已拒绝') < 0; })()`));
+  // 长昵称/长简介/长链接：换行不溢出（1440 与 2550）
+  await nav("#/u/44444444-4444-4444-4444-444444444444");
+  rec("user_long_text_rendered", (((await txt(".member-name")) || "").length > 20) && (((await txt(".member-bio")) || "").length > 80));
+  rec("user_1440_no_overflow", !(await overflow()).over);
+  rec("user_2550_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
+  rec("user_360_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
 
   // 我的内容：发布 / 撤回
   await nav("#/me");

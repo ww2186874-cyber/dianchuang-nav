@@ -24,7 +24,7 @@
 | `#/featured` | 社区精选 | 仅 `posts.is_featured`；明确与根 `data/links.js` 无关 |
 | `#/browse/<type>` | 按类型浏览 | board/driver/route/site；类型/标签/标题筛选 + 分页 |
 | `#/p/<post_id>` | 内容详情 | 类型详情 + 平铺评论；获批可评论；管理员可隐藏/精选 |
-| `#/u/<user_id>` | 成员公开主页 | 昵称/头像占位/简介/方向/公开作品；**绝不显示真名/学号/邮箱** |
+| `#/u/<user_id>` | 成员公开主页 | 08 风格开放头部（首字母头像占位 + 昵称 + 已获批 + 方向 + 简介 + 公开作品主页）+ 公开作品列表；只读 `profiles` 公开列与 `published` 帖，**绝不显示真名/学号/邮箱**，不可访问时统一措辞 |
 | `#/me` | 我的内容 | 草稿/已发布/被隐藏；发布/撤回/编辑入口 |
 | `#/me/new/<type>` | 新建内容 | 四类型表单，保存草稿（PostgREST RLS 列） |
 | `#/me/edit/<post_id>` | 编辑内容 | 草稿走 PATCH 列；已发布走 post-update-published |
@@ -42,7 +42,7 @@
 
 ```
 community/
-├── index.html                 页面骨架 + meta CSP + 静态 file:// 闸门 + 本地资源引用（?v=5）
+├── index.html                 页面骨架 + meta CSP + 静态 file:// 闸门 + 本地资源引用（?v=6）
 ├── config.js                  公开配置（已填 Public URL + publishable key；仅公开信息）
 ├── config.example.js          配置示例与说明
 ├── README.md                  本文件
@@ -86,7 +86,7 @@ python -m http.server 8123 --bind 127.0.0.1 --directory .
 python "community\tests\static_checks.py"
 ```
 
-脚本检查项见其输出（含 `node --check` 语法检查、CSP/本地资源/无 innerHTML/显式列/16 错误码/公开配置/敏感信息扫描，以及 P0/P1/P3/内容切片 K/`?v=5` 断言）。当前 **81/81 通过**。
+脚本检查项见其输出（含 `node --check` 语法检查、CSP/本地资源/无 innerHTML/显式列/16 错误码/公开配置/敏感信息扫描，以及 P0/P1/P3/内容切片 K/公开主页 L/`?v=6` 断言）。当前 **87/87 通过**。
 
 内容切片全链路 stub 探针（**不连接真实云**，fetch 被拦截 + 假会话）：
 
@@ -94,7 +94,7 @@ python "community\tests\static_checks.py"
 node "community\tests\browser_stub_probe.mjs"
 ```
 
-当前 **51 项断言全过、console/exception 为空**：入口四类型+精选+最新、featured 隔离说明、browse 类型/标签/标题筛选与空态、详情 https 链接与评论本地追加/自删、成员主页无私密、我的内容发布/撤回本地更新、新建 site/driver repo 必填校验、编辑草稿预填/保存、资料编辑独立表单、成员访问 admin guard、不存在详情空态、1440/360 无溢出、reduced-motion、键盘焦点、管理员 tabs/内容管理 hide/feature/restore/reason 必填/评论隐藏本地移除。
+当前 **69 项断言全过、console/exception 为空**：入口四类型+精选+最新、featured 隔离说明、browse 类型/标签/标题筛选与空态、详情 https 链接与评论本地追加/自删、公开主页（开放头部/方向/简介/主页链接/作品计数与精选/隐藏与草稿不出现/点作品进真实详情/后退回主页/空态/统一不可用/长昵称与长简介 1440、2550、360 无溢出）、我的内容发布/撤回本地更新、新建 site/driver repo 必填校验、编辑草稿预填/保存、资料编辑独立表单、成员访问 admin guard、不存在详情空态、1440/360 无溢出、reduced-motion、键盘焦点、管理员 tabs/内容管理 hide/feature/restore/reason 必填/评论隐藏本地移除。
 
 真实浏览器探针（可选，需本机 Edge/Chrome 与 Node ≥ 21，无 npm）：
 
@@ -165,6 +165,16 @@ P3 首载优化：
 | C8 | 会话过期/网络/CORS | 401 自动登出跳登录；网络重试提示；origin 白名单 |
 | C9 | 真机 1440/360/reduced-motion/键盘 | 无横向溢出、焦点可见、Esc/焦点归还 |
 
+## 5c. 公开成员主页纵向切片（P1）
+
+依据 `docs/contracts/prototype-integration.md` P1：只做 08 的**开放头部 + 公开作品**，不搬演示 tabs、不搬演示数据、不新增后端。
+
+- **数据来源**：`Api.getPublicProfile(id)`（显式列 `id,nickname,avatar_attachment_id,bio,direction,homepage_url,status`）+ `Api.listPublished({ authorId, limit: 20 })`。不查 `profile_private`，不调用任何写接口，不新增 SQL/Edge/OSS。
+- **显示规则**：昵称、方向、简介、公开作品主页「有则显示、无则整块不渲染」，不用占位文字填充；头像仍是首字母占位（没有上传能力，不伪造图片）；作品只列 `published`（`hidden`/草稿由 RLS 排除，前端不放宽查询），显示类型、精选标记与真实 `published_at`；无作品给诚实空态并说明「已隐藏或草稿内容不会出现在这里」；作品标题进入现有真实详情路由 `#/p/<post_id>`。
+- **不可访问**：不存在 / 未获批 / 已停用统一显示「该成员主页不可访问」，不区分个体状态、不显示他人资料；只有本人账号额外多一条「我的状态」入口（该分支只有本人能触发，不泄露给他人）。
+- **真实匿名 E2E（2026-11-26）**：`http://127.0.0.1:8123/community/`（headless Edge，未登录、无演示身份）18 项断言全过：匿名 REST 可读 approved 资料；4 个 approved 账户逐个核对「字段存在性与渲染一致」「作品数与 API 计数一致」（其一有 4 篇真实已发布作品）；1440 与 2550 无横向溢出；不存在 id 走统一不可用且卡片满宽；console/exception 为空，无 401/4xx 响应。
+- **未覆盖**：`pending`/`rejected`/`disabled` 的本人视角（需用户账号登录）、评论与详情视觉（P3）、≤900px 移动端（未设计）。
+
 ## 6. 真实联调状态与剩余步骤
 
 已完成：
@@ -176,6 +186,7 @@ P3 首载优化：
 5. **真实注册/申请/审批**：Confirm email 已由用户关闭；A/B/C 均完成真实 signUp → account-apply；用户完成 A 批准、B 拒绝、C 批准。A/C 有公开 `profiles.status=approved` 证据；B 仅用户确认 rejected（rejected 不在公开 profiles，未独立证明）。A/B/C 均为明确虚构资料；测试密码未写入仓库/报告。
 6. **P0/P1/P3 前端优化**：审批成功后本地移除已处理行、更新计数/空态，不发整表 refetch；冲突失败仍重新拉取。状态页首次登录即并行 profile/private；private 失败不渲染表单并提供重试；approved 忽略 private 结果。管理页初始 profile+list 并行；详情按 user_id 内存缓存；手动刷新保留旧列表并局部提示。
 7. **用户人工验收**：P3 后首次加载体验**有所改善**，但用户体感仍约一秒多、**未精确计时**；仍受单次跨境 RTT 影响。注册/管理员审批切片**用户当前接受**；C 已批准，D 保持 pending。
+8. **P1 公开成员主页**：`#/u/<user_id>` 接入真实数据并改为 08 开放头部 + 公开作品列表（见 §5c）；静态 87/87、stub 69 项、真实匿名 E2E 18 项全过，1440/2550 无溢出、console 为空。未做 tabs、未改后端。
 
 仍需用户/后续完成：
 
@@ -184,6 +195,7 @@ P3 首载优化：
 3. **管理员入口视觉复查**：pending 账号的 `#/admin` 视觉 guard 尚未单独截图；直接函数 403 已证。
 4. **可选状态用例**：reject 需要原因；成员可修改后重交回 pending；管理员已获批成员不能 reject（应走 disable，当前 UI 只暴露批准/拒绝，disable/enable 端点由后端支持但 UI 未提供）。
 5. **Pages 部署**：本任务未部署 Pages、未提交；社区页面上线需另行按项目 Git 规则处理。
+6. **P1 未覆盖项**：`pending`/`rejected`/`disabled` 的本人视角需要真实账号登录才能验；`#/p` 详情视觉与评论留到契约 P3；≤900px 移动端未设计。
 
 测试用例草案：
 
@@ -206,6 +218,7 @@ P3 首载优化：
 - meta CSP：`default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://dlveuxllnuydzlpmzcqn.supabase.co; form-action 'self'; base-uri 'none'; object-src 'none'`。**不含 `frame-ancestors`**（meta 无效，不承诺点击劫持防护，契约 L15）。无 inline script/style，无 OSS 源。
 - 输入框 16px（防 iOS 缩放）、`autocomplete`、可见焦点（`:focus-visible` 红色描边）、原生 `<dialog>` 的 Esc 关闭与焦点归还、`prefers-reduced-motion` 降级、360/1440 无横向溢出。
 - 私密字段（真名/学号/备注/联系方式）只经 `account-apply` 提交；本人资料读取用显式列（`profiles`: `id,status,nickname,created_at`；`profile_private`: `user_id,real_name,student_id,apply_note,contact`），**无 `select=*`**。管理端不展示邮箱。
+- 公开成员主页（`#/u/<user_id>`）只走 `getPublicProfile` + `listPublished({authorId})`：不请求 `profile_private`、不读管理员数据、无演示身份切换；昵称/方向/简介/主页链接缺省时整块不渲染，不可访问时统一措辞，不区分「不存在 / 未获批 / 已停用」。
 - 统一错误处理：16 个错误码友好文案 + `request_id` 透出；会话过期（401）自动登出并跳登录；网络异常给重试提示；不暴露内部栈。
 
 ## 8. 已知限制

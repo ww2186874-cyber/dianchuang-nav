@@ -1577,6 +1577,47 @@
   }
 
   /* ══════════ 视图：成员公开主页 ══════════ */
+  /* 公开主页（契约 prototype-integration P1）：只渲染 profiles 公开列 + published 帖；
+   * 不读 profile_private，不显示真名/学号/邮箱；无字段就整块不渲染，不用占位填充。 */
+  function memberHead(p) {
+    var name = heading("h1", (p.nickname && String(p.nickname).trim()) || "成员");
+    name.className = "member-name";
+    name.appendChild(el("span", { class: "badge badge-approved" }, "已获批"));
+    var main = el("div", { class: "member-main" }, name);
+    if (p.direction) main.appendChild(el("p", { class: "member-direction" }, String(p.direction)));
+    if (p.bio) main.appendChild(el("p", { class: "member-bio" }, String(p.bio)));
+    if (p.homepage_url) {
+      main.appendChild(el("p", { class: "member-link" }, [
+        el("span", { class: "member-link-label" }, "公开作品主页"),
+        isHttps(p.homepage_url) ? safeLink(p.homepage_url) : el("span", { class: "muted" }, "（链接格式不可用）")
+      ]));
+    }
+    return el("header", { class: "member-head" }, [
+      memberAvatar(p.nickname),
+      main
+    ]);
+  }
+
+  function memberAvatar(nickname) {
+    var av = avatarPh(nickname);
+    av.className = "avatar-ph member-avatar";
+    return av;
+  }
+
+  function memberWorkRow(row) {
+    return el("li", { class: "post-row member-work" }, [
+      el("div", { class: "post-row-main" }, [
+        el("a", { class: "post-title", href: "#/p/" + encodeURIComponent(row.id) }, row.title),
+        el("div", { class: "post-meta" }, [
+          typeBadge(row.type),
+          row.is_featured ? el("span", { class: "badge badge-approved" }, "精选") : null,
+          row.published_at ? el("span", { class: "muted small" }, "发布于 " + fmtDate(row.published_at)) : null
+        ])
+      ]),
+      row.summary ? el("p", { class: "post-summary" }, row.summary) : null
+    ]);
+  }
+
   async function renderUser() {
     var id = state.routeParams.id;
     var loadSlot = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在加载成员主页…"]);
@@ -1588,43 +1629,59 @@
     if (state.route !== "/u" || state.routeParams.id !== id) return;
     if (!pr.ok) {
       clear(loadSlot);
+      loadSlot.className = "";
       if (maybeHandleAuthError(pr.error)) return;
       loadSlot.appendChild(errorBox(pr.error, function () { onRoute(); }));
       return;
     }
     var p = pr.data;
-    if (!p) {
+    var ownAccount = !!(state.user && state.user.id === id);
+    if (!p || p.status !== "approved") {
+      /* 统一不可用：不区分不存在/未获批/已停用，也不透露他人状态；仅本人多一条自查入口。 */
       clear(loadSlot);
-      loadSlot.appendChild(card([
-        el("p", { class: "lead" }, "该成员资料不可见（未获批、已停用或不存在）。"),
-        el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost", href: "#/browse/board" }, "返回浏览"))
-      ]));
+      loadSlot.className = "";
+      var nf = card([
+        el("h2", null, "该成员主页不可访问"),
+        el("p", { class: "lead" }, "可能不存在，或该账号当前未公开。公开主页只展示已获批成员主动公开的资料。"),
+        el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost", href: "#/browse/board" }, "浏览公开内容"))
+      ]);
+      if (ownAccount) {
+        nf.appendChild(el("p", { class: "muted small" }, "这是你自己的账号：主页尚未公开，可在「我的状态」查看申请进度。"));
+        nf.appendChild(el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost btn-sm", href: "#/status" }, "我的状态")));
+      }
+      loadSlot.appendChild(nf);
       return;
     }
     var postsR = await postsP;
+    if (state.route !== "/u" || state.routeParams.id !== id) return;
     clear(viewEl);
+    var worksBox = el("div", { id: "user-posts" });
+    var countLabel = el("span", { class: "muted small" });
     appendChildren(viewEl, [
       el("p", { class: "pane-kicker" }, "COMMUNITY / 成员"),
-      el("div", { class: "profile-head" }, [
-        avatarPh(p.nickname),
-        el("div", null, [
-          heading("h1", p.nickname || "成员"),
-          el("div", { class: "post-meta" }, [badge(p.status), p.direction ? el("span", { class: "muted small" }, p.direction) : null])
-        ])
+      memberHead(p),
+      el("div", { class: "card member-works" }, [
+        el("div", { class: "section-head" }, [el("h2", null, "公开作品"), countLabel]),
+        worksBox
       ]),
-      p.bio ? card([el("h2", null, "简介"), el("p", null, p.bio)]) : null,
-      p.homepage_url ? card([el("h2", null, "公开作品主页"), safeLink(p.homepage_url)]) : null,
-      card([el("h2", null, "公开作品"), el("div", { id: "user-posts" })]),
-      el("p", { class: "muted small" }, "公开主页仅展示昵称/简介/方向/公开作品；不展示真实姓名、学号、邮箱。")
+      el("p", { class: "muted small" }, "公开主页仅展示昵称、方向、简介、公开作品主页与公开作品；不展示真实姓名、学号、邮箱。")
     ]);
     focusHeading();
-    var box = document.getElementById("user-posts");
-    if (!postsR.ok) box.appendChild(errorBox(postsR.error));
-    else {
-      var rows = Array.isArray(postsR.data) ? postsR.data : [];
-      if (!rows.length) box.appendChild(el("p", { class: "muted small" }, "该成员暂无公开作品。"));
-      else box.appendChild(el("ul", { class: "post-list" }, rows.map(postRow)));
+    if (!postsR.ok) {
+      worksBox.appendChild(errorBox(postsR.error, function () { onRoute(); }));
+      return;
     }
+    var rows = Array.isArray(postsR.data) ? postsR.data : [];
+    countLabel.textContent = rows.length ? (rows.length < 20 ? "共 " + rows.length + " 篇" : "最近 20 篇") : "";
+    if (!rows.length) {
+      worksBox.appendChild(el("div", { class: "empty" }, [
+        el("h2", null, "暂无公开作品"),
+        el("p", null, "该成员还没有发布公开内容。已隐藏或草稿内容不会出现在这里。"),
+        el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost btn-sm", href: "#/browse/board" }, "浏览公开内容"))
+      ]));
+      return;
+    }
+    worksBox.appendChild(el("ul", { class: "post-list" }, rows.map(memberWorkRow)));
   }
 
   /* ══════════ 视图：我的内容 ══════════ */
