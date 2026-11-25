@@ -43,9 +43,9 @@
   }
   var IDENTITIES = {
     anon: { key: "anon", label: "匿名访客", nickname: "", initial: "", role: "anon" },
-    c: { key: "c", label: "获批成员 · 联调测试C", nickname: "联调测试C", initial: "C", role: "approved", author: "c" },
-    a: { key: "a", label: "获批成员 · 联调测试A", nickname: "联调测试A", initial: "A", role: "approved", author: "a" },
-    admin: { key: "admin", label: "管理员 · 演示", nickname: "演示管理员", initial: "管", role: "admin" }
+    c: { key: "c", label: "成员 · 联调测试C", nickname: "联调测试C", initial: "C", role: "approved", author: "c" },
+    a: { key: "a", label: "成员 · 联调测试A", nickname: "联调测试A", initial: "A", role: "approved", author: "a" },
+    admin: { key: "admin", label: "管理员", nickname: "演示管理员", initial: "管", role: "admin" }
   };
 
   /* 演示身份：只持久化身份键（与 06/07 同一 key），默认匿名；不存任何真实个人资料或会话。 */
@@ -1773,9 +1773,8 @@
   }
   function renderMenu() {
     var id = IDENTITIES[state.identity];
-    $("menu-head").textContent = id.label + " · 原型演示";
-    $("menu-admin").hidden = state.identity !== "admin";
-    $("menu-auth").textContent = state.identity === "anon" ? "登录 / 注册" : "退出（演示）";
+    $("menu-head").textContent = id.label;
+    $("menu-auth").textContent = state.identity === "anon" ? "登录 / 注册" : "退出登录（演示）";
     Array.prototype.forEach.call(menu.querySelectorAll(".identity-row"), function (b) {
       var active = b.dataset.identity === state.identity;
       b.classList.toggle("is-active", active);
@@ -1828,10 +1827,6 @@
     }
     closeMenu(false);
     location.hash = "#/u/" + encodeURIComponent(id.author);
-  });
-  $("menu-workspace").addEventListener("click", function () {
-    closeMenu(false);
-    location.href = COMMUNITY + "#/me";
   });
   $("menu-auth").addEventListener("click", function () {
     if (state.identity === "anon") { openDialog("login"); return; }
@@ -1907,7 +1902,7 @@
     } else if (key === "admin-profile") {
       title = "我的主页";
       nodes.push(iP("当前演示身份是管理员，没有成员公开主页；成员公开主页只属于获批成员。"));
-      nodes.push(iP("在头像菜单底部切换为「获批成员 · 联调测试C / 联调测试A」，即可打开对应的公开主页。个人工作台仍在 07 社区探索的 #/me。"));
+      nodes.push(iP("在头像菜单底部切换为「成员 · 联调测试C / 联调测试A」，即可打开对应的公开主页。个人工作台仍在 07 社区探索的 #/me。"));
       nodes.push(iCard("演示提示", ["本原型不连接真实账号系统。", "管理员身份只用于演示事后管理入口。"]));
     } else if (key === "wiki-help") {
       title = "知识库说明";

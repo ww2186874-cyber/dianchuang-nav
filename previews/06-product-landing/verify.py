@@ -124,9 +124,6 @@ def run():
         check("顶栏无关于/旧本页动作/黑色进入社区", page.evaluate(
             "() => !document.querySelector('a[data-nav=about], .top-local, #community-link')"
             " && !document.querySelector('.topnav').textContent.includes('关于')"))
-        check("首页个人工作台按钮存在且链 07 #/me", page.evaluate(
-            "() => {const a=document.getElementById('me-link');"
-            " return !!a && a.textContent === '个人工作台' && a.getAttribute('href') === '../07-community-explore/index.html#/me';}"))
         check("首页顶栏发布内容按钮链 07 compose", page.evaluate(
             "() => {const a=document.getElementById('publish-top');"
             " return !!a && a.textContent === '发布内容'"
@@ -291,15 +288,12 @@ def run():
             " tag: b.tagName, h: b.getAttribute('href'), hidden: b.hidden, id: b.id, ident: b.dataset.identity || ''}))"
         )
         by_id = {m["id"]: m for m in menu_map if m["id"]}
-        check("菜单：我的主页为按钮（按身份决定 08 主页/登录说明），个人工作台=07#/me",
+        check("菜单：我的主页按钮 + 成员中心=07#/me，无重复深链",
               by_id["menu-profile"]["tag"] == "BUTTON"
-              and by_id["menu-workspace"]["h"] == C07 + "#/me", by_id)
-        check("菜单：我的内容/账号状态=07 对应 tab，管理台仅管理员显示",
-              by_id["menu-content"]["h"] == C07 + "#/me?tab=content"
-              and by_id["menu-status"]["h"] == C07 + "#/me?tab=status"
-              and by_id["menu-admin"]["hidden"] and by_id["menu-workspace"]["h"] == C07 + "#/me", by_id)
+              and by_id["menu-center"]["h"] == C07 + "#/me"
+              and "menu-workspace" not in by_id and "menu-admin" not in by_id, by_id)
         page.keyboard.press("ArrowDown")
-        check("ArrowDown 循环到第二项（个人工作台）", page.evaluate("() => document.activeElement.textContent") == "个人工作台")
+        check("ArrowDown 循环到第二项（成员中心）", page.evaluate("() => document.activeElement.textContent") == "成员中心")
         page.keyboard.press("Escape")
         page.wait_for_timeout(150)
         check("Esc 关菜单且焦点归还头像钮", page.evaluate(
@@ -461,58 +455,33 @@ def run():
         scroll_to(page, "#top")
         page.evaluate("window.scrollTo(0, 0)")
         page.click("#account-btn")
-        page.click("#menu-workspace")
+        page.click("#menu-center")
         page.wait_for_url(lambda u: "07-community-explore" in u)
         page.locator("#me-title").wait_for()
         st = page.evaluate(
             "() => ({hash: location.hash, title: document.getElementById('me-title').textContent,"
             " head: document.getElementById('menu-head').textContent,"
-            " nav: document.querySelector('.topnav a[data-nav=explore]').classList.contains('is-active'),"
-            " me: document.getElementById('me-link').classList.contains('is-active'),"
-            " sub: (document.querySelector('.me-sub') || {}).textContent || ''})"
+            " tab: (document.querySelector('.me-tab[aria-selected=\"true\"]') || {}).dataset?.tab || null})"
         )
-        check("06 个人工作台→07 #/me（工作台单独激活、社区探索不误激活、身份一致）",
-              st["hash"] == "#/me" and st["title"] == "个人工作台" and (not st["nav"]) and st["me"]
-              and "联调测试C" in st["sub"], st)
+        check("06 成员中心→07 #/me 默认内容与草稿、身份一致",
+              st["hash"] == "#/me" and st["title"] == "成员中心" and st["tab"] == "content"
+              and "联调测试C" in st["head"], st)
         back_to_06(page)
 
-        for label, tab in [("我的内容", "content"), ("账号状态", "status")]:
-            page.evaluate("window.scrollTo(0, 0)")
-            page.click("#account-btn")
-            page.click(f'.menu-item[href$="tab={tab}"]')
-            page.wait_for_url(lambda u: "07-community-explore" in u)
-            page.locator("#me-title").wait_for()
-            st = page.evaluate(
-                "() => ({hash: location.hash, title: document.getElementById('me-title').textContent,"
-                " tab: (document.querySelector('.me-tab[aria-selected=\"true\"]') || {}).dataset?.tab || null})"
-            )
-            check(f"个人中心 {label}→07 工作台 tab={tab}", st["hash"] == f"#/me?tab={tab}"
-                  and st["title"] == "个人工作台" and st["tab"] == tab, st)
-            back_to_06(page)
-
-        # 管理员身份：管理台入口出现，指向 07 #/me?tab=admin
         page.evaluate("window.scrollTo(0, 0)")
         page.click("#account-btn")
         page.click('.identity-row[data-identity="admin"]')
         page.wait_for_timeout(150)
-        st = page.evaluate(
-            "() => ({adminHidden: document.getElementById('menu-admin').hidden,"
-            " adminHref: document.getElementById('menu-admin').getAttribute('href'),"
-            " checked: document.querySelector('.identity-row[data-identity=admin]').getAttribute('aria-checked')})"
-        )
-        check("管理员演示身份：管理台入口出现且指向 07 工作台 admin tab",
-              (not st["adminHidden"]) and st["adminHref"] == C07 + "#/me?tab=admin" and st["checked"] == "true", st)
-        page.click("#menu-admin")
+        page.click("#menu-center")
         page.wait_for_url(lambda u: "07-community-explore" in u)
         page.locator("#me-title").wait_for()
+        page.wait_for_timeout(250)
         st = page.evaluate(
-            "() => ({hash: location.hash, tab: (document.querySelector('.me-tab[aria-selected=\"true\"]') || {}).dataset?.tab || null,"
-            " admin: !!document.getElementById('admin-row') || document.body.innerText.includes('管理台 · 事后管理')})"
+            "() => ({hash: location.hash, adminTabs: document.querySelectorAll('.me-tab[data-tab=admin]').length,"
+            " checked: document.querySelector('.identity-row[data-identity=admin]').getAttribute('aria-checked')})"
         )
-        check("06 管理台→07 #/me?tab=admin（管理员演示身份）",
-              st["hash"] == "#/me?tab=admin" and st["tab"] == "admin" and st["admin"], st)
+        check("管理员成员中心可见管理台 tab", st["hash"] == "#/me" and st["adminTabs"] == 1, st)
         back_to_06(page)
-
         # 恢复匿名：我的主页→登录说明对话框，不伪造主页
         page.evaluate("window.scrollTo(0, 0)")
         page.click("#account-btn")
@@ -536,16 +505,16 @@ def run():
         U07 = (HERE.parent / "07-community-explore" / "index.html").as_uri()
         U08 = (HERE.parent / "08-knowledge-profiles" / "index.html").as_uri()
         matrix_cases = [
-            ("06 首页", URL, ["home"], False),
-            ("07 社区探索", U07 + "#/explore", ["explore"], False),
-            ("07 成员详情", U07 + "#/i/m-stm32-min-system", ["explore"], False),
-            ("07 个人工作台", U07 + "#/me", [], True),
-            ("08 知识库", U08 + "#/wiki", ["wiki"], False),
-            ("08 成员主页", U08 + "#/u/c", ["wiki"], False),
-            ("08 路线详情", U08 + "#/u/c/route/m-starter-route", ["wiki"], False),
+            ("06 首页", URL, ["home"]),
+            ("07 社区探索", U07 + "#/explore", ["explore"]),
+            ("07 成员详情", U07 + "#/i/m-stm32-min-system", ["explore"]),
+            ("07 成员中心", U07 + "#/me", []),
+            ("08 知识库", U08 + "#/wiki", ["wiki"]),
+            ("08 成员主页", U08 + "#/u/c", ["wiki"]),
+            ("08 路线详情", U08 + "#/u/c/route/m-starter-route", ["wiki"]),
         ]
         matrix_rows = []
-        for name, url, _active, _me in matrix_cases:
+        for name, url, _active in matrix_cases:
             mp.goto(url)
             mp.wait_for_timeout(450)
             row = mp.evaluate(
@@ -555,7 +524,7 @@ def run():
                 " active: nav.filter(a=>a.classList.contains('is-active')).map(a=>a.dataset.nav),"
                 " cur: nav.filter(a=>a.getAttribute('aria-current')==='page').map(a=>a.dataset.nav),"
                 " brand: decodeURIComponent(new URL(document.querySelector('.brand').href).pathname),"
-                " me: !!document.getElementById('me-link') && document.getElementById('me-link').classList.contains('is-active'),"
+                
                 " logo: !!document.querySelector('.brand img')};}"
             )
             matrix_rows.append(row)
@@ -569,7 +538,7 @@ def run():
               [r["res"] for r in matrix_rows])
         check("导航矩阵：激活态正确（06=首页；07 探索/详情=社区探索；07 工作台=工作台；08 三视图=知识库）",
               all(r["active"] == case[2] and r["cur"] == case[2] for r, case in zip(matrix_rows, matrix_cases))
-              and all(r["me"] == case[3] for r, case in zip(matrix_rows, matrix_cases)), matrix_rows)
+              , matrix_rows)
         check("导航矩阵：所有品牌 logo 均真实回 06 首页且图片加载",
               all(r["brand"].endswith("06-product-landing/index.html") and r["logo"] for r in matrix_rows),
               [r["brand"] for r in matrix_rows])
@@ -591,7 +560,7 @@ def run():
                     " explore:r(document.querySelector('.topnav a[data-nav=explore]')),"
                     " wiki:r(document.querySelector('.topnav a[data-nav=wiki]')),"
                     " publish:r(document.getElementById('publish-top')),"
-                    " work:r(document.getElementById('me-link')),"
+                    
                     " account:r(document.querySelector('.top-actions .account-wrap')),"
                     " accountBtn:r(document.getElementById('account-btn'))};}"
                 ))
@@ -623,7 +592,7 @@ def run():
                 " bodyClient:document.body.clientWidth,"
                 " gutter:getComputedStyle(document.documentElement).scrollbarGutter,"
                 " logo:r(document.querySelector('.brand')), nav:r(document.querySelector('.topnav')),"
-                " work:r(document.getElementById('me-link')), avatar:r(document.getElementById('account-btn'))};}", name
+                " publish:r(document.getElementById('publish-top')), avatar:r(document.getElementById('account-btn'))};}", name
             ))
 
         nav_snap("06")
@@ -635,7 +604,7 @@ def run():
             nav_snap(name)
         check("同一 tab 真实点击 06→07→06→08→06：字体加载后控件不跳（≤1px）",
               all(all(abs(a - b) <= 1 for a, b in zip(nav_rows[0][k], row[k]))
-                  for row in nav_rows[1:] for k in ("logo", "nav", "work", "avatar")),
+                  for row in nav_rows[1:] for k in ("logo", "nav", "publish", "avatar")),
               nav_rows)
         check("同一 tab 切换：body client 宽度与 scrollbar-gutter 补偿一致",
               len({r["bodyClient"] for r in nav_rows}) == 1

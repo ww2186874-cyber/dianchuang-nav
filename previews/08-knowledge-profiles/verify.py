@@ -152,8 +152,8 @@ def run():
             " const pad=parseFloat(getComputedStyle(document.querySelector('.topbar-inner')).paddingRight);"
             " return Math.abs((nav.left+nav.right)/2-(inner.left+inner.right)/2) < 2"
             " && Math.abs((inner.right-pad)-act.right) < 2;}"))
-        check("右侧主入口=个人工作台（链 07）", page.evaluate(
-            "() => document.getElementById('me-link').getAttribute('href')") == "../07-community-explore/index.html#/me")
+        check("顶栏只保留发布内容+头像，无个人工作台按钮", page.evaluate(
+            "() => !!document.getElementById('publish-top') && !document.getElementById('me-link')"))
         check("顶栏发布内容按钮链 07 compose", page.evaluate(
             "() => document.getElementById('publish-top').getAttribute('href')") == "../07-community-explore/index.html#/explore?compose=1")
         page.click("#publish-top")
@@ -178,19 +178,13 @@ def run():
             " brand: document.querySelector('.brand').getAttribute('href'),"
             " footer: document.querySelector('.footer-brand a').getAttribute('href'),"
             " profile: document.getElementById('menu-profile').textContent.trim(),"
-            " workspace: document.getElementById('menu-workspace').textContent.trim(),"
-            " content: document.getElementById('menu-content').getAttribute('href'),"
-            " status: document.getElementById('menu-status').getAttribute('href'),"
-            " adminHidden: document.getElementById('menu-admin').hidden})"
+            " center: document.getElementById('menu-center').textContent})"
         )
         check("08 默认演示身份=匿名（未写身份键、头像图标、勾选匿名）",
               ident["stored"] is None and "匿名访客" in ident["head"]
               and "anon:true" in ident["checked"] and ident["avatarSvg"], ident)
-        check("08 菜单：我的主页/个人工作台/我的内容/账号状态（管理台仅管理员）",
-              ident["profile"] == "我的主页" and ident["workspace"] == "个人工作台"
-              and ident["content"] == "../07-community-explore/index.html#/me?tab=content"
-              and ident["status"] == "../07-community-explore/index.html#/me?tab=status"
-              and ident["adminHidden"], ident)
+        check("08 菜单：我的主页/成员中心",
+              ident["profile"] == "我的主页" and ident["center"] == "成员中心", ident)
         check("08 品牌/页脚 logo 真实链接 06 首页",
               ident["brand"] == "../06-product-landing/index.html"
               and ident["footer"] == "../06-product-landing/index.html", ident)
@@ -937,15 +931,14 @@ def run():
         dest = page.evaluate(
             "() => ({profileTag: document.getElementById('menu-profile').tagName,"
             " head: document.getElementById('menu-head').textContent,"
-            " content: document.getElementById('menu-content').getAttribute('href'),"
-            " status: document.getElementById('menu-status').getAttribute('href'),"
-            " admin: document.getElementById('menu-admin').hidden})"
+            " center: document.getElementById('menu-center').getAttribute('href'),"
+            " auth: document.getElementById('menu-auth').textContent,"
+            " admin: !!document.getElementById('menu-admin')})"
         )
-        check("08 菜单（身份C）：我的主页为按钮，内容/状态链 07 tab，管理台隐藏",
+        check("08 菜单（身份C）：我的主页按钮 + 成员中心链 07，无重复入口",
               dest["profileTag"] == "BUTTON" and "联调测试C" in dest["head"]
-              and dest["content"] == "../07-community-explore/index.html#/me?tab=content"
-              and dest["status"] == "../07-community-explore/index.html#/me?tab=status"
-              and dest["admin"], dest)
+              and dest["center"] == "../07-community-explore/index.html#/me"
+              and dest["auth"] == "退出登录（演示）" and not dest["admin"], dest)
         page.click("#menu-profile")
         wait_hash(page, "#/u/c")
         page.wait_for_timeout(250)
@@ -954,12 +947,12 @@ def run():
         page.locator(".route-card").first.wait_for()
         page.wait_for_timeout(200)
         page.click("#account-btn")
-        page.click("#menu-workspace")
+        page.click("#menu-center")
         page.wait_for_url(lambda u: "07-community-explore" in u)
         page.locator("#me-title").wait_for()
-        check("08 个人工作台→07 #/me（身份 C 一致）", page.evaluate("() => location.hash") == "#/me"
+        check("08 成员中心→07 #/me（身份 C 一致）", page.evaluate("() => location.hash") == "#/me"
               and page.evaluate("() => document.getElementById('menu-head').textContent").find("联调测试C") >= 0
-              and page.evaluate("() => document.getElementById('me-title').textContent") == "个人工作台")
+              and page.evaluate("() => document.getElementById('me-title').textContent") == "成员中心")
         page.go_back()
         page.wait_for_url(lambda u: "08-knowledge-profiles" in u)
         page.locator(".route-card").first.wait_for()
@@ -976,9 +969,9 @@ def run():
         page.wait_for_timeout(150)
         # 管理员：无成员公开主页→演示说明
         set_identity(page, "admin")
-        check("08 管理员身份：管理台入口出现（链 07 admin tab）", page.evaluate(
-            "() => !document.getElementById('menu-admin').hidden"
-            " && document.getElementById('menu-admin').getAttribute('href') === '../07-community-explore/index.html#/me?tab=admin'"))
+        check("08 管理员身份：菜单无重复管理台入口，统一走成员中心", page.evaluate(
+            "() => !document.getElementById('menu-admin')"
+            " && document.getElementById('menu-center').getAttribute('href') === '../07-community-explore/index.html#/me'"))
         page.click("#account-btn")
         page.click("#menu-profile")
         page.wait_for_timeout(200)

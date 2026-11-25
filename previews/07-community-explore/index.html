@@ -27,26 +27,22 @@
       </nav>
       <div class="top-actions">
         <button class="btn-console" id="publish-top" type="button">发布内容</button>
-        <a class="btn-console" id="me-link" href="#/me">个人工作台</a>
         <div class="account-wrap">
           <button class="avatar-btn" id="account-btn" aria-haspopup="menu" aria-expanded="false" aria-label="个人中心" title="个人中心">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5"/></svg>
           </button>
           <div class="account-menu" id="account-menu" role="menu" aria-label="个人中心" hidden>
-            <p class="menu-head" id="menu-head" role="presentation">匿名访客 · 原型演示</p>
+            <p class="menu-head" id="menu-head" role="presentation">匿名访客</p>
             <button class="menu-item" role="menuitem" id="menu-profile">我的主页</button>
-            <button class="menu-item" role="menuitem" id="menu-workspace">个人工作台</button>
-            <button class="menu-item" role="menuitem" data-go="#/me?tab=content">我的内容 · 草稿</button>
-            <button class="menu-item" role="menuitem" data-go="#/me?tab=status">账号状态</button>
-            <button class="menu-item" role="menuitem" data-go="#/me?tab=admin" id="menu-admin" hidden>管理台</button>
+            <a class="menu-item" role="menuitem" id="menu-center" href="#/me">成员中心</a>
             <div class="menu-divider" role="separator"></div>
-            <button class="menu-item" role="menuitem" id="menu-auth">退出（演示）</button>
+            <button class="menu-item" role="menuitem" id="menu-auth">登录 / 注册</button>
             <div class="menu-divider" role="separator"></div>
-            <p class="menu-kicker" role="presentation">DEMO 演示身份</p>
+            <p class="menu-kicker" role="presentation">切换演示身份</p>
             <button class="menu-item identity-row" role="menuitemradio" data-identity="anon" aria-checked="true">匿名访客</button>
-            <button class="menu-item identity-row" role="menuitemradio" data-identity="c" aria-checked="false">获批成员 · 联调测试C</button>
-            <button class="menu-item identity-row" role="menuitemradio" data-identity="a" aria-checked="false">获批成员 · 联调测试A</button>
-            <button class="menu-item identity-row" role="menuitemradio" data-identity="admin" aria-checked="false">管理员 · 演示</button>
+            <button class="menu-item identity-row" role="menuitemradio" data-identity="c" aria-checked="false">成员 · 联调测试C</button>
+            <button class="menu-item identity-row" role="menuitemradio" data-identity="a" aria-checked="false">成员 · 联调测试A</button>
+            <button class="menu-item identity-row" role="menuitemradio" data-identity="admin" aria-checked="false">管理员</button>
           </div>
         </div>
       </div>

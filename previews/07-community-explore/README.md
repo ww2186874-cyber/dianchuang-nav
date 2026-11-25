@@ -1,6 +1,6 @@
 # 07 · 社区探索原型（仅桌面）
 
-社区只做交流：协会作品发现页（宽松卡片网格）、搜索筛选、独立详情、平铺评论和个人工作台。资料沉淀在 08 知识库，正式社区在 `community/`（需 HTTPS）。
+社区只做交流：协会作品发现页（宽松卡片网格）、搜索筛选、独立详情、平铺评论和成员中心。资料沉淀在 08 知识库，正式社区在 `community/`（需 HTTPS）。
 
 双击 `index.html` 即可用（`file://`，无构建、无 CDN、无外部依赖）。详细设计、实测口径与已知不足见 [notes.md](notes.md)。
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | 社区探索（最新/精选、分类筛选） | `index.html#/explore` |
 | 内容详情与评论 | `index.html#/i/<id>` |
-| 个人工作台（草稿/已发布/状态/管理） | `index.html#/me?tab=content\|status\|admin` |
+| 成员中心（内容与草稿/账号与权限/管理台） | `index.html#/me?tab=content\|status\|admin` |
 | 知识库（资料与学习路线） | `../08-knowledge-profiles/index.html#/wiki` |
 | 首页 | `../06-product-landing/index.html` |
 
@@ -25,10 +25,10 @@
 ## 复跑
 
 ```powershell
-python verify.py          # 191 项断言
+python verify.py          # 183 项断言
 python verify.py --shots  # 全部通过后重生成 15 张交付截图（explore-1920.png 为历史序列截图，不由脚本重生成）
 ```
 
 `verify-results.json` 由 `verify.py` 本地生成、不入库；截图清单与设计说明见 `notes.md`。
-- 顶栏右侧依次为「发布内容」「个人工作台」「头像」；发布按钮打开现有说明，compose=1 深链同样打开并规范化 hash。
+- 顶栏右侧依次为「发布内容」「头像」；发布按钮打开现有说明，compose=1 深链同样打开并规范化 hash。
 

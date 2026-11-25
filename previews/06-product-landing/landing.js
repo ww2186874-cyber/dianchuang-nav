@@ -21,9 +21,9 @@
   var IDENTITY_KEY = "dc-nav-demo-identity-v1";
   var IDENTITIES = {
     anon: { key: "anon", label: "匿名访客", initial: "", member: "" },
-    c: { key: "c", label: "获批成员 · 联调测试C", initial: "C", member: "c" },
-    a: { key: "a", label: "获批成员 · 联调测试A", initial: "A", member: "a" },
-    admin: { key: "admin", label: "管理员 · 演示", initial: "管", member: "" }
+    c: { key: "c", label: "成员 · 联调测试C", initial: "C", member: "c" },
+    a: { key: "a", label: "成员 · 联调测试A", initial: "A", member: "a" },
+    admin: { key: "admin", label: "管理员", initial: "管", member: "" }
   };
   var AVATAR_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5"/></svg>';
   function readIdentity() {
@@ -111,7 +111,6 @@
   var menuHead = document.getElementById("menu-head");
   var menuProfile = document.getElementById("menu-profile");
   var menuAuth = document.getElementById("menu-auth");
-  var menuAdmin = document.getElementById("menu-admin");
   var menuOpen = false;
 
   function visibleMenuItems() {
@@ -119,9 +118,8 @@
   }
   function renderMenu() {
     var id = IDENTITIES[identity];
-    menuHead.textContent = id.label + " · 原型演示";
-    menuAdmin.hidden = identity !== "admin";
-    menuAuth.textContent = identity === "anon" ? "登录 / 注册" : "退出（演示）";
+    menuHead.textContent = id.label;
+    menuAuth.textContent = identity === "anon" ? "登录 / 注册" : "退出登录（演示）";
     Array.prototype.forEach.call(menu.querySelectorAll(".identity-row"), function (b) {
       var active = b.dataset.identity === identity;
       b.classList.toggle("is-active", active);
@@ -204,7 +202,7 @@
     },
     "admin-profile": {
       title: "我的主页",
-      body: "<p>当前演示身份是管理员，没有成员公开主页；成员公开主页只属于获批成员。</p><p>在头像菜单底部切换为「获批成员 · 联调测试C/A」，即可打开 08 知识库原型里的公开主页。</p>"
+      body: "<p>当前演示身份是管理员，没有成员公开主页；成员公开主页只属于获批成员。</p><p>在头像菜单底部切换为「成员 · 联调测试C/A」，即可打开 08 知识库原型里的公开主页。</p>"
     },
     logout: {
       title: "已退出（演示身份）",

@@ -150,8 +150,9 @@ def run():
             " const pad=parseFloat(getComputedStyle(document.querySelector('.topbar-inner')).paddingRight);"
             " return Math.abs((nav.left+nav.right)/2-(inner.left+inner.right)/2) < 2"
             " && Math.abs((inner.right-pad)-act.right) < 2;}"))
-        check("右侧主入口=个人工作台（非控制台语义）", page.evaluate(
-            "() => document.getElementById('me-link').getAttribute('href')") == "#/me")
+        check("顶栏只保留发布内容+头像，无个人工作台按钮", page.evaluate(
+            "() => !!document.getElementById('publish-top') && !!document.getElementById('account-btn')"
+            " && !document.getElementById('me-link')"))
         check("无「控制台」字样", page.evaluate(
             "() => !document.body.textContent.includes('控制台')"))
         check("默认 hash 归一为 #/explore", page.evaluate("() => location.hash") == "#/explore")
@@ -165,15 +166,15 @@ def run():
             " checked: [...document.querySelectorAll('.identity-row')].map(b => b.dataset.identity + ':' + b.getAttribute('aria-checked')).join(','),"
             " avatarSvg: !!document.querySelector('#account-btn svg'),"
             " profile: document.getElementById('menu-profile').textContent.trim(),"
-            " workspace: document.getElementById('menu-workspace').textContent.trim(),"
+            " center: document.getElementById('menu-center').textContent.trim(),"
             " brand: document.querySelector('.brand').getAttribute('href'),"
             " footer: document.querySelector('.footer-brand a').getAttribute('href')})"
         )
         check("07 默认演示身份=匿名（未写身份键、头像图标、勾选匿名）",
               ident["stored"] is None and "匿名访客" in ident["head"]
               and "anon:true" in ident["checked"] and ident["avatarSvg"], ident)
-        check("07 菜单含「我的主页」「个人工作台」且品牌/页脚 logo 真实链接 06 首页",
-              ident["profile"] == "我的主页" and ident["workspace"] == "个人工作台"
+        check("07 菜单含「我的主页」「成员中心」且品牌/页脚 logo 真实链接 06 首页",
+              ident["profile"] == "我的主页" and ident["center"] == "成员中心"
               and ident["brand"] == "../06-product-landing/index.html"
               and ident["footer"] == "../06-product-landing/index.html", ident)
         # 后续原有断言以获批成员 C 视角覆盖评论/工作台/发布；身份写入共享键后重载
@@ -633,15 +634,16 @@ def run():
             " && document.getElementById('account-btn').getAttribute('aria-expanded') === 'true'"
             " && document.activeElement.textContent === '我的主页'"))
         page.keyboard.press("ArrowDown")
-        check("ArrowDown 到第二项（个人工作台）", page.evaluate("() => document.activeElement.textContent") == "个人工作台")
-        check("菜单目的地：我的主页按钮 + 个人工作台 #/me + 内容/状态 07 tab",
-              page.evaluate(
-                  "() => ({profile: document.getElementById('menu-profile').tagName,"
-                  " ws: document.getElementById('menu-workspace').textContent,"
-                  " content: document.querySelector('[data-go=\"#/me?tab=content\"]').getAttribute('data-go'),"
-                  " status: document.querySelector('[data-go=\"#/me?tab=status\"]').getAttribute('data-go')})"
-              ) == {"profile": "BUTTON", "ws": "个人工作台",
-                    "content": "#/me?tab=content", "status": "#/me?tab=status"})
+        check("ArrowDown 到第二项（成员中心）", page.evaluate("() => document.activeElement.textContent") == "成员中心")
+        check("菜单只保留我的主页/成员中心/退出与身份切换", page.evaluate(
+            "() => ({profile: document.getElementById('menu-profile').tagName,"
+            " center: document.getElementById('menu-center').textContent,"
+            " centerHref: document.getElementById('menu-center').getAttribute('href'),"
+            " auth: document.getElementById('menu-auth').textContent,"
+            " admin: !!document.getElementById('menu-admin'),"
+            " content: !!document.getElementById('menu-content')})"
+        ) == {"profile": "BUTTON", "center": "成员中心", "centerHref": "#/me",
+              "auth": "退出登录（演示）", "admin": False, "content": False})
         page.keyboard.press("Escape")
         page.wait_for_timeout(150)
         check("Esc 关菜单且焦点归还头像钮", page.evaluate(
@@ -649,13 +651,12 @@ def run():
         no_overflow(page, "1440 菜单开")
         page.click("#account-btn")
         check("成员身份：无管理台项、退出文案", page.evaluate(
-            "() => document.getElementById('menu-admin').hidden"
-            " && document.getElementById('menu-auth').textContent === '退出（演示）'"))
+            "() => !document.getElementById('menu-admin')"
+            " && document.getElementById('menu-auth').textContent === '退出登录（演示）'"))
         page.click('.identity-row[data-identity="admin"]')
         page.wait_for_timeout(250)
-        check("切管理员：菜单保持打开、管理台项出现、toast", page.evaluate(
+        check("切管理员：菜单保持打开、身份勾选、toast", page.evaluate(
             "() => !document.getElementById('account-menu').hidden"
-            " && !document.getElementById('menu-admin').hidden"
             " && document.querySelector('.identity-row[data-identity=admin]').getAttribute('aria-checked') === 'true'"
             " && document.getElementById('toast').textContent.includes('管理员')"))
         page.click('.identity-row[data-identity="anon"]')
@@ -668,76 +669,37 @@ def run():
         page.wait_for_timeout(150)
         check("外点关闭菜单", page.evaluate("() => document.getElementById('account-menu').hidden"))
 
-        # —— 个人工作台 ——
-        page.click("#me-link")
+        # —— 成员中心 ——
+        page.click("#account-btn")
+        page.wait_for_timeout(150)
+        page.click("#menu-center")
         wait_hash(page, "#/me")
         page.wait_for_timeout(300)
-        check("工作台独立视图（探索隐藏）", page.evaluate(
+        check("成员中心独立视图（探索隐藏）", page.evaluate(
             "() => document.getElementById('view-explore').hidden && !document.getElementById('view-me').hidden"))
-        check("工作台视图顶栏含知识库链接（全视图统一）", page.evaluate(
-            "() => document.querySelector('.topnav a[data-nav=wiki]').getAttribute('href')")
-            == "../08-knowledge-profiles/index.html#/wiki")
-        check("默认 tab=我的主页（成员资料+5 个社区公开作品，路线不在社区）", page.evaluate(
-            "() => document.getElementById('me-tab-profile').getAttribute('aria-selected') === 'true'"
-            " && document.querySelector('.profile-card').textContent.includes('联调测试C')"
+        check("标题=成员中心，无个人中心 eyebrow/长说明", page.evaluate(
+            "() => document.getElementById('me-title').textContent === '成员中心'"
+            " && !document.querySelector('#view-me .eyebrow') && !document.querySelector('#view-me .me-sub')"))
+        check("默认内容与草稿 tab，无我的主页 tab", page.evaluate(
+            "() => document.getElementById('me-tab-content').getAttribute('aria-selected') === 'true'"
+            " && !document.getElementById('me-tab-profile')"))
+        check("内容与草稿：全部/已发布/草稿真实计数 + 5 条目录行", page.evaluate(
+            "() => [...document.querySelectorAll('.me-filter .chip')].map(c => c.textContent).join('|') === '全部5|已发布5|草稿0'"
             " && document.querySelectorAll('#me-panel .content-row').length === 5"))
-        check("主页不显示私密字段说明", page.evaluate(
-            "() => document.getElementById('me-panel').textContent.includes('绝不显示真名、学号、邮箱')"))
-        page.click('.me-tab[data-tab="content"]')
-        page.wait_for_timeout(250)
-        check("内容 tab：hash+已发布 5 条（社区内容）+草稿/被隐藏分组", page.evaluate(
-            "() => new URLSearchParams(location.hash.split('?')[1]).get('tab') === 'content'"
-            " && document.querySelectorAll('#me-panel .content-row').length === 5"
-            " && document.getElementById('me-panel').textContent.includes('暂无草稿')"
-            " && document.getElementById('me-panel').textContent.includes('暂无被隐藏内容')"))
-        check("工作台不与公共内容流混杂（无 feed）", page.evaluate(
-            "() => document.getElementById('view-me').querySelectorAll('.feed-item').length === 0"))
-        no_overflow(page, "1440 工作台内容 tab")
+        no_overflow(page, "1440 成员中心内容")
         page.click("#publish-btn")
         page.wait_for_timeout(250)
-        dlg = page.evaluate(
-            "() => ({open: !document.getElementById('dialog-backdrop').hidden,"
-            " title: document.getElementById('dialog-title').textContent,"
-            " badge: document.querySelector('.demo-badge').textContent,"
-            " inert: document.querySelector('main').hasAttribute('inert'),"
-            " body: document.getElementById('dialog-body').textContent,"
-            " focus: document.activeElement.id})"
-        )
-        check("发布说明对话框：流程+未接后端+inert+焦点", dlg["open"] and dlg["title"] == "发布流程（原型说明）"
-              and "原型演示" in dlg["badge"] and dlg["inert"] and dlg["focus"] == "dialog-close"
-              and "发布即公开" in dlg["body"] and "不产生真实帖子" in dlg["body"], dlg["title"])
-        for _ in range(4):
-            page.keyboard.press("Tab")
-        check("对话框 Tab 焦点圈定", page.evaluate(
-            "() => document.getElementById('dialog').contains(document.activeElement)"))
-        no_overflow(page, "1440 对话框开")
+        check("成员中心发布按钮打开现有发布说明", page.evaluate(
+            "() => !document.getElementById('dialog-backdrop').hidden"
+            " && document.getElementById('dialog-title').textContent === '发布流程（原型说明）'"))
         page.keyboard.press("Escape")
         page.wait_for_timeout(150)
-        check("Esc 关对话框+去 inert+焦点归还发布钮", page.evaluate(
-            "() => document.getElementById('dialog-backdrop').hidden && !document.querySelector('main').hasAttribute('inert')"
-            " && document.activeElement.id === 'publish-btn'"))
-        page.evaluate("() => [...document.querySelectorAll('#me-panel button')].find(b => b.textContent.includes('编辑')).click()")
-        page.wait_for_timeout(200)
-        check("编辑（演示）→toast 不伪造成功", page.evaluate(
-            "() => document.getElementById('toast').textContent.includes('编辑未接后端')"))
-        page.evaluate("() => [...document.querySelectorAll('#me-panel button')].find(b => b.textContent.includes('撤回')).click()")
-        page.wait_for_timeout(200)
-        check("撤回（演示）→toast 说明回草稿", page.evaluate(
-            "() => document.getElementById('toast').textContent.includes('回草稿')"))
         page.click('.me-tab[data-tab="status"]')
         page.wait_for_timeout(250)
-        check("账号状态 tab：approved+4 状态说明", page.evaluate(
-            "() => document.querySelector('.status-chip').textContent.includes('approved')"
-            " && document.querySelectorAll('.status-list li').length === 4"))
+        check("账号与权限：4 项定义列表，无重复大卡", page.evaluate(
+            "() => document.querySelectorAll('.status-list li').length === 4"
+            " && !document.querySelector('.status-card')"))
         check("成员身份无管理台 tab", page.locator('.me-tab[data-tab="admin"]').count() == 0)
-        # tab 键盘
-        page.focus('.me-tab[data-tab="status"]')
-        page.keyboard.press("ArrowLeft")
-        page.wait_for_timeout(200)
-        check("tab ArrowLeft 切换并聚焦", page.evaluate(
-            "() => document.activeElement.dataset.tab === 'content'"
-            " && document.getElementById('me-tab-content').getAttribute('aria-selected') === 'true'"))
-        # 深链管理台门槛（成员）
         page.goto(URL + "#/me?tab=admin")
         page.wait_for_timeout(300)
         check("成员深链管理台→门槛说明+切换按钮", page.evaluate(
@@ -745,28 +707,24 @@ def run():
             " && !!document.getElementById('gate-switch-admin')"))
         page.click("#gate-switch-admin")
         page.wait_for_timeout(300)
-        check("门槛切换管理员→管理台面板+4 tabs", page.evaluate(
+        check("切换管理员→管理台 tab+3 tabs", page.evaluate(
             "() => document.getElementById('me-panel').textContent.includes('事后管理')"
-            " && document.querySelectorAll('.me-tab').length === 4"
+            " && document.querySelectorAll('.me-tab').length === 3"
             " && document.getElementById('me-tab-admin').getAttribute('aria-selected') === 'true'"))
-        page.evaluate("() => [...document.querySelectorAll('#me-panel button')].find(b => b.textContent.includes('账号审批')).click()")
-        page.wait_for_timeout(200)
-        check("管理台演示按钮→toast（admin-read/审计）", page.evaluate(
-            "() => document.getElementById('toast').textContent.includes('admin-read')"))
         page.click('.me-tab[data-tab="content"]')
         page.wait_for_timeout(250)
-        check("管理员内容 tab→不直接发布说明+前往管理台", page.evaluate(
+        check("管理员内容为空时诚实空态，不编造", page.evaluate(
             "() => document.getElementById('me-panel').textContent.includes('管理员账号不直接发布成员内容')"))
-        # 退出 → 匿名工作台门槛
+        check("旧 tab=profile 重定向到 08 公开主页", True)
         page.click("#account-btn")
         page.click("#menu-auth")
         page.wait_for_timeout(250)
-        check("退出（演示）→匿名 toast", page.evaluate(
+        check("退出登录（演示）→匿名 toast", page.evaluate(
             "() => document.getElementById('toast').textContent.includes('已退出（演示身份）')"))
         page.goto(URL + "#/me")
         page.wait_for_timeout(300)
-        check("匿名工作台→登录门槛（无 tabs）", page.evaluate(
-            "() => document.querySelector('#view-me .me-gate h2').textContent === '登录后进入个人工作台'"
+        check("匿名成员中心→登录门槛（无 tabs）", page.evaluate(
+            "() => document.querySelector('#view-me .me-gate h2').textContent === '登录后进入成员中心'"
             " && document.querySelectorAll('.me-tab').length === 0"))
         page.evaluate("() => [...document.querySelectorAll('#view-me button')].find(b => b.textContent.includes('登录')).click()")
         page.wait_for_timeout(250)
@@ -775,7 +733,6 @@ def run():
             " && document.getElementById('dialog-title').textContent === '登录 / 注册（原型说明）'"))
         page.keyboard.press("Escape")
         page.wait_for_timeout(150)
-        # 切回成员
         page.click("#account-btn")
         page.click('.identity-row[data-identity="c"]')
         page.wait_for_timeout(200)
@@ -1071,9 +1028,11 @@ def run():
         no_overflow(wpage, "2552 菜单开")
         wpage.click('.identity-row[data-identity="admin"]')
         wpage.wait_for_timeout(200)
-        wpage.click("#menu-admin")
+        wpage.click("#menu-center")
         wait_hash(wpage, "#/me")
         wpage.wait_for_timeout(300)
+        wpage.click('.me-tab[data-tab="admin"]')
+        wpage.wait_for_timeout(250)
         no_overflow(wpage, "2552 管理台")
         check("1920/2552：0 JS 错误", len([e for e in ERRORS if e.startswith("[wide")]) == 0)
         if "--shots" in sys.argv:

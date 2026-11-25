@@ -16,7 +16,7 @@
 | 成员作品卡：板子 / 驱动 | `../07-community-explore/index.html#/i/<id>`（社区交流详情） |
 | 成员作品卡：学习路线 | `../08-knowledge-profiles/index.html#/u/c/route/m-starter-route`（完整路线 canonical） |
 | 个人中心：我的主页（获批成员身份） | `../08-knowledge-profiles/index.html#/u/<me>` |
-| 个人中心：个人工作台 | `../07-community-explore/index.html#/me` |
+| 个人中心：成员中心 | `../07-community-explore/index.html#/me` |
 | 个人中心：我的内容 / 账号状态 / 管理台 | `../07-community-explore/index.html#/me?tab=content\|status\|admin` |
 | 个人中心：登录 / 注册、退出（演示） | 原型说明对话框（未连接后端） |
 
@@ -43,10 +43,10 @@
 ## 复跑验证与截图
 
 ```
-python verify.py          # 113 项断言（1440 / 1920 / 2552 / reduced-motion，含同 tab 真实点击与 2550×1307 首屏/底部）
+python verify.py          # 108 项断言（1440 / 1920 / 2552 / reduced-motion，含同 tab 真实点击与 2550×1307 首屏/底部）
 python verify.py --shots  # 断言通过后重生成 12 张交付截图
 ```
 
 `verify-results.json` 由 `verify.py` 本地生成、不入库。需本机 Python + Playwright + Edge。
-- 顶栏右侧依次为「发布内容」「个人工作台」「头像」；发布链 07 #/explore?compose=1。
+- 顶栏右侧依次为「发布内容」「头像」；发布链 07 #/explore?compose=1。
 

@@ -36,9 +36,9 @@
 
   var IDENTITIES = {
     anon: { key: "anon", label: "匿名访客", nickname: "", initial: "", role: "anon" },
-    c: { key: "c", label: "获批成员 · 联调测试C", nickname: "联调测试C", initial: "C", role: "approved", author: "c" },
-    a: { key: "a", label: "获批成员 · 联调测试A", nickname: "联调测试A", initial: "A", role: "approved", author: "a" },
-    admin: { key: "admin", label: "管理员 · 演示", nickname: "演示管理员", initial: "管", role: "admin" }
+    c: { key: "c", label: "成员 · 联调测试C", nickname: "联调测试C", initial: "C", role: "approved", author: "c" },
+    a: { key: "a", label: "成员 · 联调测试A", nickname: "联调测试A", initial: "A", role: "approved", author: "a" },
+    admin: { key: "admin", label: "管理员", nickname: "演示管理员", initial: "管", role: "admin" }
   };
 
   /* 演示身份：只持久化身份键（与 06/08 同一 key），默认匿名；不存任何真实个人资料或会话。 */
@@ -238,7 +238,8 @@
   var state = { identity: readIdentity() };
   var currentView = null;
   var currentDetailId = null;
-  var currentMeTab = "profile";
+  var currentMeTab = "content";
+  var contentFilter = "all";
   var lastExploreHash = null;
   var exploreSnaps = {};          /* explore hash -> { y: 滚动位置, last: 上次查看 id } */
   var lastViewedId = null;
@@ -262,8 +263,8 @@
     }
     if (h.indexOf("#/me") === 0) {
       var msp = new URLSearchParams(h.split("?")[1] || "");
-      var tab = msp.get("tab") || "profile";
-      if (["profile", "content", "status", "admin"].indexOf(tab) === -1) tab = "profile";
+      var tab = msp.get("tab") || "content";
+      if (["profile", "content", "status", "admin"].indexOf(tab) === -1) tab = "content";
       return { view: "me", tab: tab };
     }
     var sp = new URLSearchParams(h.split("?")[1] || "");
@@ -823,32 +824,30 @@
 
   /* ══════════ 个人工作台渲染 ══════════ */
   var ME_TABS = [
-    { key: "profile", label: "我的主页" },
-    { key: "content", label: "我的内容 · 草稿" },
-    { key: "status", label: "账号状态" },
+    { key: "content", label: "内容与草稿" },
+    { key: "status", label: "账号与权限" },
     { key: "admin", label: "管理台" }
   ];
 
   function renderMe(tab) {
+    if (tab !== "content" && tab !== "status" && tab !== "admin") tab = "content";
     currentMeTab = tab;
     var view = $("view-me");
     view.innerHTML = "";
     var c = el("div", "container");
     var head = el("header", "me-head");
-    head.appendChild(el("p", "eyebrow", "个人中心 · 原型演示"));
-    var h1 = el("h1", "", "个人工作台");
+    var h1 = el("h1", "", "成员中心");
     h1.id = "me-title";
     h1.tabIndex = -1;
     head.appendChild(h1);
     var id = IDENTITIES[state.identity];
-    head.appendChild(el("p", "me-sub", "当前演示身份：" + id.label + "（未连接后端；可在右上角头像菜单底部切换）"));
     c.appendChild(head);
 
     if (state.identity === "anon") {
       var gate = el("div", "me-gate");
       gate.appendChild(icon("lock", 30));
-      gate.appendChild(el("h2", "", "登录后进入个人工作台"));
-      gate.appendChild(el("p", "", "正式实现中，获批成员可在这里管理主页、内容草稿与账号状态。本原型未连接账号系统；也可在头像菜单底部切换演示身份体验。"));
+      gate.appendChild(el("h2", "", "登录后进入成员中心"));
+      gate.appendChild(el("p", "", "获批成员可查看内容与草稿、账号权限；本原型未连接账号系统。"));
       var lb = el("button", "btn btn-primary btn-sm", "登录 / 注册（原型说明）");
       lb.type = "button";
       lb.addEventListener("click", function () { openDialog("login"); });
@@ -970,8 +969,8 @@
         return;
       }
       var toolbar = el("div", "me-toolbar");
-      toolbar.appendChild(el("h2", "", "我的内容 · 草稿"));
-      var pub = el("button", "btn btn-primary btn-sm", "发布新内容（演示）");
+      toolbar.appendChild(el("h2", "", "内容与草稿"));
+      var pub = el("button", "btn btn-primary btn-sm", "发布内容");
       pub.type = "button";
       pub.id = "publish-btn";
       pub.appendChild(icon("plus", 14));
@@ -980,59 +979,42 @@
       panel.appendChild(toolbar);
 
       var mine = entries.filter(function (e) { return e.kind === "member" && e.authorKey === id.author; });
-      var s1 = el("section", "me-section");
-      var h31 = el("h3", "", "已发布");
-      h31.appendChild(el("span", "sec-n", mine.length + " 条 · 演示"));
-      s1.appendChild(h31);
-      mine.forEach(function (e) { s1.appendChild(contentRow(e, true)); });
-      panel.appendChild(s1);
+      var published = mine.filter(function (e) { return e.post.status === "published"; });
+      var drafts = mine.filter(function (e) { return e.post.status === "draft"; });
+      var filterBar = el("div", "me-filter");
+      [["all", "全部", mine.length], ["published", "已发布", published.length],
+       ["draft", "草稿", drafts.length]].forEach(function (f) {
+        var b = el("button", "chip" + (contentFilter === f[0] ? " is-active" : ""), f[1]);
+        b.type = "button";
+        b.appendChild(el("span", "chip-n", String(f[2])));
+        b.addEventListener("click", function () { contentFilter = f[0]; renderMe("content"); });
+        filterBar.appendChild(b);
+      });
+      panel.appendChild(filterBar);
 
-      var s2 = el("section", "me-section");
-      var h32 = el("h3", "", "草稿");
-      h32.appendChild(el("span", "sec-n", "0 条"));
-      s2.appendChild(h32);
-      s2.appendChild(el("p", "me-empty", "暂无草稿。正式实现中草稿仅本人可见，可反复编辑；发布即公开，无发布前审核。"));
-      var nd = el("button", "btn-quiet", "新建草稿（演示）");
-      nd.type = "button";
-      nd.appendChild(icon("plus", 13));
-      nd.addEventListener("click", function () { openDialog("publish"); });
-      s2.appendChild(nd);
-      panel.appendChild(s2);
-
-      var s3 = el("section", "me-section");
-      var h33 = el("h3", "", "被隐藏");
-      h33.appendChild(el("span", "sec-n", "0 条"));
-      s3.appendChild(h33);
-      s3.appendChild(el("p", "me-empty", "暂无被隐藏内容。管理员事后隐藏时，这里会显示状态说明与原因。"));
-      panel.appendChild(s3);
-      panel.appendChild(el("p", "me-note", "版本 / 测试状态为原型展示字段，后端白名单当前不接受；正式实现须先变更契约。本原型未连接真实发布接口。"));
-      panel.appendChild(el("p", "route-line", "community/ → #/me · #/me/new/<type>"));
+      var visible = contentFilter === "published" ? published : contentFilter === "draft" ? drafts : mine;
+      if (!visible.length) {
+        panel.appendChild(el("p", "me-empty", contentFilter === "draft" ? "暂无草稿。" : "暂无内容。"));
+      } else {
+        var list = el("div", "me-content-list");
+        visible.forEach(function (e) { list.appendChild(contentRow(e, true)); });
+        panel.appendChild(list);
+      }
     } else if (tab === "status") {
-      var card2 = el("div", "status-card");
-      var chip2 = el("span", "status-chip", state.identity === "admin" ? "approved · 管理员" : "approved · 已获批");
-      card2.appendChild(chip2);
-      card2.appendChild(el("span", "", state.identity === "admin"
-        ? "管理员身份只来自服务端 app_metadata.role，每次调用实时校验本人 approved（演示说明）。"
-        : "可创作、发布、评论、编辑公开资料（演示说明）。"));
-      panel.appendChild(card2);
-      var sec2 = el("section", "me-section");
-      sec2.appendChild(el("h3", "", "账号状态说明"));
+      panel.appendChild(el("h2", "", "账号与权限"));
       var ul2 = el("ul", "status-list");
       [
-        ["pending 待审批", "只看自己的申请状态，可更新申请"],
-        ["rejected 未通过", "可修改后重交"],
-        ["approved 已获批", "可创作、发布、评论"],
-        ["disabled 停用 / deleting 注销中", "只给状态说明"]
+        ["当前身份", id.label],
+        ["审批状态", state.identity === "admin" ? "管理员（演示）" : "已获批（演示）"],
+        ["内容权限", "发布、评论、编辑公开资料（演示）"],
+        ["隐私", "真实姓名/学号仅本人或管理员可见，不在此页展示"]
       ].forEach(function (row) {
         var li = el("li");
         li.appendChild(el("b", "", row[0]));
         li.appendChild(document.createTextNode("：" + row[1]));
         ul2.appendChild(li);
       });
-      sec2.appendChild(ul2);
-      panel.appendChild(sec2);
-      panel.appendChild(el("p", "me-note", "注册用邮箱 + 密码，提交申请后等待管理员批准；忘记密码联系管理员人工重置（无自助找回）。本原型未连接真实 Auth。"));
-      panel.appendChild(el("p", "route-line", "community/ → #/status"));
+      panel.appendChild(ul2);
     } else if (tab === "admin") {
       panel.appendChild(el("h2", "", "管理台 · 事后管理"));
       panel.appendChild(el("p", "me-note", "管理台只做账号审批与事后管理，不做发布前内容审核。"));
@@ -1121,7 +1103,7 @@
       if (active) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     });
-    $("me-link").classList.toggle("is-active", r.view === "me");
+    
   }
 
   function route() {
@@ -1134,6 +1116,11 @@
     showView(r.view);
     updateTopnav(r);
 
+    if (r.view === "me" && r.tab === "profile") {
+      var meId = IDENTITIES[state.identity];
+      if (meId.author) { location.replace(profileUrl(meId.author)); return; }
+      r.tab = "content";
+    }
     if (r.view === "explore") {
       lastExploreHash = buildExploreHash(r);
       renderExplore(r, {});
@@ -1184,9 +1171,8 @@
   }
   function renderMenu() {
     var id = IDENTITIES[state.identity];
-    $("menu-head").textContent = id.label + " · 原型演示";
-    $("menu-admin").hidden = state.identity !== "admin";
-    $("menu-auth").textContent = state.identity === "anon" ? "登录 / 注册" : "退出（演示）";
+    $("menu-head").textContent = id.label;
+    $("menu-auth").textContent = state.identity === "anon" ? "登录 / 注册" : "退出登录（演示）";
     Array.prototype.forEach.call(menu.querySelectorAll(".identity-row"), function (b) {
       var active = b.dataset.identity === state.identity;
       b.classList.toggle("is-active", active);
@@ -1247,11 +1233,6 @@
     }
     closeMenu(false);
     location.href = profileUrl(id.author);
-  });
-  /* 个人工作台始终单独指 07 的 #/me */
-  $("menu-workspace").addEventListener("click", function () {
-    closeMenu(false);
-    location.hash = "#/me";
   });
   $("menu-auth").addEventListener("click", function () {
     if (state.identity === "anon") { openDialog("login"); return; }
@@ -1325,7 +1306,7 @@
     } else if (key === "admin-profile") {
       title = "我的主页";
       nodes.push(iP("当前演示身份是管理员，没有成员公开主页；成员公开主页只属于获批成员。"));
-      nodes.push(iP("在头像菜单底部切换为「获批成员 · 联调测试C / 联调测试A」，即可打开 08 知识库原型里的公开主页。"));
+      nodes.push(iP("在头像菜单底部切换为「成员 · 联调测试C / 联调测试A」，即可打开 08 知识库原型里的公开主页。"));
       nodes.push(iCard("演示提示", ["本原型不连接真实账号系统。", "个人工作台仍在 07 的 #/me。"]));
     } else if (key === "publish") {
       if (state.identity === "anon") {
