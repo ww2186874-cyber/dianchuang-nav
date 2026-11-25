@@ -3,14 +3,14 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档路径 | `docs/contracts/prototype-integration.md` |
-| 版本 | v1.0.0（2026-11-26） |
+| 版本 | v1.0.1（2026-11-26；P1 已接入） |
 | 文档 owner | 唯一社区集成子代理；后续变更同样只由该角色修改，并在第 9 节登记 |
 | 适用范围 | 把 `previews/06`、`07`、`08` 的**信息架构与视觉语言**接入已有真实实现的 `community/` 与 `supabase/` |
 | 不适用范围 | `community/` 之外的正式首页三件套 + `data/links.js`；`previews/**`；`tools/**`；`assets/**`；任何云资源创建/部署 |
 | 上位契约 | [`docs/contracts/member-community.md`](member-community.md)（v1.2.0）。本文只解决「原型 → 真实实现」的映射与排期，**不重新定义**表结构、枚举、RLS、端点与错误码 |
 | 编码约定 | UTF-8 无 BOM；LF；中文全角标点；路径含全角括号时命令一律加引号 |
 
-> **状态声明**：本文是计划与契约，不是完成声明。本轮只建立 Git 基线并写本文档，**未改任何 UI、SQL、Edge 函数**，**未做任何云端写操作**，**未 push**。文中「已实现」均指仓库内确实存在的代码；「未实现」均指仓库内确实不存在的代码。
+> **状态声明**：本文是计划与契约，不是完成声明。v1.0.0 只建立 Git 基线并写本文档；v1.0.1 起 **P1（公开成员主页）已真实接入**（证据见 §5 P1 与 §8.4）。除 P1 之外的其他阶段仍为计划：**未改 SQL、未改 Edge 函数、未做任何云端写操作、未 push**。文中「已实现」均指仓库内确实存在的代码；「未实现」均指仓库内确实不存在的代码。
 
 ---
 
@@ -34,7 +34,7 @@
 
 | 层 | 事实 | 依据 |
 | --- | --- | --- |
-| 社区 SPA | `community/index.html` + `community/assets/community.css` + `community/assets/api.js` + `community/assets/app.js`，hash 路由，资源版本 `?v=5` | 文件存在 |
+| 社区 SPA | `community/index.html` + `community/assets/community.css` + `community/assets/api.js` + `community/assets/app.js`，hash 路由，资源版本 `?v=6` | 文件存在 |
 | 公开配置 | `community/config.js` 仅含 Supabase Project URL 与 `sb_publishable_…` 公开 key（46 字符），无其他秘密 | 本次扫描 |
 | 第三方依赖 | `community/vendor/supabase-js-2.119.2.min.js` + MIT 许可 + `SHA256SUMS.txt`；不走 CDN、无 npm | vendor 文件 |
 | 数据库 | `supabase/migrations/0001–0014`：7 表 + RLS + 列权限 + 配额函数 + 0013 账号事务 RPC + 0014 内容工作流 RPC | 迁移文件 |
@@ -161,25 +161,29 @@
 
 - 每阶段只动「允许改动」列出的路径；`supabase/**`、`previews/**`、`data/links.js`、根三件套、`assets/**`、`tools/**` 默认禁止。
 - 每阶段一个中文小 commit，提交前跑该阶段验收命令；失败不提交。
-- 改 `community/assets/*` 或 `community/index.html` 时，`?v=5` 必须**五处同步**升到同一新值（css、vendor、config、api、app），并同步改 `community/tests/static_checks.py` 中硬编码 `?v=5` 的 B13/K12 两条断言（根正式 `?v=27` 不动）。
+- 改 `community/assets/*` 或 `community/index.html` 时，`?v` 必须**五处同步**升到同一新值（css、vendor、config、api、app；当前 `?v=6`），并同步改 `community/tests/static_checks.py` 中硬编码的 B13/K12 版本断言（根正式 `?v=27` 不动）。
 - 回退点统一是「`git revert` 该阶段单个 commit」；不额外保留目录/zip 备份。
 - 原型截图与 `previews/*/verify.py` 断言**不迁移**到 `community/`，它们是原型自测口径。
 
-### P1（推荐的第一实现块）· 公开成员主页接入真实数据
+### P1（已完成）· 公开成员主页接入真实数据
 
 | 项 | 内容 |
 | --- | --- |
+| 状态 | **已接入真实数据**（2026-11-26，commit `81f7ac0`）；`community` 资源 `?v=6` |
 | 目标 | 把 `community/#/u/<user_id>` 从「纯文本行」升级为 07/08 的公开主页结构：头部（首字母头像占位 + 昵称 + 方向）、简介、公开作品主页链接、公开作品列表；**不含 tabs** |
-| 为什么选它 | ① 数据与权限 100% 落在**现有**查询内（`getPublicProfile` + `listPublished({authorId})`），不需要迁移、RPC、OSS 或新 Edge；② 匿名即可端到端验证（A/C 已获批），不依赖任何未保留的测试密码；③ 它是 06/07/08 三处共同的落点链接目标，先修它能让后续页面都有正确归属；④ 体量小，能一次性检验「前端改动 → 静态检查 → 真实浏览器」整条工作流 |
+| 为什么选它 | ① 数据与权限 100% 落在**现有**查询内（`getPublicProfile` + `listPublished({authorId})`），不需要迁移、RPC、OSS 或新 Edge；② 匿名即可端到端验证（无需测试密码）；③ 它是 06/07/08 三处共同的落点链接目标，先修它能让后续页面都有正确归属；④ 体量小，能一次性检验「前端改动 → 静态检查 → 真实浏览器」整条工作流 |
+| 实际范围 | 开放头部（首字母头像占位 + 昵称 + 已获批 + 方向 + 简介 + 公开作品主页）+ 公开作品列表（类型 / 精选 / 真实发布时间 / 摘要，标题进现有 `#/p/<post_id>`）；字段缺省整块不渲染；无作品给诚实空态；不可访问统一措辞（不区分不存在 / 未获批 / 已停用）。**未做** tabs、头像上传、评论、详情视觉 |
 | 允许改动 | `community/assets/app.js`（仅 `renderUser` 及新增的渲染辅助函数）；`community/assets/community.css`（新增 class，不改已有 `:root` 变量语义）；`community/index.html`（仅 `?v` 与必要的静态说明）；`community/tests/static_checks.py`（版本断言同步 + 新增「公开主页无私密字段」断言）；`community/tests/browser_stub_probe.mjs`（新增主页用例）；`community/README.md`（§2 路由与 §5 自测数字同步） |
 | 禁止改动 | `supabase/**`、`previews/**`、`data/links.js`、`index.html`、`assets/**`、`tools/**`、`docs/contracts/member-community.md` |
-| 依赖 | 无后端依赖。验收需要用户提供/确认 **1 个 approved 账号的公开 `user_id`**（或用户自己打开对应链接）；不需要密码、不需要真实姓名或学号 |
-| 验收命令 | `python "community\tests\static_checks.py"`（全过，断言总数随新增项增加）；`node "community\tests\browser_stub_probe.mjs"`（需先起 `python -m http.server 8123 --bind 127.0.0.1` 与 Edge CDP 9222，见 `community/README.md` §5）；真实浏览器匿名打开 `http://127.0.0.1:8123/community/#/u/<user_id>` |
-| 人工核对 | 1440 与 360 无横向溢出；昵称/方向/简介/主页链接/作品列表来自真实数据；**不出现**真名、学号、邮箱、申请备注、联系方式；不存在的 id 走空态；`prefers-reduced-motion` 下动效降级、焦点可见 |
-| 回退 | `git revert <P1 commit>` |
-| commit | 「社区公开成员主页接入真实数据」 |
+| 依赖 | 无后端依赖。验收用匿名可公开访问的 approved 账号 `user_id`（不需要密码、不需要真实姓名或学号） |
+| 验收命令 | `python "community\tests\static_checks.py"`（**87/87 通过**）；`node "community\tests\browser_stub_probe.mjs"`（**69 项全过**，需先起 `python -m http.server 8123 --bind 127.0.0.1` 与 Edge CDP 9222，见 `community/README.md` §5）；真实浏览器匿名打开 `http://127.0.0.1:8123/community/#/u/<user_id>` |
+| 人工核对 | 1440 与 2550 无横向溢出（另测 360）；昵称/方向/简介/主页链接/作品列表来自真实数据；**不出现**真名、学号、邮箱、申请备注、联系方式；不存在的 id 走统一不可用；`prefers-reduced-motion` 下动效降级、焦点可见 |
+| 验收结果 | 静态 87/87；stub 69 项（含 21 项公开主页）；匿名 E2E 18 项 + 作品→详情点击链 5 项，均 console/exception 为空、无 4xx；详见 §8.4 |
+| 未验证 | `pending`/`rejected`/`disabled` 的本人视角（需真实账号登录）；≤900px 未设计；HTTPS/Pages 未部署；作品数超 20 的分页未做（列表上限 20，超限显示「最近 20 篇」） |
+| 回退 | `git revert 81f7ac0` |
+| commit | 「接入公开成员主页真实数据」 |
 
-> 备选第一块（未采用）：直接把 `#/explore` 列表接真实数据。理由是它更接近 07 主体，但按现有证据推断 dev 中没有已发布内容（E-07 只证明未调用真实发布业务，未做内容计数），端到端验收会退化成「只能验空态」，因此放到 P2，等 P1 打通工作流且至少有一条真实发布后再做。
+> 备选第一块（未采用）：直接把 `#/explore` 列表接真实数据。理由是它更接近 07 主体，但当时按 E-07 推断 dev 中没有已发布内容（E-07 只证明未调用真实发布业务），端到端验收可能退化成「只能验空态」，因此放到 P2。**P1 实测修正了该推断**：匿名可见的 approved 账号中已有真实已发布内容（详见 §8.4），P2 可直接用真实数据验收。
 
 ### P2 · 社区探索列表与卡片
 
@@ -187,7 +191,7 @@
 | --- | --- |
 | 目标 | 新增 `community/#/explore`：分类筛选、搜索、推荐/最新、换一批、卡片封面（代码/文字）、精选交错；列表顺序与滚动在详情往返后保持 |
 | 允许改动 | `community/assets/app.js`（新增 explore 路由与渲染、导航项）、`community/assets/community.css`、`community/index.html`（`?v`）、`community/tests/**`、`community/README.md` |
-| 依赖 | 至少 1 条真实 `published` 帖子（由用户登录后发布，或接受只用 stub + 空态验收）；若采用评论数，先按 §3 第 6 项在契约 §12.3 登记 `comments(count)` 查询形状（**只改文档，不改 SQL**） |
+| 依赖 | dev 已有匿名可见的真实 `published` 内容（P1 实测，见 §8.4），可直接验收列表与卡片；新增发布仍需用户登录。若采用评论数，先按 §3 第 6 项在契约 §12.3 登记 `comments(count)` 查询形状（**只改文档，不改 SQL**） |
 | 验收命令 | 同 P1 的静态检查与 stub 探针；真实浏览器：`#/explore` 空态、有内容时的筛选/搜索/换一批、点击进详情再返回（顺序/筛选/滚动不变）；`pending` 登录态下列表为空且有说明 |
 | 回退 | `git revert <P2 commit>` |
 | commit | 「社区探索列表接入真实数据与卡片封面」 |
@@ -275,7 +279,7 @@
 | 7.3 | 附件/OSS 排期（封面图、头像、下载） | 未实现 | 用户 | 需 OSS 桶、RAM、预算、CSP 变更；本轮不购买、不部署 |
 | 7.4 | 是否采用 `comments(count)` 评论数 | 未使用 | 用户（低成本） | 只改前端查询 + 契约 §12.3 登记；不影响表结构 |
 | 7.5 | 「推荐」数据量增大后的服务端支持 | 前端 seed 排序 | 用户（可延后） | 内容少时无需处理；超过单页上限才需要方案 |
-| 7.6 | 验收数据 | 据现有证据推断 dev 无已发布内容（未做真实计数）；测试密码未保留 | 用户 | 需提供 1–2 个 approved 公开 `user_id`，并在 P2 前至少发布 1 条真实内容；成员流程验收需用户自己登录 |
+| 7.6 | 验收数据 | P1 实测：匿名可见 4 个 approved 账号，其中 1 个有 4 篇已发布内容（未记录任何昵称/邮箱）；测试密码未保留 | 用户 | 公开主页可用匿名验收；成员中心/评论等写路径需用户自己登录验收 |
 | 7.7 | 云资源 | 唯一 dev 项目已存在 | 用户 | 本轮不需要新建项目或桶；任何购买/部署须用户明确批准 |
 | 7.8 | 正式首页入口时机 | 契约阶段 7 | 用户 | 需社区验收通过 + 完整首页回归 + `?v` 升版 |
 | 7.9 | 06/07/08 原型去留 | 用户已确认暂时定稿 | 用户 | 本轮不动；真实页面稳定后再决定是否归档 |
@@ -285,18 +289,18 @@
 
 ## 8. 本轮自测记录与已知风险
 
-### 8.1 实际执行的命令与结果（2026-11-26）
+### 8.1 v1.0.0 基线轮：实际执行的命令与结果（2026-11-26）
 
 | 命令 | 结果 |
 | --- | --- |
-| `python "community\tests\static_checks.py"` | 合计 81 项、通过 81、失败 0，退出码 0 |
+| `python "community\tests\static_checks.py"` | 合计 81 项、通过 81、失败 0，退出码 0（基线轮口径；P1 轮为 87/87，见 §8.4） |
 | `python "supabase\functions\tests\static_checks.py"` | PASS（15 个生产 TS 文件 + 0013/003/manual + tests），退出码 0 |
 | `python "supabase\manual\edge\static_checks.py"` | 7 个单文件 bundle 与生产源一致，静态检查通过，退出码 0 |
 | `node --experimental-strip-types "supabase\functions\tests\run_pure_cases.ts"` | PASS（策略/校验/错误码/CORS 纯用例），退出码 0 |
 | `node "supabase\manual\edge\node_load_check.mjs"` | 7 个 bundle 可加载且 CORS 预检通过，退出码 0 |
 | vendor 校验 | `SHA256SUMS.txt` 两条与本地文件一致（本次修正了许可哈希少一位的问题）；许可为完整 MIT 文本，21 行 1065 字节 |
 
-**未执行**（不要当成已通过）：`community/tests/browser_stub_probe.mjs` 与其余浏览器探针（需要本机 Edge CDP 9222 与 `127.0.0.1:8123` 静态服务）；`previews/*/verify.py`（本轮未改原型）；任何真实云端业务调用；`supabase/tests/002` 的数据库行为测试（本机无 PostgreSQL）。
+**基线轮未执行**（不要当成已通过）：浏览器探针（需要本机 Edge CDP 9222 与 `127.0.0.1:8123` 静态服务；**P1 轮已执行**，见 §8.4）；`previews/*/verify.py`（未改原型）；任何真实云端业务调用；`supabase/tests/002` 的数据库行为测试（本机无 PostgreSQL）。
 
 ### 8.2 敏感信息检查结论（不列具体值）
 
@@ -313,6 +317,22 @@
 4. **真实业务仍未验收**：E-07 只证明 SQL/目录/部署/CORS；发布、评论、编辑、管理从未真实调用，P2 起的验收都要以真实调用为准。
 5. **契约文档 `member-community.md` 阶段 3（§17）规划了 16 个函数**，实际只有 7 个；引用函数清单时以本文 §1.1 为准。
 
+### 8.4 P1 公开主页接入轮（2026-11-26，commit `81f7ac0`）
+
+只记录可公开的实施证据，不含任何昵称、邮箱、姓名、学号、签名 URL 或密钥。
+
+| 项 | 结果 |
+| --- | --- |
+| 代码范围 | `community/assets/app.js`、`community/assets/community.css`、`community/index.html`、`community/tests/static_checks.py`、`community/tests/browser_stub_probe.mjs`、`community/README.md`（6 个文件，+181/−36） |
+| 资源版本 | `community` 资源 `?v=6`（css / vendor / config / api / app 五处同步），根正式页 `?v=27` 未动 |
+| 静态检查 | `python "community\tests\static_checks.py"` → **87/87 通过**，exit 0（新增 L1–L6 公开主页断言；B13/K12 版本断言同步） |
+| stub 探针 | `node "community\tests\browser_stub_probe.mjs"` → **69 项断言全过**，console 0、exception 0，exit 0（含 21 项公开主页：开放头部/方向/简介/链接/作品计数与精选/隐藏与草稿不出现/点作品进详情/后退回主页/空态/统一不可用/长昵称与长简介在 1440·2550·360 无溢出） |
+| 匿名 E2E | 18 项全过：匿名 REST 可读 approved 资料；4 个 approved 账户逐个核对「字段存在性 = 渲染结果」「作品数 = API 计数」（其中 1 个账户 4 篇真实已发布内容，DOM 4/4 一致）；1440 与 2550 无横向溢出；不存在的 id 走统一不可用且卡片满宽；console/exception/4xx 全空 |
+| 作品→详情点击链 | 5 项全过：定位有内容账户 → 列表条数一致 → 点击标题进入 `#/p/<post_id>` → 详情渲染成功 → 后退回到公开主页；无 console/exception/4xx |
+| 验收环境 | `python -m http.server 8123 --bind 127.0.0.1`（既有本地静态服务） + headless Edge（CDP 9222）；**未登录、无演示身份**；未使用 HTTPS/Pages（本轮未部署） |
+| 过程修正 | ① 首轮 E2E 的 1 条 401 经定位为上一轮 stub 探针遗留的假会话被刷新，改为导航前用 CDP 清站点存储后 4xx 归零（测试卫生，非产品代码）；② 不可用/错误态复用 `.loading` 容器导致卡片被挤窄，已在本块修复；③ 空态样式收紧到 `.member-works` 作用域，未影响其他页面 `.empty` |
+| 未验证 | `pending`/`rejected`/`disabled` 的本人视角（需真实账号登录，「本人自查」提示分支未在真实环境触发）；≤900px 的移动端设计（仅测 360 不溢出）；HTTPS/Pages 未部署；作品数超 20 的分页未做；`#/p` 详情视觉与评论属 P3 未动 |
+
 ---
 
 ## 9. 变更记录
@@ -320,5 +340,6 @@
 | 版本 | 日期 | 作者 | 变更 |
 | --- | --- | --- | --- |
 | v1.0.0 | 2026-11-26 | 唯一社区集成子代理 | 初版：建立真实实现现状事实、页面/路由映射、数据差异分类、推荐与浏览落地口径、P1–P6 分阶段计划（含允许路径/依赖/验收/回退/commit 边界）、视觉可变范围、未决事项与本轮自测记录 |
+| v1.0.1 | 2026-11-26 | 唯一社区集成子代理 | 记录 P1 落地：§5 P1 标记为已接入并补状态/实际范围/验收结果/未验证；§8.1 标注为基线轮口径；新增 §8.4 P1 公开主页接入轮证据（commit `81f7ac0`、`?v=6`、静态 87/87、stub 69 项、匿名 E2E 18+5 项、未验证项）；按实测修正「dev 无已发布内容」的旧推断（§5 P2 依赖、§7.6、§1.1 与 §5 的 `?v` 版本号同步为 6）。只记录公开可复现证据，不含昵称/邮箱/姓名/学号/签名 URL/密钥 |
 
 后续变更规则：只有唯一社区集成子代理（或经 lead 明确指派的代理）可以修改本文；每次变更必须新增一行记录，并在改动处标注受影响章节。
