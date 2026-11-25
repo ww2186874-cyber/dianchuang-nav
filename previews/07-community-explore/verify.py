@@ -221,7 +221,7 @@ def run():
         # —— 结构：居中单列开放内容流，无右辅栏、无三栏工作台 ——
         wrap = page.evaluate(
             "() => {const w = document.querySelector('.explore-wrap').getBoundingClientRect();"
-            " return {w: w.width, left: w.left, right: 1440 - w.right,"
+            " return {w: w.width, left: w.left, right: document.body.clientWidth - w.right,"
             " title: parseFloat(getComputedStyle(document.getElementById('explore-title')).fontSize),"
             " feedTitle: parseFloat(getComputedStyle(document.querySelector('.feed-title')).fontSize)};}"
         )
@@ -975,7 +975,7 @@ def run():
             "() => {const c = document.querySelector('.explore-wrap').getBoundingClientRect();"
             " const k = document.querySelector('.container').getBoundingClientRect();"
             " return {iw: innerWidth, dpr: devicePixelRatio, sw: document.documentElement.scrollWidth,"
-            " w: c.width, left: c.left, right: innerWidth - c.right, container: k.width,"
+            " w: c.width, left: c.left, right: document.body.clientWidth - c.right, container: k.width,"
             " title: parseFloat(getComputedStyle(document.getElementById('explore-title')).fontSize),"
             " feedTitle: parseFloat(getComputedStyle(document.querySelector('.feed-title')).fontSize)};}"
         )
@@ -996,7 +996,7 @@ def run():
             "() => {const c = document.querySelector('.explore-wrap').getBoundingClientRect();"
             " const k = document.querySelector('.container').getBoundingClientRect();"
             " return {iw: innerWidth, dpr: devicePixelRatio, sw: document.documentElement.scrollWidth,"
-            " w: c.width, left: c.left, right: innerWidth - c.right, container: k.width,"
+            " w: c.width, left: c.left, right: document.body.clientWidth - c.right, container: k.width,"
             " title: parseFloat(getComputedStyle(document.getElementById('explore-title')).fontSize),"
             " feedTitle: parseFloat(getComputedStyle(document.querySelector('.feed-title')).fontSize)};}"
         )

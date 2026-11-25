@@ -1094,7 +1094,7 @@ def run():
             " const card = document.querySelector('.route-card').getBoundingClientRect();"
             " const k = document.querySelector('.container').getBoundingClientRect();"
             " return {iw: innerWidth, dpr: devicePixelRatio, sw: document.documentElement.scrollWidth,"
-            " w: c.width, left: c.left, right: innerWidth - c.right, card: card.width,"
+            " w: c.width, left: c.left, right: document.body.clientWidth - c.right, card: card.width,"
             " container: k.width, title: parseFloat(getComputedStyle(document.getElementById('wiki-title')).fontSize),"
             " rcTitle: parseFloat(getComputedStyle(document.querySelector('.rc-title')).fontSize)};}"
         )
@@ -1116,7 +1116,7 @@ def run():
             " const card = document.querySelector('.route-card').getBoundingClientRect();"
             " const k = document.querySelector('.container').getBoundingClientRect();"
             " return {iw: innerWidth, dpr: devicePixelRatio, sw: document.documentElement.scrollWidth,"
-            " w: c.width, left: c.left, right: innerWidth - c.right, card: card.width,"
+            " w: c.width, left: c.left, right: document.body.clientWidth - c.right, card: card.width,"
             " container: k.width, title: parseFloat(getComputedStyle(document.getElementById('wiki-title')).fontSize),"
             " rcTitle: parseFloat(getComputedStyle(document.querySelector('.rc-title')).fontSize)};}"
         )

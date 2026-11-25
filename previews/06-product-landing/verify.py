@@ -596,6 +596,42 @@ def run():
             check(f"{vw}：06/07/08 顶栏 logo/nav/账号 bounding boxes 不跳（≤1px）", same,
                   rows)
 
+        # —— 同一 tab 真实点击切换：06→07→06→08→06，滚动条补偿必须一致 ——
+        nav_ctx = browser.new_context(viewport={"width": 2550, "height": 1307})
+        np = nav_ctx.new_page()
+        np.goto(URL)
+        np.wait_for_timeout(900)
+        nav_rows = []
+
+        def nav_snap(name):
+            nav_rows.append(np.evaluate(
+                "(name) => {const r = e => {const b=e.getBoundingClientRect();"
+                " return [b.left,b.top,b.width,b.height];};"
+                " return {name, clientWidth:document.documentElement.clientWidth,"
+                " bodyClient:document.body.clientWidth,"
+                " gutter:getComputedStyle(document.documentElement).scrollbarGutter,"
+                " logo:r(document.querySelector('.brand')), nav:r(document.querySelector('.topnav')),"
+                " work:r(document.getElementById('me-link')), avatar:r(document.getElementById('account-btn'))};}", name
+            ))
+
+        nav_snap("06")
+        for sel, name in [('.topnav a[data-nav=explore]', '07'), ('.brand', '06b'),
+                          ('.topnav a[data-nav=wiki]', '08'), ('.brand', '06c')]:
+            np.click(sel)
+            np.wait_for_load_state("domcontentloaded")
+            np.wait_for_timeout(900)
+            nav_snap(name)
+        check("同一 tab 真实点击 06→07→06→08→06：字体加载后控件不跳（≤1px）",
+              all(all(abs(a - b) <= 1 for a, b in zip(nav_rows[0][k], row[k]))
+                  for row in nav_rows[1:] for k in ("logo", "nav", "work", "avatar")),
+              nav_rows)
+        check("同一 tab 切换：body client 宽度与 scrollbar-gutter 补偿一致",
+              len({r["bodyClient"] for r in nav_rows}) == 1
+              and all(r["gutter"] == "stable" for r in nav_rows), nav_rows)
+        check("同一 tab 切换：无横向溢出", np.evaluate(
+            "() => document.documentElement.scrollWidth <= innerWidth"))
+        nav_ctx.close()
+
         check("全程 0 真实下载", len(DOWNLOADS) == 0, DOWNLOADS)
         check("0 JS 错误（桌面全程含 07 导航）", len(ERRORS) == 0, ERRORS)
         ctx.close()
