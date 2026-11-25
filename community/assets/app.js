@@ -24,6 +24,7 @@
     pending: "待审批", approved: "已获批", rejected: "已拒绝",
     disabled: "已停用", deleting: "注销中"
   };
+  var POST_STATUS_LABEL = { published: "已发布", draft: "草稿", hidden: "已隐藏" };
 
   var state = {
     session: null, user: null, profile: null, route: "/", routeParams: {},
@@ -37,6 +38,16 @@
 
   var CONTENT_TYPES = ["board", "driver", "route", "site"];
   var TYPE_LABEL = { board: "板卡 / 硬件", driver: "驱动 / 固件", route: "学习路线", site: "好网站" };
+
+  /* 社区探索只覆盖后端真实存在的两类「项目型」内容；学习路线/站点/官方资料归知识库（契约 §2/§3）。
+   * 不设 devlog/discussion 分类：后端枚举里没有这两个类型，前端不造空分类也不混入演示数据。 */
+  var EXPLORE_TYPES = ["board", "driver"];
+  var EXPLORE_LIMIT = 50;              /* 契约公开列表上限 ≤50 */
+  var exploreCache = { rows: null, full: false, error: null, inflight: null };
+  var exploreSeed = 1;                 /* 「换一批」只在点击时 +1；只存内存，前端不写 storage */
+  var exploreScroll = { hash: "", y: 0 };
+  var explorePrevHash = "";
+  var exploreLastViewed = "";
 
   /* ══════════ 安全 DOM 助手（禁止 innerHTML） ══════════ */
   function hasOwn(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -227,28 +238,101 @@
     return !!(state.user && state.user.app_metadata && state.user.app_metadata.role === "admin");
   }
 
+  function navItem(href, label, active, cls, title) {
+    var a = el("a", { href: href, class: cls || null, title: title || null }, label);
+    if (active) a.setAttribute("aria-current", "page");
+    return a;
+  }
+
+  /* 真实头像菜单：身份只来自真实会话；未登录为访客菜单，不提供任何演示身份切换。 */
+  function avatarMenu(onLogout) {
+    var nick = state.profile && state.profile.nickname ? String(state.profile.nickname).trim() : "";
+    var initial = nick ? nick.charAt(0).toUpperCase() : (state.session ? "我" : "访");
+    var btn = el("button", {
+      class: "nav-avatar", type: "button", "aria-haspopup": "true", "aria-expanded": "false",
+      "aria-controls": "nav-account-menu", "aria-label": state.session ? "账号菜单" : "访客菜单"
+    }, initial);
+    var menu = el("div", { class: "nav-menu", id: "nav-account-menu", role: "menu", hidden: true });
+    var entries = [];
+    if (!state.session) {
+      entries.push({ label: "登录", href: "#/login" });
+      entries.push({ label: "注册并申请", href: "#/register" });
+      entries.push({ sep: true });
+      entries.push({ label: "浏览公开内容", href: "#/explore" });
+    } else {
+      entries.push({ label: "我的主页", href: "#/u/" + encodeURIComponent(state.user.id) });
+      entries.push({ label: "成员中心", href: "#/me" });
+      if (isAdminHint()) entries.push({ label: "管理", href: "#/admin" });
+      entries.push({ sep: true });
+      entries.push({ label: "退出", run: onLogout });
+    }
+    entries.forEach(function (it) {
+      if (it.sep) { menu.appendChild(el("div", { class: "nav-menu-sep", role: "separator" })); return; }
+      if (it.run) {
+        menu.appendChild(el("button", { class: "nav-menu-item", type: "button", role: "menuitem", onclick: function () { close(false); it.run(); } }, it.label));
+      } else {
+        menu.appendChild(el("a", { class: "nav-menu-item", role: "menuitem", href: it.href, onclick: function () { close(false); } }, it.label));
+      }
+    });
+    var wrap = el("div", { class: "nav-account" }, [btn, menu]);
+
+    function focusables() { return Array.prototype.slice.call(menu.querySelectorAll(".nav-menu-item")); }
+    function open() {
+      menu.hidden = false;
+      btn.setAttribute("aria-expanded", "true");
+      document.addEventListener("click", onDocClick, true);
+      document.addEventListener("keydown", onKey);
+      var first = focusables()[0];
+      if (first) { try { first.focus({ preventScroll: true }); } catch (_) { first.focus(); } }
+    }
+    function close(restoreFocus) {
+      if (menu.hidden) return;
+      menu.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+      document.removeEventListener("click", onDocClick, true);
+      document.removeEventListener("keydown", onKey);
+      if (restoreFocus) { try { btn.focus({ preventScroll: true }); } catch (_) { btn.focus(); } }
+    }
+    function onDocClick(ev) { if (!wrap.contains(ev.target)) close(false); }
+    function onKey(ev) {
+      if (ev.key === "Escape") { ev.preventDefault(); close(true); return; }
+      if (ev.key === "Tab") { close(false); return; }
+      if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+      ev.preventDefault();
+      var list = focusables();
+      if (!list.length) return;
+      var i = list.indexOf(document.activeElement);
+      var next = ev.key === "ArrowDown" ? (i + 1) % list.length : (i - 1 + list.length) % list.length;
+      list[next].focus();
+    }
+    btn.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      if (menu.hidden) open(); else close(true);
+    });
+    return wrap;
+  }
+
   function renderNav() {
     clear(navEl);
+    navEl.appendChild(navItem("#/", "首页", state.route === "/"));
+    navEl.appendChild(navItem("#/explore", "社区探索", state.route === "/explore"));
+    navEl.appendChild(navItem("#/wiki", "知识库", state.route === "/wiki" || state.route === "/k"));
+    navEl.appendChild(el("a", { class: "btn btn-primary btn-sm nav-publish", href: "#/me/new/board" }, "发布内容"));
+    navEl.appendChild(avatarMenu(doLogout));
+  }
+
+  /* 成员中心分栏：内容与草稿 / 账号与权限 / 管理台（仅管理员）；深链仍是真实路由 */
+  function meTabs(active) {
     var items = [
-      { route: "/", label: "入口" },
-      { route: "/featured", label: "社区精选" },
-      { route: "/browse", label: "浏览", href: "#/browse/board" }
+      { key: "content", label: "内容与草稿", href: "#/me" },
+      { key: "account", label: "账号与权限", href: "#/status" }
     ];
-    if (!state.session) {
-      items.push({ route: "/login", label: "登录" }, { route: "/register", label: "注册" });
-    } else {
-      items.push({ route: "/me", label: "我的内容" }, { route: "/status", label: "我的状态" });
-      if (isAdminHint()) items.push({ route: "/admin", label: "管理" });
-    }
-    items.forEach(function (it) {
-      var a = el("a", { href: it.href || ("#" + it.route) }, it.label);
-      var current = state.route === it.route || (it.route === "/me" && state.route.indexOf("/me") === 0);
-      if (current) a.setAttribute("aria-current", "page");
-      navEl.appendChild(a);
-    });
-    if (state.session) {
-      navEl.appendChild(el("button", { class: "nav-logout", type: "button", onclick: doLogout }, "退出"));
-    }
+    if (isAdminHint()) items.push({ key: "admin", label: "管理台", href: "#/admin" });
+    return el("nav", { class: "mc-tabs", "aria-label": "成员中心" }, items.map(function (it) {
+      var a = el("a", { class: "mc-tab", href: it.href }, it.label);
+      if (it.key === active) a.setAttribute("aria-current", "page");
+      return a;
+    }));
   }
 
   async function doLogout() {
@@ -264,18 +348,43 @@
   }
 
   function parseRoute() {
-    var h = location.hash.replace(/^#/, "");
+    var raw = location.hash.replace(/^#/, "");
     state.routeParams = {};
-    if (!h || h === "/") return "/";
-    h = h.split("?")[0];
+    if (!raw || raw === "/") return "/";
+    var qs = raw.split("?")[1] || "";
+    var h = raw.split("?")[0];
     if (h.charAt(0) !== "/") h = "/" + h;
     var seg = h.split("/").filter(function (s) { return s.length; });
     var base = "/" + (seg[0] || "");
-    if (seg[0] === "browse") {
-      state.routeParams.type = CONTENT_TYPES.indexOf(seg[1]) >= 0 ? seg[1] : "board";
-      return "/browse";
+    if (seg[0] === "explore") {
+      var sp = new URLSearchParams(qs);
+      var cat = sp.get("cat") || "";
+      state.routeParams.cat = EXPLORE_TYPES.indexOf(cat) >= 0 ? cat : "";
+      state.routeParams.view = sp.get("view") === "latest" ? "latest" : "recommended";
+      state.routeParams.q = sp.get("q") || "";
+      return "/explore";
+    }
+    /* 旧链接兼容：#/browse/<type> 与 #/featured 统一进探索页，不保留第二套浏览 UI */
+    if (seg[0] === "browse" || seg[0] === "featured") {
+      state.routeParams.cat = EXPLORE_TYPES.indexOf(seg[1]) >= 0 ? seg[1] : "";
+      state.routeParams.view = "recommended";
+      state.routeParams.q = "";
+      state.routeParams.legacy = exploreHash(state.routeParams);
+      return "/explore";
     }
     if (seg[0] === "p" && seg[1]) { state.routeParams.id = seg[1]; return "/p"; }
+    if (seg[0] === "k" && seg[1]) {
+      try { state.routeParams.id = decodeURIComponent(seg[1]); } catch (_) { state.routeParams.id = seg[1]; }
+      return "/k";
+    }
+    if (seg[0] === "wiki") {
+      var wsp = new URLSearchParams(qs);
+      var wtab = wsp.get("tab") || "routes";
+      if (WIKI_TABS.map(function (t) { return t.key; }).indexOf(wtab) < 0) wtab = "routes";
+      state.routeParams.tab = wtab;
+      state.routeParams.q = wsp.get("q") || "";
+      return "/wiki";
+    }
     if (seg[0] === "u" && seg[1]) { state.routeParams.id = seg[1]; return "/u"; }
     if (seg[0] === "me") {
       if (seg[1] === "new" && CONTENT_TYPES.indexOf(seg[2]) >= 0) { state.routeParams.type = seg[2]; return "/me/new"; }
@@ -283,7 +392,7 @@
       if (seg[1] === "profile") return "/me/profile";
       return "/me";
     }
-    if (["/login", "/register", "/status", "/admin", "/featured"].indexOf(base) >= 0) return base;
+    if (["/login", "/register", "/status", "/admin"].indexOf(base) >= 0) return base;
     return "/";
   }
 
@@ -294,16 +403,27 @@
   }
 
   var ROUTE_TITLE = {
-    "/": "入口", "/login": "登录", "/register": "注册并申请", "/status": "我的状态", "/admin": "管理",
-    "/featured": "社区精选", "/browse": "浏览", "/p": "内容详情", "/u": "成员主页",
-    "/me": "我的内容", "/me/new": "新建内容", "/me/edit": "编辑内容", "/me/profile": "我的资料"
+    "/": "首页", "/login": "登录", "/register": "注册并申请", "/status": "我的状态", "/admin": "管理",
+    "/explore": "社区探索", "/wiki": "知识库", "/k": "资料详情", "/p": "内容详情", "/u": "成员主页",
+    "/me": "成员中心", "/me/new": "新建内容", "/me/edit": "编辑内容", "/me/profile": "我的资料"
   };
 
   function onRoute() {
+    /* 离开探索页前记录滚动位置，返回时还原（只存内存） */
+    if (explorePrevHash.indexOf("#/explore") === 0 && location.hash !== explorePrevHash) {
+      exploreScroll = { hash: explorePrevHash, y: window.scrollY };
+    }
+    explorePrevHash = location.hash;
     state.route = parseRoute();
+    if (state.routeParams.legacy) {
+      history.replaceState(null, "", state.routeParams.legacy);
+      explorePrevHash = location.hash;
+      state.routeParams.legacy = "";
+    }
     if (state.route !== "/admin") clearAdminDetailCache();
     renderNav();
-    document.title = "电创导航 · 成员社区 · " + (ROUTE_TITLE[state.route] || "入口");
+    mainEl.classList.toggle("is-wide", state.route === "/" || state.route === "/explore" || state.route === "/wiki" || state.route === "/k");
+    document.title = "电创导航 · 成员社区 · " + (ROUTE_TITLE[state.route] || "首页");
     clear(viewEl);
     state.registerError = null;
     switch (state.route) {
@@ -311,60 +431,61 @@
       case "/register": renderRegister(); break;
       case "/status": renderStatus(); break;
       case "/admin": renderAdmin(); break;
-      case "/featured": renderFeatured(); break;
-      case "/browse": renderBrowse(); break;
+      case "/explore": renderExplore(); break;
+      case "/wiki": renderWiki(); break;
+      case "/k": renderWikiDoc(); break;
       case "/p": renderPost(); break;
       case "/u": renderUser(); break;
       case "/me": renderMe(); break;
       case "/me/new": renderMeNew(); break;
       case "/me/edit": renderMeEdit(); break;
       case "/me/profile": renderProfileEdit(); break;
-      default: renderEntry(); break;
+      default: renderHome(); break;
     }
   }
 
-  /* ══════════ 视图：入口 ══════════ */
-  async function renderEntry() {
-    var kids = [];
-    kids.push(el("p", { class: "pane-kicker" }, "COMMUNITY / 入口"));
-    kids.push(heading("h1", "成员社区"));
-    kids.push(el("p", { class: "lead" }, "公开内容任何人可浏览；获批成员可发布板卡、驱动、学习路线与好网站。发布即公开，管理员可事后隐藏。"));
+  /* ══════════ 视图：首页（06 产品式，真实数据） ══════════ */
+  async function renderHome() {
+    var hero = el("section", { class: "home-hero" }, [
+      el("p", { class: "dc-kicker" }, "COMMUNITY / 电创导航"),
+      heading("h1", "让动手更快开始"),
+      el("p", { class: "home-sub" }, "协会成员的板卡与驱动项目，这里公开分享；官方器件手册、工具与课业资料在知识库。"),
+      el("div", { class: "home-cta" }, [
+        el("a", { class: "btn btn-primary", href: "#/explore" }, "进入社区"),
+        el("a", { class: "btn btn-ghost", href: "#/wiki" }, "浏览知识库")
+      ])
+    ]);
 
-    if (state.session) {
-      var nick = (state.profile && state.profile.nickname) || "已登录账号";
-      kids.push(card([
-        el("div", { class: "status-head" }, [el("strong", null, "你已登录："), el("span", null, nick), state.profile ? badge(state.profile.status) : null]),
-        el("div", { class: "btn-row" }, [
-          el("a", { class: "btn btn-ghost btn-sm", href: "#/me" }, "我的内容"),
-          el("a", { class: "btn btn-ghost btn-sm", href: "#/status" }, "我的状态")
-        ])
-      ]));
-    }
+    var entries = el("section", { class: "home-entries", "aria-label": "内容入口" }, [
+      el("a", { class: "home-entry", href: "#/explore" }, [
+        el("span", { class: "home-entry-kicker" }, "EXPLORE"),
+        el("span", { class: "home-entry-name" }, "社区探索"),
+        el("span", { class: "home-entry-desc" }, "成员分享的板卡与驱动，按推荐或最新浏览。")
+      ]),
+      el("a", { class: "home-entry", href: "#/wiki" }, [
+        el("span", { class: "home-entry-kicker" }, "WIKI"),
+        el("span", { class: "home-entry-name" }, "知识库"),
+        el("span", { class: "home-entry-desc" }, "器件手册、在线工具、课业传承与成员路线。")
+      ]),
+      el("a", { class: "home-entry", href: "#/me" }, [
+        el("span", { class: "home-entry-kicker" }, "MEMBER"),
+        el("span", { class: "home-entry-name" }, "成员中心"),
+        el("span", { class: "home-entry-desc" }, state.session ? "我的内容、账号与权限。" : "登录或注册后申请加入。")
+      ])
+    ]);
 
-    kids.push(card([
-      el("h2", null, "按类型浏览"),
-      el("div", { class: "type-grid" }, CONTENT_TYPES.map(function (t) {
-        return el("a", { class: "type-card", href: "#/browse/" + t }, [
-          el("span", { class: "type-name" }, TYPE_LABEL[t]),
-          el("span", { class: "type-code mono" }, t)
-        ]);
-      }))
-    ]));
+    var worksBox = el("div", { class: "home-works-body" });
+    var works = el("section", { class: "home-works" }, [
+      el("div", { class: "home-section-head" }, [
+        el("h2", null, "成员作品"),
+        el("a", { class: "home-more", href: "#/explore" }, "全部作品")
+      ]),
+      worksBox
+    ]);
 
-    var featSlot = el("div", null);
-    var latestSlot = el("div", null);
-    kids.push(card([
-      el("div", { class: "section-head" }, [el("h2", null, "社区精选"), el("a", { class: "btn btn-ghost btn-sm", href: "#/featured" }, "更多")]),
-      el("p", { class: "muted small" }, "社区精选仅存在于本社区，与根导航的精选资料（data/links.js）完全无关。"),
-      featSlot
-    ]));
-    kids.push(card([
-      el("div", { class: "section-head" }, [el("h2", null, "最新公开"), el("a", { class: "btn btn-ghost btn-sm", href: "#/browse/board" }, "浏览")]),
-      latestSlot
-    ]));
-
+    var kids = [hero, entries, works];
     if (!state.session) {
-      kids.push(card([
+      kids.push(el("section", { class: "home-join" }, [
         el("h2", null, "如何加入"),
         el("ol", { class: "steps" }, [
           el("li", null, "注册账号：填写邮箱与密码（密码至少 8 位）。"),
@@ -378,38 +499,29 @@
         ])
       ]));
     }
-
-    kids.push(card([
-      el("h2", null, "须知"),
-      el("ul", { class: "note-list" }, [
-        el("li", null, "社区需 HTTPS 环境；正式导航首页仍支持双击打开，不受影响。"),
-        el("li", null, "无邮件验证与自助找回密码；忘记密码请联系管理员人工重置。"),
-        el("li", null, "真实姓名、学号、申请备注、联系方式仅本人与管理员可见，不会公开。"),
-        el("li", null, "发布即公开，无预审；管理员可事后隐藏/恢复/精选。"),
-        el("li", null, "图片与文件附件将在后续 OSS 阶段开放；当前驱动类以仓库链接分享。")
-      ])
-    ]));
-
     appendChildren(viewEl, kids);
     focusHeading();
 
-    // 并行加载精选与最新，互不阻塞
-    var fr = await Api.listPublished({ featured: true, limit: 4 });
-    fillPostSlot(featSlot, fr, "暂无社区精选内容。");
-    var lr = await Api.listPublished({ limit: 6 });
-    fillPostSlot(latestSlot, lr, "暂无公开内容。");
-  }
-
-  function fillPostSlot(slot, r, emptyText) {
-    clear(slot);
-    if (!r.ok) {
-      if (r.error.code === "NOT_CONFIGURED") slot.appendChild(el("p", { class: "muted small" }, "后端未配置，暂无法加载公开内容。"));
-      else slot.appendChild(errorBox(r.error));
+    var latest = await Api.listPublished({ limit: 6 });
+    clear(worksBox);
+    if (!latest.ok) {
+      worksBox.appendChild(latest.error.code === "NOT_CONFIGURED"
+        ? el("p", { class: "muted small" }, "后端未配置，暂无法加载公开内容。")
+        : errorBox(latest.error, function () { renderHome(); }));
       return;
     }
-    var rows = Array.isArray(r.data) ? r.data : [];
-    if (!rows.length) { slot.appendChild(el("p", { class: "muted small" }, emptyText)); return; }
-    slot.appendChild(el("ul", { class: "post-list" }, rows.map(postRow)));
+    var rows = (Array.isArray(latest.data) ? latest.data : [])
+      .filter(function (row) { return EXPLORE_TYPES.indexOf(row.type) >= 0; })
+      .slice(0, 3);
+    if (!rows.length) {
+      worksBox.appendChild(emptyBlock({
+        title: "还没有公开作品",
+        text: "社区里的板卡与驱动发布后会出现在这里。",
+        actions: [el("a", { class: "btn btn-primary", href: "#/me/new/board" }, "发布内容")]
+      }));
+      return;
+    }
+    worksBox.appendChild(el("ul", { class: "xfeed xfeed-home" }, rows.map(function (row) { return exploreCard(row, []); })));
   }
 
   /* ══════════ 视图：登录 ══════════ */
@@ -639,9 +751,9 @@
 
   /* ══════════ 视图：本人状态 ══════════ */
   async function renderStatus() {
-    var kids = [];
-    kids.push(el("p", { class: "pane-kicker" }, "COMMUNITY / 我的状态"));
-    kids.push(heading("h1", "我的状态"));
+    var kids = [meTabs("account")];
+    kids.push(el("p", { class: "pane-kicker" }, "MEMBER / 账号与权限"));
+    kids.push(heading("h1", "账号与权限"));
     if (!state.session) {
       kids.push(card([
         el("p", { class: "lead" }, "请先登录后再查看你的申请状态。"),
@@ -775,9 +887,9 @@
   }
 
   async function renderAdmin() {
-    var kids = [];
-    kids.push(el("p", { class: "pane-kicker" }, "COMMUNITY / 管理"));
-    kids.push(heading("h1", "管理员审批"));
+    var kids = [meTabs("admin")];
+    kids.push(el("p", { class: "pane-kicker" }, "MEMBER / 管理台"));
+    kids.push(heading("h1", "管理台"));
 
     if (!state.session) {
       kids.push(card([
@@ -1368,85 +1480,599 @@
     openDialog(title, [reason.root, errSlot], [cancel, ok]);
   }
 
-  /* ══════════ 视图：社区精选 ══════════ */
-  async function renderFeatured() {
-    appendChildren(viewEl, [
-      el("p", { class: "pane-kicker" }, "COMMUNITY / 精选"),
-      heading("h1", "社区精选"),
-      el("p", { class: "muted small" }, "社区精选仅存在于本社区（posts.is_featured），与根导航精选资料 data/links.js 完全无关。"),
-      el("div", { id: "feat-list" })
-    ]);
-    focusHeading();
-    var box = document.getElementById("feat-list");
-    await loadPostPage(box, { featured: true, limit: 20 }, "暂无社区精选内容。");
+  /* ══════════ 社区探索（07 卡片流，真实数据） ══════════ */
+  function exploreHash(p) {
+    var parts = [];
+    if (p.cat) parts.push("cat=" + encodeURIComponent(p.cat));
+    if (p.view === "latest") parts.push("view=latest");
+    if (p.q) parts.push("q=" + encodeURIComponent(p.q));
+    return "#/explore" + (parts.length ? "?" + parts.join("&") : "");
   }
 
-  // 通用公开列表分页加载（load-more）
-  async function loadPostPage(box, baseOpts, emptyText) {
-    var offset = 0;
-    var listEl = el("div", null);
-    var moreEl = el("div", { class: "btn-row" });
-    box.appendChild(listEl); box.appendChild(moreEl);
-    async function load(append) {
-      if (!append) { clear(listEl); listEl.appendChild(el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在加载…"])); }
-      var r = await Api.listPublished(Object.assign({}, baseOpts, { offset: offset }));
-      if (!r.ok) {
-        if (maybeHandleAuthError(r.error)) return;
-        if (!append) clear(listEl);
-        listEl.appendChild(errorBox(r.error, function () { offset = 0; load(false); }));
+  function exploreParams() {
+    return {
+      cat: state.routeParams.cat || "",
+      view: state.routeParams.view === "latest" ? "latest" : "recommended",
+      q: state.routeParams.q || ""
+    };
+  }
+
+  function invalidateExplore() {
+    exploreCache.rows = null;
+    exploreCache.error = null;
+    exploreCache.inflight = null;
+  }
+
+  /* 只读公开 published 列表（服务端已按 RLS 过滤）；只做类型边界过滤，不做任何权限补丁 */
+  function loadExploreRows() {
+    if (exploreCache.rows) return Promise.resolve(exploreCache);
+    if (exploreCache.inflight) return exploreCache.inflight;
+    exploreCache.inflight = Api.listPublished({ limit: EXPLORE_LIMIT }).then(function (r) {
+      exploreCache.inflight = null;
+      if (!r.ok) { exploreCache.error = r.error; exploreCache.rows = null; return exploreCache; }
+      var all = Array.isArray(r.data) ? r.data : [];
+      exploreCache.full = all.length >= EXPLORE_LIMIT;
+      exploreCache.rows = all.filter(function (row) { return EXPLORE_TYPES.indexOf(row.type) >= 0; });
+      exploreCache.error = null;
+      return exploreCache;
+    });
+    return exploreCache.inflight;
+  }
+
+  function seedScore(id, seed) {
+    var h = 2166136261;
+    var s = String(seed) + ":" + String(id);
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+
+  function orderedForExplore(p, rows) {
+    var list = rows.slice();
+    if (p.view === "latest") {
+      list.sort(function (a, b) {
+        var x = String(a.published_at || ""), y = String(b.published_at || "");
+        if (x === y) return a.id < b.id ? 1 : -1;
+        return x < y ? 1 : -1;
+      });
+      return list;
+    }
+    function bySeed(seed) {
+      return function (a, b) {
+        var d = seedScore(a.id, seed) - seedScore(b.id, seed);
+        return d || (a.id < b.id ? -1 : 1);
+      };
+    }
+    var feat = list.filter(function (r) { return r.is_featured; }).sort(bySeed(exploreSeed));
+    var rest = list.filter(function (r) { return !r.is_featured; }).sort(bySeed(exploreSeed + 97));
+    var out = [];
+    for (var i = 0; i < Math.max(feat.length, rest.length); i++) {
+      if (feat[i]) out.push(feat[i]);
+      if (rest[i]) out.push(rest[i]);
+    }
+    return out;
+  }
+
+  function exploreHaystack(row) {
+    var d = row.details || {};
+    var bits = [row.title, row.summary, TYPE_LABEL[row.type], (d.tags || []).join(" "),
+      d.main_chip, d.platform, d.language, (d.features || []).join(" "), (row.author && row.author.nickname) || ""];
+    return bits.filter(function (x) { return x != null && x !== ""; }).join(" ").toLowerCase();
+  }
+
+  function filteredForExplore(p, rows) {
+    var list = orderedForExplore(p, rows);
+    if (p.cat) list = list.filter(function (r) { return r.type === p.cat; });
+    var tokens = String(p.q || "").toLowerCase().split(/\s+/).filter(Boolean);
+    if (tokens.length) {
+      list = list.filter(function (r) {
+        var hay = exploreHaystack(r);
+        return tokens.every(function (t) { return hay.indexOf(t) >= 0; });
+      });
+    }
+    return { list: list, tokens: tokens };
+  }
+
+  /* 搜索命中高亮：纯 DOM 组装，不用 innerHTML */
+  function highlightInto(node, text, tokens) {
+    var s = String(text == null ? "" : text);
+    if (!tokens || !tokens.length || !s) { node.appendChild(document.createTextNode(s)); return node; }
+    var lower = s.toLowerCase();
+    var marks = [];
+    tokens.forEach(function (t) {
+      var from = 0, at;
+      while ((at = lower.indexOf(t, from)) !== -1) { marks.push([at, at + t.length]); from = at + t.length; }
+    });
+    marks.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    var merged = [];
+    marks.forEach(function (m) {
+      var last = merged[merged.length - 1];
+      if (last && m[0] <= last[1]) last[1] = Math.max(last[1], m[1]);
+      else merged.push([m[0], m[1]]);
+    });
+    var pos = 0;
+    merged.forEach(function (m) {
+      if (m[0] > pos) node.appendChild(document.createTextNode(s.slice(pos, m[0])));
+      node.appendChild(el("mark", { class: "hit" }, s.slice(m[0], m[1])));
+      pos = m[1];
+    });
+    if (pos < s.length) node.appendChild(document.createTextNode(s.slice(pos)));
+    return node;
+  }
+
+  function miniAvatar(nickname) {
+    var ch = (nickname || "?").trim().charAt(0).toUpperCase() || "?";
+    return el("span", { class: "avatar-ph avatar-xs", "aria-hidden": "true" }, ch);
+  }
+
+  /* 封面只用真实字段（main_chip / platform / language / board_size / features / tags）；
+   * 附件上传未实现，不引用任何原型 SVG，也不伪造图片。 */
+  function exploreCover(row) {
+    var d = row.details || {};
+    var isBoard = row.type === "board";
+    var main = isBoard
+      ? (d.main_chip || "板卡项目")
+      : (d.platform || d.language || "驱动 / 固件");
+    var bits = [];
+    if (isBoard) {
+      if (d.board_size) bits.push(String(d.board_size));
+    } else {
+      if (d.language) bits.push(String(d.language));
+      if (Array.isArray(d.features) && d.features.length) bits.push(d.features.slice(0, 2).join(" · "));
+    }
+    if (Array.isArray(d.tags) && d.tags.length) bits.push(d.tags.slice(0, isBoard ? 2 : 1).join(" · "));
+    return el("div", { class: "xcover is-" + row.type }, [
+      el("span", { class: "xcover-kicker" }, isBoard ? "BOARD / 板卡" : "DRIVER / 驱动"),
+      el("span", { class: "xcover-main" }, String(main)),
+      bits.length ? el("span", { class: "xcover-note" }, bits.join(" · ")) : null
+    ]);
+  }
+
+  function exploreCard(row, tokens) {
+    var author = row.author || {};
+    var nick = author.nickname || "成员";
+    var li = el("li", { class: "xcard" + (row.id === exploreLastViewed ? " is-viewed" : ""), "data-item": row.id });
+    li.appendChild(el("a", {
+      class: "xcard-link", href: "#/p/" + encodeURIComponent(row.id),
+      "aria-label": row.title + "（查看详情）",
+      onclick: function () { exploreLastViewed = row.id; }
+    }, [
+      exploreCover(row),
+      el("div", { class: "xcard-body" }, [
+        el("div", { class: "xcard-meta" }, [
+          el("span", { class: "xchip" }, TYPE_LABEL[row.type] || row.type),
+          row.is_featured ? el("span", { class: "xchip xchip-feat" }, "精选") : null
+        ]),
+        highlightInto(el("div", { class: "xcard-title" }), row.title, tokens),
+        row.summary ? highlightInto(el("div", { class: "xcard-summary" }), row.summary, tokens) : null
+      ])
+    ]));
+    li.appendChild(el("div", { class: "xcard-foot" }, [
+      author.id
+        ? el("a", { class: "xcard-author", href: "#/u/" + encodeURIComponent(author.id), "aria-label": "查看 " + nick + " 的公开主页" }, [miniAvatar(nick), el("span", null, nick)])
+        : el("span", { class: "xcard-author" }, [miniAvatar(nick), el("span", null, nick)]),
+      el("time", { class: "xcard-time", datetime: row.published_at || "" }, fmtDate(row.published_at))
+    ]));
+    return li;
+  }
+
+  async function renderExplore() {
+    var p = exploreParams();
+    var searchInput = makeField({
+      id: "xp-q", label: "搜索标题、摘要、标签或作者", maxlength: 60,
+      placeholder: "搜索板卡 / 驱动…", value: p.q
+    });
+    searchInput.root.classList.add("xp-search");
+    var chipsBox = el("div", { class: "xp-chips" });
+    var viewBox = el("div", { class: "xp-view", role: "group", "aria-label": "排序方式" });
+    var shuffleBtn = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, "换一批");
+    var statusEl = el("p", { class: "xp-status", role: "status" });
+    var feedBox = el("div", { class: "xp-feed-wrap" });
+    var loading = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在加载真实内容…"]);
+
+    appendChildren(viewEl, [
+      el("section", { class: "xp-head" }, [
+        el("p", { class: "dc-kicker" }, "COMMUNITY / 探索"),
+        heading("h1", "社区探索"),
+        el("p", { class: "lead" }, "协会成员公开分享的板卡与驱动项目。学习路线、站点与官方资料在知识库。"),
+        el("div", { class: "xp-toolbar" }, [searchInput.root, el("div", { class: "xp-actions" }, [viewBox, shuffleBtn])]),
+        chipsBox,
+        statusEl
+      ]),
+      feedBox
+    ]);
+    feedBox.appendChild(loading);
+    focusHeading();
+
+    function paint(opts) {
+      opts = opts || {};
+      var cur = exploreParams();
+      var data = exploreCache.rows || [];
+      var res = filteredForExplore(cur, data);
+      var tokens = res.tokens;
+
+      /* 分类 chips：只列后端真实存在且归社区的两类 */
+      clear(chipsBox);
+      function chip(label, count, active, onClick, key) {
+        var b = el("button", {
+          class: "xp-chip" + (active ? " is-active" : ""), type: "button", "aria-pressed": active ? "true" : "false",
+          "data-cat": key, onclick: onClick
+        }, [label, el("span", { class: "xp-chip-n" }, String(count))]);
+        if (opts.focusChip === key) { setTimeout(function () { try { b.focus({ preventScroll: true }); } catch (_) { b.focus(); } }, 0); }
+        return b;
+      }
+      chipsBox.appendChild(chip("全部", data.length, !cur.cat, function () { exploreNav({ cat: "" }, { focusChip: "all" }); }, "all"));
+      EXPLORE_TYPES.forEach(function (t) {
+        var n = data.filter(function (r) { return r.type === t; }).length;
+        chipsBox.appendChild(chip(TYPE_LABEL[t], n, cur.cat === t, function () {
+          exploreNav({ cat: cur.cat === t ? "" : t }, { focusChip: cur.cat === t ? "all" : t });
+        }, t));
+      });
+
+      /* 推荐 / 最新 */
+      clear(viewBox);
+      [["recommended", "推荐"], ["latest", "最新"]].forEach(function (pair) {
+        viewBox.appendChild(el("button", {
+          class: "xp-view-btn" + (cur.view === pair[0] ? " is-active" : ""), type: "button",
+          "aria-pressed": cur.view === pair[0] ? "true" : "false",
+          onclick: function () { if (cur.view !== pair[0]) exploreNav({ view: pair[0] }); }
+        }, pair[1]));
+      });
+      shuffleBtn.disabled = cur.view === "latest";
+      shuffleBtn.title = cur.view === "latest" ? "「最新」按发布时间排序，换一批仅用于推荐" : "换一批：重新打乱推荐顺序";
+
+      /* 状态行 */
+      var status = "共 " + res.list.length + " 条";
+      if (cur.q) status += " · 匹配「" + cur.q + "」";
+      status += cur.view === "latest" ? " · 最新优先" : " · 推荐排序";
+      if (exploreCache.full) status += " · 仅加载最近 " + EXPLORE_LIMIT + " 篇";
+      statusEl.textContent = status;
+
+      /* 列表 / 空态 / 错误 */
+      clear(feedBox);
+      if (exploreCache.error) {
+        feedBox.appendChild(card([
+          el("h2", null, "暂时无法加载内容"),
+          errorBox(exploreCache.error, function () { invalidateExplore(); renderExplore(); })
+        ]));
         return;
       }
-      var rows = Array.isArray(r.data) ? r.data : [];
-      if (!append) { clear(listEl); }
-      if (!append && !rows.length) { listEl.appendChild(el("div", { class: "empty" }, el("p", null, emptyText))); clear(moreEl); return; }
-      var ul = listEl.querySelector("ul");
-      if (!ul) { ul = el("ul", { class: "post-list" }); listEl.appendChild(ul); }
-      rows.forEach(function (row) { ul.appendChild(postRow(row)); });
-      offset += rows.length;
-      clear(moreEl);
-      if (rows.length === (baseOpts.limit || 20)) {
-        moreEl.appendChild(el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: function () { load(true); } }, "加载更多"));
+      if (!data.length) {
+        feedBox.appendChild(emptyBlock({
+          title: "社区还没有公开的板卡或驱动项目",
+          text: "发布后会出现在这里（发布即公开，管理员可事后隐藏）。学习路线与站点在知识库。",
+          actions: [
+            el("a", { class: "btn btn-primary", href: "#/me/new/board" }, "发布内容"),
+            el("a", { class: "btn btn-ghost", href: "#/wiki" }, "去知识库")
+          ]
+        }));
+        return;
       }
+      if (!res.list.length) {
+        feedBox.appendChild(emptyBlock({
+          title: "没有匹配的内容",
+          text: "换个关键词或分类试试。",
+          actions: [el("button", { class: "btn btn-ghost", type: "button", onclick: function () { searchInput.input.value = ""; exploreNav({ q: "", cat: "" }); } }, "清除筛选")]
+        }));
+        return;
+      }
+      var ul = el("ul", { class: "xfeed", "data-view": cur.view, "data-seed": String(exploreSeed) });
+      res.list.forEach(function (row) { ul.appendChild(exploreCard(row, tokens)); });
+      feedBox.appendChild(ul);
     }
-    await load(false);
+    explorePaint = paint;
+
+    searchInput.input.addEventListener("input", function () {
+      exploreNav({ q: searchInput.getValue() });
+    });
+    shuffleBtn.addEventListener("click", function () {
+      exploreSeed += 1;   /* 只在点击时改变种子；刷新页面回到默认 */
+      exploreLastViewed = "";
+      paint({ focusChip: exploreParams().cat || "all" });
+      try { shuffleBtn.focus({ preventScroll: true }); } catch (_) { shuffleBtn.focus(); }
+    });
+
+    loading.remove();
+    await loadExploreRows();
+    paint();
+    if (exploreScroll.hash === location.hash) {
+      var y = exploreScroll.y;
+      exploreScroll = { hash: "", y: 0 };
+      setTimeout(function () { window.scrollTo(0, y); }, 0);
+    }
   }
 
-  /* ══════════ 视图：按类型浏览 ══════════ */
-  async function renderBrowse() {
-    var type = state.routeParams.type || "board";
-    var titleInput = makeField({ id: "br-title", label: "标题关键词（可选）", maxlength: 80, placeholder: "搜索标题" });
-    var tagInput = makeField({ id: "br-tag", label: "标签（可选）", maxlength: 20, placeholder: "如 电源" });
-    var filterForm = el("form", { class: "filter-bar", novalidate: true }, [
-      titleInput.root, tagInput.root,
-      el("div", { class: "form-actions" }, el("button", { class: "btn btn-ghost btn-sm", type: "submit" }, "应用筛选"))
+  /* 筛选/排序改变：写 hash（replaceState，不新增历史），再局部重绘 */
+  function exploreNav(patch, opts) {
+    var p = exploreParams();
+    for (var k in patch) { if (hasOwn(patch, k)) p[k] = patch[k]; }
+    if (EXPLORE_TYPES.indexOf(p.cat) < 0) p.cat = "";
+    var h = exploreHash(p);
+    if (location.hash !== h) history.replaceState(null, "", h);
+    explorePrevHash = location.hash;
+    state.routeParams.cat = p.cat;
+    state.routeParams.view = p.view;
+    state.routeParams.q = p.q;
+    if (explorePaint) explorePaint(opts);
+  }
+
+  /* 由 renderExplore 注册的当前绘制器（避免整页重绘导致搜索框失焦） */
+  var explorePaint = null;
+
+  /* ══════════ 内容空态小部件 ══════════ */
+  function emptyBlock(o) {
+    return el("div", { class: "dc-empty" }, [
+      el("h2", null, o.title),
+      o.text ? el("p", null, o.text) : null,
+      el("div", { class: "btn-row" }, o.actions || [])
     ]);
-    var listBox = el("div", null);
+  }
+
+  /* ══════════ 知识库（08 目录式；官方资料只读 ../data/links.js） ══════════ */
+  var WIKI_TABS = [
+    { key: "routes", label: "学习路线", note: "成员分享" },
+    { key: "docs", label: "器件手册", note: "协会资料" },
+    { key: "sites", label: "工具与站点", note: "协会 + 成员" },
+    { key: "heritage", label: "课业传承", note: "协会资料" }
+  ];
+  var wikiCache = { routes: null, sites: null, error: null, inflight: null };
+
+  function navData() {
+    return (window.NAV_DATA && Array.isArray(window.NAV_DATA.categories)) ? window.NAV_DATA : { categories: [] };
+  }
+  function navCat(id) {
+    var cats = navData().categories;
+    for (var i = 0; i < cats.length; i++) { if (cats[i] && cats[i].id === id) return cats[i]; }
+    return null;
+  }
+  function navHasContent(it) {
+    return !!(it && it.title && (it.url || (Array.isArray(it.pack) && it.pack.length)));
+  }
+  function navItemsOf(catId) {
+    var cat = navCat(catId);
+    return ((cat && Array.isArray(cat.items)) ? cat.items : []).filter(navHasContent);
+  }
+  function navFind(id) {
+    var cats = navData().categories;
+    for (var i = 0; i < cats.length; i++) {
+      var items = (cats[i] && Array.isArray(cats[i].items)) ? cats[i].items : [];
+      for (var j = 0; j < items.length; j++) {
+        var it = items[j];
+        if (!navHasContent(it)) continue;
+        if (it.id === id) return { cat: cats[i], item: it, packId: "" };
+        var packs = Array.isArray(it.pack) ? it.pack : [];
+        for (var k = 0; k < packs.length; k++) {
+          if (packs[k] && packs[k].id === id) return { cat: cats[i], item: it, packId: id };
+        }
+      }
+    }
+    return null;
+  }
+
+  function wikiMemberRows(tab) {
+    var src = tab === "routes" ? wikiCache.routes : wikiCache.sites;
+    return (src || []).map(function (row) {
+      var d = row.details || {};
+      return {
+        kind: "member", id: row.id, type: row.type, title: row.title, summary: row.summary,
+        tags: Array.isArray(d.tags) ? d.tags : [], time: row.published_at,
+        href: "#/p/" + encodeURIComponent(row.id),
+        meta: tab === "routes" ? (d.difficulty ? DIFF_LABEL[d.difficulty] || "" : "") : (d.site_name || "")
+      };
+    });
+  }
+  function wikiOfficialRows(catId) {
+    return navItemsOf(catId).map(function (it) {
+      var meta = [];
+      if (it.pack && it.pack.length) meta.push(it.pack.length + " 个资料包");
+      else if (it.size || it.format) meta.push([it.size, it.format].filter(Boolean).join(" · "));
+      if (it.source) meta.push(it.source);
+      return {
+        kind: "official", id: it.id, title: it.title, summary: it.summary,
+        tags: Array.isArray(it.tags) ? it.tags : [], meta: meta.join(" · "),
+        href: "#/k/" + encodeURIComponent(it.id)
+      };
+    });
+  }
+  function wikiRows(tab) {
+    if (tab === "routes") return wikiMemberRows("routes");
+    if (tab === "sites") return wikiOfficialRows("tools").concat(wikiMemberRows("sites"));
+    if (tab === "docs") return wikiOfficialRows("docs");
+    return wikiOfficialRows("heritage");
+  }
+
+  function loadWikiMembers() {
+    if (wikiCache.routes && wikiCache.sites) return Promise.resolve(wikiCache);
+    if (wikiCache.inflight) return wikiCache.inflight;
+    wikiCache.inflight = Promise.all([
+      Api.listPublished({ type: "route", limit: EXPLORE_LIMIT }),
+      Api.listPublished({ type: "site", limit: EXPLORE_LIMIT })
+    ]).then(function (res) {
+      wikiCache.inflight = null;
+      var bad = res.filter(function (r) { return !r.ok; })[0];
+      if (bad) { wikiCache.error = bad.error; return wikiCache; }
+      wikiCache.routes = Array.isArray(res[0].data) ? res[0].data : [];
+      wikiCache.sites = Array.isArray(res[1].data) ? res[1].data : [];
+      wikiCache.error = null;
+      return wikiCache;
+    });
+    return wikiCache.inflight;
+  }
+
+  async function renderWiki() {
+    var tab = state.routeParams.tab || "routes";
+    var q = state.routeParams.q || "";
+    var rail = el("nav", { class: "wiki-rail", "aria-label": "知识库目录" });
+    var listBox = el("div", { class: "wiki-list-wrap" });
+    var statusEl = el("p", { class: "wiki-status", role: "status" });
+    var searchInput = makeField({
+      id: "wiki-q", label: "在知识库中搜索", maxlength: 60, placeholder: "搜索标题、摘要或标签…", value: q
+    });
+    searchInput.root.classList.add("wiki-search");
+
     appendChildren(viewEl, [
-      el("p", { class: "pane-kicker" }, "COMMUNITY / 浏览"),
-      heading("h1", "浏览 · " + TYPE_LABEL[type]),
-      el("div", { class: "type-tabs" }, CONTENT_TYPES.map(function (t) {
-        return el("a", { class: "type-tab" + (t === type ? " active" : ""), href: "#/browse/" + t, "aria-current": t === type ? "page" : null }, TYPE_LABEL[t]);
-      })),
-      card(filterForm),
-      listBox
+      el("section", { class: "wiki-head" }, [
+        el("p", { class: "dc-kicker" }, "WIKI / 知识库"),
+        heading("h1", "知识库"),
+        el("p", { class: "lead" }, "官方器件手册、在线工具与课业资料来自协会资料库；学习路线与站点由成员分享。"),
+        searchInput.root
+      ]),
+      el("div", { class: "wiki-wrap" }, [rail, el("div", { class: "wiki-main" }, [statusEl, listBox])])
     ]);
     focusHeading();
-    var current = { type: type, title: "", tag: "" };
-    filterForm.addEventListener("submit", function (ev) {
-      ev.preventDefault();
-      current.title = titleInput.getValue().trim();
-      current.tag = tagInput.getValue().trim();
+
+    function wikiHash(t, query) {
+      var parts = [];
+      if (t !== "routes") parts.push("tab=" + encodeURIComponent(t));
+      if (query) parts.push("q=" + encodeURIComponent(query));
+      return "#/wiki" + (parts.length ? "?" + parts.join("&") : "");
+    }
+
+    function paint(opts) {
+      opts = opts || {};
+      var curTab = state.routeParams.tab || "routes";
+      var curQ = state.routeParams.q || "";
+      /* 左侧目录 */
+      clear(rail);
+      WIKI_TABS.forEach(function (t) {
+        var active = t.key === curTab;
+        rail.appendChild(el("a", {
+          class: "wiki-nav" + (active ? " is-active" : ""),
+          href: wikiHash(t.key, curQ),
+          "aria-current": active ? "page" : null,
+          onclick: function (ev) { ev.preventDefault(); wikiGo(t.key, curQ); }
+        }, [el("span", { class: "wiki-nav-label" }, t.label), el("span", { class: "wiki-nav-note" }, t.note)]));
+      });
+
+      /* 右侧列表 */
       clear(listBox);
-      loadPostPage(listBox, { type: current.type, title: current.title || undefined, tag: current.tag || undefined, limit: 20 }, "该类型下暂无匹配的公开内容。");
+      if (wikiCache.error) {
+        listBox.appendChild(card([el("h2", null, "暂时无法加载知识库"), errorBox(wikiCache.error, function () { wikiCache.routes = null; wikiCache.sites = null; wikiCache.error = null; renderWiki(); })]));
+        statusEl.textContent = "";
+        return;
+      }
+      var rows = wikiRows(curTab);
+      var tokens = curQ.toLowerCase().split(/\s+/).filter(Boolean);
+      if (tokens.length) {
+        rows = rows.filter(function (r) {
+          var hay = [r.title, r.summary, (r.tags || []).join(" "), r.meta].join(" ").toLowerCase();
+          return tokens.every(function (t) { return hay.indexOf(t) >= 0; });
+        });
+      }
+      var tabMeta = WIKI_TABS.filter(function (t) { return t.key === curTab; })[0] || WIKI_TABS[0];
+      statusEl.textContent = "共 " + rows.length + " 条 · " + tabMeta.label + (curQ ? " · 匹配「" + curQ + "」" : "");
+      if (!rows.length) {
+        listBox.appendChild(emptyBlock({
+          title: curQ ? "没有匹配的资料" : (curTab === "routes" ? "还没有成员分享的学习路线" : "这一分类暂时没有资料"),
+          text: curQ ? "换个关键词试试。" : (curTab === "routes" ? "成员发布学习路线后会出现在这里。" : "官方资料库暂无条目。"),
+          actions: curQ
+            ? [el("button", { class: "btn btn-ghost", type: "button", onclick: function () { searchInput.input.value = ""; wikiGo(curTab, ""); } }, "清除搜索")]
+            : [el("a", { class: "btn btn-ghost", href: "#/explore" }, "去社区探索")]
+        }));
+        return;
+      }
+      var ul = el("ul", { class: "wiki-list" });
+      rows.forEach(function (r, i) {
+        var li = el("li", { class: "wiki-row" + (r.kind === "member" ? " is-member" : "") });
+        li.appendChild(el("span", { class: "wiki-index" }, String(i + 1).padStart(2, "0")));
+        var main = el("div", { class: "wiki-row-main" });
+        main.appendChild(el("a", { class: "wiki-row-title", href: r.href }, r.title));
+        if (r.summary) main.appendChild(el("p", { class: "wiki-row-summary" }, r.summary));
+        li.appendChild(main);
+        var side = el("div", { class: "wiki-row-side" });
+        if (r.kind === "member") side.appendChild(el("span", { class: "xchip" }, r.type === "route" ? "成员路线" : "成员站点"));
+        if (r.meta) side.appendChild(el("span", { class: "wiki-row-meta" }, r.meta));
+        if (r.time) side.appendChild(el("span", { class: "wiki-row-time" }, fmtDate(r.time)));
+        li.appendChild(side);
+        ul.appendChild(li);
+      });
+      listBox.appendChild(ul);
+    }
+    wikiPaint = paint;
+
+    function wikiGo(t, query) {
+      var h = wikiHash(t, query);
+      if (location.hash !== h) history.replaceState(null, "", h);
+      state.routeParams.tab = t;
+      state.routeParams.q = query;
+      paint();
+    }
+    searchInput.input.addEventListener("input", function () {
+      state.routeParams.q = searchInput.getValue();
+      var h = wikiHash(state.routeParams.tab || "routes", state.routeParams.q);
+      if (location.hash !== h) history.replaceState(null, "", h);
+      paint();
     });
-    await loadPostPage(listBox, { type: type, limit: 20 }, "该类型下暂无公开内容。");
+
+    await loadWikiMembers();
+    paint();
+  }
+  var wikiPaint = null;
+
+  function renderWikiDoc() {
+    var id = state.routeParams.id || "";
+    var found = navFind(id);
+    appendChildren(viewEl, [el("p", { class: "dc-kicker" }, "WIKI / 资料详情")]);
+    if (!found) {
+      appendChildren(viewEl, [
+        heading("h1", "没有找到这份资料"),
+        emptyBlock({
+          title: "链接可能已失效",
+          text: "该条目不在根站 data/links.js 中。",
+          actions: [el("a", { class: "btn btn-ghost", href: "#/wiki" }, "返回知识库")]
+        })
+      ]);
+      focusHeading();
+      return;
+    }
+    var it = found.item;
+    var catLabel = (found.cat && found.cat.name) || "协会资料";
+    var tabKey = found.cat && found.cat.id === "tools" ? "sites" : (found.cat && found.cat.id) || "docs";
+    var meta = [];
+    if (it.source) meta.push(it.source);
+    if (it.updated) meta.push("更新 " + it.updated);
+    if (it.size || it.format) meta.push([it.size, it.format].filter(Boolean).join(" · "));
+
+    var kids = [
+      heading("h1", it.title),
+      el("p", { class: "dc-kicker" }, "KNOWLEDGE / " + catLabel),
+      it.summary ? el("p", { class: "wiki-doc-summary" }, it.summary) : null,
+      meta.length ? el("p", { class: "wiki-doc-meta" }, meta.join(" · ")) : null,
+      Array.isArray(it.tags) && it.tags.length ? el("ul", { class: "dc-tags" }, it.tags.map(function (t) { return el("li", null, String(t)); })) : null
+    ];
+    if (it.url) {
+      kids.push(el("div", { class: "btn-row" }, el("a", {
+        class: "btn btn-primary", href: it.url, target: "_blank", rel: "noopener noreferrer"
+      }, it.urlLabel || "资料下载")));
+    }
+    var packs = Array.isArray(it.pack) ? it.pack : [];
+    if (packs.length) {
+      kids.push(el("h2", null, "资料包 · " + packs.length + " 个"));
+      kids.push(el("ul", { class: "wiki-packs" }, packs.map(function (p) {
+        var bits = [p.size, p.format].filter(Boolean).join(" · ");
+        return el("li", { class: "wiki-pack" + (p.id === found.packId ? " is-target" : "") }, [
+          el("div", { class: "wiki-pack-main" }, [
+            el("a", { class: "wiki-pack-title", href: p.url, target: "_blank", rel: "noopener noreferrer" }, p.title || "资料包"),
+            p.summary ? el("p", { class: "wiki-pack-summary" }, p.summary) : null
+          ]),
+          bits ? el("span", { class: "wiki-pack-meta" }, bits) : null
+        ]);
+      })));
+    }
+    if (it.allUrl) {
+      kids.push(el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost", href: it.allUrl, target: "_blank", rel: "noopener noreferrer" }, "查看全部资料包")));
+    }
+    if (it.extractCode) kids.push(el("p", { class: "wiki-doc-note" }, "提取码：" + it.extractCode));
+    kids.push(el("p", { class: "wiki-doc-note" }, "官方资料直接读取根站 data/links.js（只读），社区不复制快照、不改内容。"));
+    kids.push(el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost", href: "#/wiki?tab=" + tabKey }, "返回知识库")));
+    appendChildren(viewEl, kids);
+    focusHeading();
   }
 
   /* ══════════ 视图：内容详情 + 评论 ══════════ */
   async function renderPost() {
     var id = state.routeParams.id;
     var loadSlot = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在加载内容…"]);
-    appendChildren(viewEl, [el("p", { class: "pane-kicker" }, "COMMUNITY / 详情"), loadSlot]);
+    appendChildren(viewEl, [el("p", { class: "dc-kicker" }, "POST / 内容详情"), loadSlot]);
     focusHeading();
 
     var postP = Api.getPost(id);
@@ -1479,8 +2105,8 @@
     clear(viewEl);
     var author = post.author || {};
     var headKids = [
-      el("p", { class: "pane-kicker" }, "COMMUNITY / 详情"),
-      el("div", { class: "post-meta" }, [typeBadge(post.type), post.is_featured ? el("span", { class: "badge badge-approved" }, "精选") : null, badge(post.status)]),
+      el("p", { class: "dc-kicker" }, "POST / 内容详情"),
+      el("div", { class: "post-meta" }, [typeBadge(post.type), post.is_featured ? el("span", { class: "badge badge-approved" }, "精选") : null, el("span", { class: "badge badge-type" }, POST_STATUS_LABEL[post.status] || post.status)]),
       heading("h1", post.title),
       el("div", { class: "post-byline" }, [
         avatarPh(author.nickname),
@@ -1686,7 +2312,7 @@
 
   /* ══════════ 视图：我的内容 ══════════ */
   async function renderMe() {
-    appendChildren(viewEl, [el("p", { class: "pane-kicker" }, "COMMUNITY / 我的内容"), heading("h1", "我的内容")]);
+    appendChildren(viewEl, [meTabs("content"), el("p", { class: "pane-kicker" }, "MEMBER / 成员中心"), heading("h1", "成员中心")]);
     focusHeading();
     if (!state.session) {
       viewEl.appendChild(card([
@@ -1837,7 +2463,7 @@
       var errSlot = el("div", null);
       var submit = el("button", { class: "btn btn-primary", type: "submit", disabled: !Api.configState.configured }, isDraft ? "保存草稿" : "保存已发布修改");
       var f = el("form", { class: "form", novalidate: true }, [
-        el("div", { class: "post-meta" }, [typeBadge(post.type), badge(post.status)]),
+        el("div", { class: "post-meta" }, [typeBadge(post.type), el("span", { class: "badge badge-type" }, POST_STATUS_LABEL[post.status] || post.status)]),
         el("p", { class: "fieldset-note" }, isDraft ? "草稿仅自己可见。" : "已发布内容的修改立即公开；管理员可事后隐藏。"),
         form.nodes, errSlot,
         el("div", { class: "form-actions" }, submit)
@@ -1904,7 +2530,7 @@
   async function renderProfileEdit() {
     await guardApprovedForContent(async function () {
       var loadSlot = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取资料…"]);
-      appendChildren(viewEl, [el("p", { class: "pane-kicker" }, "COMMUNITY / 我的资料"), heading("h1", "我的资料"), loadSlot]);
+      appendChildren(viewEl, [meTabs("account"), el("p", { class: "pane-kicker" }, "MEMBER / 我的资料"), heading("h1", "我的资料"), loadSlot]);
       focusHeading();
       var pr = await Api.getPublicProfile(state.user.id);
       if (!pr.ok) { clear(loadSlot); if (maybeHandleAuthError(pr.error)) return; loadSlot.appendChild(errorBox(pr.error, function () { onRoute(); })); return; }

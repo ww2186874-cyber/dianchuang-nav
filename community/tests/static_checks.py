@@ -103,15 +103,15 @@ def main():
     inline_nonempty = [s for s in inline_scripts if s.strip()]
     check("B6 无 inline script", not inline_nonempty)
     check("B7 无 inline style 属性", not re.search(r'\sstyle="', html))
-    for needle in ["vendor/supabase-js-2.119.2.min.js?v=", "config.js?v=", "assets/api.js?v=", "assets/app.js?v=", "assets/community.css?v="]:
+    for needle in ["vendor/supabase-js-2.119.2.min.js?v=", "config.js?v=", "../data/links.js?v=", "assets/api.js?v=", "assets/app.js?v=", "assets/community.css?v="]:
         check(f"B8 引用 {needle}", needle in html)
     check("B9 含静态 file:// 闸门 env-gate", 'id="env-gate"' in html)
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=6（根正式 v=27 不动）",
-          "?v=6" in html and "?v=5" not in html,
-          "community 资源版本不是 v=6")
+    check("B13 community 静态资源 ?v=7（根正式 v=27 不动）",
+          "?v=7" in html and "?v=6" not in html,
+          "community 资源版本不是 v=7")
 
     # C. JS 安全
     for rel in ["assets/api.js", "assets/app.js"]:
@@ -187,8 +187,8 @@ def main():
           'contains("details->tags", JSON.stringify(' in api)
     check("K3 公开读显式列 + author FK 嵌入、不嵌 attachments（避双向 FK/N+1）",
           "author:profiles(" in api and "attachments!" not in api and "select(\"*\")" not in api)
-    check("K4 app.js 公开/成员路由齐全", all(r in app_js for r in [
-        '"/browse"', '"/featured"', '"/p"', '"/u"', '"/me/new"', '"/me/edit"', '"/me/profile"']))
+    check("K4 app.js 新版公开/成员路由齐全", all(r in app_js for r in [
+        '"/explore"', '"/wiki"', '"/k"', '"/p"', '"/u"', '"/me/new"', '"/me/edit"', '"/me/profile"']))
     check("K5 评论拒绝 < > 且 1–2000", 'indexOf("<")' in app_js and "2000" in app_js)
     check("K6 driver 本阶段 repo_url 必填", 'optUrl("repo_url", true)' in app_js)
     check("K7 资料编辑走 updateMyProfile 而非 account-apply",
@@ -198,7 +198,7 @@ def main():
     check("K10 精选与根 data/links.js 隔离说明", "data/links.js" in app_js)
     check("K11 附件后续开放说明（无假上传按钮）", "OSS 阶段开放" in app_js and 'type="file"' not in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=6", idx.count("?v=6") >= 5 and "?v=5" not in idx)
+    check("K12 社区资源版本 v=7", idx.count("?v=7") >= 6 and "?v=6" not in idx)
 
     # L. 公开成员主页（契约 prototype-integration P1）
     user_start = app_js.find("/* 公开主页")
@@ -220,6 +220,32 @@ def main():
           "该成员主页不可访问" in user_block and "未获批" not in user_code and "已停用" not in user_code)
     check("L6 空字段整块不渲染（无方向/无简介/无链接不占位）",
           'if (p.direction)' in user_block and 'if (p.bio)' in user_block and 'if (p.homepage_url)' in user_block)
+
+    # N. 整体新版（首页/探索/知识库/导航），真实数据、无演示数据
+    check("N1 首页/探索/知识库/资料详情渲染函数与路由接入",
+          all(f in app_js for f in ["async function renderHome", "async function renderExplore", "async function renderWiki", "function renderWikiDoc"])
+          and all(r in app_js for r in ['case "/explore"', 'case "/wiki"', 'case "/k"', "renderHome()"]))
+    check("N2 探索只覆盖真实两类且走公开列表",
+          'var EXPLORE_TYPES = ["board", "driver"]' in app_js and 'Api.listPublished({ limit: EXPLORE_LIMIT })' in app_js)
+    check("N3 探索/知识库无演示图片与演示数据引用",
+          "demo-media" not in app_js and "links-data.js" not in app_js and "member-data.js" not in app_js
+          and "dc-nav-demo-identity" not in app_js and "chain(演示身份)" not in app_js)
+    check("N4 知识库官方资料只读 NAV_DATA，不复制快照",
+          "window.NAV_DATA" in app_js and "function navItemsOf(catId)" in app_js
+          and 'wikiOfficialRows("docs")' in app_js and 'wikiOfficialRows("tools")' in app_js
+          and 'wikiOfficialRows("heritage")' in app_js)
+    check("N5 顶栏收敛为 首页/社区探索/知识库/发布内容 + 头像菜单",
+          'navItem("#/", "首页"' in app_js and 'navItem("#/explore", "社区探索"' in app_js
+          and 'navItem("#/wiki", "知识库"' in app_js and 'class: "btn btn-primary btn-sm nav-publish"' in app_js
+          and "avatarMenu(doLogout)" in app_js
+          and '"/featured", label' not in app_js and 'label: "浏览"' not in app_js and 'label: "入口"' not in app_js)
+    check("N6 旧浏览入口统一重定向到探索页（无第二套 UI）",
+          'seg[0] === "browse" || seg[0] === "featured"' in app_js and "state.routeParams.legacy" in app_js
+          and "async function renderBrowse" not in app_js and "async function renderFeatured" not in app_js)
+    check("N7 探索卡片封面只用真实字段（无 img/伪造计数）",
+          "function exploreCover" in app_js and "xcover" in app_js
+          and 'createElement("img")' not in app_js
+          and "条评论" not in app_js.split("function exploreCover")[1].split("async function renderExplore")[0])
 
     # D. 公开配置：config.js 允许真实 HTTPS URL + publishable/anon key；示例仍为占位符
     cfg = read("config.js") if exists("config.js") else ""

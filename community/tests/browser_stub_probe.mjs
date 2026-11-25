@@ -176,7 +176,7 @@ async function main() {
     const b = bs.find(x => x.textContent.trim() === ${JSON.stringify(text)}) || bs.find(x => x.textContent.trim().indexOf(${JSON.stringify(text)}) >= 0);
     if (b) { b.click(); return true; } return false;
   })()`);
-  const setVal = (id, v) => ev(ws, `(() => { const n = document.getElementById(${JSON.stringify(id)}); if (!n) return false; n.value = ${JSON.stringify(v)}; return true; })()`);
+  const setVal = (id, v) => ev(ws, `(() => { const n = document.getElementById(${JSON.stringify(id)}); if (!n) return false; n.value = ${JSON.stringify(v)}; n.dispatchEvent(new Event('input', { bubbles: true })); n.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   const overflow = () => ev(ws, `(() => { const de = document.documentElement; return { w: window.innerWidth, sw: de.scrollWidth, over: de.scrollWidth > window.innerWidth + 1 }; })()`);
   const waitFor = async (expr, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(ws, expr)) return true; await sleep(150); } return false; };
 
@@ -185,34 +185,77 @@ async function main() {
   await send(ws, "Page.navigate", { url: currentBase + "#/" });
   await sleep(1200);
   rec("dbg_stub_installed", true, await ev(ws, `typeof window.__stubLog + '|fetchStub=' + (window.fetch.toString().indexOf('supabase.co') >= 0) + '|href=' + location.href + '|role=' + (localStorage.getItem('dc-stub-role') || '')`));
-  rec("entry_type_grid", await waitFor(`document.querySelectorAll('.type-card').length === 4`));
-  rec("entry_featured_has_board", await waitFor(`(document.querySelector('#view') || {}).textContent && document.querySelector('#view').textContent.indexOf('STM32 最小系统板') >= 0`));
-  rec("entry_1440_no_overflow", !(await overflow()).over, await overflow());
-  await shot(ws, "stub-entry-1440.png");
+  // ── 新版首页（06 产品式，真实数据） ──
+  rec("home_hero", await waitFor(`!!document.querySelector('.home-hero') && document.querySelector('.home-hero h1').textContent.indexOf('让动手更快开始') >= 0`));
+  rec("home_entries_three", (await count(".home-entry")) === 3);
+  rec("home_works_real_cards", await waitFor(`document.querySelectorAll('.home-works .xcard').length >= 1`));
+  rec("home_no_images", (await count(".home-works img")) === 0);
+  rec("home_1440_no_overflow", !(await overflow()).over);
+  await shot(ws, "stub-home-1440.png");
 
-  await nav("#/featured");
-  rec("featured_only_featured", (await count("#feat-list .post-row")) === 1);
-  rec("featured_isolation_note", ((await txt("#view")) || "").indexOf("data/links.js") >= 0);
-
-  await nav("#/browse/board");
-  rec("browse_board_list", (await count(".post-row")) === 1);
-  rec("dbg_browse_log", true, await ev(ws, `JSON.stringify(window.__stubLog || [])`));
-  rec("dbg_viewport", true, await ev(ws, `window.innerWidth + 'x' + window.innerHeight`));
-  await setVal("br-tag", "电源"); await clickText("#view", "应用筛选"); await sleep(600);
-  rec("browse_tag_filter_hit", (await count(".post-row")) === 1);
-  await setVal("br-tag", "不存在的标签"); await clickText("#view", "应用筛选"); await sleep(600);
-  const emptyTxt = (await txt("#view")) || "";
-  rec("browse_tag_filter_empty", emptyTxt.indexOf("暂无匹配") >= 0, emptyTxt.slice(0, 90));
-  await setVal("br-tag", ""); await setVal("br-title", "STM32"); await clickText("#view", "应用筛选"); await sleep(600);
-  const titleCount = await count(".post-row");
-  rec("browse_title_filter", titleCount === 1, titleCount);
-  rec("dbg_full_log", true, await ev(ws, `JSON.stringify((window.__stubLog || []).slice(-4))`));
-  rec("dbg_filter_submit", true, await ev(ws, `(async () => { const f = document.querySelector('form.filter-bar'); if (!f) return 'noform'; let fired = false; f.addEventListener('submit', () => { fired = true; }, { once: true }); const b = Array.from(f.querySelectorAll('button')).find(x => x.textContent.trim() === '应用筛选'); if (!b) return 'nobtn'; b.click(); await new Promise(r => setTimeout(r, 400)); return 'fired=' + fired + ' log=' + (window.__stubLog || []).length + ' toast=' + (document.getElementById('toast').textContent || ''); })()`));
-  rec("browse_360_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
-  await shot(ws, "stub-browse-360.png");
-
+  // ── 社区探索（07 卡片流，只含真实板卡/驱动） ──
+  await nav("#/explore");
+  rec("explore_cards_real_types", await waitFor(`document.querySelectorAll('.xcard').length === 3`));
+  const exTxt = (await txt("#view")) || "";
+  rec("explore_excludes_route_site", exTxt.indexOf("入门路线") < 0 && exTxt.indexOf("示例好站") < 0);
+  rec("explore_chips_three", (await count(".xp-chip")) === 3);
+  rec("explore_no_fake_media", (await count(".xcard img")) === 0 && exTxt.indexOf("条评论") < 0 && exTxt.indexOf("点赞") < 0);
+  rec("explore_status_count", ((await txt(".xp-status")) || "").indexOf("共 3 条") >= 0);
+  await clickText(".xp-chips", "板卡"); await sleep(500);
+  rec("explore_cat_board", (await count(".xcard")) === 1 && ((await ev(ws, `location.hash`)) || "").indexOf("cat=board") >= 0);
+  await clickText(".xp-chips", "全部"); await sleep(500);
+  await setVal("xp-q", "ESP32"); await sleep(600);
+  rec("explore_search_hit", (await count(".xcard")) === 1 && (await count("mark.hit")) >= 1);
+  await setVal("xp-q", "入门路线"); await sleep(600);
+  rec("explore_search_excluded_type", ((await txt("#view .dc-empty")) || "").indexOf("没有匹配") >= 0);
+  await setVal("xp-q", ""); await sleep(500);
+  const seed1 = await ev(ws, `document.querySelector('.xfeed') && document.querySelector('.xfeed').dataset.seed`);
+  await clickText("#view", "换一批"); await sleep(600);
+  const seed2 = await ev(ws, `document.querySelector('.xfeed') && document.querySelector('.xfeed').dataset.seed`);
+  rec("explore_shuffle_seed_once", String(seed1) === "1" && String(seed2) === "2", String(seed1) + "->" + String(seed2));
+  await clickText("#view", "最新"); await sleep(500);
+  rec("explore_latest_disables_shuffle", await ev(ws, `document.querySelector('.xp-actions .btn-ghost').disabled === true`));
+  await clickText("#view", "推荐"); await sleep(400);
+  // 旧链接兼容：不再有第二套浏览 UI
   await nav("#/browse/driver");
-  rec("browse_driver_two", (await count(".post-row")) === 2);
+  rec("legacy_browse_normalized", (await ev(ws, `location.hash`)) === "#/explore?cat=driver" && (await count(".xcard")) === 2 && (await count(".type-tab")) === 0);
+  await nav("#/featured");
+  rec("legacy_featured_normalized", ((await ev(ws, `location.hash`)) || "").indexOf("#/explore") === 0 && (await count(".xcard")) === 3);
+  // 详情返回：保留筛选与列表
+  await nav("#/explore");
+  await ev(ws, `window.scrollTo(0, 360)`); await sleep(250);
+  const beforeY = await ev(ws, `window.scrollY`);
+  await ev(ws, `document.querySelector('.xcard-link').click()`); await sleep(900);
+  const openedHash = await ev(ws, `location.hash`);
+  await ev(ws, `history.back()`); await sleep(1200);
+  const afterY = await ev(ws, `window.scrollY`);
+  rec("explore_return_keeps_state", openedHash.indexOf("#/p/") === 0 && ((await ev(ws, `location.hash`)) || "").indexOf("#/explore") === 0 && (await count(".xcard")) === 3 && afterY >= beforeY - 60, beforeY + "->" + afterY);
+  // 顶栏与账号菜单
+  const navTop = JSON.parse(await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('#nav > a')).map(a => a.textContent.trim()))`));
+  rec("nav_new_top_level", navTop.length === 4 && navTop[0] === "首页" && navTop[1] === "社区探索" && navTop[2] === "知识库" && navTop[3] === "发布内容", navTop.join("/"));
+  rec("nav_no_legacy_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav > a')).map(a => a.textContent.trim()); return ['入口','社区精选','浏览','我的内容','我的状态','退出'].every(x => t.indexOf(x) < 0); })()`));
+  await ev(ws, `document.querySelector('.nav-avatar').click()`); await sleep(300);
+  rec("nav_menu_opens", await ev(ws, `(() => { const m = document.getElementById('nav-account-menu'); return !!m && !m.hidden && document.querySelector('.nav-avatar').getAttribute('aria-expanded') === 'true'; })()`));
+  rec("nav_menu_real_auth_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .nav-menu-item')).map(a => a.textContent.trim()); return t.indexOf('我的主页') >= 0 && t.indexOf('成员中心') >= 0 && t.indexOf('退出') >= 0 && t.indexOf('演示身份') < 0; })()`));
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await sleep(300);
+  rec("nav_menu_esc_closes", await ev(ws, `document.getElementById('nav-account-menu').hidden === true && document.activeElement.classList.contains('nav-avatar')`));
+
+  // ── 知识库（08 目录式；官方资料只读 data/links.js） ──
+  await nav("#/wiki");
+  rec("wiki_rail_four", (await count(".wiki-nav")) === 4);
+  rec("wiki_routes_member_row", await waitFor(`document.querySelectorAll('.wiki-row.is-member').length === 1`));
+  rec("wiki_route_links_post", ((await ev(ws, `document.querySelector('.wiki-row-title').getAttribute('href')`)) || "").indexOf("#/p/") === 0);
+  await nav("#/wiki?tab=docs");
+  rec("wiki_docs_official_links", await waitFor(`document.querySelectorAll('.wiki-row').length >= 1`) && ((await ev(ws, `document.querySelector('.wiki-row-title').getAttribute('href')`)) || "").indexOf("#/k/") === 0);
+  await nav("#/wiki?tab=sites");
+  rec("wiki_sites_official_plus_member", (await count(".wiki-row")) >= 2 && (await count(".wiki-row.is-member")) === 1);
+  const kHref = await ev(ws, `document.querySelector('.wiki-row-title').getAttribute('href')`);
+  await nav(kHref);
+  rec("wiki_doc_page_renders", ((await txt("#view h1")) || "").length > 0 && ((await txt("#view")) || "").indexOf("data/links.js") >= 0);
+  rec("wiki_doc_real_links", (await count("#view a[target=_blank]")) >= 1);
+  rec("wiki_2550_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
 
   // 详情 + 评论
   await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
