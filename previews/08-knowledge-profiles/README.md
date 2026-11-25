@@ -45,8 +45,10 @@
 ## 复跑实测
 
 ```
-python verify.py          # 196 项断言（1440/1920/2552 + 1366/1440x900/1536 笔记本 + reduced-motion）
+python verify.py          # 198 项断言（1440/1920/2552 + 1366/1440x900/1536 笔记本 + reduced-motion）
 python verify.py --shots  # 全部通过后重新生成 20 张交付截图
 ```
 
 `verify-results.json` 由 `verify.py` 本地生成、不入库；截图清单与已知不足见 `notes.md`。
+- 顶栏右侧依次为「发布内容」「个人工作台」「头像」；发布链 07 #/explore?compose=1。
+

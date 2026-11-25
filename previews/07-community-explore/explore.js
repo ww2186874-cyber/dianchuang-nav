@@ -272,7 +272,8 @@
     return {
       view: "explore", cat: cat,
       viewMode: sp.get("view") === "latest" ? "latest" : "recommended",
-      q: sp.get("q") || ""
+      q: sp.get("q") || "",
+      compose: sp.get("compose") === "1"
     };
   }
 
@@ -374,7 +375,6 @@
     list.forEach(function (e, i) { feedEl.appendChild(feedItem(e, i, tokens, opts.typing)); });
     feedEmpty.hidden = list.length > 0;
     feedEl.hidden = list.length === 0;
-    $("feed-next").hidden = !(list.length && !p.q);
     if (!list.length) renderEmpty(p);
 
     /* 状态行 */
@@ -1137,6 +1137,11 @@
     if (r.view === "explore") {
       lastExploreHash = buildExploreHash(r);
       renderExplore(r, {});
+      if (r.compose) {
+        $("publish-top").focus();
+        openDialog("publish");
+        history.replaceState(null, "", lastExploreHash);
+      }
       var snap = exploreSnaps[lastExploreHash];
       if (snap && (prev === "detail" || prev === "me")) {
         requestAnimationFrame(function () {
@@ -1451,7 +1456,7 @@
     try { sessionStorage.setItem(SEED_KEY, String(discoverSeed)); } catch (e) { /* 无 storage 仍可换一批 */ }
     renderExplore(parseHash(location.hash), {});
   });
-  $("feed-publish").addEventListener("click", function () { openDialog("publish"); });
+  $("publish-top").addEventListener("click", function () { openDialog("publish"); });
 
   /* ── 顶栏滚动态 / 跳过链接 ── */
   var topbar = $("topbar");

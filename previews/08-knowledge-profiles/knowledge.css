@@ -137,6 +137,9 @@ main { padding-top: var(--topbar-h); min-height: calc(100vh - 140px); }
 .topnav a.is-active { color: var(--ink); background: rgba(27, 24, 19, .06); font-weight: 600; }
 .top-actions { display: flex; align-items: center; gap: 12px; flex: none; justify-self: end; }
 .btn-console {
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
   font-size: 14px;
   font-weight: 600;
   color: #fbf8f2;

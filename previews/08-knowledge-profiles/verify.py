@@ -154,7 +154,18 @@ def run():
             " && Math.abs((inner.right-pad)-act.right) < 2;}"))
         check("右侧主入口=个人工作台（链 07）", page.evaluate(
             "() => document.getElementById('me-link').getAttribute('href')") == "../07-community-explore/index.html#/me")
-        check("默认 hash 归一为 #/wiki", page.evaluate("() => location.hash") == "#/wiki")
+        check("顶栏发布内容按钮链 07 compose", page.evaluate(
+            "() => document.getElementById('publish-top').getAttribute('href')") == "../07-community-explore/index.html#/explore?compose=1")
+        page.click("#publish-top")
+        page.wait_for_url(lambda u: "07-community-explore" in u)
+        page.wait_for_timeout(300)
+        check("知识库顶栏发布内容→07 并打开发布说明", page.evaluate(
+            "() => !document.getElementById('dialog-backdrop').hidden"
+            " && document.getElementById('dialog-title').textContent.indexOf('发布') === 0"))
+        page.goto(URL)
+        page.locator(".route-card").first.wait_for()
+        page.wait_for_timeout(300)
+        check("返回知识库默认 hash 仍为 #/wiki", page.evaluate("() => location.hash") == "#/wiki")
         check("滚动恢复由原型快照管理（scrollRestoration=manual）",
               page.evaluate("() => history.scrollRestoration") == "manual")
 

@@ -137,6 +137,9 @@ main { padding-top: var(--topbar-h); min-height: calc(100vh - 140px); }
 .topnav a.is-active { color: var(--ink); background: rgba(27, 24, 19, .06); font-weight: 600; }
 .top-actions { display: flex; align-items: center; gap: 12px; flex: none; justify-self: end; }
 .btn-console {
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
   font-size: 14px;
   font-weight: 600;
   color: #fbf8f2;
@@ -406,11 +409,7 @@ main { padding-top: var(--topbar-h); min-height: calc(100vh - 140px); }
   flex: none;
   margin-top: 7px;
 }
-.feed-next {
-  margin-top: 30px;
-  padding: 24px 0 8px;
-}
-.feed-next-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
 .feed { border-top: 1px solid var(--rule); }
 .feed-item { border-bottom: 1px solid var(--rule); border-radius: 14px; transition: background-color .2s; }
 .feed-item {

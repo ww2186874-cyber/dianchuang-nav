@@ -222,26 +222,34 @@ def run():
             "() => [...document.querySelectorAll('.card-cover img')].every(i => i.complete && i.naturalWidth > 0)"))
         check("每条都是详情深链锚点", page.evaluate(
             "() => [...document.querySelectorAll('.feed-link')].every(a => a.getAttribute('href').startsWith('#/i/'))"))
-        check("列表末尾只保留「发布内容」（无知识库说明小字、无浏览知识库按钮）", page.evaluate(
-            "() => {const n = document.getElementById('feed-next');"
-            " return !n.hidden && n.textContent.replace(/\\s/g, '') === '发布内容'"
-            " && n.querySelectorAll('a').length === 0 && !n.querySelector('p');}"))
+        check("内容流底部发布入口/说明已移除", page.evaluate(
+            "() => !document.getElementById('feed-next') && !document.getElementById('feed-publish')"))
         check("页脚只保留品牌/协会信息（右侧原型说明已删、无死链接）", page.evaluate(
             "() => {const f = document.querySelector('.footer');"
             " const links = [...f.querySelectorAll('a')];"
             " return f.textContent.replace(/\\s/g, '') === '电创导航·大学生电子创新协会'"
             " && !f.querySelector('.footer-note') && links.length === 1"
             " && links[0].getAttribute('href') === '../06-product-landing/index.html';}"))
-        page.click("#feed-publish")
+        page.click("#publish-top")
         page.wait_for_timeout(250)
-        check("列表末尾「发布内容」可用：打开发布流程说明", page.evaluate(
+        check("顶栏「发布内容」可用：打开发布流程说明", page.evaluate(
             "() => !document.getElementById('dialog-backdrop').hidden"
             " && document.getElementById('dialog-title').textContent.indexOf('发布流程') === 0"))
         page.keyboard.press("Escape")
         page.wait_for_timeout(200)
-        check("发布说明 Esc 关闭后焦点归还列表末尾按钮", page.evaluate(
+        check("发布说明 Esc 关闭后焦点归还顶栏按钮", page.evaluate(
             "() => document.getElementById('dialog-backdrop').hidden"
-            " && document.activeElement.id === 'feed-publish'"))
+            " && document.activeElement.id === 'publish-top'"))
+        page.goto(URL + "#/explore?compose=1")
+        page.locator(".feed-item").first.wait_for()
+        page.wait_for_timeout(250)
+        check("compose 深链打开说明并规范化 hash", page.evaluate(
+            "() => !document.getElementById('dialog-backdrop').hidden"
+            " && location.hash === '#/explore'"))
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(150)
+        check("compose 深链关闭后焦点回顶栏发布按钮", page.evaluate(
+            "() => document.activeElement.id === 'publish-top'"))
 
         # —— 结构：居中单列开放内容流，无右辅栏、无三栏工作台 ——
         wrap = page.evaluate(
@@ -314,7 +322,8 @@ def run():
         page.fill("#search-input", "STM32")
         page.wait_for_timeout(120)
         check("搜索「STM32」→1 条成员板卡", feed_ids(page) == ["m-stm32-min-system"], feed_ids(page))
-        check("搜索时列表末尾发布入口隐藏", page.evaluate("() => document.getElementById('feed-next').hidden"))
+        check("搜索时顶栏发布入口仍存在且唯一", page.evaluate(
+            "() => document.querySelectorAll('#publish-top').length === 1"))
         check("命中高亮 mark 存在", page.locator(".feed-item mark").count() > 0)
         check("状态行含查询与计数", page.evaluate(
             "() => document.getElementById('search-status').textContent").startswith("找到 1 条与「STM32」"))

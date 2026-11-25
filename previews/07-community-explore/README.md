@@ -25,8 +25,10 @@
 ## 复跑
 
 ```powershell
-python verify.py          # 189 项断言
+python verify.py          # 191 项断言
 python verify.py --shots  # 全部通过后重生成 15 张交付截图（explore-1920.png 为历史序列截图，不由脚本重生成）
 ```
 
 `verify-results.json` 由 `verify.py` 本地生成、不入库；截图清单与设计说明见 `notes.md`。
+- 顶栏右侧依次为「发布内容」「个人工作台」「头像」；发布按钮打开现有说明，compose=1 深链同样打开并规范化 hash。
+

@@ -43,8 +43,10 @@
 ## 复跑验证与截图
 
 ```
-python verify.py          # 111 项断言（1440 / 1920 / 2552 / reduced-motion，含同 tab 真实点击与 2550×1307 首屏/底部）
+python verify.py          # 113 项断言（1440 / 1920 / 2552 / reduced-motion，含同 tab 真实点击与 2550×1307 首屏/底部）
 python verify.py --shots  # 断言通过后重生成 12 张交付截图
 ```
 
 `verify-results.json` 由 `verify.py` 本地生成、不入库。需本机 Python + Playwright + Edge。
+- 顶栏右侧依次为「发布内容」「个人工作台」「头像」；发布链 07 #/explore?compose=1。
+

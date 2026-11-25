@@ -282,3 +282,5 @@
 | 十三个 png | 交付截图（见第七节；第六轮新增 wiki-sites/wiki-docs/resource-detail） |
 
 图标为内联 SVG（Lucide 风格路径，MIT，与根 sprite 同源）；品牌资产相对引用根 `assets/`，未修改。
+> **顶栏发布入口（2026-11-26）**：顶栏右侧新增与 06/07 同款「发布内容」，位于「个人工作台」左侧，链接 07 #/explore?compose=1；知识库其他 UI 不变。verify 198/198。
+

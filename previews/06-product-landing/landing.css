@@ -146,6 +146,9 @@ a:focus-visible, button:focus-visible {
 .top-local a:hover { color: var(--ink); background: rgba(27, 24, 19, .045); }
 .top-actions { display: flex; align-items: center; gap: 12px; flex: none; margin-left: 0; justify-self: end; }
 .btn-console {
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
   font-size: 14px;
   font-weight: 600;
   color: #fbf8f2;

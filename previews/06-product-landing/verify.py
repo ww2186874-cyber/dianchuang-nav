@@ -127,6 +127,10 @@ def run():
         check("首页个人工作台按钮存在且链 07 #/me", page.evaluate(
             "() => {const a=document.getElementById('me-link');"
             " return !!a && a.textContent === '个人工作台' && a.getAttribute('href') === '../07-community-explore/index.html#/me';}"))
+        check("首页顶栏发布内容按钮链 07 compose", page.evaluate(
+            "() => {const a=document.getElementById('publish-top');"
+            " return !!a && a.textContent === '发布内容'"
+            " && a.getAttribute('href') === '../07-community-explore/index.html#/explore?compose=1';}"))
         check("个人中心按钮存在", page.locator("#account-btn").count() == 1)
         check("首页无工作台密集列表（.result-card=0）", page.locator(".result-card").count() == 0)
         check("顶栏三列布局：主导航光学居中、动作右对齐", page.evaluate(
@@ -140,6 +144,13 @@ def run():
         hrefs = page.evaluate("() => [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href'))")
         dead = [h for h in hrefs if h.startswith("../") and not (HERE / h.split("#")[0]).resolve().exists()]
         check("相对链接目标文件均存在（不死链）", not dead, dead)
+        page.click("#publish-top")
+        page.wait_for_url(lambda u: "07-community-explore" in u)
+        page.wait_for_timeout(300)
+        check("首页顶栏发布内容→07 并打开发布说明", page.evaluate(
+            "() => !document.getElementById('dialog-backdrop').hidden"
+            " && document.getElementById('dialog-title').textContent.indexOf('发布') === 0"))
+        back_to_06(page)
 
         # —— 首屏内容 ——
         hero = page.evaluate(
@@ -579,6 +590,7 @@ def run():
                     " home:r(document.querySelector('.topnav a[data-nav=home]')),"
                     " explore:r(document.querySelector('.topnav a[data-nav=explore]')),"
                     " wiki:r(document.querySelector('.topnav a[data-nav=wiki]')),"
+                    " publish:r(document.getElementById('publish-top')),"
                     " work:r(document.getElementById('me-link')),"
                     " account:r(document.querySelector('.top-actions .account-wrap')),"
                     " accountBtn:r(document.getElementById('account-btn'))};}"
