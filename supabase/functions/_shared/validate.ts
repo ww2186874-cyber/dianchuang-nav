@@ -1,0 +1,291 @@
+// 电创导航 · 成员社区 Edge Functions
+// 输入校验：只做长度/类型/格式检查，不回显用户输入；运行时来源：标准 ECMAScript。
+// 依据：docs/contracts/member-community.md §7.4、§10.2、§10.3、§12.2、§12.2.1
+
+import { AppError } from "./errors.ts";
+
+export const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const STUDENT_ID_PATTERN = /^[A-Za-z0-9]{4,20}$/;
+
+export type ReviewDecision = "approve" | "reject" | "disable" | "enable";
+export type AdminReadAction =
+  | "pending_applications"
+  | "application_detail"
+  | "audit"
+  | "member_quota"
+  | "hidden_content";
+
+export interface ApplyInput {
+  nickname: string;
+  realName: string;
+  studentId: string;
+  applyNote?: string | null;
+  contact?: string | null;
+  applyNoteProvided: boolean;
+  contactProvided: boolean;
+}
+
+export interface AdminReviewInput {
+  targetUserId: string;
+  decision: ReviewDecision;
+  reason?: string | null;
+}
+
+export interface AdminReadInput {
+  action: AdminReadAction;
+  targetUserId?: string;
+  limit: number;
+  offset: number;
+}
+
+export function isUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID_PATTERN.test(value);
+}
+
+export function validateApplyInput(
+  body: Record<string, unknown>,
+): ApplyInput {
+  const nickname = requiredTrimmedString(body.nickname, 2, 24);
+  const realName = requiredTrimmedString(body.real_name, 2, 40);
+  const studentId = requiredTrimmedString(body.student_id, 4, 20);
+  if (!STUDENT_ID_PATTERN.test(studentId)) {
+    throw new AppError("VALIDATION_FAILED");
+  }
+
+  return {
+    nickname,
+    realName,
+    studentId,
+    applyNote: optionalTrimmedString(body.apply_note, 500, true),
+    contact: optionalTrimmedString(body.contact, 120, true),
+    applyNoteProvided: Object.prototype.hasOwnProperty.call(body, "apply_note"),
+    contactProvided: Object.prototype.hasOwnProperty.call(body, "contact"),
+  };
+}
+
+export function validateAdminReviewInput(
+  body: Record<string, unknown>,
+): AdminReviewInput {
+  const targetUserId = body.target_user_id;
+  if (!isUuid(targetUserId)) throw new AppError("VALIDATION_FAILED");
+
+  const decision = body.decision;
+  if (
+    decision !== "approve" && decision !== "reject" &&
+    decision !== "disable" && decision !== "enable"
+  ) {
+    throw new AppError("VALIDATION_FAILED");
+  }
+
+  const reason = optionalTrimmedString(body.reason, 500, false);
+  if (
+    (decision === "reject" || decision === "disable" ||
+      decision === "enable") && !reason
+  ) {
+    // 与 RPC 的实际动作要求一致；approve 仍可省略。
+    throw new AppError("VALIDATION_FAILED");
+  }
+  return { targetUserId, decision: decision as ReviewDecision, reason };
+}
+
+
+export type PostMutationAction = "publish" | "withdraw";
+export type ModerateTargetType = "post" | "comment";
+export type ModerateAction = "hide" | "restore" | "feature" | "unfeature";
+
+export interface PostMutationInput {
+  postId: string;
+  action: PostMutationAction;
+}
+
+export interface PostUpdatePublishedInput {
+  postId: string;
+  title: string;
+  summary: string | null;
+  details: Record<string, unknown>;
+  attachmentIds: string[];
+}
+
+export interface CommentCreateInput {
+  postId: string;
+  body: string;
+}
+
+export interface AdminModerateInput {
+  targetType: ModerateTargetType;
+  targetId: string;
+  action: ModerateAction;
+  reason: string;
+}
+
+export function validatePostMutationInput(
+  body: Record<string, unknown>,
+): PostMutationInput {
+  const postId = body.post_id;
+  if (!isUuid(postId)) throw new AppError("VALIDATION_FAILED");
+  if (body.action !== "publish" && body.action !== "withdraw") {
+    throw new AppError("VALIDATION_FAILED");
+  }
+  return { postId, action: body.action };
+}
+
+export function validatePostUpdateInput(
+  body: Record<string, unknown>,
+): PostUpdatePublishedInput {
+  const postId = body.post_id;
+  if (!isUuid(postId)) throw new AppError("VALIDATION_FAILED");
+  const title = requiredTrimmedString(body.title, 4, 80);
+  const summary = optionalTrimmedString(body.summary, 300, true) ?? null;
+  if (
+    !body.details || typeof body.details !== "object" ||
+    Array.isArray(body.details)
+  ) {
+    throw new AppError("VALIDATION_FAILED");
+  }
+  const rawIds = body.attachment_ids;
+  if (rawIds !== undefined && !Array.isArray(rawIds)) {
+    throw new AppError("VALIDATION_FAILED");
+  }
+  const ids = rawIds ?? [];
+  if (ids.length > 50) throw new AppError("VALIDATION_FAILED");
+  const attachmentIds: string[] = [];
+  const seen = new Set<string>();
+  for (const value of ids) {
+    if (!isUuid(value) || seen.has(value)) {
+      throw new AppError("VALIDATION_FAILED");
+    }
+    seen.add(value);
+    attachmentIds.push(value);
+  }
+  return {
+    postId,
+    title,
+    summary,
+    details: body.details as Record<string, unknown>,
+    attachmentIds,
+  };
+}
+
+export function validateCommentCreateInput(
+  body: Record<string, unknown>,
+): CommentCreateInput {
+  const postId = body.post_id;
+  if (!isUuid(postId)) throw new AppError("VALIDATION_FAILED");
+  const text = typeof body.body === "string" ? body.body : "";
+  const trimmed = text.trim();
+  if (trimmed.length < 1 || trimmed.length > 2000) {
+    throw new AppError("VALIDATION_FAILED");
+  }
+  if (trimmed.includes("<") || trimmed.includes(">")) {
+    throw new AppError("VALIDATION_FAILED");
+  }
+  return { postId, body: trimmed };
+}
+
+export function validateAdminModerateInput(
+  body: Record<string, unknown>,
+): AdminModerateInput {
+  const targetType = body.target_type;
+  if (targetType !== "post" && targetType !== "comment") {
+    throw new AppError("VALIDATION_FAILED");
+  }
+  const targetId = body.target_id;
+  if (!isUuid(targetId)) throw new AppError("VALIDATION_FAILED");
+  const action = body.action;
+  if (
+    action !== "hide" && action !== "restore" &&
+    action !== "feature" && action !== "unfeature"
+  ) {
+    throw new AppError("VALIDATION_FAILED");
+  }
+  if (
+    (action === "feature" || action === "unfeature") &&
+    targetType !== "post"
+  ) {
+    throw new AppError("VALIDATION_FAILED");
+  }
+  const reason = requiredTrimmedString(body.reason, 1, 500);
+  return { targetType, targetId, action, reason };
+}
+
+export function validateAdminReadInput(
+  body: Record<string, unknown>,
+): AdminReadInput {
+  const action = body.action;
+  if (
+    action !== "pending_applications" &&
+    action !== "application_detail" &&
+    action !== "audit" &&
+    action !== "member_quota" &&
+    action !== "hidden_content"
+  ) {
+    throw new AppError("VALIDATION_FAILED");
+  }
+
+  let targetUserId: string | undefined;
+  if (body.target_user_id !== undefined && body.target_user_id !== null) {
+    if (!isUuid(body.target_user_id)) throw new AppError("VALIDATION_FAILED");
+    targetUserId = body.target_user_id as string;
+  }
+
+  if (action === "application_detail" && !targetUserId) {
+    throw new AppError("VALIDATION_FAILED");
+  }
+
+  return {
+    action: action as AdminReadAction,
+    targetUserId,
+    limit: parseLimit(body.limit),
+    offset: parseOffset(body.offset),
+  };
+}
+
+function requiredTrimmedString(
+  value: unknown,
+  min: number,
+  max: number,
+): string {
+  if (typeof value !== "string") throw new AppError("VALIDATION_FAILED");
+  const trimmed = value.trim();
+  if (trimmed.length < min || trimmed.length > max) {
+    throw new AppError("VALIDATION_FAILED");
+  }
+  return trimmed;
+}
+
+/**
+ * undefined = 请求未提供该字段；null = 明确清空/空串。
+ * 这样调用方可以区分“未提供”和“显式清空”。
+ */
+function optionalTrimmedString(
+  value: unknown,
+  max: number,
+  emptyAsNull: boolean,
+): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "string") throw new AppError("VALIDATION_FAILED");
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return emptyAsNull ? null : null;
+  if (trimmed.length > max) throw new AppError("VALIDATION_FAILED");
+  return trimmed;
+}
+
+function parseLimit(value: unknown): number {
+  if (value === undefined || value === null) return 50;
+  if (typeof value !== "number" || !Number.isInteger(value)) {
+    throw new AppError("VALIDATION_FAILED");
+  }
+  if (value < 1 || value > 200) throw new AppError("VALIDATION_FAILED");
+  return value;
+}
+
+function parseOffset(value: unknown): number {
+  if (value === undefined || value === null) return 0;
+  if (typeof value !== "number" || !Number.isInteger(value)) {
+    throw new AppError("VALIDATION_FAILED");
+  }
+  if (value < 0 || value > 1_000_000) throw new AppError("VALIDATION_FAILED");
+  return value;
+}

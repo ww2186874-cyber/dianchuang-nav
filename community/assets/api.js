@@ -1,0 +1,525 @@
+/* 电创导航 · 成员社区 API 封装
+ * 依据：docs/contracts/member-community.md §10、§12、§13、§5.3
+ *
+ * 职责：
+ *   * 读取并校验公开配置（占位符 / service_role 拒绝）；
+ *   * 创建 supabase-js 客户端（仅 anon/publishable key）；
+ *   * Auth：signUp / signInWithPassword / signOut / getSession / onAuthStateChange；
+ *   * 本人资料：显式列 select（禁止 select=*）；
+ *   * 三个 Edge 函数统一经 supabase.functions.invoke 调用，解包 {ok,data,request_id}
+ *     与 {error:{code,message,request_id}}，映射 16 个错误码 + 网络/会话过期；
+ *   * 不记录任何私密字段、令牌、邮箱、密码到日志或 localStorage。
+ *
+ * 安全边界在后端：前端只做引导与友好提示，不做权限判定依据。
+ */
+(function () {
+  "use strict";
+
+  // ── 错误码友好文案（契约 §13 的 16 码 + 前端传输/配置类别） ──
+  var ERROR_MESSAGES = {
+    VALIDATION_FAILED: "提交的信息不合法，请检查各字段后重试。",
+    UNAUTHENTICATED: "登录已过期，请重新登录。",
+    ACCOUNT_PENDING: "账号正在等待管理员审批。",
+    ACCOUNT_REJECTED: "申请未通过，可修改资料后重新提交。",
+    ACCOUNT_DISABLED: "账号已停用，请联系管理员。",
+    ACCOUNT_DELETING: "账号正在删除，无法操作。",
+    FORBIDDEN: "没有权限执行该操作。",
+    NOT_FOUND: "内容不存在或不可见。",
+    STATE_CONFLICT: "当前状态已变化，请刷新后重试。",
+    FILE_TOO_LARGE: "文件超过大小限制。",
+    FILE_TYPE_UNSUPPORTED: "不支持的文件类型。",
+    QUOTA_EXCEEDED: "配额不足。",
+    UPLOAD_VERIFY_FAILED: "上传核验失败，请重新上传。",
+    RATE_LIMITED: "请求过于频繁，请稍后再试。",
+    INTERNAL: "服务器内部错误，请稍后重试。",
+    UPSTREAM_ERROR: "后端服务暂时不可用，请稍后重试。",
+    NETWORK: "网络异常或后端不可达，请检查网络后重试。",
+    NOT_CONFIGURED: "社区后端尚未配置，暂不能使用该功能。",
+    INVALID_CREDENTIALS: "邮箱或密码不正确。",
+    EMAIL_EXISTS: "该邮箱已注册，请直接登录；忘记密码请联系管理员。",
+    WEAK_PASSWORD: "密码至少 8 位，请加长后重试。",
+    INVALID_EMAIL: "邮箱格式不正确。",
+    EMAIL_NOT_CONFIRMED: "该账号需要邮件确认，但第一版未开通邮件服务，请联系管理员。",
+    SIGNUP_DISABLED: "当前项目未开放注册，请联系管理员。",
+    AUTH_ERROR: "操作失败，请稍后重试或联系管理员。"
+  };
+
+  function friendly(err) {
+    if (!err) return ERROR_MESSAGES.INTERNAL;
+    return ERROR_MESSAGES[err.code] || err.message || ERROR_MESSAGES.INTERNAL;
+  }
+
+  function makeError(code, requestId, extra) {
+    var e = { code: code, message: ERROR_MESSAGES[code] || "", requestId: requestId || "" };
+    if (extra) { for (var k in extra) { if (Object.prototype.hasOwnProperty.call(extra, k)) e[k] = extra[k]; } }
+    return e;
+  }
+
+  function genRequestId() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+    } catch (_) { /* ignore */ }
+    // 退路：时间戳 + 随机串，仍匹配服务端 [A-Za-z0-9._:-]{1,64}
+    return "web-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+  }
+
+  // ── 配置校验（D8 / §5.3） ──
+  var PLACEHOLDER_MARKERS = ["<", ">", "YOUR-", "PLACEHOLDER", "TODO", "REPLACE-ME", "CHANGEME"];
+  function hasPlaceholder(s) {
+    if (!s) return true;
+    if (/\s/.test(s)) return true;
+    var up = s.toUpperCase();
+    for (var i = 0; i < PLACEHOLDER_MARKERS.length; i++) {
+      if (up.indexOf(PLACEHOLDER_MARKERS[i]) !== -1) return true;
+    }
+    return false;
+  }
+
+  // 拒绝 service_role / secret key（不输出 key 内容）
+  function isForbiddenKey(key) {
+    if (key.indexOf("sb_secret_") === 0) return true;
+    if (key.indexOf("eyJ") === 0) {
+      try {
+        var parts = key.split(".");
+        if (parts.length >= 2) {
+          var b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+          while (b64.length % 4) b64 += "=";
+          var json = decodeURIComponent(escape(window.atob(b64)));
+          var payload = JSON.parse(json);
+          if (payload && payload.role === "service_role") return true;
+        }
+      } catch (_) { /* 解析失败不阻断；由后端 RLS 兜底 */ }
+    }
+    return false;
+  }
+
+  var cfg = window.COMMUNITY_CONFIG || {};
+  var url = typeof cfg.supabaseUrl === "string" ? cfg.supabaseUrl.trim() : "";
+  var key = typeof cfg.supabaseAnonKey === "string" ? cfg.supabaseAnonKey.trim() : "";
+  var configState = { configured: false, reason: "" };
+
+  if (!url || !key) {
+    configState.reason = "缺少 Supabase 项目地址或 publishable key。";
+  } else if (hasPlaceholder(url) || hasPlaceholder(key)) {
+    configState.reason = "config.js 仍为占位符，请填入真实项目的公开地址与 publishable/anon key。";
+  } else if (!/^https:\/\//i.test(url)) {
+    configState.reason = "Supabase 地址必须为 https://。";
+  } else if (isForbiddenKey(key)) {
+    configState.reason = "配置错误：禁止使用 service_role/secret key，请改用 publishable/anon key。";
+  } else {
+    configState.configured = true;
+  }
+
+  var client = null;
+  if (configState.configured && window.supabase && typeof window.supabase.createClient === "function") {
+    try {
+      client = window.supabase.createClient(url, key, {
+        auth: {
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: false, // 社区用 hash 路由，避免与 URL token 解析冲突
+          storageKey: "dc-community-auth"
+        }
+      });
+    } catch (_) {
+      client = null;
+      configState.configured = false;
+      configState.reason = "初始化 Supabase 客户端失败，请检查配置。";
+    }
+  } else if (configState.configured) {
+    configState.configured = false;
+    configState.reason = "未加载到 supabase-js vendor，请确认 community/vendor 文件存在。";
+  }
+
+  function notConfigured() { return makeError("NOT_CONFIGURED", ""); }
+
+  // ── 统一 Edge 函数调用（supabase.functions.invoke） ──
+  function readRetryAfter(response) {
+    try {
+      var v = response.headers.get("Retry-After");
+      if (v) { var n = parseInt(v, 10); if (isFinite(n) && n > 0) return n; }
+    } catch (_) { /* ignore */ }
+    return undefined;
+  }
+
+  function statusToCode(status) {
+    if (status === 401) return "UNAUTHENTICATED";
+    if (status === 403) return "FORBIDDEN";
+    if (status === 404) return "NOT_FOUND";
+    if (status === 409) return "STATE_CONFLICT";
+    if (status === 429) return "RATE_LIMITED";
+    if (status === 502 || status === 503 || status === 504) return "UPSTREAM_ERROR";
+    return "INTERNAL";
+  }
+
+  async function callFunction(name, body) {
+    var rid = genRequestId();
+    if (!client) return { ok: false, error: notConfigured() };
+    var res;
+    try {
+      res = await client.functions.invoke(name, {
+        body: body || {},
+        headers: { "X-Request-Id": rid }
+      });
+    } catch (_) {
+      return { ok: false, error: makeError("NETWORK", rid) };
+    }
+    var data = res && res.data;
+    var error = res && res.error;
+
+    if (!error) {
+      if (data && data.ok === true) {
+        return { ok: true, data: data.data, requestId: data.request_id || rid };
+      }
+      return { ok: false, error: makeError("INTERNAL", rid, { message: "响应格式异常" }) };
+    }
+
+    // FunctionsHttpError：context 为未读 body 的 Response（已核对 vendor 2.119.2）
+    if (error.name === "FunctionsHttpError" && error.context) {
+      var status = error.context.status;
+      var payload = null;
+      try { payload = await error.context.json(); } catch (_) { payload = null; }
+      var e = payload && payload.error;
+      if (e && typeof e.code === "string") {
+        return {
+          ok: false,
+          error: {
+            code: e.code,
+            message: typeof e.message === "string" ? e.message : "",
+            requestId: e.request_id || rid,
+            httpStatus: status,
+            retryAfter: readRetryAfter(error.context)
+          }
+        };
+      }
+      return { ok: false, error: makeError(statusToCode(status), rid, { httpStatus: status }) };
+    }
+
+    // 网络 / 中继错误
+    if (error.name === "FunctionsFetchError" || error.name === "FunctionsRelayError") {
+      return { ok: false, error: makeError("NETWORK", rid) };
+    }
+    return { ok: false, error: makeError("INTERNAL", rid) };
+  }
+
+  // ── Auth 错误映射（不暴露原始英文栈） ──
+  function mapAuthError(error) {
+    var msg = (error && error.message) ? String(error.message) : "";
+    var code = (error && error.code) ? String(error.code) : "";
+    var status = error && error.status;
+    var low = msg.toLowerCase();
+    if (error && error.name === "AuthRetryableFetchError") return makeError("NETWORK", "");
+    if (low.indexOf("invalid login credentials") !== -1 || code === "invalid_credentials") return makeError("INVALID_CREDENTIALS", "");
+    if (low.indexOf("already registered") !== -1 || low.indexOf("already been registered") !== -1 || code === "user_already_exists" || code === "email_exists") return makeError("EMAIL_EXISTS", "");
+    if (low.indexOf("password should be at least") !== -1 || code === "weak_password") return makeError("WEAK_PASSWORD", "");
+    if (low.indexOf("unable to validate email") !== -1 || low.indexOf("invalid email") !== -1 || code === "validation_failed") return makeError("INVALID_EMAIL", "");
+    if (low.indexOf("email not confirmed") !== -1 || code === "email_not_confirmed") return makeError("EMAIL_NOT_CONFIRMED", "");
+    if (low.indexOf("signups not allowed") !== -1 || low.indexOf("signup is disabled") !== -1 || code === "signup_disabled") return makeError("SIGNUP_DISABLED", "");
+    if (status === 429 || low.indexOf("for security purposes") !== -1 || low.indexOf("rate limit") !== -1 || code === "over_request_rate_limit") return makeError("RATE_LIMITED", "");
+    return makeError("AUTH_ERROR", "");
+  }
+
+  function mapDbError(error) {
+    var code = (error && error.code) ? String(error.code) : "";
+    var msg = (error && error.message) ? String(error.message).toLowerCase() : "";
+    if (code === "PGRST301" || msg.indexOf("jwt expired") !== -1 || msg.indexOf("jwt") !== -1) return makeError("UNAUTHENTICATED", "");
+    if (code === "42501") return makeError("FORBIDDEN", "");
+    return makeError("UPSTREAM_ERROR", "");
+  }
+
+  // ── Auth 封装 ──
+  async function signUp(email, password) {
+    if (!client) return { ok: false, error: notConfigured() };
+    try {
+      var r = await client.auth.signUp({ email: email, password: password });
+      if (r.error) return { ok: false, error: mapAuthError(r.error) };
+      return { ok: true, data: { user: r.data && r.data.user, session: r.data && r.data.session } };
+    } catch (_) {
+      return { ok: false, error: makeError("NETWORK", "") };
+    }
+  }
+
+  async function signIn(email, password) {
+    if (!client) return { ok: false, error: notConfigured() };
+    try {
+      var r = await client.auth.signInWithPassword({ email: email, password: password });
+      if (r.error) return { ok: false, error: mapAuthError(r.error) };
+      return { ok: true, data: { user: r.data && r.data.user, session: r.data && r.data.session } };
+    } catch (_) {
+      return { ok: false, error: makeError("NETWORK", "") };
+    }
+  }
+
+  async function signOut() {
+    if (!client) return;
+    try { await client.auth.signOut(); } catch (_) { /* ignore */ }
+  }
+
+  async function getSession() {
+    if (!client) return null;
+    try {
+      var r = await client.auth.getSession();
+      return (r.data && r.data.session) || null;
+    } catch (_) { return null; }
+  }
+
+  function onAuthChange(cb) {
+    if (!client) return function () {};
+    try {
+      var sub = client.auth.onAuthStateChange(function (event, session) { cb(event, session); });
+      return function () { try { sub.data.subscription.unsubscribe(); } catch (_) { /* ignore */ } };
+    } catch (_) { return function () {}; }
+  }
+
+  // ── 本人资料（显式列；禁止 select=*） ──
+  async function getMyProfile() {
+    if (!client) return { ok: false, error: notConfigured() };
+    var session = await getSession();
+    if (!session) return { ok: false, error: makeError("UNAUTHENTICATED", "") };
+    try {
+      var r = await client.from("profiles")
+        .select("id,status,nickname,created_at")
+        .eq("id", session.user.id)
+        .maybeSingle();
+      if (r.error) return { ok: false, error: mapDbError(r.error) };
+      return { ok: true, data: r.data }; // 可能为 null（已注册未申请）
+    } catch (_) {
+      return { ok: false, error: makeError("NETWORK", "") };
+    }
+  }
+
+  async function getMyPrivate() {
+    if (!client) return { ok: false, error: notConfigured() };
+    var session = await getSession();
+    if (!session) return { ok: false, error: makeError("UNAUTHENTICATED", "") };
+    try {
+      var r = await client.from("profile_private")
+        .select("user_id,real_name,student_id,apply_note,contact")
+        .eq("user_id", session.user.id)
+        .maybeSingle();
+      if (r.error) return { ok: false, error: mapDbError(r.error) };
+      return { ok: true, data: r.data };
+    } catch (_) {
+      return { ok: false, error: makeError("NETWORK", "") };
+    }
+  }
+
+  // ── 三个 Edge 函数 ──
+  function apply(fields) {
+    // apply_note / contact 始终带键（空串→服务端归一为 null），与 provided 标志语义一致
+    return callFunction("account-apply", {
+      nickname: fields.nickname,
+      real_name: fields.real_name,
+      student_id: fields.student_id,
+      apply_note: fields.apply_note == null ? "" : String(fields.apply_note),
+      contact: fields.contact == null ? "" : String(fields.contact)
+    });
+  }
+
+  function adminRead(action, opts) {
+    opts = opts || {};
+    var body = { action: action, limit: opts.limit || 50, offset: opts.offset || 0 };
+    if (opts.targetUserId) body.target_user_id = opts.targetUserId;
+    return callFunction("admin-read", body);
+  }
+
+  function adminReview(targetUserId, decision, reason) {
+    var body = { target_user_id: targetUserId, decision: decision };
+    if (decision !== "approve" && reason) body.reason = reason;
+    return callFunction("admin-review", body);
+  }
+
+  // ── 公开读 / 成员写 / 评论 / 管理（v1.2.0 内容切片） ──
+  // 全部显式列；posts→profiles 仅一条 FK（author_id），无需 hint；
+  // 不嵌入 attachments（本阶段无 OSS），避免双向 FK 歧义与 N+1。
+  var POST_LIST_COLS = "id,type,title,summary,published_at,is_featured,author_id,author:profiles(id,nickname,avatar_attachment_id)";
+  var POST_DETAIL_COLS = "id,type,title,summary,details,status,published_at,created_at,updated_at,is_featured,author_id,author:profiles(id,nickname,avatar_attachment_id,bio,direction,homepage_url,status)";
+  var MY_POST_COLS = "id,type,title,summary,details,status,published_at,updated_at,is_featured,author_id";
+  var COMMENT_COLS = "id,body,created_at,author_id,author:profiles(id,nickname)";
+  var PUBLIC_PROFILE_COLS = "id,nickname,avatar_attachment_id,bio,direction,homepage_url,status";
+
+  async function requireUid() {
+    var session = await getSession();
+    return session ? session.user.id : null;
+  }
+
+  function dbResult(r) {
+    if (r.error) return { ok: false, error: mapDbError(r.error) };
+    return { ok: true, data: r.data };
+  }
+
+  // 公开列表：类型/标签/标题筛选 + 分页（range）；featured 仅社区精选
+  async function listPublished(opts) {
+    opts = opts || {};
+    if (!client) return { ok: false, error: notConfigured() };
+    var limit = opts.limit || 20;
+    var offset = opts.offset || 0;
+    try {
+      var q = client.from("posts").select(POST_LIST_COLS).eq("status", "published");
+      if (opts.featured) q = q.eq("is_featured", true);
+      if (opts.type) q = q.eq("type", opts.type);
+      if (opts.authorId) q = q.eq("author_id", opts.authorId);
+      if (opts.title) q = q.ilike("title", "%" + opts.title + "%");
+      // jsonb 包含需 JSON 字面量 cs.["tag"]；传数组会被 supabase 转成 Postgres 数组字面量 cs.{tag}（错误）
+      if (opts.tag) q = q.contains("details->tags", JSON.stringify([opts.tag]));
+      q = q.order("published_at", { ascending: false }).range(offset, offset + limit - 1);
+      return dbResult(await q);
+    } catch (_) { return { ok: false, error: makeError("NETWORK", "") }; }
+  }
+
+  async function getPost(id) {
+    if (!client) return { ok: false, error: notConfigured() };
+    try {
+      var r = await client.from("posts").select(POST_DETAIL_COLS).eq("id", id).maybeSingle();
+      return dbResult(r);
+    } catch (_) { return { ok: false, error: makeError("NETWORK", "") }; }
+  }
+
+  async function listComments(postId) {
+    if (!client) return { ok: false, error: notConfigured() };
+    try {
+      var r = await client.from("comments").select(COMMENT_COLS)
+        .eq("post_id", postId).eq("status", "published")
+        .order("created_at", { ascending: true });
+      return dbResult(r);
+    } catch (_) { return { ok: false, error: makeError("NETWORK", "") }; }
+  }
+
+  async function getPublicProfile(id) {
+    if (!client) return { ok: false, error: notConfigured() };
+    try {
+      var r = await client.from("profiles").select(PUBLIC_PROFILE_COLS).eq("id", id).maybeSingle();
+      return dbResult(r);
+    } catch (_) { return { ok: false, error: makeError("NETWORK", "") }; }
+  }
+
+  async function listMyPosts() {
+    if (!client) return { ok: false, error: notConfigured() };
+    var uid = await requireUid();
+    if (!uid) return { ok: false, error: makeError("UNAUTHENTICATED", "") };
+    try {
+      var r = await client.from("posts").select(MY_POST_COLS)
+        .eq("author_id", uid).order("updated_at", { ascending: false }).limit(100);
+      return dbResult(r);
+    } catch (_) { return { ok: false, error: makeError("NETWORK", "") }; }
+  }
+
+  async function getMyPost(id) {
+    if (!client) return { ok: false, error: notConfigured() };
+    var uid = await requireUid();
+    if (!uid) return { ok: false, error: makeError("UNAUTHENTICATED", "") };
+    try {
+      var r = await client.from("posts").select(MY_POST_COLS).eq("id", id).eq("author_id", uid).maybeSingle();
+      return dbResult(r);
+    } catch (_) { return { ok: false, error: makeError("NETWORK", "") }; }
+  }
+
+  async function createDraft(fields) {
+    if (!client) return { ok: false, error: notConfigured() };
+    var uid = await requireUid();
+    if (!uid) return { ok: false, error: makeError("UNAUTHENTICATED", "") };
+    try {
+      var r = await client.from("posts").insert({
+        author_id: uid, type: fields.type, title: fields.title,
+        summary: fields.summary || null, details: fields.details, status: "draft"
+      }).select("id,type,title,status");
+      if (r.error) return { ok: false, error: mapDbError(r.error) };
+      if (!r.data || !r.data.length) return { ok: false, error: makeError("FORBIDDEN", "") };
+      return { ok: true, data: r.data[0] };
+    } catch (_) { return { ok: false, error: makeError("NETWORK", "") }; }
+  }
+
+  async function updateDraft(id, fields) {
+    if (!client) return { ok: false, error: notConfigured() };
+    var uid = await requireUid();
+    if (!uid) return { ok: false, error: makeError("UNAUTHENTICATED", "") };
+    try {
+      // 仅 title/summary/details；不得带 status（列权限/RLS）
+      var r = await client.from("posts").update({
+        title: fields.title, summary: fields.summary || null, details: fields.details
+      }).eq("id", id).eq("author_id", uid).eq("status", "draft").select("id,status");
+      if (r.error) return { ok: false, error: mapDbError(r.error) };
+      if (!r.data || !r.data.length) return { ok: false, error: makeError("STATE_CONFLICT", "") };
+      return { ok: true, data: r.data[0] };
+    } catch (_) { return { ok: false, error: makeError("NETWORK", "") }; }
+  }
+
+  async function updateMyProfile(fields) {
+    if (!client) return { ok: false, error: notConfigured() };
+    var uid = await requireUid();
+    if (!uid) return { ok: false, error: makeError("UNAUTHENTICATED", "") };
+    try {
+      // 仅 RLS 允许的公开列；不含 status/quota/avatar
+      var r = await client.from("profiles").update({
+        nickname: fields.nickname, bio: fields.bio || null,
+        direction: fields.direction || null, homepage_url: fields.homepage_url || null
+      }).eq("id", uid).select("id,nickname,bio,direction,homepage_url");
+      if (r.error) return { ok: false, error: mapDbError(r.error) };
+      if (!r.data || !r.data.length) return { ok: false, error: makeError("FORBIDDEN", "") };
+      return { ok: true, data: r.data[0] };
+    } catch (_) { return { ok: false, error: makeError("NETWORK", "") }; }
+  }
+
+  async function deleteMyComment(id) {
+    if (!client) return { ok: false, error: notConfigured() };
+    var uid = await requireUid();
+    if (!uid) return { ok: false, error: makeError("UNAUTHENTICATED", "") };
+    try {
+      var r = await client.from("comments").delete().eq("id", id).eq("author_id", uid).select("id");
+      if (r.error) return { ok: false, error: mapDbError(r.error) };
+      if (!r.data || !r.data.length) return { ok: false, error: makeError("STATE_CONFLICT", "") };
+      return { ok: true, data: r.data[0] };
+    } catch (_) { return { ok: false, error: makeError("NETWORK", "") }; }
+  }
+
+  function postMutation(postId, action) {
+    return callFunction("post-mutation", { post_id: postId, action: action });
+  }
+  function postUpdatePublished(postId, fields) {
+    return callFunction("post-update-published", {
+      post_id: postId, title: fields.title, summary: fields.summary || null,
+      details: fields.details, attachment_ids: []
+    });
+  }
+  function commentCreate(postId, body) {
+    return callFunction("comment-create", { post_id: postId, body: body });
+  }
+  function adminModerate(targetType, targetId, action, reason) {
+    return callFunction("admin-moderate", {
+      target_type: targetType, target_id: targetId, action: action, reason: reason
+    });
+  }
+
+  window.CommunityApi = {
+    configState: configState,
+    client: client,
+    ERROR_MESSAGES: ERROR_MESSAGES,
+    friendly: friendly,
+    makeError: makeError,
+    callFunction: callFunction,
+    signUp: signUp,
+    signIn: signIn,
+    signOut: signOut,
+    getSession: getSession,
+    onAuthChange: onAuthChange,
+    getMyProfile: getMyProfile,
+    getMyPrivate: getMyPrivate,
+    apply: apply,
+    adminRead: adminRead,
+    adminReview: adminReview,
+    listPublished: listPublished,
+    getPost: getPost,
+    listComments: listComments,
+    getPublicProfile: getPublicProfile,
+    listMyPosts: listMyPosts,
+    getMyPost: getMyPost,
+    createDraft: createDraft,
+    updateDraft: updateDraft,
+    updateMyProfile: updateMyProfile,
+    deleteMyComment: deleteMyComment,
+    postMutation: postMutation,
+    postUpdatePublished: postUpdatePublished,
+    commentCreate: commentCreate,
+    adminModerate: adminModerate
+  };
+})();

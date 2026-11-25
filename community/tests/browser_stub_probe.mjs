@@ -1,0 +1,326 @@
+// 电创导航 · 成员社区 浏览器 STUB 探针（CDP，无 npm，不连接真实云）
+// 通过 Page.addScriptToEvaluateOnNewDocument 注入 fetch _stub_ 与假会话，
+// 让真实 api.js/app.js 逻辑在 canned 数据上运行；所有 supabase.co 请求被拦截，
+// 绝不发出真实网络业务请求。覆盖公开路由/四类型表单/草稿/发布/撤回/编辑/评论/
+// 管理 action/权限 guard/错误与空态/1440与360/reduced-motion/键盘/console。
+// 用法： node community/tests/browser_stub_probe.mjs
+import { writeFileSync, mkdirSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const DEBUG = "http://127.0.0.1:9222";
+const LOCAL = "http://127.0.0.1:8123/community/index.html";
+const SHOTS = path.join(os.tmpdir(), "dc-community-shots");
+mkdirSync(SHOTS, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let mid = 0; const pending = new Map();
+const consoleErrors = []; const exceptions = [];
+
+function connect(wsUrl) {
+  return new Promise((res, rej) => {
+    const ws = new WebSocket(wsUrl);
+    ws.onopen = () => res(ws);
+    ws.onerror = (e) => rej(new Error("ws error"));
+    ws.onmessage = (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.rej(new Error(JSON.stringify(m.error))) : p.res(m.result); }
+      else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || "exc");
+      else if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") consoleErrors.push((m.params.args || []).map((a) => a.value || a.description || "").join(" "));
+      else if (m.method === "Log.entryAdded" && m.params.entry.level === "error") consoleErrors.push(m.params.entry.text + " @ " + (m.params.entry.url || ""));
+    };
+  });
+}
+function send(ws, method, params = {}) {
+  return new Promise((res, rej) => {
+    const id = ++mid; pending.set(id, { res, rej });
+    ws.send(JSON.stringify({ id, method, params }));
+    setTimeout(() => { if (pending.has(id)) { pending.delete(id); rej(new Error("timeout " + method)); } }, 20000);
+  });
+}
+async function ev(ws, expression) {
+  const r = await send(ws, "Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+  if (r.exceptionDetails) throw new Error("eval: " + JSON.stringify(r.exceptionDetails.exception?.description || r.exceptionDetails.text));
+  return r.result.value;
+}
+async function shot(ws, name) {
+  const r = await send(ws, "Page.captureScreenshot", { format: "png" });
+  const p = path.join(SHOTS, name); writeFileSync(p, Buffer.from(r.data, "base64")); return p;
+}
+
+// ── 注入 stub（fetch 拦截 + 假会话 + canned 数据） ──
+const STUB = `(function(){
+  var ROLE='member'; try{ ROLE=localStorage.getItem('dc-stub-role')||'member'; }catch(e){}
+  var UM='11111111-1111-1111-1111-111111111111', UA='22222222-2222-2222-2222-222222222222', UAU='33333333-3333-3333-3333-333333333333';
+  var uid=ROLE==='admin'?UA:UM; var nick=ROLE==='admin'?'管理员':'测试成员';
+  window.__stubLog=[];
+  var now=Math.floor(Date.now()/1000);
+  var session={access_token:'stub.'+uid,refresh_token:'stub-r',token_type:'bearer',expires_in:1000000,expires_at:now+1000000,
+    user:{id:uid,email:'stub@example.com',app_metadata:ROLE==='admin'?{role:'admin'}:{},user_metadata:{},aud:'authenticated',role:'authenticated'}};
+  try{ localStorage.setItem('dc-community-auth',JSON.stringify(session)); }catch(e){}
+  var profiles={};
+  profiles[UAU]={id:UAU,nickname:'硬件学长',avatar_attachment_id:null,bio:'爱画板子',direction:'电源 / PCB',homepage_url:'https://example.com',status:'approved',created_at:'2026-01-01T00:00:00Z'};
+  profiles[UM]={id:UM,nickname:nick,avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'approved',created_at:'2026-01-01T00:00:00Z'};
+  profiles[UA]={id:UA,nickname:'管理员',avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'approved',created_at:'2026-01-01T00:00:00Z'};
+  function author(id){var p=profiles[id];return p?{id:p.id,nickname:p.nickname,avatar_attachment_id:null}:null;}
+  function P(id,type,title,status,feat,details,aid){return {id:id,type:type,title:title,summary:title+'摘要',details:details,status:status,is_featured:!!feat,author_id:aid,author:author(aid),published_at:status==='published'?'2026-02-01T00:00:00Z':null,created_at:'2026-01-01T00:00:00Z',updated_at:'2026-02-01T00:00:00Z'};}
+  var posts=[
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001','board','STM32 最小系统板','published',true,{function_desc:'最小系统板',main_chip:'STM32F103C8T6',board_size:'50x30',design_notes:'note',repo_url:'https://github.com/x/y',tags:['电源','STM32']},UAU),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002','driver','ESP32 驱动','published',false,{platform:'ESP32-S3',features:['驱动A','驱动B'],language:'C',build_note:'env',repo_url:'https://github.com/x/d',tags:['驱动']},UAU),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0003','route','入门路线','published',false,{difficulty:'beginner',stages:['阶段一','阶段二'],weeks:4,prereq:'无',resource_urls:['https://example.com/r'],tags:['路线']},UAU),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0004','site','示例好站','published',false,{site_name:'示例站',site_url:'https://example.com',why:'好用',tags:['工具']},UAU),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0005','board','我的草稿板','draft',false,{function_desc:'草稿描述'},UM),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0006','site','隐藏站','hidden',false,{site_name:'隐藏站',site_url:'https://hidden.example.com',why:'x'},UAU),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0007','driver','我的驱动','published',false,{platform:'MSPM0',features:['f1'],repo_url:'https://github.com/x/m',tags:['驱动']},UM)
+  ];
+  var comments=[
+    {id:'cccccccc-cccc-cccc-cccc-cccccccc0001',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UAU,author:author(UAU),body:'很好的板子',status:'published',created_at:'2026-02-02T00:00:00Z'},
+    {id:'cccccccc-cccc-cccc-cccc-cccccccc0002',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UM,author:author(UM),body:'学习到了',status:'published',created_at:'2026-02-03T00:00:00Z'}
+  ];
+  var hiddenComment={id:'cccccccc-cccc-cccc-cccc-cccccccc0003',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UAU,body:'隐藏评论',status:'hidden',created_at:'2026-02-04T00:00:00Z'};
+  var seq=100; function nid(){seq++;return 'dddddddd-dddd-dddd-dddd-dddddddd'+String(seq).padStart(4,'0');}
+  function iso(){return new Date().toISOString();}
+  function findPost(id){for(var i=0;i<posts.length;i++)if(posts[i].id===id)return posts[i];return null;}
+  function handleFunction(name,b){
+    if(name==='post-mutation'){var p=findPost(b.post_id);if(!p)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
+      if(b.action==='publish'){p.status='published';p.published_at=iso();}else{p.status='draft';p.is_featured=false;}
+      return {ok:true,data:{status:p.status,published_at:p.published_at},request_id:'r'};}
+    if(name==='post-update-published'){var p2=findPost(b.post_id);if(!p2)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
+      p2.title=b.title;p2.summary=b.summary;p2.details=b.details;p2.updated_at=iso();return {ok:true,data:{status:'published',updated_at:p2.updated_at},request_id:'r'};}
+    if(name==='comment-create'){var c={id:nid(),post_id:b.post_id,author_id:uid,author:author(uid),body:b.body,status:'published',created_at:iso()};comments.push(c);return {ok:true,data:{comment:{id:c.id,created_at:c.created_at}},request_id:'r'};}
+    if(name==='admin-moderate'){
+      if(b.target_type==='post'){var p3=findPost(b.target_id);if(!p3)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
+        if(b.action==='hide'){p3.status='hidden';p3.is_featured=false;}
+        else if(b.action==='restore'){p3.status='published';}
+        else if(b.action==='feature'){p3.is_featured=true;}
+        else if(b.action==='unfeature'){p3.is_featured=false;}
+        return {ok:true,data:{status:p3.status},request_id:'r'};}
+      else{var hc=hiddenComment; if(b.action==='restore'){hc.status='published';comments.push(hc);} else {hc.status='hidden';}
+        return {ok:true,data:{status:hc.status},request_id:'r'};}
+    }
+    if(name==='admin-read'){
+      if(b.action==='hidden_content')return {ok:true,data:{posts:posts.filter(function(p){return p.status==='hidden';}),comments:[hiddenComment],attachments:[]},request_id:'r'};
+      if(b.action==='pending_applications')return {ok:true,data:[],request_id:'r'};
+      return {ok:true,data:{},request_id:'r'};
+    }
+    return {ok:true,data:{},request_id:'r'};
+  }
+  var origFetch=window.fetch;
+  window.fetch=function(input,init){
+    var url=typeof input==='string'?input:(input&&input.url)||'';
+    if(url.indexOf('supabase.co')===-1)return origFetch.apply(this,arguments);
+    init=init||{}; var method=(init.method||'GET').toUpperCase();
+    var u=new URL(url); var path=u.pathname; var sp=u.searchParams;
+    function json(body,status){return Promise.resolve(new Response(JSON.stringify(body),{status:status||200,headers:{'Content-Type':'application/json'}}));}
+    var fm=path.match(/\\/functions\\/v1\\/([a-z-]+)$/);
+    if(fm){var b={};try{b=JSON.parse(init.body||'{}');}catch(e){} return json(handleFunction(fm[1],b));}
+    if(path.indexOf('/rest/v1/posts')===0){
+      if(method==='POST'){var nb={};try{nb=JSON.parse(init.body||'{}');}catch(e){}
+        var np=P(nid(),nb.type,nb.title,'draft',false,nb.details,nb.author_id);posts.push(np);return json([{id:np.id,type:np.type,title:np.title,status:np.status}]);}
+      if(method==='PATCH'){var pid=sp.get('id');var pp=findPost(pid&&pid.replace('eq.',''));
+        if(pp&&pp.status==='draft'){var ub={};try{ub=JSON.parse(init.body||'{}');}catch(e){}pp.title=ub.title;pp.summary=ub.summary;pp.details=ub.details;pp.updated_at=iso();return json([{id:pp.id,status:pp.status}]);}
+        return json([]);}
+      var id=sp.get('id');
+      if(id){var one=findPost(id.replace('eq.',''));return json(one||null);}
+      var rows=posts.slice();
+      var st=sp.get('status'); var aid=sp.get('author_id');
+      if(st)rows=rows.filter(function(p){return p.status===st.replace('eq.','');});
+      else if(aid)rows=rows.filter(function(p){return p.author_id===aid.replace('eq.','');});
+      if(aid&&st)rows=rows.filter(function(p){return p.author_id===aid.replace('eq.','');});
+      var ty=sp.get('type');if(ty)rows=rows.filter(function(p){return p.type===ty.replace('eq.','');});
+      var fe=sp.get('is_featured');if(fe==='eq.true')rows=rows.filter(function(p){return p.is_featured;});
+      var ti=sp.get('title');if(ti){var q=ti.replace(/^ilike\\./,'').replace(/%/g,'').toLowerCase();rows=rows.filter(function(p){return p.title.toLowerCase().indexOf(q)>=0;});}
+      var tg=sp.get('details->tags');if(tg){var m=tg.match(/\\["(.*)"\\]/);if(m)rows=rows.filter(function(p){return (p.details.tags||[]).indexOf(m[1])>=0;});}
+      var lim=parseInt(sp.get('limit')||'0',10);var off=0;var range=(init.headers&&(init.headers.Range||init.headers.range))||'';
+      if(range){var mm=String(range).match(/(\\d+)-(\\d+)/);if(mm){off=parseInt(mm[1],10);lim=parseInt(mm[2],10)-off+1;}}
+      if(lim>0)rows=rows.slice(off,off+lim);
+      window.__stubLog.push({q:u.search,n:rows.length});
+      return json(rows);
+    }
+    if(path.indexOf('/rest/v1/comments')===0){
+      if(method==='DELETE'){var cid=sp.get('id');var cidv=cid&&cid.replace('eq.','');comments=comments.filter(function(c){return c.id!==cidv;});return json([{id:cidv}]);}
+      var pid2=sp.get('post_id');var rows2=comments.filter(function(c){return c.post_id===(pid2&&pid2.replace('eq.',''))&&c.status==='published';});
+      return json(rows2);
+    }
+    if(path.indexOf('/rest/v1/profiles')===0){
+      var pid3=sp.get('id');var pv=pid3&&pid3.replace('eq.','');
+      if(method==='PATCH'){var up={};try{up=JSON.parse(init.body||'{}');}catch(e){}var pr=profiles[pv];if(pr){Object.assign(pr,up);return json([{id:pr.id,nickname:pr.nickname,bio:pr.bio,direction:pr.direction,homepage_url:pr.homepage_url}]);}return json([]);}
+      var prof=profiles[pv];return json(prof&&prof.status==='approved'?prof:null);
+    }
+    return json({error:{code:'NOT_FOUND',message:'stub',request_id:'r'}},404);
+  };
+})();`;
+
+const R = {};
+function rec(name, ok, detail) { R[name] = { ok: !!ok, detail: detail === undefined ? "" : detail }; }
+
+async function main() {
+  const targets = await (await fetch(DEBUG + "/json/list")).json();
+  const page = targets.find((t) => t.type === "page");
+  const ws = await connect(page.webSocketDebuggerUrl);
+  await send(ws, "Page.enable"); await send(ws, "Runtime.enable"); await send(ws, "Log.enable"); await send(ws, "Network.enable");
+  await send(ws, "Network.setCacheDisabled", { cacheDisabled: true });
+  await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: STUB });
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+
+  let currentBase = LOCAL + "?stub=" + Date.now();
+  const nav = async (hash) => { await send(ws, "Page.navigate", { url: currentBase + hash }); await sleep(900); };
+  const txt = (sel) => ev(ws, `(() => { const n = document.querySelector(${JSON.stringify(sel)}); return n ? n.textContent.replace(/\\s+/g,' ').trim() : null; })()`);
+  const count = (sel) => ev(ws, `document.querySelectorAll(${JSON.stringify(sel)}).length`);
+  const clickText = (scope, text) => ev(ws, `(() => {
+    const root = document.querySelector(${JSON.stringify(scope)}) || document;
+    const bs = Array.from(root.querySelectorAll('button, a'));
+    const b = bs.find(x => x.textContent.trim() === ${JSON.stringify(text)}) || bs.find(x => x.textContent.trim().indexOf(${JSON.stringify(text)}) >= 0);
+    if (b) { b.click(); return true; } return false;
+  })()`);
+  const setVal = (id, v) => ev(ws, `(() => { const n = document.getElementById(${JSON.stringify(id)}); if (!n) return false; n.value = ${JSON.stringify(v)}; return true; })()`);
+  const overflow = () => ev(ws, `(() => { const de = document.documentElement; return { w: window.innerWidth, sw: de.scrollWidth, over: de.scrollWidth > window.innerWidth + 1 }; })()`);
+  const waitFor = async (expr, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(ws, expr)) return true; await sleep(150); } return false; };
+
+  // ── 成员阶段 ──
+  await ev(ws, `localStorage.setItem('dc-stub-role','member')`);
+  await send(ws, "Page.navigate", { url: currentBase + "#/" });
+  await sleep(1200);
+  rec("dbg_stub_installed", true, await ev(ws, `typeof window.__stubLog + '|fetchStub=' + (window.fetch.toString().indexOf('supabase.co') >= 0) + '|href=' + location.href + '|role=' + (localStorage.getItem('dc-stub-role') || '')`));
+  rec("entry_type_grid", await waitFor(`document.querySelectorAll('.type-card').length === 4`));
+  rec("entry_featured_has_board", await waitFor(`(document.querySelector('#view') || {}).textContent && document.querySelector('#view').textContent.indexOf('STM32 最小系统板') >= 0`));
+  rec("entry_1440_no_overflow", !(await overflow()).over, await overflow());
+  await shot(ws, "stub-entry-1440.png");
+
+  await nav("#/featured");
+  rec("featured_only_featured", (await count("#feat-list .post-row")) === 1);
+  rec("featured_isolation_note", ((await txt("#view")) || "").indexOf("data/links.js") >= 0);
+
+  await nav("#/browse/board");
+  rec("browse_board_list", (await count(".post-row")) === 1);
+  rec("dbg_browse_log", true, await ev(ws, `JSON.stringify(window.__stubLog || [])`));
+  rec("dbg_viewport", true, await ev(ws, `window.innerWidth + 'x' + window.innerHeight`));
+  await setVal("br-tag", "电源"); await clickText("#view", "应用筛选"); await sleep(600);
+  rec("browse_tag_filter_hit", (await count(".post-row")) === 1);
+  await setVal("br-tag", "不存在的标签"); await clickText("#view", "应用筛选"); await sleep(600);
+  const emptyTxt = (await txt("#view")) || "";
+  rec("browse_tag_filter_empty", emptyTxt.indexOf("暂无匹配") >= 0, emptyTxt.slice(0, 90));
+  await setVal("br-tag", ""); await setVal("br-title", "STM32"); await clickText("#view", "应用筛选"); await sleep(600);
+  const titleCount = await count(".post-row");
+  rec("browse_title_filter", titleCount === 1, titleCount);
+  rec("dbg_full_log", true, await ev(ws, `JSON.stringify((window.__stubLog || []).slice(-4))`));
+  rec("dbg_filter_submit", true, await ev(ws, `(async () => { const f = document.querySelector('form.filter-bar'); if (!f) return 'noform'; let fired = false; f.addEventListener('submit', () => { fired = true; }, { once: true }); const b = Array.from(f.querySelectorAll('button')).find(x => x.textContent.trim() === '应用筛选'); if (!b) return 'nobtn'; b.click(); await new Promise(r => setTimeout(r, 400)); return 'fired=' + fired + ' log=' + (window.__stubLog || []).length + ' toast=' + (document.getElementById('toast').textContent || ''); })()`));
+  rec("browse_360_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
+  await shot(ws, "stub-browse-360.png");
+
+  await nav("#/browse/driver");
+  rec("browse_driver_two", (await count(".post-row")) === 2);
+
+  // 详情 + 评论
+  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
+  rec("post_detail_title", ((await txt("#view h1")) || "") === "STM32 最小系统板");
+  rec("post_detail_repo_https", await ev(ws, `(() => { const a = Array.from(document.querySelectorAll('#view a[target=_blank]')).find(x => x.href.indexOf('github.com') >= 0); return !!a && a.rel.indexOf('noopener') >= 0; })()`));
+  rec("post_comments_two", (await count(".comment")) === 2);
+  rec("post_comment_form", (await count("#cm-body")) === 1);
+  await setVal("cm-body", "_stub_新评论"); await clickText("#view", "发布评论"); await sleep(700);
+  rec("comment_local_append", (await count(".comment")) === 3);
+  rec("comment_textarea_cleared", (await ev(ws, `document.getElementById('cm-body').value`)) === "");
+  // 删除自己的评论（学习到了）
+  const delOk = await ev(ws, `(() => { const li = Array.from(document.querySelectorAll('.comment')).find(x => x.textContent.indexOf('学习到了') >= 0); if (!li) return false; const b = Array.from(li.querySelectorAll('button')).find(x => x.textContent.trim() === '删除'); if (b) { b.click(); return true; } return false; })()`);
+  await sleep(600);
+  rec("comment_own_delete", delOk && (await count(".comment")) === 2);
+  rec("post_360_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
+
+  // 成员主页（无私密）
+  await nav("#/u/33333333-3333-3333-3333-333333333333");
+  const userText = (await txt("#view")) || "";
+  rec("user_public_nick", userText.indexOf("硬件学长") >= 0);
+  rec("user_no_private", await ev(ws, `(() => { const dts = Array.from(document.querySelectorAll('#view dt')).map(x => x.textContent); const t = document.querySelector('#view').textContent; return dts.indexOf('真实姓名') < 0 && dts.indexOf('学号') < 0 && t.indexOf('stub@example.com') < 0; })()`));
+  rec("user_homepage_link", await ev(ws, `!!Array.from(document.querySelectorAll('#view a[target=_blank]')).find(x => x.href === 'https://example.com/')`));
+
+  // 我的内容：发布 / 撤回
+  await nav("#/me");
+  rec("me_draft_one", ((await txt("#me-body")) || "").indexOf("草稿（1）") >= 0);
+  rec("me_published_one", ((await txt("#me-body")) || "").indexOf("已发布（1）") >= 0);
+  await clickText("#me-body", "发布"); await sleep(400);
+  rec("publish_dialog", (await count("#dlg[open]")) === 1);
+  await clickText("#dlg", "确认发布"); await sleep(700);
+  rec("publish_local_update", ((await txt("#me-body")) || "").indexOf("草稿（0）") >= 0 && ((await txt("#me-body")) || "").indexOf("已发布（2）") >= 0);
+  await clickText("#me-body", "撤回"); await sleep(400);
+  await clickText("#dlg", "确认撤回"); await sleep(700);
+  rec("withdraw_local_update", ((await txt("#me-body")) || "").indexOf("草稿（1）") >= 0 && ((await txt("#me-body")) || "").indexOf("已发布（1）") >= 0);
+
+  // 新建 site
+  await nav("#/me/new/site");
+  await setVal("cf-title", "_stub_新好站"); await setVal("cf-site_name", "新站"); await setVal("cf-site_url", "https://new.example.com"); await setVal("cf-why", "推荐理由");
+  await clickText("#view", "保存草稿"); await sleep(800);
+  rec("new_site_draft_created", ((await txt("#me-body")) || "").indexOf("草稿（2）") >= 0);
+  // driver repo_url 必填校验
+  await nav("#/me/new/driver");
+  await setVal("cf-title", "_stub_驱动无repo"); await setVal("cf-platform", "X"); await setVal("cf-features", "f1");
+  await clickText("#view", "保存草稿"); await sleep(500);
+  rec("driver_repo_required", ((await txt("#view")) || "").indexOf("https 仓库链接") >= 0 && (await count("#me-body")) === 0);
+
+  // 编辑草稿
+  await nav("#/me/edit/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0005");
+  rec("edit_prefill", (await ev(ws, `document.getElementById('cf-title').value`)) === "我的草稿板");
+  await setVal("cf-title", "我的草稿板改"); await clickText("#view", "保存草稿"); await sleep(800);
+  rec("edit_draft_saved", ((await txt("#me-body")) || "").indexOf("我的草稿板改") >= 0);
+
+  // 资料编辑
+  await nav("#/me/profile");
+  rec("profile_prefill_nick", (await ev(ws, `document.getElementById('pf-nickname').value`)) === "测试成员");
+  await setVal("pf-bio", "_stub_简介"); await clickText("#view", "保存资料"); await sleep(700);
+  rec("profile_saved_toast", ((await txt("#toast")) || "").indexOf("资料已保存") >= 0);
+  rec("profile_no_account_apply_note", ((await txt("#view")) || "").indexOf("account-apply") >= 0);
+
+  // guard：成员访问 admin
+  await nav("#/admin");
+  rec("member_admin_guard", ((await txt("#view")) || "").indexOf("不是管理员") >= 0);
+  // 错误/空态：不存在详情
+  await nav("#/p/ffffffff-ffff-ffff-ffff-ffffffffffff");
+  rec("post_notfound_empty", ((await txt("#view")) || "").indexOf("不存在或不可见") >= 0);
+
+  // reduced-motion + 键盘
+  await send(ws, "Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await nav("#/");
+  rec("reduced_motion", await ev(ws, `(() => { const s = document.createElement('div'); s.className = 'spinner'; document.body.appendChild(s); const d = getComputedStyle(s).animationDuration; s.remove(); return parseFloat(d) < 0.01; })()`));
+  await send(ws, "Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "" }] });
+  const focusSeq = [];
+  await ev(ws, `document.querySelector('.skip-link').focus()`);
+  focusSeq.push(await ev(ws, `document.activeElement.className || document.activeElement.tagName`));
+  for (let i = 0; i < 2; i++) { await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }); await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }); await sleep(100); focusSeq.push(await ev(ws, `document.activeElement.className || document.activeElement.tagName`)); }
+  rec("keyboard_focus_moves", focusSeq.length === 3 && focusSeq[0] !== focusSeq[1], focusSeq);
+
+  // ── 管理员阶段 ──
+  await ev(ws, `localStorage.setItem('dc-stub-role','admin')`);
+  currentBase = LOCAL + "?stub=" + Date.now() + "a";
+  await send(ws, "Page.navigate", { url: currentBase + "#/admin" });
+  await sleep(1200);
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  rec("admin_tabs", (await count(".tab")) === 2);
+  rec("admin_accounts_empty", ((await txt("#view")) || "").indexOf("当前没有待审批的申请") >= 0);
+  await clickText("#view", "内容管理"); await sleep(900);
+  rec("admin_content_published", (await count(".post-row")) >= 5);
+  rec("admin_content_hidden", ((await txt("#view")) || "").indexOf("隐藏站") >= 0);
+  // reason 必填
+  await clickText("#view", "隐藏"); await sleep(400);
+  await clickText("#dlg", "确认"); await sleep(400);
+  rec("moderate_reason_required", ((await txt("#dlg")) || "").indexOf("必须填写原因") >= 0);
+  await setVal("mod-reason", "违规内容"); await clickText("#dlg", "确认"); await sleep(900);
+  rec("moderate_hide_applied", ((await txt("#view")) || "").indexOf("隐藏站") >= 0);
+  // feature
+  await clickText("#view", "精选"); await sleep(400);
+  await setVal("mod-reason", "优质内容"); await clickText("#dlg", "确认"); await sleep(900);
+  rec("moderate_feature_applied", (await count(".badge-approved")) >= 1);
+  await shot(ws, "stub-admin-content-1440.png");
+  // 管理员在详情隐藏评论
+  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
+  const hidCom = await ev(ws, `(() => { const li = Array.from(document.querySelectorAll('.comment')).find(x => x.textContent.indexOf('很好的板子') >= 0); if (!li) return false; const b = Array.from(li.querySelectorAll('button')).find(x => x.textContent.trim() === '隐藏'); if (b) { b.click(); return true; } return false; })()`);
+  await sleep(400);
+  await setVal("mod-reason", "违规评论"); await clickText("#dlg", "确认"); await sleep(700);
+  rec("admin_comment_hide_local", hidCom && ((await txt("#view")) || "").indexOf("很好的板子") < 0);
+
+  R.consoleErrors = consoleErrors;
+  R.exceptions = exceptions;
+  const failed = Object.keys(R).filter((k) => R[k] && R[k].ok === false);
+  console.log(JSON.stringify(R, null, 2));
+  console.log("FAILED=" + JSON.stringify(failed));
+  ws.close();
+  process.exit(failed.length || consoleErrors.length || exceptions.length ? 1 : 0);
+}
+main().catch((e) => { console.error("PROBE_ERROR", e.message); console.log(JSON.stringify(R, null, 2)); process.exit(1); });

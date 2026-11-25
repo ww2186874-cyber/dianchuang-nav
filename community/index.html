@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>电创导航 · 成员社区</title>
+  <meta name="description" content="电创导航成员社区：公开浏览、账号申请与审批、成员创作与评论、内容管理。需 HTTPS 环境。">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f3eee3">
+  <!--
+    CSP 基线（契约 §4.6）。说明：
+    * 不含 frame-ancestors：meta 中该指令被规范忽略，GitHub Pages 也无法自定义响应头，
+      故不承诺点击劫持防护（残余风险见契约 §19.1 L15）。
+    * connect-src 已收紧为唯一社区 Supabase 项目：https://dlveuxllnuydzlpmzcqn.supabase.co。
+    * 本切片无 OSS 上传/下载，故未加 OSS 桶源；启用附件功能时再按实际桶域名补 img/connect/form-action。
+    * 不使用 inline script / inline style；样式一律走 class 与外部 CSS。
+  -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://dlveuxllnuydzlpmzcqn.supabase.co; form-action 'self'; base-uri 'none'; object-src 'none'">
+  <link rel="icon" href="../assets/favicon.ico" sizes="32x32">
+  <link rel="icon" type="image/png" href="../assets/favicon.png" sizes="48x48">
+  <link rel="stylesheet" href="assets/community.css?v=5">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <!-- ═══ 环境闸门：默认静态可见，无需 JS/网络。file:// 或禁用 JS 时保留此说明。 ═══ -->
+  <section id="env-gate" class="env-gate" aria-labelledby="env-gate-title">
+    <div class="gate-card">
+      <p class="pane-kicker">COMMUNITY / 成员社区</p>
+      <h1 id="env-gate-title">成员社区需要 HTTPS 环境</h1>
+      <p>社区涉及账号登录与云端数据，必须在 <strong>HTTPS</strong>（或 localhost 调试）下打开。
+         直接双击本文件（<code>file://</code>）无法使用注册、登录与审批功能。</p>
+      <ul class="gate-list">
+        <li>请通过部署后的 HTTPS 站点地址访问社区（例如 GitHub Pages 的 <code>/community/</code> 路径）。</li>
+        <li>若你已在 HTTPS 地址仍看到此提示，请确认浏览器启用了 JavaScript。</li>
+        <li>正式导航首页仍支持双击打开，不受影响。</li>
+      </ul>
+      <p class="gate-actions"><a class="btn btn-primary" href="../index.html">返回导航首页</a></p>
+      <noscript><p class="gate-noscript">当前浏览器未启用 JavaScript，社区功能无法运行。</p></noscript>
+    </div>
+  </section>
+
+  <!-- ═══ 应用外壳：默认隐藏；JS 在安全上下文启动后显示。 ═══ -->
+  <div id="app" class="app" hidden>
+    <header class="topbar">
+      <a class="brand" href="#/" aria-label="电创导航成员社区，回到入口">
+        <img src="../assets/logo.png" width="34" height="34" alt="">
+        <span class="brand-text">
+          <b class="brand-name">电创导航</b>
+          <span class="brand-sub">· 成员社区</span>
+        </span>
+      </a>
+      <nav class="nav" id="nav" aria-label="社区导航"></nav>
+    </header>
+
+    <div id="config-banner" class="banner banner-warn" role="note" hidden></div>
+
+    <main id="main" class="main" tabindex="-1">
+      <div id="view" class="view"></div>
+    </main>
+
+    <footer class="foot">
+      <p>电创导航 · 成员社区。公开内容可浏览；获批成员可创作。发布即公开，管理员可事后隐藏。</p>
+      <p class="foot-links">
+        <a href="../index.html">返回导航首页</a>
+        <span aria-hidden="true">·</span> 社区需 HTTPS
+        <span aria-hidden="true">·</span> 忘记密码请联系管理员人工重置
+      </p>
+    </footer>
+  </div>
+
+  <!-- 全局提示（polite live region） -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- 对话框：原生 dialog，焦点 trapping / Esc / 焦点归还由浏览器与脚本共同管理 -->
+  <dialog id="dlg" class="dlg" aria-labelledby="dlg-title"></dialog>
+
+  <script src="vendor/supabase-js-2.119.2.min.js?v=5"></script>
+  <script src="config.js?v=5"></script>
+  <script src="assets/api.js?v=5"></script>
+  <script src="assets/app.js?v=5"></script>
+</body>
+</html>

@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""电创导航 · 成员社区 前端静态契约检查（第一版切片）。
+
+检查项：
+  A. 必需文件存在
+  B. index.html：CSP 基线、仅本地资源、无 inline script/style、关键结构
+  C. JS（api/app/config）：无 innerHTML/eval/远程依赖/localStorage 写私密/console 泄露
+  D. config.js 占位符检测（不得含真实值/ service_role）
+  E. CSS：无远程 url()、16px 输入、可见焦点、reduced-motion
+  F. vendor：SHA256 与清单一致、MIT 许可、UMD 无 eval/new Function
+  G. 敏感信息扫描（真实密钥模式）
+  H. node --check 语法检查（若 node 可用）
+
+不连接任何网络、不连接真实云。退出码 0=全部通过，1=有失败。
+用法： python community/tests/static_checks.py
+"""
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # community/
+RESULTS = []
+
+
+def check(name, ok, detail=""):
+    RESULTS.append((name, bool(ok), detail))
+    mark = "PASS" if ok else "FAIL"
+    line = f"[{mark}] {name}"
+    if detail and not ok:
+        line += f" — {detail}"
+    print(line)
+
+
+def read(rel):
+    p = os.path.join(ROOT, rel)
+    with open(p, "r", encoding="utf-8") as f:
+        return f.read()
+
+
+def exists(rel):
+    return os.path.isfile(os.path.join(ROOT, rel))
+
+
+def strip_js_comments(src):
+    # 去掉块注释与行注释（保守：不处理字符串内的 //，对本项目足够）
+    src = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+    src = re.sub(r"(?m)^\s*//.*$", "", src)
+    src = re.sub(r"(?<![:\w])//[^\n]*$", "", src, flags=re.M)
+    return src
+
+
+def find_node():
+    cand = shutil.which("node")
+    if cand:
+        return cand
+    for p in [
+        r"C:\Program Files\nodejs\node.exe",
+        os.path.expanduser(r"~\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe"),
+    ]:
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def main():
+    print("=" * 64)
+    print("电创导航 · 成员社区 静态契约检查")
+    print("=" * 64)
+
+    # A. 必需文件
+    required = [
+        "index.html", "config.js", "config.example.js", "README.md",
+        "assets/community.css", "assets/api.js", "assets/app.js",
+        "vendor/supabase-js-2.119.2.min.js", "vendor/LICENSE.supabase-js.txt",
+        "vendor/README.md", "vendor/SHA256SUMS.txt",
+    ]
+    missing = [r for r in required if not exists(r)]
+    check("A 必需文件齐全", not missing, f"缺失 {missing}")
+
+    html = read("index.html") if exists("index.html") else ""
+
+    # B. index.html
+    csp = re.search(r'http-equiv="Content-Security-Policy"\s+content="([^"]+)"', html)
+    csp_val = csp.group(1) if csp else ""
+    check("B1 存在 meta CSP", bool(csp))
+    check("B2 CSP script-src 'self' 且无 unsafe-inline/eval",
+          "script-src 'self'" in csp_val and "unsafe-inline" not in csp_val and "unsafe-eval" not in csp_val,
+          csp_val)
+    check("B3 CSP 不含 frame-ancestors（不承诺点击劫持防护）", "frame-ancestors" not in csp_val)
+    check("B4 CSP default-src 'none' / base-uri 'none' / object-src 'none'",
+          "default-src 'none'" in csp_val and "base-uri 'none'" in csp_val and "object-src 'none'" in csp_val)
+
+    # 资源引用必须本地相对路径
+    refs = re.findall(r'(?:src|href)="([^"]+)"', html)
+    remote_refs = [r for r in refs if re.match(r"^(https?:)?//", r)]
+    # 允许 ../index.html 与 ../assets/* 只读复用；它们不以 // 或 http 开头
+    check("B5 无远程 script/link 引用", not remote_refs, str(remote_refs))
+    inline_scripts = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", html, flags=re.S)
+    inline_nonempty = [s for s in inline_scripts if s.strip()]
+    check("B6 无 inline script", not inline_nonempty)
+    check("B7 无 inline style 属性", not re.search(r'\sstyle="', html))
+    for needle in ["vendor/supabase-js-2.119.2.min.js?v=", "config.js?v=", "assets/api.js?v=", "assets/app.js?v=", "assets/community.css?v="]:
+        check(f"B8 引用 {needle}", needle in html)
+    check("B9 含静态 file:// 闸门 env-gate", 'id="env-gate"' in html)
+    check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
+    check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
+    check("B12 含 noscript 说明", "<noscript>" in html)
+    check("B13 community 静态资源 ?v=5（根正式 v=27 不动）",
+          "?v=5" in html and "?v=4" not in html,
+          "community 资源版本不是 v=5")
+
+    # C. JS 安全
+    for rel in ["assets/api.js", "assets/app.js"]:
+        src = read(rel) if exists(rel) else ""
+        code = strip_js_comments(src)
+        check(f"C1 {rel} 无 innerHTML/insertAdjacentHTML/outerHTML/document.write",
+              not re.search(r"innerHTML|insertAdjacentHTML|outerHTML|document\.write", code))
+        check(f"C2 {rel} 无 eval/new Function", not re.search(r"\beval\s*\(|new\s+Function", code))
+        # 远程依赖须指向真实域名（排除文案中的 "https://" 提示与正则字面量 https:\/\/）
+        check(f"C3 {rel} 无远程 URL/动态 import",
+              not re.search(r"https?://[A-Za-z0-9._-]|import\s*\(\s*['\"]https?://", code))
+        check(f"C4 {rel} 无 localStorage/sessionStorage 写入",
+              not re.search(r"(localStorage|sessionStorage)\s*\.\s*setItem", code))
+        check(f"C5 {rel} 无 console.log/info/debug 泄露",
+              not re.search(r"console\s*\.\s*(log|info|debug|warn)\s*\(", code))
+        check(f"C6 {rel} 无 select=*", "select=*" not in code and 'select("*")' not in code and ".select('*')" not in code)
+
+    # api.js 显式列
+    api = read("assets/api.js") if exists("assets/api.js") else ""
+    check("C7 api.js profiles 显式列", 'select("id,status,nickname,created_at")' in api)
+    check("C8 api.js profile_private 显式列", 'select("user_id,real_name,student_id,apply_note,contact")' in api)
+    check("C9 api.js 使用 functions.invoke", "functions.invoke" in api)
+    check("C10 api.js detectSessionInUrl=false", "detectSessionInUrl: false" in api)
+    # 16 错误码覆盖
+    codes = ["VALIDATION_FAILED", "UNAUTHENTICATED", "ACCOUNT_PENDING", "ACCOUNT_REJECTED",
+             "ACCOUNT_DISABLED", "ACCOUNT_DELETING", "FORBIDDEN", "NOT_FOUND", "STATE_CONFLICT",
+             "FILE_TOO_LARGE", "FILE_TYPE_UNSUPPORTED", "QUOTA_EXCEEDED", "UPLOAD_VERIFY_FAILED",
+             "RATE_LIMITED", "INTERNAL", "UPSTREAM_ERROR"]
+    missing_codes = [c for c in codes if c not in api]
+    check("C11 api.js 覆盖 16 错误码", not missing_codes, str(missing_codes))
+
+    # I. P0/P1：审批成功本地更新、状态页私密读取并行/失败安全
+    app_js = read("assets/app.js") if exists("assets/app.js") else ""
+    success_start = app_js.find("function afterReviewSuccess")
+    conflict_start = app_js.find("function afterReviewConflict")
+    approve_start = app_js.find("function openApproveDialog")
+    success_block = app_js[success_start:conflict_start] if success_start >= 0 and conflict_start > success_start else ""
+    conflict_block = app_js[conflict_start:approve_start] if conflict_start >= 0 and approve_start > conflict_start else ""
+    check("I1 审批成功不再整表 refetch", bool(success_block) and "loadAdminList" not in success_block)
+    check("I2 审批成功本地重绘并更新计数/空态", "renderAdminRowsFromState" in success_block and "adminRows.filter" in success_block)
+    check("I3 仅冲突失败重新拉取列表", bool(conflict_block) and "loadAdminList" in conflict_block)
+    check("I4 待审行可定位/移除且保留手动刷新", 'data-user-id' in app_js and "renderAdminRowsFromState" in app_js and "刷新列表" in app_js)
+    check("I5 状态页有 pending/rejected 预取提示与 privatePromise", "profileStatusHint" in app_js and "privatePromise" in app_js)
+    check("I6 private 读取失败不渲染表单并提供重试", "appendPrivateLoadFailure" in app_js and "本次不能提交" in app_js and "重试读取" in app_js)
+    handle_start = app_js.find("function handleAuthEvent")
+    boot_start = app_js.find("async function boot")
+    handle_block = app_js[handle_start:boot_start] if handle_start >= 0 and boot_start > handle_start else ""
+    check("I7 同用户 auth 事件静默更新、不无条件重路由",
+          "sameUser" in handle_block and "applySameUserSession" in handle_block and 'event === "SIGNED_IN"' in handle_block)
+    check("I8 真正 SIGNED_OUT 跳登录并关闭管理态",
+          'event === "SIGNED_OUT"' in handle_block and 'navigate("/login")' in handle_block and "closeAuthDialog" in handle_block)
+    check("I9 不注册 focus/visibility 触发全量重绘", not re.search(r'addEventListener\(\s*["\'](?:focus|visibilitychange)', app_js))
+
+    # J. P3：管理初始并行、详情缓存、局部刷新、状态首登并行
+    admin_fn = app_js.find("async function renderAdmin")
+    admin_end = app_js.find("function appendAdminEmptyState")
+    admin_block = app_js[admin_fn:admin_end] if admin_fn >= 0 and admin_end > admin_fn else ""
+    check("J1 管理初始 profile/list 并行且先过 admin hint",
+          "isAdminHint()" in admin_block and "var profilePromise = Api.getMyProfile();" in admin_block and "var listPromise = Api.adminRead" in admin_block and admin_block.find("var listPromise") < admin_block.find("var pr = await profilePromise"))
+    check("J2 详情按 user_id 内存缓存并在审/刷新/退出清空",
+          "adminDetailCache" in app_js and "adminDetailInflight" in app_js and "clearAdminDetailCache" in app_js and "adminDetailCache.get(userId)" in app_js and "clearAdminDetailCache();" in app_js)
+    check("J3 手动刷新保留旧列表且局部状态/失败不清空",
+          '刷新失败，已保留当前列表' in app_js and 'aria-busy' in app_js and 'manual: true' in app_js and 'focusWasInList' in app_js)
+    check("J4 状态首登 profile/private 同刻启动且 approved 忽略 private",
+          "var profilePromise = Api.getMyProfile();" in app_js and "var privatePromise = Api.getMyPrivate();" in app_js and "approved 会忽略其结果" in app_js)
+
+    # K. 内容切片（v1.2.0）：公开读 / 四类型 / 评论 / 管理 / 资料编辑
+    check("K1 api.js 内容函数齐全", all(f in api for f in [
+        "listPublished", "getPost", "listComments", "getPublicProfile", "listMyPosts",
+        "createDraft", "updateDraft", "updateMyProfile", "postMutation",
+        "postUpdatePublished", "commentCreate", "adminModerate"]))
+    check("K2 jsonb 标签包含用 JSON 字面量（非 Postgres 数组字面量）",
+          'contains("details->tags", JSON.stringify(' in api)
+    check("K3 公开读显式列 + author FK 嵌入、不嵌 attachments（避双向 FK/N+1）",
+          "author:profiles(" in api and "attachments!" not in api and "select(\"*\")" not in api)
+    check("K4 app.js 公开/成员路由齐全", all(r in app_js for r in [
+        '"/browse"', '"/featured"', '"/p"', '"/u"', '"/me/new"', '"/me/edit"', '"/me/profile"']))
+    check("K5 评论拒绝 < > 且 1–2000", 'indexOf("<")' in app_js and "2000" in app_js)
+    check("K6 driver 本阶段 repo_url 必填", 'optUrl("repo_url", true)' in app_js)
+    check("K7 资料编辑走 updateMyProfile 而非 account-apply",
+          "Api.updateMyProfile" in app_js and "不走 account-apply" in app_js)
+    check("K8 撤回本地取消精选", "is_featured = false" in app_js)
+    check("K9 管理 moderate reason 必填", "openModerateDialog" in app_js and "必须填写原因" in app_js)
+    check("K10 精选与根 data/links.js 隔离说明", "data/links.js" in app_js)
+    check("K11 附件后续开放说明（无假上传按钮）", "OSS 阶段开放" in app_js and 'type="file"' not in app_js)
+    idx = read("index.html") if exists("index.html") else ""
+    check("K12 社区资源版本 v=5", idx.count("?v=5") >= 5 and "?v=4" not in idx)
+
+    # D. 公开配置：config.js 允许真实 HTTPS URL + publishable/anon key；示例仍为占位符
+    cfg = read("config.js") if exists("config.js") else ""
+    cfg_example = read("config.example.js") if exists("config.example.js") else ""
+    cfg_url_m = re.search(r'supabaseUrl\s*:\s*"([^"]*)"', cfg)
+    cfg_key_m = re.search(r'supabaseAnonKey\s*:\s*"([^"]*)"', cfg)
+    cfg_url = cfg_url_m.group(1) if cfg_url_m else ""
+    cfg_key = cfg_key_m.group(1) if cfg_key_m else ""
+    check("D1 config.js URL 为公开 HTTPS Supabase 项目",
+          bool(re.fullmatch(r"https://[a-z0-9-]+\.supabase\.co", cfg_url)),
+          "config.js URL 不是预期的公开 Supabase HTTPS URL")
+    check("D2 config.js 使用 publishable/anon 公开 key",
+          bool(re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]{10,}", cfg_key)) or
+          (cfg_key.startswith("eyJ") and "service_role" not in cfg_key),
+          "config.js 未使用 publishable/anon key")
+    check("D3 config.js 仅两项配置", "supabaseUrl" in cfg and "supabaseAnonKey" in cfg)
+    check("D4 config.js 无 service_role/secret key",
+          not re.search(r"sb_secret_[A-Za-z0-9]{8,}", cfg) and
+          "service_role" not in cfg_key)
+    check("D5 config.example.js 仍为占位符",
+          "YOUR-PROJECT-REF" in cfg_example and "YOUR-PUBLISHABLE-KEY" in cfg_example)
+    check("D6 CSP connect-src 仅 self + 公开项目",
+          bool(re.search(r"connect-src\s+([^;]+)", csp_val)) and
+          re.search(r"connect-src\s+([^;]+)", csp_val).group(1).split() == ["'self'", cfg_url],
+          "connect-src 未精确收紧到公开项目 URL")
+
+    # E. CSS
+    css = read("assets/community.css") if exists("assets/community.css") else ""
+    css_urls = re.findall(r"url\(([^)]+)\)", css)
+    remote_css = [u for u in css_urls if re.search(r"https?:|//", u.strip().strip("'\""))]
+    check("E1 CSS 无远程 url()", not remote_css, str(remote_css))
+    check("E2 CSS 无 @import 远程", not re.search(r"@import\s+(url\()?['\"]?https?", css))
+    check("E3 输入 16px", re.search(r"font-size:\s*16px", css))
+    check("E4 可见焦点 :focus-visible", ":focus-visible" in css)
+    check("E5 reduced-motion", "prefers-reduced-motion" in css)
+    check("E6 字体复用根资产相对路径", "../../assets/title-sc.ttf" in css)
+
+    # F. vendor
+    umd_rel = "vendor/supabase-js-2.119.2.min.js"
+    if exists(umd_rel):
+        data = open(os.path.join(ROOT, umd_rel), "rb").read()
+        sha = hashlib.sha256(data).hexdigest()
+        sums = read("vendor/SHA256SUMS.txt") if exists("vendor/SHA256SUMS.txt") else ""
+        check("F1 UMD SHA256 与清单一致", sha in sums.lower(), sha)
+        text = data.decode("utf-8", "replace")
+        check("F2 UMD 无 eval/new Function", not re.search(r"\beval\s*\(|new\s+Function", text))
+        check("F3 UMD 含 createClient", "createClient" in text)
+    lic = read("vendor/LICENSE.supabase-js.txt") if exists("vendor/LICENSE.supabase-js.txt") else ""
+    check("F4 MIT 许可", "MIT License" in lic and "Supabase" in lic)
+
+    # G. 敏感信息扫描（真实密钥模式；排除检测用前缀字面量）
+    secret_patterns = [
+        (r"sb_secret_[A-Za-z0-9]{8,}", "Supabase secret key"),
+        (r"eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{10,}", "JWT 令牌"),
+        (r"LTAI[A-Za-z0-9]{12,}", "阿里云 AccessKeyId"),
+        (r"(?i)accesskeysecret\s*[:=]\s*['\"][A-Za-z0-9]{16,}", "OSS AccessKeySecret"),
+        # 词边界排除 WEAK_PASSWORD 等错误码键；排除中文文案值，只抓 ascii 秘密
+        (r"(?i)\b(password|passwd|pwd)\b\s*[:=]\s*['\"][^'\"\u4e00-\u9fff]{6,}['\"]", "硬编码密码"),
+    ]
+    scan_files = ["index.html", "config.js", "config.example.js", "assets/api.js", "assets/app.js", "assets/community.css"]
+    hits = []
+    for rel in scan_files:
+        if not exists(rel):
+            continue
+        src = read(rel)
+        for pat, label in secret_patterns:
+            for m in re.finditer(pat, src):
+                hits.append(f"{rel}:{label}")
+    check("G1 无真实密钥/令牌/密码模式", not hits, str(hits))
+
+    # H. node --check
+    node = find_node()
+    if node:
+        for rel in ["assets/api.js", "assets/app.js", "config.js", "config.example.js"]:
+            p = os.path.join(ROOT, rel)
+            try:
+                r = subprocess.run([node, "--check", p], capture_output=True, text=True, timeout=60)
+                check(f"H node --check {rel}", r.returncode == 0, (r.stderr or r.stdout).strip()[:300])
+            except Exception as e:  # noqa
+                check(f"H node --check {rel}", False, str(e))
+    else:
+        print("[SKIP] H node --check（未找到 node，跳过语法检查）")
+
+    print("=" * 64)
+    failed = [n for n, ok, _ in RESULTS if not ok]
+    total = len(RESULTS)
+    print(f"合计 {total} 项，通过 {total - len(failed)}，失败 {len(failed)}。")
+    if failed:
+        print("失败项：")
+        for n in failed:
+            print("  - " + n)
+        return 1
+    print("全部静态检查通过。")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
