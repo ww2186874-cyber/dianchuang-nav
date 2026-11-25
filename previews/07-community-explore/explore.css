@@ -1196,3 +1196,21 @@ mark {
 .me-content-list .content-title { font-size: 17px; }
 .me-content-list .content-actions { align-self: center; }
 @media (min-width: 2200px) { .me-panel { max-width: 1100px; } }
+/* 社区卡片密度优化（2026-11-26）：去掉封面顶部空隙，16:9，收紧文字节奏 */
+.feed-link { padding-top: 0 !important; }
+.card-cover { aspect-ratio: 16 / 9; }
+.feed-item { border-radius: 14px; }
+.feed-item:hover { box-shadow: 0 10px 24px -20px rgba(27,24,19,.28); }
+.card-body { padding: 14px 16px 0; gap: 5px; }
+.feed-title { margin-top: 5px; font-size: 19px; line-height: 1.35; }
+.feed-summary { margin-top: 4px; font-size: 14.5px; line-height: 1.55; min-height: 0; }
+.feed-foot { padding: 8px 16px 11px; gap: 6px 12px; }
+.feed-foot .card-time { margin-left: auto; }
+@media (min-width: 1600px) {
+  .feed-title { font-size: 20px; line-height: 1.35; }
+  .feed-summary { font-size: 15px; line-height: 1.55; }
+}
+@media (min-width: 2200px) {
+  .feed-title { font-size: 22px; }
+  .feed-summary { font-size: 16px; }
+}

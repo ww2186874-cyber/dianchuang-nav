@@ -267,10 +267,17 @@ def run():
         ), {"cols": 2})
         check("1440：容器 850–980、卡片 ≤420、标题≈38", 850 <= wrap["w"] <= 980
               and abs(wrap["title"] - 38) <= 1, wrap)
-        check("卡片封面统一 16:10、标题最多两行", page.evaluate(
-            "() => {const c=document.querySelector('.card-cover').getBoundingClientRect();"
+        check("卡片封面统一 16:9、封面贴顶、标题最多两行", page.evaluate(
+            "() => {const e=document.querySelector('.feed-item');"
+            " const c=document.querySelector('.card-cover').getBoundingClientRect();"
             " const t=getComputedStyle(document.querySelector('.feed-title'));"
-            " return Math.abs(c.width/c.height-1.6)<.03 && t.webkitLineClamp === '2';}"))
+            " return Math.abs(c.width/c.height-1.777)<.03"
+            " && Math.abs(c.top-e.getBoundingClientRect().top) <= 2"
+            " && t.webkitLineClamp === '2';}"))
+        check("卡片高度 360–410、同行卡片底部对齐", page.evaluate(
+            "() => {const cards=[...document.querySelectorAll('.feed-item')].slice(0,2);"
+            " const hs=cards.map(c=>c.getBoundingClientRect().height);"
+            " return hs.every(h=>h>=360&&h<=410) && Math.abs(hs[0]-hs[1])<=1;}"))
         lp = ctx.new_page()
         attach(lp, "laptop")
         for lw, lh in [(1366, 768), (1440, 900), (1536, 864)]:
@@ -1003,7 +1010,7 @@ def run():
               and 1550 <= wide["w"] <= 1700 and wide["cols"] == 4
               and abs(wide["left"] - wide["right"]) <= 2, wide)
         check("2552：详情容器利用宽屏（1440）且字号提升",
-              wide["container"] >= 1430 and wide["title"] >= 51 and wide["feedTitle"] >= 23, wide)
+              wide["container"] >= 1430 and wide["title"] >= 51 and wide["feedTitle"] >= 21, wide)
         no_overflow(wpage, "2552 探索")
         wpage.goto(URL + "#/i/m-stm32-min-system")
         wpage.locator("#detail-title").wait_for()

@@ -25,7 +25,7 @@
 ## 复跑
 
 ```powershell
-python verify.py          # 184 项断言
+python verify.py          # 185 项断言
 python verify.py --shots  # 全部通过后重生成 18 张交付截图（explore-1920.png 为历史序列截图，不由脚本重生成）
 ```
 
