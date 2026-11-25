@@ -909,6 +909,10 @@ def run():
             "() => !document.getElementById('account-menu').hidden"
             " && document.querySelectorAll('.identity-row').length === 4"
             " && document.getElementById('account-btn').getAttribute('aria-expanded') === 'true'"))
+        check("菜单主项无浏览器默认下划线", page.evaluate(
+            "() => ['menu-profile','menu-center','menu-auth'].every(id => {"
+            " const s=getComputedStyle(document.getElementById(id));"
+            " return s.textDecorationLine === 'none';})"))
         check("菜单：我的主页链自己（#/u/c）", page.evaluate(
             "() => !document.getElementById('menu-profile').hidden"))
         page.keyboard.press("ArrowDown")

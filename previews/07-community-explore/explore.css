@@ -203,6 +203,7 @@ main { padding-top: var(--topbar-h); min-height: calc(100vh - 140px); }
   background: none;
   font-size: 14px;
   color: var(--ink-2);
+  text-decoration: none;
   cursor: pointer;
   transition: background-color .15s;
 }

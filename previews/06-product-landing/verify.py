@@ -283,6 +283,10 @@ def run():
             " && document.querySelector('.identity-row[data-identity=anon]').getAttribute('aria-checked') === 'true'"
             " && !localStorage.getItem('dc-nav-demo-identity-v1')"))
         check("菜单打开后焦点落首项", page.evaluate("() => document.activeElement.textContent") == "我的主页")
+        check("菜单主项无浏览器默认下划线", page.evaluate(
+            "() => ['menu-profile','menu-center','menu-auth'].every(id => {"
+            " const s=getComputedStyle(document.getElementById(id));"
+            " return s.textDecorationLine === 'none';})"))
         menu_map = page.evaluate(
             "() => [...document.querySelectorAll('#account-menu .menu-item')].map(b => ({t: b.textContent.trim(),"
             " tag: b.tagName, h: b.getAttribute('href'), hidden: b.hidden, id: b.id, ident: b.dataset.identity || ''}))"

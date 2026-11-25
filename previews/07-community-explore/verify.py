@@ -633,6 +633,10 @@ def run():
             "() => !document.getElementById('account-menu').hidden"
             " && document.getElementById('account-btn').getAttribute('aria-expanded') === 'true'"
             " && document.activeElement.textContent === '我的主页'"))
+        check("菜单主项无浏览器默认下划线", page.evaluate(
+            "() => ['menu-profile','menu-center','menu-auth'].every(id => {"
+            " const s=getComputedStyle(document.getElementById(id));"
+            " return s.textDecorationLine === 'none';})"))
         page.keyboard.press("ArrowDown")
         check("ArrowDown 到第二项（成员中心）", page.evaluate("() => document.activeElement.textContent") == "成员中心")
         check("菜单只保留我的主页/成员中心/退出与身份切换", page.evaluate(

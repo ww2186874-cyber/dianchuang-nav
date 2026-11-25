@@ -43,7 +43,7 @@
 ## 复跑验证与截图
 
 ```
-python verify.py          # 108 项断言（1440 / 1920 / 2552 / reduced-motion，含同 tab 真实点击与 2550×1307 首屏/底部）
+python verify.py          # 109 项断言（1440 / 1920 / 2552 / reduced-motion，含同 tab 真实点击与 2550×1307 首屏/底部）
 python verify.py --shots  # 断言通过后重生成 12 张交付截图
 ```
 

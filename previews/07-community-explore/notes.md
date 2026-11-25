@@ -332,3 +332,6 @@
 
 - 成员中心截图：me-1366x768.png、me-1440x900.png、me-2550x1307.png；菜单截图 menu.png。
 
+
+> **菜单下划线修复（2026-11-26）**：根因是 07/08 .menu-item 链接未设 text-decoration，成员中心继承浏览器默认下划线；补 	ext-decoration:none，按钮/链接主项统一，未用下划线表示当前页。verify 184/184。
+
