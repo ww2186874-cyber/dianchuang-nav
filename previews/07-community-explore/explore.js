@@ -443,7 +443,7 @@
     var meta = el("span", "feed-meta");
     meta.appendChild(srcBadge());
     meta.appendChild(el("span", "type-chip", typeLabel(e)));
-    a.appendChild(meta);
+    body.appendChild(meta);
 
     var title = el("span", "feed-title");
     appendHi(title, entryTitle(e), tokens);

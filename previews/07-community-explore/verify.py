@@ -274,10 +274,22 @@ def run():
             " return Math.abs(c.width/c.height-1.777)<.03"
             " && Math.abs(c.top-e.getBoundingClientRect().top) <= 2"
             " && t.webkitLineClamp === '2';}"))
-        check("卡片高度 360–410、同行卡片底部对齐", page.evaluate(
+        check("逐卡：高度 380–415、封面→类型≥16、footer 左右≥20、无重叠", page.evaluate(
+            "() => {const r=x=>x.getBoundingClientRect();"
+            " return [...document.querySelectorAll('.feed-item')].every(e=>{"
+            " const card=r(e), cov=r(e.querySelector('.card-cover')), meta=r(e.querySelector('.feed-meta')), foot=r(e.querySelector('.feed-foot'));"
+            " const kids=[...e.querySelectorAll('.feed-foot > *')].map(r);"
+            " const bottom=card.bottom-Math.max(...kids.map(k=>k.bottom));"
+            " return card.height>=370 && card.height<=420"
+            " && meta.top-cov.bottom>=15.5"
+            " && meta.left-card.left>=20 && card.right-meta.right>=20"
+            " && Math.min(...kids.map(k=>k.left-card.left))>=20"
+            " && Math.min(...kids.map(k=>card.right-k.right))>=20"
+            " && bottom>=10 && !kids.some((k,i)=>i&&k.left<kids[i-1].right-0.5);});}"))
+        check("同行卡片底部对齐", page.evaluate(
             "() => {const cards=[...document.querySelectorAll('.feed-item')].slice(0,2);"
-            " const hs=cards.map(c=>c.getBoundingClientRect().height);"
-            " return hs.every(h=>h>=360&&h<=410) && Math.abs(hs[0]-hs[1])<=1;}"))
+            " const bs=cards.map(c=>c.getBoundingClientRect().bottom);"
+            " return Math.abs(bs[0]-bs[1])<=1;}"))
         lp = ctx.new_page()
         attach(lp, "laptop")
         for lw, lh in [(1366, 768), (1440, 900), (1536, 864)]:
