@@ -391,6 +391,12 @@
 
   function renderWiki(p, opts) {
     opts = opts || {};
+    $("wiki-count-routes").textContent = String(ROUTES.length);
+    $("wiki-count-docs").textContent = String(resourcesByTab("docs").length);
+    $("wiki-count-sites").textContent = String(resourcesByTab("sites").length);
+    $("wiki-count-heritage").textContent = String(resourcesByTab("heritage").length);
+    $("route-filters").hidden = !!p.q || p.tab !== "routes";
+    $("site-filters").hidden = !!p.q || p.tab !== "sites";
     if (wikiSearch.value !== p.q) wikiSearch.value = p.q;
     $("wiki-search-clear").hidden = !p.q;
     $("wiki-search-kbd").hidden = !!p.q;
@@ -560,27 +566,28 @@
   }
 
   function toolCard(r) {
-    var card = el("a", "tool-card");
-    card.href = resourceHash(r.id);
-    card.dataset.resource = r.id;
-    var mark = el("span", "tool-mark");
+    var row = el("a", "tool-card directory-row");
+    row.href = resourceHash(r.id);
+    row.dataset.resource = r.id;
+    var mark = el("span", "tool-mark directory-index");
     mark.textContent = r.kind === "member" ? authorOf(r.author).initial || "站" : (r.title.charAt(0) || "工");
-    card.appendChild(mark);
-    var body = el("div", "tool-body");
+    row.appendChild(mark);
+    var body = el("div", "tool-body directory-main");
     body.appendChild(el("h3", "tool-name", r.title));
     body.appendChild(el("p", "tool-desc", r.kind === "official" ? r.summary : (r.why || r.summary)));
-    var meta = el("span", "tool-meta");
-    meta.appendChild(el("span", "tool-type", resourceKind(r) === "tool" ? "在线工具" : (r.kind === "member" ? "外部站点 · 演示" : "外部站点")));
-    meta.appendChild(el("span", "tool-open", "查看详情"));
-    body.appendChild(meta);
-    card.appendChild(body);
-    return card;
+    row.appendChild(body);
+    var side = el("div", "tool-meta directory-side");
+    side.appendChild(el("span", "tool-type", resourceKind(r) === "tool" ? "在线工具" : (r.kind === "member" ? "外部站点 · 演示" : "外部站点")));
+    side.appendChild(el("span", "tool-open", "查看详情"));
+    row.appendChild(side);
+    return row;
   }
 
   function resourceRow(r) {
-    var row = el("div", "site-row");
+    var row = el("div", "site-row directory-row resource-row");
     row.dataset.resource = r.id;
-    var main = el("div", "site-main");
+    row.appendChild(el("span", "directory-index", r.pack && r.pack.length ? (r.pack.length + " 包") : (r.format || "资料")));
+    var main = el("div", "site-main directory-main");
     var line = el("div");
     var a = el("a", "site-name");
     a.href = resourceHash(r.id);
@@ -615,53 +622,52 @@
 
   function routeCard(r, i, tokens, typing) {
     var a = authorOf(r.author);
-    var card = el("article", "route-card");
-    card.dataset.route = r.id;
-    card.style.setProperty("--i", String(Math.min(i, 8)));
-    if (typing || mqReduce.matches) card.style.animation = "none";
+    var row = el("article", "route-card directory-row");
+    row.dataset.route = r.id;
+    row.style.setProperty("--i", String(Math.min(i, 8)));
+    if (typing || mqReduce.matches) row.style.animation = "none";
     var href = "#/u/" + encodeURIComponent(r.author) + "/route/" + encodeURIComponent(r.id);
+    row.appendChild(el("span", "directory-index", String(i + 1).padStart(2, "0")));
 
+    var main = el("div", "directory-main");
     var top = el("div", "rc-top");
     top.appendChild(el("span", "src-badge is-member", "成员路线"));
     top.appendChild(el("span", "rc-dir", dirName(r.direction)));
-    card.appendChild(top);
-
+    main.appendChild(top);
     var h3 = el("h3");
     h3.style.margin = "0";
     var title = el("a", "rc-title");
     title.href = href;
     appendHi(title, r.title, tokens);
     h3.appendChild(title);
-    card.appendChild(h3);
-
+    main.appendChild(h3);
     var sum = el("p", "rc-summary");
     appendHi(sum, r.summary, tokens);
-    card.appendChild(sum);
-
+    main.appendChild(sum);
     if (r.audience) {
       var aud = el("p", "rc-audience");
       appendHi(aud, "适合：" + r.audience, tokens);
-      card.appendChild(aud);
+      main.appendChild(aud);
     }
+    row.appendChild(main);
 
+    var side = el("div", "directory-side rc-side");
     var meta = el("div", "rc-meta");
     meta.appendChild(el("span", "", r.stages.length + " 个阶段"));
     if (r.difficulty) meta.appendChild(el("span", "", "难度 · " + (DIFFICULTY[r.difficulty] || r.difficulty)));
-    card.appendChild(meta);
-
-    var foot = el("div", "rc-foot");
+    side.appendChild(meta);
     var ac = el("a", "author-chip");
     ac.href = "#/u/" + encodeURIComponent(r.author);
     ac.setAttribute("aria-label", "查看作者 " + a.nickname + " 的主页");
     ac.appendChild(el("span", "mini-avatar", a.initial || a.nickname.charAt(0)));
     ac.appendChild(document.createTextNode(a.nickname));
-    foot.appendChild(ac);
+    side.appendChild(ac);
     var go = el("a", "rc-go", "查看路线");
     go.href = href;
     go.appendChild(icon("arrow-right", 13));
-    foot.appendChild(go);
-    card.appendChild(foot);
-    return card;
+    side.appendChild(go);
+    row.appendChild(side);
+    return row;
   }
 
   function renderRouteEmpty(p) {

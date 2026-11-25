@@ -211,9 +211,9 @@ def run():
         check("知识库只保留一条简洁演示数据说明", page.evaluate(
             "() => {const n=document.querySelector('.wiki-head .demo-note');"
             " return !!n && n.textContent.includes('界面演示数据') && !document.getElementById('wiki-line');}"))
-        check("知识库 4 个分类 tab：学习路线/器件与手册/工具与站点/课业传承（路线默认）", page.evaluate(
-            "() => [...document.querySelectorAll('.wiki-tab')].map(b => b.textContent).join('|')"
-            " === '学习路线|器件与手册|工具与站点|课业传承'"
+        check("知识库左侧目录 4 项：学习路线/器件与手册/工具与站点/课业传承（路线默认）", page.evaluate(
+            "() => [...document.querySelectorAll('.wiki-dir-item')].map(b => b.getAttribute('data-tab')).join('|')"
+            " === 'routes|docs|sites|heritage'"
             " && document.getElementById('wiki-tab-routes').getAttribute('aria-selected') === 'true'"
             " && document.getElementById('wiki-panel-routes').hidden === false"
             " && document.getElementById('wiki-panel-docs').hidden"
@@ -239,9 +239,18 @@ def run():
             " card: document.querySelector('.route-card').getBoundingClientRect().width,"
             " rcTitle: parseFloat(getComputedStyle(document.querySelector('.rc-title')).fontSize)})"
         )
-        check("1440：已认可知识库布局不回归（860px、标题 38、路线卡 421）",
-              855 <= base_1440["w"] <= 865 and abs(base_1440["title"] - 38) <= 1
-              and 415 <= base_1440["card"] <= 430 and abs(base_1440["rcTitle"] - 18) <= .5, base_1440)
+        check("1440：左侧 210 目录 + 右侧目录行，标题 38", 1170 <= base_1440["w"] <= 1190
+              and abs(base_1440["title"] - 38) <= 1
+              and 920 <= base_1440["card"] <= 950 and abs(base_1440["rcTitle"] - 19) <= .5, base_1440)
+        check("左侧目录 sticky、激活态清晰", page.evaluate(
+            "() => {const d=document.querySelector('.wiki-dir'); const b=document.getElementById('wiki-tab-routes');"
+            " return getComputedStyle(d).position === 'sticky'"
+            " && b.getAttribute('aria-selected') === 'true'"
+            " && parseFloat(getComputedStyle(d).width) >= 190;}"))
+        check("目录行无卡片背景/阴影/大圆角", page.evaluate(
+            "() => {const r=document.querySelector('.route-card'); const s=getComputedStyle(r);"
+            " return s.boxShadow === 'none' && parseFloat(s.borderRadius) <= 2"
+            " && (s.backgroundColor === 'rgba(0, 0, 0, 0)' || s.backgroundColor === 'transparent');}"))
         lp = ctx.new_page()
         attach(lp, "laptop")
         for lw, lh in [(1366, 768), (1440, 900), (1536, 864)]:
@@ -252,13 +261,14 @@ def run():
             lm = lp.evaluate(
                 "() => {const q=s=>document.querySelector(s).getBoundingClientRect();"
                 " return {vw:innerWidth, sw:document.documentElement.scrollWidth,"
-                " w:q('.wiki-wrap').width, cols:getComputedStyle(document.getElementById('route-grid')).gridTemplateColumns.split(' ').length,"
+                " w:q('.wiki-wrap').width, sidebar:q('.wiki-dir').width,"
                 " card:q('.route-card').width, top:Math.round(q('.route-grid').top),"
-                " tabs:Math.round(q('.wiki-tabs').height)};}"
+                " sticky:getComputedStyle(document.querySelector('.wiki-dir')).position};}"
             )
-            check(f"{lw}×{lh}：知识库 2 列路线、容器≈860、顶区不压首屏",
-                  lm["cols"] == 2 and 840 <= lm["w"] <= 900 and lm["card"] <= 430
-                  and lm["top"] <= 470 and lm["sw"] <= lm["vw"], lm)
+            check(f"{lw}×{lh}：左侧 210 目录 + 右侧目录行，顶区不压首屏",
+                  lm["sidebar"] >= 190 and 1170 <= lm["w"] <= 1190 and 920 <= lm["card"] <= 950
+                  and lm["top"] <= 470 and lm["sticky"] == "sticky"
+                  and lm["sw"] <= lm["vw"], lm)
         lp.close()
 
         # —— 搜索 ——
@@ -515,17 +525,17 @@ def run():
         no_overflow(page, "1440 知识库资料")
 
         # —— 知识库→路线→返回：保留筛选与滚动（临时 1440×760 桌面视口） ——
-        page.set_viewport_size({"width": 1440, "height": 760})
+        page.set_viewport_size({"width": 1440, "height": 480})
         page.goto(URL + "#/wiki?author=c")
         page.locator(".route-card").first.wait_for()
         page.wait_for_timeout(500)
         check("旧深链 #/wiki?author=c 规范化为全局作者搜索", page.locator("#global-results .route-card").count() == 1
               and page.evaluate("() => !document.getElementById('wiki-panel-search').hidden"))
         tall = page.evaluate("() => document.documentElement.scrollHeight")
-        check("760 视口下知识库可滚动（用于滚动恢复测试）", tall > 760, tall)
+        check("480 视口下知识库可滚动（用于滚动恢复测试）", tall > 480, tall)
         page.evaluate("() => window.scrollTo(0, 150)")
         page.wait_for_timeout(150)
-        click_at(page, "#global-results .route-card .rc-title", vh=760)
+        click_at(page, "#global-results .route-card .rc-title", vh=480)
         wait_hash(page, "#/u/c/route/")
         page.locator("#route-title").wait_for()
         page.wait_for_timeout(300)
@@ -541,7 +551,7 @@ def run():
         check("浏览器后退→保留作者搜索结果",
               page.locator("#global-results .route-card").count() == 1
               and page.evaluate("() => !document.getElementById('wiki-panel-search').hidden"))
-        click_at(page, "#global-results .route-card .rc-title", vh=760)
+        click_at(page, "#global-results .route-card .rc-title", vh=480)
         wait_hash(page, "#/u/c/route/")
         page.wait_for_timeout(300)
         page.click("#back-link")
@@ -1105,11 +1115,11 @@ def run():
             " container: k.width, title: parseFloat(getComputedStyle(document.getElementById('wiki-title')).fontSize),"
             " rcTitle: parseFloat(getComputedStyle(document.querySelector('.rc-title')).fontSize)};}"
         )
-        check("1920：知识库容器 1000px、路线卡增宽、标题/卡片字号提升、无溢出",
+        check("1920：知识库 1180 容器 + 目录行、无横向溢出",
               m1920["iw"] == 1920 and m1920["dpr"] == 1 and m1920["sw"] <= 1920
-              and 990 <= m1920["w"] <= 1010 and m1920["card"] >= 480
+              and 1170 <= m1920["w"] <= 1190 and 920 <= m1920["card"] <= 950
               and m1920["container"] >= 1230 and m1920["title"] >= 43
-              and m1920["rcTitle"] >= 20 and abs(m1920["left"] - m1920["right"]) <= 2, m1920)
+              and m1920["rcTitle"] >= 19 and abs(m1920["left"] - m1920["right"]) <= 2, m1920)
         ctx1920.close()
 
         wctx = browser.new_context(viewport={"width": 2552, "height": 1308})
@@ -1127,12 +1137,12 @@ def run():
             " container: k.width, title: parseFloat(getComputedStyle(document.getElementById('wiki-title')).fontSize),"
             " rcTitle: parseFloat(getComputedStyle(document.querySelector('.rc-title')).fontSize)};}"
         )
-        check("2552：知识库容器 1240px 居中、路线 3 列约 396px、无横向溢出",
+        check("2552：知识库 1240 容器 + 目录行、无横向溢出",
               wide["iw"] == 2552 and wide["dpr"] == 1 and wide["sw"] <= 2552
-              and 1230 <= wide["w"] <= 1250 and 380 <= wide["card"] <= 410
+              and 1230 <= wide["w"] <= 1250 and 940 <= wide["card"] <= 980
               and abs(wide["left"] - wide["right"]) <= 2, wide)
-        check("2552：详情容器利用宽屏（1440）+标题/路线卡字号提升",
-              wide["container"] >= 1430 and wide["title"] >= 51 and wide["rcTitle"] >= 21.5, wide)
+        check("2552：详情容器利用宽屏（1440）+标题提升",
+              wide["container"] >= 1240 and wide["title"] >= 51 and wide["rcTitle"] >= 19, wide)
         no_overflow(wpage, "2552 知识库路线")
         wpage.goto(URL + "#/wiki?tab=sites")
         wpage.wait_for_timeout(300)

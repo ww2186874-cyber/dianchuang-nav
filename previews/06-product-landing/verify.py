@@ -351,12 +351,12 @@ def run():
         st = page.evaluate(
             "() => ({hash: location.hash, n: document.querySelectorAll('.route-card').length,"
             " active: document.querySelector('.topnav a[data-nav=wiki]').classList.contains('is-active'),"
-            " tabs: [...document.querySelectorAll('.wiki-tab')].map(b => b.textContent),"
+            " tabs: [...document.querySelectorAll('.wiki-tab')].map(b => b.dataset.tab),"
             " selected: document.getElementById('wiki-tab-routes').getAttribute('aria-selected')})"
         )
         check("学习路线入口→08#/wiki 路线聚合（2 条、知识库激活、路线 tab 默认）",
               st["hash"] == "#/wiki" and st["n"] == 2 and st["active"]
-              and st["tabs"] == ["学习路线", "器件与手册", "工具与站点", "课业传承"]
+              and st["tabs"] == ["routes", "docs", "sites", "heritage"]
               and st["selected"] == "true", st)
         back_to_06(page)
 
