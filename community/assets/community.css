@@ -102,9 +102,10 @@ h1:focus, h2:focus, h3:focus, main:focus { outline: none; }
 }
 .skip-link:focus { top: 12px; }
 
-/* ── 应用骨架 ─────────────────────────────────────────── */
-.app { display: flex; flex-direction: column; min-height: 100vh; }
-.main { flex: 1; padding-top: var(--topbar-h); min-height: calc(100vh - 140px); }
+/* ── 应用骨架（与 06/07/08 原型一致：main 直接流入 footer，不做 flex 拉伸） ──
+   短页留白交给 .main 的 min-height，footer 紧随内容；长页 footer/sticky 不受影响。 */
+.app { display: block; }
+.main { padding-top: var(--topbar-h); min-height: calc(100vh - 140px); }
 .main.is-home { padding-top: 0; min-height: 0; }
 .view { min-height: 1px; }
 .container { max-width: var(--max-w); margin: 0 auto; padding: 0 32px; }
@@ -1340,7 +1341,10 @@ mark {
 /* ════════════════════════════════════════════════════════
    08 成员公开主页
    ════════════════════════════════════════════════════════ */
-.profile-top { padding-top: 40px; display: flex; align-items: center; gap: 16px; }
+.profile-top { position: relative; padding-top: 40px; display: flex; align-items: center; gap: 16px; }
+/* 返回链保留可点，但移出文档流，不把 .member-head 撑低：
+   原型直接打开成员主页时 .profile-top 只有右侧 crumb，本规则让真实页保持同一头部几何。 */
+.profile-top .back-link { position: absolute; top: 40px; left: 0; }
 .profile-crumb { margin-left: auto; font-size: 12.5px; color: var(--faint); }
 .member-head {
   display: flex;
@@ -1973,6 +1977,8 @@ a.post-title:hover { color: var(--red-deep); }
   .route-card.directory-row .rc-summary { font-size: 13.5px; }
   .site-row.directory-row .site-name, .tool-card.directory-row .tool-name { font-size: 16px; }
   .profile-top { padding-top: 24px; flex-wrap: wrap; gap: 8px; }
+  /* ≤900px 未按原型设计：返回链回到文档流，避免与左对齐的 crumb 重叠。 */
+  .profile-top .back-link { position: static; }
   .profile-crumb { margin-left: 0; }
   .member-head { gap: 14px; margin-top: 20px; padding-bottom: 20px; }
   .member-avatar { width: 54px; height: 54px; font-size: 22px; }

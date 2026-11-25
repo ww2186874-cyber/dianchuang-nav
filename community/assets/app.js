@@ -3021,7 +3021,8 @@
           var a = el("a", { class: "back-link", href: "#/wiki" }, "返回知识库");
           a.insertBefore(svgIcon("arrow-left", 15), a.firstChild);
           return a;
-        })()
+        })(),
+        el("span", { class: "profile-crumb" }, "成员主页")
       ]));
       nfWrap.appendChild(emptyBlock({
         icon: "inbox", title: "该成员主页不可访问",
@@ -3225,9 +3226,14 @@
     var h1 = heading("h1", "成员中心");
     h1.id = "me-title";
     container.appendChild(el("header", { class: "me-head" }, h1));
-    container.appendChild(meTabs("content"));
-    var panel = el("div", { class: "me-panel", id: "me-body" });
-    container.appendChild(panel);
+    /* 匿名视角与原型一致：不渲染无意义的工作台 tabs，gate 直接进入 .container（全宽）；
+     * 登录后才挂 .me-tabs 与 .me-panel。 */
+    var panel = null;
+    if (state.session) {
+      container.appendChild(meTabs("content"));
+      panel = el("div", { class: "me-panel", id: "me-body" });
+      container.appendChild(panel);
+    }
     viewEl.appendChild(container);
     focusHeading();
 
@@ -3238,7 +3244,7 @@
         el("p", null, "获批成员可查看内容与草稿、账号权限；未登录只显示公开内容。"),
         el("button", { class: "btn btn-primary btn-sm", type: "button", onclick: function () { state.pendingRoute = "/me"; navigate("/login"); } }, "登录 / 注册")
       ]);
-      panel.appendChild(gate);
+      container.appendChild(gate);
       return;
     }
     panel.appendChild(el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取…"]));

@@ -109,9 +109,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=8（根正式 v=27 不动）",
-          html.count("?v=8") >= 6 and "?v=7" not in html and "?v=6" not in html,
-          "community 资源版本不是 v=8")
+    check("B13 community 静态资源 ?v=9（根正式 v=27 不动）",
+          html.count("?v=9") >= 6 and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=9")
 
     # C. JS 安全
     for rel in ["assets/api.js", "assets/app.js"]:
@@ -200,7 +200,7 @@ def main():
     check("K10 精选与根 data/links.js 隔离说明", "data/links.js" in app_js)
     check("K11 附件后续开放说明（无假上传按钮）", "OSS 阶段开放" in app_js and 'type="file"' not in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=8", idx.count("?v=8") >= 6 and "?v=7" not in idx)
+    check("K12 社区资源版本 v=9", idx.count("?v=9") >= 6 and "?v=8" not in idx and "?v=7" not in idx)
     check("K13 公开列表显式列含 details（真实文字/代码封面；契约 §12.3 登记项）",
           'POST_LIST_COLS = "id,type,title,summary,details,published_at,is_featured,author_id,author:profiles' in api)
 
@@ -296,8 +296,31 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=8 且根正式页 v=27 不在 community 内出现",
-          html.count("?v=8") >= 6 and "?v=27" not in html)
+    check("P10 资源版本 ?v=9 且根正式页 v=27 不在 community 内出现",
+          html.count("?v=9") >= 6 and "?v=27" not in html)
+    # P11–P13：独立视觉评审三项几何修复的结构回归（浏览器数值见 browser_stub_probe）
+    me_branch = ""
+    if "async function renderMe()" in app_js:
+        me_start = app_js.index("async function renderMe()")
+        me_rest = app_js[me_start + 10:]
+        me_next = re.search(r"\n  async function ", me_rest)
+        me_branch = app_js[me_start:me_start + 10 + (me_next.start() if me_next else len(me_rest))]
+    check("P11 匿名成员中心不渲染 tabs/panel，gate 直接挂 .container（原型全宽）",
+          bool(me_branch)
+          and bool(re.search(r"if \(state\.session\) \{\s*container\.appendChild\(meTabs\(", me_branch))
+          and "container.appendChild(gate)" in me_branch
+          and "panel.appendChild(gate)" not in me_branch,
+          "renderMe 匿名分支仍把 gate 放进 .me-panel 或提前渲染 tabs")
+    check("P12 应用外壳与原型一致：main 直接流入 footer，不做 flex 拉伸",
+          (lambda c: ".app { display: block; }" in c
+          and re.search(r"\.main \{ padding-top: var\(--topbar-h\); min-height: calc\(100vh - 140px\); \}", c)
+          and "flex: 1" not in c.split(".main {", 1)[1].split("}", 1)[0]
+          and "display: flex; flex-direction: column; min-height: 100vh" not in c)(read("assets/community.css") if exists("assets/community.css") else ""),
+          "community.css 仍用 .app flex + .main flex:1 拉伸短页 footer")
+    check("P13 公开主页返回链保留但不撑高 .profile-top（absolute）",
+          (lambda c: ".profile-top { position: relative" in c
+          and ".profile-top .back-link { position: absolute; top: 40px; left: 0; }" in c)(read("assets/community.css") if exists("assets/community.css") else ""),
+          "profile-top 返回链仍参与文档流，头部被撑高")
 
     # D. 公开配置：config.js 允许真实 HTTPS URL + publishable/anon key；示例仍为占位符
     cfg = read("config.js") if exists("config.js") else ""
