@@ -73,13 +73,14 @@
 
         <div class="filter-bar">
           <div class="filter-row">
-            <div class="view-toggle" role="group" aria-label="推荐 / 最新视图">
-              <button type="button" id="view-recommended" aria-pressed="true">推荐</button>
-              <button type="button" id="view-latest" aria-pressed="false">最新</button>
+            <div class="filter-group" role="group" aria-label="分类" id="cat-filters"></div>
+            <div class="filter-actions">
+              <button class="btn btn-ghost btn-sm" type="button" id="shuffle">换一批</button>
+              <div class="view-toggle" role="group" aria-label="推荐 / 最新视图">
+                <button type="button" id="view-recommended" aria-pressed="true">推荐</button>
+                <button type="button" id="view-latest" aria-pressed="false">最新</button>
+              </div>
             </div>
-            <span class="filter-label" id="cat-label">分类</span>
-            <div class="filter-group" role="group" aria-labelledby="cat-label" id="cat-filters"></div>
-            <button class="btn btn-ghost btn-sm" type="button" id="shuffle">换一批</button>
           </div>
         </div>
 

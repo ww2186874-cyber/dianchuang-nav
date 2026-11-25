@@ -1227,3 +1227,11 @@ mark {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+/* 筛选栏：左分类，右动作组（换一批 → 推荐/最新） */
+.filter-row { justify-content: space-between; }
+.filter-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-left: auto; flex-wrap: wrap; }
+.filter-row #shuffle { margin-left: 0; order: 0; }
+.filter-actions .view-toggle { order: 1; }
+@media (max-width: 1100px) {
+  .filter-actions { margin-left: auto; }
+}

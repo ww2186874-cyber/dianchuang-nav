@@ -323,9 +323,22 @@ def run():
             "() => !![...document.querySelectorAll('#cat-filters .chip')].length"
             " && !!document.getElementById('view-recommended') && !!document.getElementById('view-latest')"
             " && !!document.getElementById('shuffle')"))
-        check("筛选只有分类一个维度且 aria 关联（无重复来源筛选）", page.evaluate(
-            "() => [...document.querySelectorAll('.filter-label')].map(e => e.textContent).join(',') === '分类'"
-            " && document.getElementById('cat-filters').getAttribute('aria-labelledby') === 'cat-label'"))
+        check("无独立“分类”label；左分类组、右换一批→推荐/最新", page.evaluate(
+            "() => {const r=s=>document.querySelector(s).getBoundingClientRect();"
+            " const cat=r('#cat-filters'), act=document.querySelector('.filter-actions').getBoundingClientRect();"
+            " const sh=r('#shuffle'), vt=r('.view-toggle');"
+            " return !document.getElementById('cat-label') && !document.querySelector('.filter-label')"
+            " && cat.right <= act.left && sh.right <= vt.left"
+            " && Math.abs((sh.top+sh.bottom)/2-(vt.top+vt.bottom)/2) <= 1;}"))
+        _vp = ctx.new_page()
+        for _w, _h in [(1366, 768), (1440, 900), (1536, 864), (1920, 1080), (2550, 1307)]:
+            _vp.set_viewport_size({"width": _w, "height": _h})
+            _vp.goto(URL + "#/explore")
+            _vp.locator(".feed-item").first.wait_for()
+            _vp.wait_for_timeout(200)
+            _m = _vp.evaluate("() => {const r=s=>document.querySelector(s).getBoundingClientRect();const c=r('#cat-filters'),a=document.querySelector('.filter-actions').getBoundingClientRect();const s=r('#shuffle'),v=r('.view-toggle');return {overlap:c.right>a.left||s.right>v.left,sw:document.documentElement.scrollWidth,iw:innerWidth};}")
+            check(f"工具栏 {_w}：分类/动作不重叠、无横向溢出", not _m["overlap"] and _m["sw"] <= _m["iw"], _m)
+        _vp.close()
 
         # —— 搜索 ——
         check("搜索输入 16px（防 iOS 缩放）", page.evaluate(
