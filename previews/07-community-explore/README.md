@@ -25,7 +25,7 @@
 
 ```powershell
 python verify.py          # 183 项断言
-python verify.py --shots  # 全部通过后重生成 11 张交付截图
+python verify.py --shots  # 全部通过后重生成 12 张交付截图
 ```
 
 `verify-results.json` 由 `verify.py` 本地生成、不入库；截图清单与设计说明见 `notes.md`。
