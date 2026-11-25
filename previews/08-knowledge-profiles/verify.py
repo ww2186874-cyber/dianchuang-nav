@@ -544,7 +544,7 @@ def run():
             " && !document.querySelector('.topnav a[data-nav=explore]').classList.contains('is-active')"))
         check("主页 tabs=学习路线/板子与驱动/网站推荐/关于（计数）", page.evaluate(
             "() => [...document.querySelectorAll('.profile-tab')].map(b => b.textContent).join('|')"
-            " === '学习路线1|板子与驱动1|网站推荐0|关于'"))
+            " === '学习路线1|板子与驱动3|网站推荐0|关于'"))
         check("作者本人视角：所有者横幅+新建路线+编辑入口", page.evaluate(
             "() => !!document.getElementById('owner-banner') && !!document.getElementById('new-route-btn')"
             " && document.querySelectorAll('.p-route-actions .btn-quiet').length === 1"))
@@ -980,7 +980,7 @@ def run():
         ext.click('.topnav a[data-nav="explore"]')
         ext.wait_for_url(lambda u: "07-community-explore" in u)
         ext.locator(".feed-item").first.wait_for()
-        check("社区探索真实链接→07 内容流 2 条成员作品（资料不重复）", ext.locator(".feed-item").count() == 2)
+        check("社区探索真实链接→07 内容流 10 条成员作品（资料不重复）", ext.locator(".feed-item").count() == 10)
         ext.go_back()
         ext.wait_for_url(lambda u: "08-knowledge-profiles" in u)
         ext.locator(".route-card").first.wait_for()

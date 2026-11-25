@@ -325,11 +325,11 @@ def run():
         page.click("#hero-community")
         page.wait_for_url(lambda u: "07-community-explore" in u)
         page.locator(".feed-link").first.wait_for()
-        check("首屏进入社区→07 探索 2 条", page.evaluate("() => location.hash") == "#/explore"
-              and page.locator(".feed-link").count() == 2)
+        check("首屏进入社区→07 探索 10 条", page.evaluate("() => location.hash") == "#/explore"
+              and page.locator(".feed-link").count() == 10)
         back_to_06(page)
 
-        for cat, n, label in [("hardware", 1, "硬件"), ("software", 1, "软件")]:
+        for cat, n, label in [("hardware", 3, "板卡"), ("software", 3, "驱动")]:
             scroll_to(page, "#entries")
             page.click(f'.entry[href$="cat={cat}"]')
             page.wait_for_url(lambda u: "07-community-explore" in u)

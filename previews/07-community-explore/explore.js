@@ -26,11 +26,13 @@
 
   /* ── 社区只保留成员项目类型：板卡 / 驱动；静态资料分类全部移入知识库 ── */
   var CATS = [
-    { id: "hardware", name: "硬件 / 板子", icon: "chip", member: "board" },
-    { id: "software", name: "软件 / 代码", icon: "code", member: "driver" }
+    { id: "hardware", name: "板卡", icon: "chip", member: "board" },
+    { id: "software", name: "驱动", icon: "code", member: "driver" },
+    { id: "devlog", name: "开发记录", icon: "book", member: "devlog" },
+    { id: "discussion", name: "讨论", icon: "archive", member: "discussion" }
   ];
-  var TYPE_LABEL = { board: "板子", driver: "驱动" };
-  var TYPE_NAME = { board: "板卡 / 硬件项目", driver: "驱动 / 固件 / 程序" };
+  var TYPE_LABEL = { board: "板卡", driver: "驱动", devlog: "开发记录", discussion: "讨论" };
+  var TYPE_NAME = { board: "板卡 / 硬件项目", driver: "驱动 / 固件 / 程序", devlog: "开发记录", discussion: "讨论" };
 
   var IDENTITIES = {
     anon: { key: "anon", label: "匿名访客", nickname: "", initial: "", role: "anon" },
@@ -104,7 +106,7 @@
   var entries = [];
   (MEMBER.posts || []).forEach(function (p) {
     if (p.status !== "published") return;
-    if (p.type !== "board" && p.type !== "driver") return;
+    if (["board", "driver", "devlog", "discussion"].indexOf(p.type) === -1) return;
     var uc = catByMember(p.type);
     entries.push({ kind: "member", id: p.id, cat: uc ? uc.id : "", post: p,
       author: MEMBER.authors[p.author] || { nickname: "成员", initial: "成" },
@@ -246,7 +248,7 @@
   function buildExploreHash(p) {
     var sp = new URLSearchParams();
     if (p.cat) sp.set("cat", p.cat);
-    if (p.viewMode === "featured") sp.set("view", "featured");
+    if (p.viewMode === "latest") sp.set("view", "latest");
     if (p.q) sp.set("q", p.q);
     var qs = sp.toString();
     return "#/explore" + (qs ? "?" + qs : "");
@@ -269,14 +271,50 @@
     if (!findCat(cat)) cat = "";
     return {
       view: "explore", cat: cat,
-      viewMode: sp.get("view") === "featured" ? "featured" : "latest",
+      viewMode: sp.get("view") === "latest" ? "latest" : "recommended",
       q: sp.get("q") || ""
     };
   }
 
+  var SEED_KEY = "dc-nav-discover-seed-v1";
+  var discoverSeed = 1;
+  try {
+    var savedSeed = parseInt(sessionStorage.getItem(SEED_KEY), 10);
+    if (savedSeed > 0) discoverSeed = savedSeed;
+  } catch (e) { /* file:// 或隐私模式无 storage：安全退回 1 */ }
+  function seedScore(id, seed) {
+    var h = 2166136261;
+    var s = String(seed) + ":" + id;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function shuffleForSeed(list, seed) {
+    return list.slice().sort(function (a, b) {
+      return seedScore(a.id, seed) - seedScore(b.id, seed) || a.idx - b.idx;
+    });
+  }
+  function orderedEntries(p) {
+    if (p.viewMode === "latest") {
+      return entries.slice().sort(function (a, b) {
+        return (a.sortDate < b.sortDate ? 1 : a.sortDate > b.sortDate ? -1 : 0) || a.idx - b.idx;
+      });
+    }
+    var featured = entries.filter(function (e) { return e.featured; });
+    var rest = entries.filter(function (e) { return !e.featured; });
+    featured = shuffleForSeed(featured, discoverSeed);
+    rest = shuffleForSeed(rest, discoverSeed + 97);
+    var out = [];
+    var n = Math.max(featured.length, rest.length);
+    for (var i = 0; i < n; i++) {
+      if (featured[i]) out.push(featured[i]);
+      if (rest[i]) out.push(rest[i]);
+    }
+    return out;
+  }
+
   function filteredEntries(p) {
-    var list = entries.filter(function (e) {
-      return (!p.cat || e.cat === p.cat) && (p.viewMode !== "featured" || e.featured);
+    var list = orderedEntries(p).filter(function (e) {
+      return !p.cat || e.cat === p.cat;
     });
     var tokens = tokenize(p.q);
     if (tokens.length) {
@@ -291,10 +329,6 @@
           return s;
         }
         return score(b) - score(a) || (a.sortDate < b.sortDate ? 1 : a.sortDate > b.sortDate ? -1 : 0) || a.idx - b.idx;
-      });
-    } else {
-      list.sort(function (a, b) {
-        return (a.sortDate < b.sortDate ? 1 : a.sortDate > b.sortDate ? -1 : 0) || a.idx - b.idx;
       });
     }
     return list;
@@ -329,10 +363,9 @@
       catBox.appendChild(chip(c.name, n, p.cat === c.id, function () { setExploreParam("cat", p.cat === c.id ? "" : c.id); }));
     });
 
-    /* 最新 / 精选 */
+    /* 推荐 / 最新 */
+    $("view-recommended").setAttribute("aria-pressed", p.viewMode === "recommended" ? "true" : "false");
     $("view-latest").setAttribute("aria-pressed", p.viewMode === "latest" ? "true" : "false");
-    $("view-featured").setAttribute("aria-pressed", p.viewMode === "featured" ? "true" : "false");
-    $("featured-note").hidden = p.viewMode !== "featured";
 
     /* 内容流 */
     var list = filteredEntries(p);
@@ -351,7 +384,7 @@
         ? "找到 " + list.length + " 条与「" + p.q + "」匹配的成员作品 · 演示"
         : "没有与「" + p.q + "」匹配的成员作品";
     } else {
-      status = (p.cat || p.viewMode === "featured" ? "" : "共 ") + list.length +
+      status = (p.viewMode === "recommended" && !p.cat ? "推荐 · " : "共 ") + list.length +
         " 条成员作品与开发记录 · 界面演示";
     }
     $("search-status").textContent = status;
@@ -371,6 +404,30 @@
     }
   }
 
+  function cardCover(e) {
+    var cover = e.post.cover || { kind: "text", kicker: typeLabel(e), label: entryTitle(e), note: "演示内容" };
+    var box = el("div", "card-cover is-" + cover.kind);
+    if (cover.kind === "image") {
+      var img = document.createElement("img");
+      img.src = cover.src;
+      img.alt = cover.label || (entryTitle(e) + "演示封面");
+      img.loading = "eager";
+      box.appendChild(img);
+    } else if (cover.kind === "code") {
+      var pre = el("pre", "cover-code");
+      var code = el("code");
+      code.textContent = (cover.lines || []).join("\n");
+      pre.appendChild(code);
+      box.appendChild(pre);
+      box.appendChild(el("span", "cover-lang", cover.lang || "CODE"));
+    } else {
+      box.appendChild(el("span", "cover-kicker", cover.kicker || typeLabel(e)));
+      box.appendChild(el("span", "cover-title", cover.label || entryTitle(e)));
+      if (cover.note) box.appendChild(el("span", "cover-note", cover.note));
+    }
+    return box;
+  }
+
   function feedItem(e, i, tokens, typing) {
     var li = el("li", "feed-item");
     li.dataset.item = e.id;
@@ -379,44 +436,34 @@
     var a = el("a", "feed-link");
     a.href = "#/i/" + encodeURIComponent(e.id);
     a.setAttribute("aria-label", entryTitle(e) + "（成员分享），查看详情");
+    a.appendChild(cardCover(e));
 
+    var body = el("div", "card-body");
     var meta = el("span", "feed-meta");
     meta.appendChild(srcBadge());
-    meta.appendChild(el("span", "feed-cat", catName(e)));
-    meta.appendChild(el("span", "feed-sep", "·"));
-    meta.appendChild(el("span", "", typeLabel(e)));
-    if (e.featured) {
-      var fm = el("span", "feat-mark");
-      fm.title = "精选是推荐标记，不是审核或官方保证";
-      fm.appendChild(icon("star", 12));
-      fm.appendChild(document.createTextNode("精选"));
-      meta.appendChild(fm);
-    }
+    meta.appendChild(el("span", "type-chip", typeLabel(e)));
     a.appendChild(meta);
 
     var title = el("span", "feed-title");
     appendHi(title, entryTitle(e), tokens);
-    a.appendChild(title);
     var summary = el("span", "feed-summary");
     appendHi(summary, entrySummary(e), tokens);
-    a.appendChild(summary);
+    body.appendChild(title);
+    body.appendChild(summary);
+    a.appendChild(body);
 
     var foot = el("div", "feed-foot");
-    /* 作者 chip 是真实链接：08 知识库的成员公开主页（不是说明对话框） */
     var ac = el("a", "author-chip");
     ac.href = profileUrl(e.authorKey);
     ac.setAttribute("aria-label", "查看 " + e.author.nickname + " 的公开主页（08 知识库原型）");
     ac.appendChild(el("span", "mini-avatar", e.author.initial || e.author.nickname.charAt(0)));
     ac.appendChild(document.createTextNode(e.author.nickname));
     foot.appendChild(ac);
-    if (e.post.demo_version) foot.appendChild(el("span", "", e.post.demo_version));
-    if (e.post.demo_test_status) foot.appendChild(el("span", "", "测试 · " + e.post.demo_test_status));
-    var mtags = entryTags(e).slice(0, 2);
-    if (mtags.length) {
-      var mtg = el("span", "feed-tags");
-      mtags.forEach(function (t) { mtg.appendChild(el("span", "", t)); });
-      foot.appendChild(mtg);
+    if (e.post.demo_published_at) {
+      foot.appendChild(el("span", "card-time", "演示 · " + e.post.demo_published_at));
     }
+    var thread = (COMMENTS.threads || {})[e.id];
+    if (thread && thread.length) foot.appendChild(el("span", "", thread.length + " 条评论"));
     li.appendChild(a);
     li.appendChild(foot);
     return li;
@@ -431,12 +478,6 @@
       pTxt = "没有与「" + p.q + "」匹配的成员作品，换个词试试，或清除搜索浏览全部。";
       btnLabel = "清除搜索";
       act = function () { setExploreParam("q", ""); focusEl(searchInput); };
-    } else if (p.viewMode === "featured") {
-      feedEmpty.appendChild(icon("star", 30));
-      h2 = "当前筛选下没有精选作品";
-      pTxt = "精选是推荐标记，不是审核；切换到最新查看全部作品。";
-      btnLabel = "切换到最新";
-      act = function () { setExploreParam("view", "latest"); };
     } else {
       feedEmpty.appendChild(icon("inbox", 30));
       h2 = "该筛选下暂时没有作品";
@@ -444,7 +485,7 @@
       btnLabel = "查看全部作品";
       act = function () {
         var r = parseHash(location.hash);
-        r.cat = ""; r.viewMode = "latest";
+        r.cat = ""; r.viewMode = "recommended";
         var h = buildExploreHash(r);
         history.replaceState(null, "", h);
         lastExploreHash = h;
@@ -461,7 +502,7 @@
 
   function setExploreParam(key, val) {
     var r = parseHash(location.hash);
-    if (key === "view") r.viewMode = val === "featured" ? "featured" : "latest";
+    if (key === "view") r.viewMode = val === "latest" ? "latest" : "recommended";
     else r[key] = val;
     var h = buildExploreHash(r);
     history.replaceState(null, "", h);
@@ -610,6 +651,10 @@
         s2.appendChild(el("p", "plain-value", d.design_notes));
         article.appendChild(s2);
       }
+    } else if (p.type === "devlog" || p.type === "discussion") {
+      var gs = section(p.type === "discussion" ? "讨论内容" : "开发记录");
+      gs.appendChild(el("p", "plain-value", d.body || ""));
+      article.appendChild(gs);
     } else if (p.type === "driver") {
       var m2s = section("驱动信息");
       var m2 = el("div", "dc-meta");
@@ -1399,9 +1444,13 @@
     setExploreParam("q", "");
     focusEl(searchInput);
   });
+  $("view-recommended").addEventListener("click", function () { setExploreParam("view", "recommended"); });
   $("view-latest").addEventListener("click", function () { setExploreParam("view", "latest"); });
-  $("view-featured").addEventListener("click", function () { setExploreParam("view", "featured"); });
-  $("community-help").addEventListener("click", function () { openDialog("community"); });
+  $("shuffle").addEventListener("click", function () {
+    discoverSeed += 1;
+    try { sessionStorage.setItem(SEED_KEY, String(discoverSeed)); } catch (e) { /* 无 storage 仍可换一批 */ }
+    renderExplore(parseHash(location.hash), {});
+  });
   $("feed-publish").addEventListener("click", function () { openDialog("publish"); });
 
   /* ── 顶栏滚动态 / 跳过链接 ── */

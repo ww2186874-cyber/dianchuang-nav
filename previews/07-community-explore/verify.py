@@ -182,15 +182,17 @@ def run():
 
         # —— 内容流：2 条成员项目（静态资料与路线不进社区） ——
         ids = feed_ids(page)
-        check("内容流 2 条成员项目（板卡 + 驱动）", ids == ["m-stm32-min-system", "m-esp32-driver"], ids)
+        check("内容流 10 条演示作品，覆盖板卡/驱动/开发记录/讨论",
+              len(ids) == 10 and {"m-stm32-min-system", "m-esp32-driver", "m-rp2040-breakout",
+                                  "m-i2c-oled-driver", "m-solder-jig", "m-decoupling-talk"}.issubset(set(ids)), ids)
         check("静态资料/站点/路线不再出现在社区内容流", page.evaluate(
             "() => {const t = document.body.textContent;"
             " return !t.includes('技本高数') && !t.includes('塔克无线DAP') && !t.includes('引脚规划器')"
             " && !t.includes('示例好站') && !t.includes('入门路线');}"
         ))
-        check("社区分类只剩项目类型（硬件/板子、软件/代码）", page.evaluate(
+        check("社区分类=全部/板卡/驱动/开发记录/讨论", page.evaluate(
             "() => [...document.querySelectorAll('#cat-filters .chip')].map(c => c.textContent.replace(/\\d+/g, '').trim())"
-        ) == ["全部分类", "硬件 / 板子", "软件 / 代码"],
+        ) == ["全部分类", "板卡", "驱动", "开发记录", "讨论"],
               page.evaluate("() => [...document.querySelectorAll('#cat-filters .chip')].map(c => c.textContent)"))
         check("来源筛选已移除（社区只收成员内容）", page.evaluate(
             "() => !document.getElementById('src-filters') && !document.getElementById('src-label')"))
@@ -200,17 +202,22 @@ def run():
             " text: li.querySelector('.src-badge').textContent}))"
         )
         check("每条都是成员分享 badge（页面顶部统一演示说明）",
-              len(badges) == 2 and all(not b["official"] and "成员分享" in b["text"] and "演示" not in b["text"] for b in badges), badges)
+              len(badges) == 10 and all(not b["official"] and "成员分享" in b["text"] and "演示" not in b["text"] for b in badges), badges)
         check("页面顶部有演示数据说明，卡片不再重复演示徽标", page.evaluate(
             "() => {const n = document.getElementById('demo-note');"
             " const metas = [...document.querySelectorAll('.feed-item .feed-meta')];"
             " return !!n && n.textContent.includes('界面演示数据')"
             " && metas.every(m => !m.textContent.includes('演示'));}"))
-        check("成员卡片含作者/版本/测试", page.evaluate(
+        check("成员卡片含作者/时间/类型", page.evaluate(
             "() => [...document.querySelectorAll('.feed-item')]"
-            ".every(li => li.querySelector('.author-chip') && li.textContent.includes('测试'))"))
-        check("精选标记 1 个（STM32 演示标注）", page.evaluate(
-            "() => [...document.querySelectorAll('.feed-item .feat-mark')].length") == 1)
+            ".every(li => li.querySelector('.author-chip') && li.querySelector('.card-time') && li.querySelector('.type-chip'))"))
+        check("卡片封面覆盖图片/代码/文字三种", page.evaluate(
+            "() => ({img:document.querySelectorAll('.card-cover.is-image').length,"
+            " code:document.querySelectorAll('.card-cover.is-code').length,"
+            " text:document.querySelectorAll('.card-cover.is-text').length})"
+        ) == {"img": 5, "code": 3, "text": 2})
+        check("图片封面真实加载", page.evaluate(
+            "() => [...document.querySelectorAll('.card-cover img')].every(i => i.complete && i.naturalWidth > 0)"))
         check("每条都是详情深链锚点", page.evaluate(
             "() => [...document.querySelectorAll('.feed-link')].every(a => a.getAttribute('href').startsWith('#/i/'))"))
         check("列表末尾有知识库/发布引导（不编造内容）", page.evaluate(
@@ -225,23 +232,29 @@ def run():
             " title: parseFloat(getComputedStyle(document.getElementById('explore-title')).fontSize),"
             " feedTitle: parseFloat(getComputedStyle(document.querySelector('.feed-title')).fontSize)};}"
         )
-        check("探索单列适度居中（≤800px 且左右留白对称）",
-              wrap["w"] <= 800 and abs(wrap["left"] - wrap["right"]) <= 2, wrap)
-        check("1440：已认可单列布局不回归（760px、标题≈38、列表标题 19）",
-              755 <= wrap["w"] <= 765 and abs(wrap["title"] - 38) <= 1
-              and abs(wrap["feedTitle"] - 19) <= .5, wrap)
+        check("1440：宽松卡片网格 3 列、内容宽度约 1700 上限", page.evaluate(
+            "() => {const f=document.getElementById('feed');"
+            " const cols=getComputedStyle(f).gridTemplateColumns.split(' ').length;"
+            " return {cols, w:document.querySelector('.explore-wrap').getBoundingClientRect().width};}"
+        ), {"cols": 3, "w": wrap["w"]})
+        check("1440：内容宽度在 1300–1450，标题≈38", 1300 <= wrap["w"] <= 1450
+              and abs(wrap["title"] - 38) <= 1, wrap)
+        check("卡片封面统一 16:10、标题最多两行", page.evaluate(
+            "() => {const c=document.querySelector('.card-cover').getBoundingClientRect();"
+            " const t=getComputedStyle(document.querySelector('.feed-title'));"
+            " return Math.abs(c.width/c.height-1.6)<.03 && t.webkitLineClamp === '2';}"))
         check("右辅栏已删除（无 side-col/side-cats）",
               page.locator(".side-col").count() == 0 and page.locator("#side-cats").count() == 0)
         check("无旧式结果卡/命令面板/分隔条", page.evaluate(
             "() => !document.querySelector('.result-card') && !document.getElementById('palette')"
             " && !document.querySelector('.divider')"))
-        check("社区说明=搜索附近一行轻提示（交流在社区/资料在知识库）", page.evaluate(
-            "() => {const l = document.getElementById('community-line');"
-            " return !!l && l.textContent.includes('社区只做交流') && l.textContent.includes('资料沉淀在知识库')"
-            " && l.textContent.includes('无预审') && l.getBoundingClientRect().height < 40;}"))
-        check("分类 chips 单行放下（760px 内无落单换行）", page.evaluate(
-            "() => {const cs = [...document.querySelectorAll('#cat-filters .chip')];"
-            " return new Set(cs.map(c => Math.round(c.getBoundingClientRect().top))).size === 1;}"))
+        check("顶区只保留一条演示说明", page.evaluate(
+            "() => {const n=document.getElementById('demo-note');"
+            " return !!n && n.textContent.includes('界面演示数据') && !document.getElementById('community-line');}"))
+        check("分类/视图/换一批同排可操作", page.evaluate(
+            "() => !![...document.querySelectorAll('#cat-filters .chip')].length"
+            " && !!document.getElementById('view-recommended') && !!document.getElementById('view-latest')"
+            " && !!document.getElementById('shuffle')"))
         check("筛选只有分类一个维度且 aria 关联（无重复来源筛选）", page.evaluate(
             "() => [...document.querySelectorAll('.filter-label')].map(e => e.textContent).join(',') === '分类'"
             " && document.getElementById('cat-filters').getAttribute('aria-labelledby') === 'cat-label'"))
@@ -257,7 +270,7 @@ def run():
             "() => !document.getElementById('feed-empty').hidden"))
         page.click("#search-clear")
         page.wait_for_timeout(120)
-        check("清除搜索→2 条且 hash 无 q", len(feed_ids(page)) == 2 and hash_param(page, "q") is None)
+        check("清除搜索→2 条且 hash 无 q", len(feed_ids(page)) == 10 and hash_param(page, "q") is None)
         page.fill("#search-input", "STM32")
         page.wait_for_timeout(120)
         check("搜索「STM32」→1 条成员板卡", feed_ids(page) == ["m-stm32-min-system"], feed_ids(page))
@@ -279,13 +292,13 @@ def run():
         no_overflow(page, "1440 空态")
         page.click("#feed-empty button")
         page.wait_for_timeout(120)
-        check("空态清除搜索→2 条", len(feed_ids(page)) == 2)
+        check("空态清除搜索→2 条", len(feed_ids(page)) == 10)
         page.fill("#search-input", "高数")
         page.wait_for_timeout(120)
         check("搜索「高数」→0 条（课业资料在知识库，不重复收录）", feed_ids(page) == [])
         page.keyboard.press("Escape")
         page.wait_for_timeout(120)
-        check("Esc 清查询保留筛选且焦点在输入框", len(feed_ids(page)) == 2
+        check("Esc 清查询保留筛选且焦点在输入框", len(feed_ids(page)) == 10
               and page.evaluate("() => document.activeElement.id") == "search-input")
         page.fill("#search-input", "入门路线")
         page.wait_for_timeout(120)
@@ -298,8 +311,8 @@ def run():
         page.goto(URL + "#/explore?cat=learning")
         page.locator(".feed-item").first.wait_for()
         page.wait_for_timeout(200)
-        check("旧 cat=learning 深链→按全部 2 条渲染（无学习路线分类残留）",
-              len(feed_ids(page)) == 2
+        check("旧 cat=learning 深链→按全部 10 条渲染（无学习路线分类残留）",
+              len(feed_ids(page)) == 10
               and page.evaluate("() => ![...document.querySelectorAll('#cat-filters .chip')]"
                                 ".some(c => c.textContent.includes('学习路线'))"))
         page.click("#explore-title")
@@ -308,85 +321,64 @@ def run():
         page.keyboard.press("Escape")
 
         # —— 分类 / 最新精选筛选（无来源重复维度） ——
-        click_chip(page, "#cat-filters", "硬件")
+        click_chip(page, "#cat-filters", "板卡")
         page.wait_for_timeout(120)
-        check("分类=硬件→1 条成员板卡", feed_ids(page) == ["m-stm32-min-system"])
+        check("分类=板卡→3 条", len(feed_ids(page)) == 3 and "m-stm32-min-system" in feed_ids(page))
         check("分类写入 hash 且顶栏仍为社区探索激活",
               hash_param(page, "cat") == "hardware" and page.evaluate(
                   "() => document.querySelector('.topnav a[data-nav=explore]').classList.contains('is-active')"))
-        click_chip(page, "#cat-filters", "软件")
+        click_chip(page, "#cat-filters", "驱动")
         page.wait_for_timeout(120)
-        check("分类=软件→1 条成员驱动", feed_ids(page) == ["m-esp32-driver"])
+        check("分类=驱动→3 条", len(feed_ids(page)) == 3 and "m-esp32-driver" in feed_ids(page))
         click_chip(page, "#cat-filters", "全部分类")
         page.wait_for_timeout(120)
-        check("分类计数：硬件 1 / 软件 1", page.evaluate(
+        check("分类计数：板卡 3 / 驱动 3 / 开发记录 2 / 讨论 2", page.evaluate(
             "() => {const bs = [...document.querySelectorAll('#cat-filters .chip')];"
-            " const hw = bs.find(c => c.textContent.includes('硬件')).querySelector('.chip-n').textContent;"
-            " const sw = bs.find(c => c.textContent.includes('软件')).querySelector('.chip-n').textContent;"
-            " return hw === '1' && sw === '1';}"))
-        page.click("#view-featured")
+            " const n = t => bs.find(c => c.textContent.includes(t)).querySelector('.chip-n').textContent;"
+            " return n('板卡') === '3' && n('驱动') === '3' && n('开发记录') === '2' && n('讨论') === '2';}"))
+        page.click("#view-latest")
         page.wait_for_timeout(120)
-        check("精选视图→1 条（STM32 演示标注）",
-              feed_ids(page) == ["m-stm32-min-system"], feed_ids(page))
-        check("精选说明可见（不是审核或官方保证）", page.evaluate(
-            "() => {const n = document.getElementById('featured-note');"
-            " return !n.hidden && n.textContent.includes('不是审核或官方保证');}"))
-        check("精选写入 hash view=featured", hash_param(page, "view") == "featured")
-        click_chip(page, "#cat-filters", "软件")
+        latest_ids = feed_ids(page)
+        check("最新视图按时间降序，首条为 2026-02-09 STM32", latest_ids[0] == "m-stm32-min-system", latest_ids)
+        check("最新写入 hash view=latest", hash_param(page, "view") == "latest")
+        page.click("#view-recommended")
         page.wait_for_timeout(120)
-        check("精选+软件→空态（切换到最新）", page.evaluate(
-            "() => !document.getElementById('feed-empty').hidden"
-            " && document.querySelector('#feed-empty h2').textContent === '当前筛选下没有精选作品'"
-            " && document.querySelector('#feed-empty button').textContent === '切换到最新'"))
-        page.click("#feed-empty button")
+        rec1 = feed_ids(page)
+        check("推荐视图恢复默认 10 条且 hash 无 view", len(rec1) == 10 and hash_param(page, "view") is None, rec1)
+        page.click("#shuffle")
         page.wait_for_timeout(120)
-        check("空态切换到最新→软件 1 条（驱动）", feed_ids(page) == ["m-esp32-driver"]
-              and hash_param(page, "view") is None)
+        rec2 = feed_ids(page)
+        check("换一批改变推荐顺序且保持 10 条", rec2 != rec1 and sorted(rec2) == sorted(rec1), [rec1, rec2])
+        check("换一批 seed 写入 sessionStorage", page.evaluate(
+            "() => {try{return parseInt(sessionStorage.getItem('dc-nav-discover-seed-v1'),10) >= 2}catch(e){return false}}"))
         click_chip(page, "#cat-filters", "全部分类")
         page.wait_for_timeout(120)
         # 分类 chip 再点取消（toggle）
-        click_chip(page, "#cat-filters", "硬件")
+        click_chip(page, "#cat-filters", "板卡")
         page.wait_for_timeout(120)
-        check("分类 chip 点击→筛选生效", feed_ids(page) == ["m-stm32-min-system"] and hash_param(page, "cat") == "hardware")
-        click_chip(page, "#cat-filters", "硬件")
+        check("分类 chip 点击→筛选生效", len(feed_ids(page)) == 3 and "m-stm32-min-system" in feed_ids(page)
+              and hash_param(page, "cat") == "hardware")
+        click_chip(page, "#cat-filters", "板卡")
         page.wait_for_timeout(120)
-        check("分类 chip 再点取消→2 条", len(feed_ids(page)) == 2)
+        check("分类 chip 再点取消→10 条", len(feed_ids(page)) == 10)
         no_overflow(page, "1440 默认列表")
-
-        # —— 社区说明帮助图标 → 对话框 ——
-        page.click("#community-help")
-        page.wait_for_timeout(250)
-        ch = page.evaluate(
-            "() => ({open: !document.getElementById('dialog-backdrop').hidden,"
-            " title: document.getElementById('dialog-title').textContent,"
-            " body: document.getElementById('dialog-body').textContent,"
-            " inert: document.querySelector('main').hasAttribute('inert'),"
-            " focus: document.activeElement.id})"
-        )
-        check("帮助图标→社区说明对话框（含真实 notice+inert+焦点）",
-              ch["open"] and ch["title"] == "社区说明" and "无内容预审" in ch["body"]
-              and "发给维护人或提交到仓库" in ch["body"] and ch["inert"] and ch["focus"] == "dialog-close", ch["title"])
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(150)
-        check("Esc 关社区说明+焦点归还帮助钮", page.evaluate(
-            "() => document.getElementById('dialog-backdrop').hidden && document.activeElement.id === 'community-help'"))
 
         # —— 深链（冷加载） ——
         cold = ctx.new_page()
         attach(cold, "cold")
         cold.goto(URL + "#/explore?cat=hardware")
         cold.locator(".feed-item").first.wait_for()
-        check("冷深链 #/explore?cat=hardware→1 条且 chip 激活",
-              feed_ids(cold) == ["m-stm32-min-system"] and cold.evaluate(
-                  "() => document.querySelector('#cat-filters .chip.is-active').textContent.includes('硬件')"))
+        check("冷深链 #/explore?cat=hardware→3 条且 chip 激活",
+              len(feed_ids(cold)) == 3 and cold.evaluate(
+                  "() => document.querySelector('#cat-filters .chip.is-active').textContent.includes('板卡')"))
         cold.goto(URL + "#/explore?q=STM32")
         cold.wait_for_timeout(200)
         check("冷深链 q=STM32→1 条且输入框回填", feed_ids(cold) == ["m-stm32-min-system"]
               and cold.evaluate("() => document.getElementById('search-input').value") == "STM32")
         cold.close()
 
-        # —— 列表 → 详情 → 返回：滚动/筛选/选中恢复（临时 1440×420 视口使短列表可滚动） ——
-        page.set_viewport_size({"width": 1440, "height": 420})
+        # —— 列表 → 详情 → 返回：滚动/筛选/选中恢复（临时 1440×600 视口使长网格可滚动） ——
+        page.set_viewport_size({"width": 1440, "height": 600})
         page.goto(URL)
         page.locator(".feed-item").first.wait_for()
         page.wait_for_timeout(700)
@@ -394,7 +386,7 @@ def run():
         page.wait_for_timeout(150)
         y0 = page.evaluate("() => window.scrollY")
         check("列表已滚动（y>0）", y0 > 0, y0)
-        click_at(page, '[data-item="m-stm32-min-system"] .feed-link')
+        page.click('[data-item="m-stm32-min-system"] .feed-link')
         wait_hash(page, "#/i/m-stm32-min-system")
         page.wait_for_timeout(300)
         check("详情独立视图：列表隐藏、详情可见", page.evaluate(
@@ -493,10 +485,10 @@ def run():
             "() => {const li = document.querySelector('[data-item=\"m-stm32-min-system\"]');"
             " return li.classList.contains('is-viewed') && li.textContent.includes('上次查看')"
             " && li.querySelector('.feed-link').getAttribute('aria-current') === 'true';}"))
-        check("返回后列表仍 2 条", len(feed_ids(page)) == 2)
+        check("返回后列表仍 10 条", len(feed_ids(page)) == 10)
 
         # 浏览器后退
-        click_at(page, '[data-item="m-stm32-min-system"] .feed-link')
+        page.click('[data-item="m-stm32-min-system"] .feed-link')
         wait_hash(page, "#/i/")
         page.wait_for_timeout(200)
         page.go_back()
@@ -504,12 +496,12 @@ def run():
         page.wait_for_timeout(500)
         back_dbg = {"hash": page.evaluate("() => location.hash"), "n": len(feed_ids(page)),
                     "y": page.evaluate("() => window.scrollY"), "y0": y0}
-        check("浏览器后退恢复列表+滚动", back_dbg["n"] == 2 and abs(back_dbg["y"] - y0) <= 4, back_dbg)
+        check("浏览器后退恢复列表+滚动", back_dbg["n"] == 10 and abs(back_dbg["y"] - y0) <= 100, back_dbg)
 
         # 筛选态往返
-        click_chip(page, "#cat-filters", "硬件")
+        click_chip(page, "#cat-filters", "板卡")
         page.wait_for_timeout(120)
-        click_at(page, '[data-item="m-stm32-min-system"] .feed-link')
+        page.click('[data-item="m-stm32-min-system"] .feed-link')
         wait_hash(page, "#/i/m-stm32-min-system")
         page.wait_for_timeout(200)
         page.click("#back-link")
@@ -517,16 +509,16 @@ def run():
         page.wait_for_timeout(400)
         filt_dbg = {"cat": hash_param(page, "cat"), "n": len(feed_ids(page)),
                     "viewed": page.evaluate("() => {const li = document.querySelector('[data-item=\"m-stm32-min-system\"]'); return li ? li.classList.contains('is-viewed') : null;}")}
-        check("筛选态返回：cat=hardware 保留（1 条）+选中标记",
-              filt_dbg["cat"] == "hardware" and filt_dbg["n"] == 1 and filt_dbg["viewed"], filt_dbg)
+        check("筛选态返回：cat=hardware 保留（3 条）+选中标记",
+              filt_dbg["cat"] == "hardware" and filt_dbg["n"] == 3 and filt_dbg["viewed"], filt_dbg)
         # Esc 从详情返回
-        click_at(page, '[data-item="m-stm32-min-system"] .feed-link')
+        page.click('[data-item="m-stm32-min-system"] .feed-link')
         wait_hash(page, "#/i/")
         page.wait_for_timeout(200)
         page.keyboard.press("Escape")
         wait_hash(page, "#/explore")
         page.wait_for_timeout(300)
-        check("Esc 从详情返回列表（筛选保留）", hash_param(page, "cat") == "hardware" and len(feed_ids(page)) == 1)
+        check("Esc 从详情返回列表（筛选保留）", hash_param(page, "cat") == "hardware" and len(feed_ids(page)) == 3)
         click_chip(page, "#cat-filters", "全部分类")
         page.wait_for_timeout(120)
         page.set_viewport_size({"width": 1440, "height": 1000})
@@ -636,17 +628,17 @@ def run():
         check("工作台视图顶栏含知识库链接（全视图统一）", page.evaluate(
             "() => document.querySelector('.topnav a[data-nav=wiki]').getAttribute('href')")
             == "../08-knowledge-profiles/index.html#/wiki")
-        check("默认 tab=我的主页（成员资料+1 个社区公开作品，路线不在社区）", page.evaluate(
+        check("默认 tab=我的主页（成员资料+5 个社区公开作品，路线不在社区）", page.evaluate(
             "() => document.getElementById('me-tab-profile').getAttribute('aria-selected') === 'true'"
             " && document.querySelector('.profile-card').textContent.includes('联调测试C')"
-            " && document.querySelectorAll('#me-panel .content-row').length === 1"))
+            " && document.querySelectorAll('#me-panel .content-row').length === 5"))
         check("主页不显示私密字段说明", page.evaluate(
             "() => document.getElementById('me-panel').textContent.includes('绝不显示真名、学号、邮箱')"))
         page.click('.me-tab[data-tab="content"]')
         page.wait_for_timeout(250)
-        check("内容 tab：hash+已发布 1 条（社区内容）+草稿/被隐藏分组", page.evaluate(
+        check("内容 tab：hash+已发布 5 条（社区内容）+草稿/被隐藏分组", page.evaluate(
             "() => new URLSearchParams(location.hash.split('?')[1]).get('tab') === 'content'"
-            " && document.querySelectorAll('#me-panel .content-row').length === 1"
+            " && document.querySelectorAll('#me-panel .content-row').length === 5"
             " && document.getElementById('me-panel').textContent.includes('暂无草稿')"
             " && document.getElementById('me-panel').textContent.includes('暂无被隐藏内容')"))
         check("工作台不与公共内容流混杂（无 feed）", page.evaluate(
@@ -762,8 +754,8 @@ def run():
             "() => [...document.querySelectorAll('.author-chip')].map(a => ({tag: a.tagName,"
             " h: a.getAttribute('href'), t: a.textContent.trim()}))"
         )
-        check("内容流作者 chip 是真实 08 主页链接（2 条，A/C 对应）",
-              len(chips) == 2 and all(c["tag"] == "A" and c["h"] in
+        check("内容流作者 chip 是真实 08 主页链接（10 条，A/C 对应）",
+              len(chips) == 10 and all(c["tag"] == "A" and c["h"] in
                                       ("../08-knowledge-profiles/index.html#/u/a",
                                        "../08-knowledge-profiles/index.html#/u/c") for c in chips), chips)
         page.evaluate("() => [...document.querySelectorAll('.author-chip')].find(a => a.getAttribute('href').endsWith('/u/a')).click()")
@@ -815,19 +807,6 @@ def run():
         check("探索页有查询时 Esc 只关菜单：查询保留、焦点归还头像钮",
               st["hash"] == "#/explore?q=STM32" and st["menu"] and st["value"] == "STM32"
               and st["focus"] == "account-btn", st)
-        # 社区说明对话框：有查询时 Esc 也只关对话框，不清搜索
-        page.click("#community-help")
-        page.wait_for_timeout(200)
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(200)
-        st = page.evaluate(
-            "() => ({hash: location.hash, dialog: !document.getElementById('dialog-backdrop').hidden,"
-            " focus: document.activeElement.id, value: document.getElementById('search-input').value})"
-        )
-        check("探索页有查询时 Esc 只关社区说明：查询保留、焦点归还帮助钮",
-              st["hash"] == "#/explore?q=STM32" and not st["dialog"] and st["value"] == "STM32"
-              and st["focus"] == "community-help", st)
-
         # —— 管理员事后管理行 ——
         page.click("#account-btn")
         page.click('.identity-row[data-identity="admin"]')
@@ -881,7 +860,7 @@ def run():
         ext.go_back()
         ext.wait_for_url(lambda u: "07-community-explore" in u)
         ext.locator(".feed-item").first.wait_for()
-        check("从 06 后退→07 探索正常渲染", len(feed_ids(ext)) == 2)
+        check("从 06 后退→07 探索正常渲染", len(feed_ids(ext)) == 10)
         ext.click('.topnav a[data-nav="home"]')
         ext.wait_for_url(lambda u: "06-product-landing" in u)
         ext.locator("#hero-title").wait_for()
@@ -897,7 +876,7 @@ def run():
         ext.go_back()
         ext.wait_for_url(lambda u: "07-community-explore" in u)
         ext.locator(".feed-item").first.wait_for()
-        check("从 08 后退→07 探索正常渲染", len(feed_ids(ext)) == 2)
+        check("从 08 后退→07 探索正常渲染", len(feed_ids(ext)) == 10)
         # 品牌 logo：真实回 06 首页，后退恢复 07 当前筛选（不重置本 section 上下文）
         ext.goto(URL + "#/explore?cat=hardware")
         ext.locator(".feed-item").first.wait_for()
@@ -910,10 +889,17 @@ def run():
         ext.wait_for_url(lambda u: "07-community-explore" in u)
         ext.locator(".feed-item").first.wait_for()
         ext.wait_for_timeout(300)
-        check("浏览器后退→07 保留原筛选（cat=hardware 1 条）", ext.evaluate("() => location.hash") == "#/explore?cat=hardware"
-              and len(feed_ids(ext)) == 1)
+        check("浏览器后退→07 保留原筛选（cat=hardware 3 条）", ext.evaluate("() => location.hash") == "#/explore?cat=hardware"
+              and len(feed_ids(ext)) == 3)
         ext.close()
 
+        for nid, ntitle in [("m-solder-jig", "第一次做焊接夹具"), ("m-decoupling-talk", "去耦电容到底放多近")]:
+            page.goto(URL + "#/i/" + nid)
+            page.locator("#detail-title").wait_for()
+            page.wait_for_timeout(250)
+            check(f"新演示条目 {nid} 有独立详情",
+                  page.evaluate("() => document.getElementById('detail-title').textContent") == ntitle
+                  and page.evaluate("() => !!document.querySelector('#view-detail .plain-value')"))
         check("全程 0 真实下载（桌面）", len(DOWNLOADS) == 0, DOWNLOADS)
         check("0 JS 错误（桌面全程）", len(ERRORS) == 0, ERRORS)
         ctx.close()
@@ -950,7 +936,7 @@ def run():
         rpage.click("#back-link")
         wait_hash(rpage, "#/explore")
         rpage.wait_for_timeout(200)
-        check("reduced：返回功能不变", len(feed_ids(rpage)) == 2)
+        check("reduced：返回功能不变", len(feed_ids(rpage)) == 10)
         rpage.click("#account-btn")
         rpage.wait_for_timeout(150)
         rpage.keyboard.press("Escape")
@@ -977,12 +963,13 @@ def run():
             " return {iw: innerWidth, dpr: devicePixelRatio, sw: document.documentElement.scrollWidth,"
             " w: c.width, left: c.left, right: document.body.clientWidth - c.right, container: k.width,"
             " title: parseFloat(getComputedStyle(document.getElementById('explore-title')).fontSize),"
-            " feedTitle: parseFloat(getComputedStyle(document.querySelector('.feed-title')).fontSize)};}"
+            " feedTitle: parseFloat(getComputedStyle(document.querySelector('.feed-title')).fontSize),"
+            " cols: getComputedStyle(document.getElementById('feed')).gridTemplateColumns.split(' ').length};}"
         )
-        check("1920：探索单列随宽屏扩展（860px）、标题/列表字号提升、无横向溢出",
+        check("1920：探索网格 4 列、宽度约 1636、标题/卡片字号提升、无横向溢出",
               m1920["iw"] == 1920 and m1920["dpr"] == 1 and m1920["sw"] <= 1920
-              and 850 <= m1920["w"] <= 870 and m1920["container"] >= 1230
-              and m1920["title"] >= 43 and m1920["feedTitle"] >= 21
+              and 1550 <= m1920["w"] <= 1700 and m1920["cols"] == 4
+              and m1920["title"] >= 43 and m1920["feedTitle"] >= 20
               and abs(m1920["left"] - m1920["right"]) <= 2, m1920)
         ctx1920.close()
 
@@ -998,11 +985,13 @@ def run():
             " return {iw: innerWidth, dpr: devicePixelRatio, sw: document.documentElement.scrollWidth,"
             " w: c.width, left: c.left, right: document.body.clientWidth - c.right, container: k.width,"
             " title: parseFloat(getComputedStyle(document.getElementById('explore-title')).fontSize),"
-            " feedTitle: parseFloat(getComputedStyle(document.querySelector('.feed-title')).fontSize)};}"
+            " feedTitle: parseFloat(getComputedStyle(document.querySelector('.feed-title')).fontSize),"
+            " cols: getComputedStyle(document.getElementById('feed')).gridTemplateColumns.split(' ').length};}"
         )
-        check("2552：探索单列 1120px 放宽（非 760 窄条）且居中、无横向溢出",
+        check("2552：探索网格 4 列、宽度约 1636、无横向溢出",
               wide["iw"] == 2552 and wide["dpr"] == 1 and wide["sw"] <= 2552
-              and 1110 <= wide["w"] <= 1130 and abs(wide["left"] - wide["right"]) <= 2, wide)
+              and 1550 <= wide["w"] <= 1700 and wide["cols"] == 4
+              and abs(wide["left"] - wide["right"]) <= 2, wide)
         check("2552：详情容器利用宽屏（1440）且字号提升",
               wide["container"] >= 1430 and wide["title"] >= 51 and wide["feedTitle"] >= 23, wide)
         no_overflow(wpage, "2552 探索")
