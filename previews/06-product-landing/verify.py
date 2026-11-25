@@ -364,9 +364,9 @@ def run():
         scroll_to(page, "#entries")
         page.click('.entry[href$="wiki?tab=sites"]')
         page.wait_for_url(lambda u: "08-knowledge-profiles" in u)
-        page.locator("#resource-list-sites .site-row").first.wait_for()
+        page.locator("#resource-list-sites .tool-card").first.wait_for()
         st = page.evaluate(
-            "() => ({hash: location.hash, n: document.querySelectorAll('#resource-list-sites .site-row').length,"
+            "() => ({hash: location.hash, n: document.querySelectorAll('#resource-list-sites .tool-card').length,"
             " tab: document.getElementById('wiki-tab-sites').getAttribute('aria-selected'),"
             " active: document.querySelector('.topnav a[data-nav=wiki]').classList.contains('is-active'),"
             " logo: document.querySelector('.brand').getAttribute('href')})"
