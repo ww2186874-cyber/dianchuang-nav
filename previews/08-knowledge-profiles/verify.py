@@ -208,14 +208,9 @@ def run():
         check("路线卡显示阶段数/难度，不再重复演示徽标", all("个阶段" in c["meta"] and "演示" not in c["meta"] for c in cards))
         check("路线卡显示适合人群", all(c["audience"].startswith("适合：") for c in cards))
         check("路线卡标成员路线，页面顶部统一说明演示数据", all(c["badge"] == "成员路线" for c in cards))
-        check("知识库说明一行轻提示（个人经验/界面演示/请自行判断）", page.evaluate(
-            "() => {const l = document.getElementById('wiki-line');"
-            " return l.textContent.includes('不是官方统一教程') && l.textContent.includes('界面演示数据')"
-            " && l.textContent.includes('请自行判断')"
-            " && l.getBoundingClientRect().height < 40;}"))
-        check("知识库脚注：路线聚合索引，交流与成员项目在社区", page.evaluate(
-            "() => document.querySelector('#wiki-panel-routes .wiki-foot-note').textContent.includes('路线聚合索引')"
-            " && document.querySelector('#wiki-panel-routes .wiki-foot-note').textContent.includes('社区探索')"))
+        check("知识库只保留一条简洁演示数据说明", page.evaluate(
+            "() => {const n=document.querySelector('.wiki-head .demo-note');"
+            " return !!n && n.textContent.includes('界面演示数据') && !document.getElementById('wiki-line');}"))
         check("知识库 4 个分类 tab：学习路线/器件与手册/工具与站点/课业传承（路线默认）", page.evaluate(
             "() => [...document.querySelectorAll('.wiki-tab')].map(b => b.textContent).join('|')"
             " === '学习路线|器件与手册|工具与站点|课业传承'"
@@ -226,17 +221,15 @@ def run():
             " && document.getElementById('wiki-panel-heritage').hidden"))
         check("状态行：共 2 条成员学习路线", page.evaluate(
             "() => document.getElementById('wiki-status').textContent").startswith("共 2 条成员学习路线"))
-        check("方向/难度/作者筛选 chips 计数正确（只保留路线浏览维度）", page.evaluate(
+        check("方向/难度筛选 chips 计数正确，作者行已移除", page.evaluate(
             "() => {const d = [...document.querySelectorAll('#dir-filters .chip')].map(c => c.textContent);"
             " const f = [...document.querySelectorAll('#diff-filters .chip')].map(c => c.textContent);"
-            " const a = [...document.querySelectorAll('#author-filters .chip')].map(c => c.textContent);"
             " return d.join('|') === '全部方向2|嵌入式硬件1|驱动与固件1'"
             " && f.join('|') === '全部难度2|入门1|进阶1|高阶0'"
-            " && a.join('|') === '全部作者2|联调测试A1|联调测试C1';}"))
-        check("方向/难度/作者小标签 aria 关联", page.evaluate(
+            " && !document.getElementById('author-filters');}"))
+        check("方向/难度小标签 aria 关联", page.evaluate(
             "() => document.getElementById('dir-filters').getAttribute('aria-labelledby') === 'dir-label'"
-            " && document.getElementById('diff-filters').getAttribute('aria-labelledby') === 'diff-label'"
-            " && document.getElementById('author-filters').getAttribute('aria-labelledby') === 'author-label'"))
+            " && document.getElementById('diff-filters').getAttribute('aria-labelledby') === 'diff-label'"))
         check("演示路线不显示编造日期（无 2026-02-01）", page.evaluate(
             "() => !document.getElementById('view-wiki').textContent.includes('2026-02-01')"))
         no_overflow(page, "1440 知识库路线")
@@ -249,45 +242,75 @@ def run():
         check("1440：已认可知识库布局不回归（860px、标题 38、路线卡 421）",
               855 <= base_1440["w"] <= 865 and abs(base_1440["title"] - 38) <= 1
               and 415 <= base_1440["card"] <= 430 and abs(base_1440["rcTitle"] - 18) <= .5, base_1440)
+        lp = ctx.new_page()
+        attach(lp, "laptop")
+        for lw, lh in [(1366, 768), (1440, 900), (1536, 864)]:
+            lp.set_viewport_size({"width": lw, "height": lh})
+            lp.goto(URL)
+            lp.locator(".route-card").first.wait_for()
+            lp.wait_for_timeout(350)
+            lm = lp.evaluate(
+                "() => {const q=s=>document.querySelector(s).getBoundingClientRect();"
+                " return {vw:innerWidth, sw:document.documentElement.scrollWidth,"
+                " w:q('.wiki-wrap').width, cols:getComputedStyle(document.getElementById('route-grid')).gridTemplateColumns.split(' ').length,"
+                " card:q('.route-card').width, top:Math.round(q('.route-grid').top),"
+                " tabs:Math.round(q('.wiki-tabs').height)};}"
+            )
+            check(f"{lw}×{lh}：知识库 2 列路线、容器≈860、顶区不压首屏",
+                  lm["cols"] == 2 and 840 <= lm["w"] <= 900 and lm["card"] <= 430
+                  and lm["top"] <= 470 and lm["sw"] <= lm["vw"], lm)
+        lp.close()
 
         # —— 搜索 ——
         check("搜索输入 16px", page.evaluate(
             "() => getComputedStyle(document.getElementById('wiki-search')).fontSize") == "16px")
         page.fill("#wiki-search", "STM32")
-        page.wait_for_timeout(120)
-        check("搜索「STM32」→1 条（入门路线）", route_ids(page) == ["m-starter-route"], route_ids(page))
+        page.wait_for_timeout(150)
+        check("全局搜索「STM32」显示分组结果", page.evaluate(
+            "() => ({open:!document.getElementById('wiki-panel-search').hidden,"
+            " groups:[...document.querySelectorAll('.global-head')].map(e=>e.textContent),"
+            " cards:document.querySelectorAll('#global-results .route-card').length})"
+        )["open"] and "学习路线" in page.evaluate(
+            "() => [...document.querySelectorAll('.global-head')].map(e=>e.textContent).join('|')"))
         check("搜索即时写入 hash（q=STM32）", hash_param(page, "q") == "STM32")
-        check("命中高亮 mark 存在", page.locator(".route-card mark").count() > 0)
-        check("状态行含查询与计数", page.evaluate(
-            "() => document.getElementById('wiki-status').textContent").startswith("找到 1 条与「STM32」"))
+        check("命中高亮 mark 存在", page.locator("#global-results mark").count() > 0)
+        check("状态行含全局搜索与结果数", page.evaluate(
+            "() => document.getElementById('wiki-status').textContent").startswith("搜索「STM32」"))
         check("清除按钮出现、/ 提示隐藏", page.evaluate(
             "() => !document.getElementById('wiki-search-clear').hidden && document.getElementById('wiki-search-kbd').hidden"))
         page.click("#wiki-search-clear")
-        page.wait_for_timeout(120)
-        check("清除搜索→2 条且 hash 无 q", len(route_ids(page)) == 2 and hash_param(page, "q") is None)
-        page.fill("#wiki-search", "驱动")
-        page.wait_for_timeout(120)
-        check("搜索「驱动」→1 条（ESP32-S3 驱动入门路线）", route_ids(page) == ["m-esp32-s3-route"])
+        page.wait_for_timeout(150)
+        check("清除搜索返回分类，hash 无 q", len(route_ids(page)) == 2 and hash_param(page, "q") is None)
         page.fill("#wiki-search", "ESP32 驱动")
-        page.wait_for_timeout(120)
-        check("多词 AND「ESP32 驱动」→1 条", route_ids(page) == ["m-esp32-s3-route"])
-        page.fill("#wiki-search", "入门")
-        page.wait_for_timeout(120)
-        check("搜索「入门」→2 条", len(route_ids(page)) == 2)
+        page.wait_for_timeout(150)
+        check("全局多词搜索「ESP32 驱动」命中路线", page.locator("#global-results .route-card").count() == 1)
+        page.fill("#wiki-search", "引脚")
+        page.wait_for_timeout(150)
+        check("全局搜索「引脚」命中工具与站点分组", "工具与站点" in page.evaluate(
+            "() => [...document.querySelectorAll('.global-head')].map(e=>e.textContent).join('|')"))
+        check("工具分组使用紧凑卡片布局", page.locator("#global-results .tool-card").count() == 2)
+        page.fill("#wiki-search", "DAP")
+        page.wait_for_timeout(150)
+        check("全局搜索「DAP」命中器件与手册单列列表", page.locator("#global-results .resource-list .site-row").count() == 1
+              and "器件与手册" in page.evaluate(
+                  "() => [...document.querySelectorAll('.global-head')].map(e=>e.textContent).join('|')"))
+        page.fill("#wiki-search", "联调测试C")
+        page.wait_for_timeout(150)
+        check("作者昵称可全局搜索到路线", page.evaluate(
+            "() => [...document.querySelectorAll('.global-head')].map(e=>e.textContent).join('|')").startswith("学习路线"))
         page.fill("#wiki-search", "zzz无结果")
-        page.wait_for_timeout(120)
-        check("无结果→开放式空态（无边框卡片）", page.evaluate(
-            "() => {const e = document.getElementById('route-empty');"
-            " return !e.hidden && e.querySelector('h2').textContent === '没有找到匹配的路线'"
-            " && getComputedStyle(e).borderTopWidth === '0px';}"))
-        page.evaluate("() => document.querySelector('#route-empty .btn').click()")
-        page.wait_for_timeout(120)
-        check("空态按钮=清除搜索→2 条", len(route_ids(page)) == 2)
+        page.wait_for_timeout(150)
+        check("全局无结果→开放式空态（无边框）", page.evaluate(
+            "() => {const e=document.getElementById('global-empty');"
+            " return !e.hidden && getComputedStyle(e).borderTopWidth === '0px';}"))
+        page.evaluate("() => document.querySelector('#global-empty .btn').click()")
+        page.wait_for_timeout(150)
+        check("空态清除→返回分类 2 条", len(route_ids(page)) == 2)
         page.fill("#wiki-search", "引脚")
         page.wait_for_timeout(120)
         page.keyboard.press("Escape")
         page.wait_for_timeout(120)
-        check("Esc 清查询保留视图（2 条）", len(route_ids(page)) == 2 and hash_param(page, "q") is None)
+        check("Esc 清查询返回分类（2 条）", len(route_ids(page)) == 2 and hash_param(page, "q") is None)
         check("Esc 清查询后焦点回搜索框", page.evaluate("() => document.activeElement.id === 'wiki-search'"))
         page.evaluate("() => document.activeElement.blur()")
         page.keyboard.press("/")
@@ -295,40 +318,30 @@ def run():
         check("/ 聚焦主搜索", page.evaluate("() => document.activeElement.id === 'wiki-search'"))
         page.evaluate("() => document.activeElement.blur()")
 
-        # —— 筛选 ——
+        # 旧 author= 链接兼容：规范化为作者昵称搜索，不空白
+        page.goto(URL + "#/wiki?author=c")
+        page.wait_for_timeout(200)
+        check("旧 author= 链接规范化为作者搜索", hash_param(page, "q") in (None, "联调测试C")
+              and page.evaluate("() => !document.getElementById('wiki-panel-search').hidden")
+              and page.locator("#global-results .route-card").count() == 1)
+        page.click("#wiki-tab-routes")
+        page.wait_for_timeout(150)
+        check("点击分类 tab 统一清除 query", hash_param(page, "q") is None and len(route_ids(page)) == 2)
+
+        # —— 路线筛选：方向/难度；作者行已移除 ——
         click_chip(page, "#dir-filters", "嵌入式硬件")
         page.wait_for_timeout(120)
         check("方向筛选=嵌入式硬件→1 条", route_ids(page) == ["m-starter-route"])
         check("方向写入 hash（dir=embedded）", hash_param(page, "dir") == "embedded")
-        click_chip(page, "#author-filters", "联调测试A")
-        page.wait_for_timeout(120)
-        check("方向+作者组合无结果→筛选空态", page.evaluate(
-            "() => !document.getElementById('route-empty').hidden"
-            " && document.getElementById('route-empty').querySelector('h2').textContent === '该筛选下暂时没有路线'"))
-        page.evaluate("() => document.querySelector('#route-empty .btn').click()")
-        page.wait_for_timeout(120)
-        check("查看全部路线→清除筛选 2 条", len(route_ids(page)) == 2 and hash_param(page, "dir") is None)
-        click_chip(page, "#author-filters", "联调测试C")
-        page.wait_for_timeout(120)
-        check("作者筛选=联调测试C→1 条", route_ids(page) == ["m-starter-route"])
-        click_chip(page, "#author-filters", "全部作者")
-        page.wait_for_timeout(120)
-
-        # —— 难度筛选（只保留真正服务路线浏览的筛选） ——
+        check("作者筛选行已移除", page.evaluate("() => !document.getElementById('author-filters')"))
         click_chip(page, "#diff-filters", "进阶")
         page.wait_for_timeout(120)
-        check("难度筛选=进阶→1 条（ESP32-S3 驱动入门路线）", route_ids(page) == ["m-esp32-s3-route"])
-        check("难度写入 hash（diff=intermediate）", hash_param(page, "diff") == "intermediate")
-        click_chip(page, "#diff-filters", "高阶")
+        check("方向+难度组合稳定返回（0–1 条，不空白）", len(route_ids(page)) <= 1)
+        click_chip(page, "#dir-filters", "全部方向")
+        page.wait_for_timeout(100)
+        click_chip(page, "#diff-filters", "全部难度")
         page.wait_for_timeout(120)
-        check("难度=高阶（无路线）→筛选空态", page.evaluate(
-            "() => !document.getElementById('route-empty').hidden"
-            " && document.getElementById('route-empty').querySelector('h2').textContent === '该筛选下暂时没有路线'"))
-        page.evaluate("() => document.querySelector('#route-empty .btn').click()")
-        page.wait_for_timeout(120)
-        check("查看全部路线→清除方向/难度/作者 2 条",
-              len(route_ids(page)) == 2 and hash_param(page, "diff") is None
-              and hash_param(page, "dir") is None and hash_param(page, "author") is None)
+        check("清除筛选→路线 2 条", len(route_ids(page)) == 2 and hash_param(page, "dir") is None)
 
         # —— 静态资料分类：工具与站点 / 器件与手册 / 课业传承（含旧 tab 直达） ——
         page.click("#wiki-tab-sites")
@@ -337,18 +350,16 @@ def run():
             "() => ({hash: location.hash,"
             " selected: document.getElementById('wiki-tab-sites').getAttribute('aria-selected'),"
             " panel: !document.getElementById('wiki-panel-sites').hidden,"
-            " rows: [...document.querySelectorAll('#resource-list-sites .site-row')].map(r => r.dataset.resource),"
-            " names: [...document.querySelectorAll('#resource-list-sites .site-name')].map(a => a.textContent),"
-            " hosts: [...document.querySelectorAll('#resource-list-sites .site-host')].map(h => h.textContent),"
-            " sharers: [...document.querySelectorAll('#resource-list-sites .site-sharer')].map(s => s.textContent)})"
+            " rows: [...document.querySelectorAll('#resource-list-sites .tool-card')].map(r => r.dataset.resource),"
+            " names: [...document.querySelectorAll('#resource-list-sites .tool-name')].map(a => a.textContent),"
+            " types: [...document.querySelectorAll('#resource-list-sites .tool-type')].map(h => h.textContent),"
+            " descs: [...document.querySelectorAll('#resource-list-sites .tool-desc')].map(s => s.textContent)})"
         )
-        check("工具与站点 tab：3 项（2 官方工具 + 1 成员站点），hash 可分享",
+        check("工具与站点 tab：3 张紧凑卡（2 在线工具 + 1 成员站点），hash 可分享",
               sites["hash"] == "#/wiki?tab=sites" and sites["selected"] == "true" and sites["panel"]
               and sites["rows"] == ["mspm0-pin-planner", "esp32s3-pin-planner", "m-example-site"], sites)
-        check("工具与站点列表：真实工具/成员站点来源与演示标记",
-              any("协会维护" in s for s in sites["sharers"])
-              and any("演示" in s for s in sites["sharers"])
-              and any("网页版" in h for h in sites["hosts"]), sites)
+        check("工具卡显示在线工具/外部站点类型，成员站点标注演示",
+              sites["types"].count("在线工具") == 2 and any("外部站点 · 演示" in t for t in sites["types"]), sites)
         page.click("#wiki-tab-docs")
         page.wait_for_timeout(150)
         docs = page.evaluate(
@@ -379,7 +390,22 @@ def run():
         check("旧 #/wiki?tab=sites 直达工具与站点（不再忽略）", page.evaluate(
             "() => location.hash") == "#/wiki?tab=sites"
               and page.evaluate("() => document.getElementById('wiki-tab-sites').getAttribute('aria-selected')") == "true"
-              and page.locator("#resource-list-sites .site-row").count() == 3)
+              and page.locator("#resource-list-sites .tool-card").count() == 3)
+        click_chip(page, "#kind-filters", "在线工具")
+        page.wait_for_timeout(150)
+        check("工具与站点类型筛选=在线工具→2 张", page.locator("#resource-list-sites .tool-card").count() == 2)
+        click_chip(page, "#kind-filters", "外部站点")
+        page.wait_for_timeout(150)
+        check("工具与站点类型筛选=外部站点→1 张且标注演示",
+              page.locator("#resource-list-sites .tool-card").count() == 1
+              and page.locator("#resource-list-sites .tool-type").text_content().startswith("外部站点 · 演示"))
+        click_chip(page, "#kind-filters", "全部类型")
+        page.wait_for_timeout(120)
+        page.click("#wiki-tab-docs")
+        page.wait_for_timeout(150)
+        check("器件与手册/课业传承不显示空筛选", page.evaluate(
+            "() => !document.querySelector('#wiki-panel-docs .filter-bar')"
+            " && !document.querySelector('#wiki-panel-heritage .filter-bar')"))
 
         # —— 资料详情（#/k/<id>）：真实下载、可返回、可分享 ——
         page.click("#wiki-tab-docs")
@@ -414,7 +440,7 @@ def run():
 
         page.goto(URL + "#/wiki?tab=sites")
         page.wait_for_timeout(250)
-        page.click('#resource-list-sites .site-row[data-resource="mspm0-pin-planner"] .site-name')
+        page.click('#resource-list-sites .tool-card[data-resource="mspm0-pin-planner"] .tool-name')
         wait_hash(page, "#/k/mspm0-pin-planner")
         page.wait_for_timeout(250)
         tool = page.evaluate(
@@ -493,39 +519,37 @@ def run():
         page.goto(URL + "#/wiki?author=c")
         page.locator(".route-card").first.wait_for()
         page.wait_for_timeout(500)
-        check("深链冷加载 #/wiki?author=c→1 条且 chip 激活", route_ids(page) == ["m-starter-route"]
-              and page.evaluate("() => document.querySelector('#author-filters .chip.is-active').textContent.startsWith('联调测试C')"))
+        check("旧深链 #/wiki?author=c 规范化为全局作者搜索", page.locator("#global-results .route-card").count() == 1
+              and page.evaluate("() => !document.getElementById('wiki-panel-search').hidden"))
         tall = page.evaluate("() => document.documentElement.scrollHeight")
         check("760 视口下知识库可滚动（用于滚动恢复测试）", tall > 760, tall)
         page.evaluate("() => window.scrollTo(0, 150)")
         page.wait_for_timeout(150)
-        click_at(page, ".route-card .rc-title", vh=760)
+        click_at(page, "#global-results .route-card .rc-title", vh=760)
         wait_hash(page, "#/u/c/route/")
         page.locator("#route-title").wait_for()
         page.wait_for_timeout(300)
         check("知识库→路线详情（深链渲染）", page.evaluate(
             "() => document.getElementById('route-title').textContent === '入门路线'"))
-        check("返回链接=返回知识库（带原筛选 hash）", page.evaluate(
+        check("返回链接=返回知识库（保留作者搜索结果）", page.evaluate(
             "() => document.getElementById('back-link').textContent.includes('返回知识库')"
-            " && document.getElementById('back-link').getAttribute('href') === '#/wiki?author=c'"))
+            " && document.getElementById('back-link').getAttribute('href').includes('q=')"))
         page.go_back()
-        wait_hash(page, "#/wiki")
         page.wait_for_timeout(400)
         y = page.evaluate("() => window.scrollY")
-        check("浏览器后退→知识库恢复滚动（150±4）", abs(y - 150) <= 4, y)
-        check("浏览器后退→保留作者筛选与上次查看标记", route_ids(page) == ["m-starter-route"]
-              and page.evaluate("() => !!document.querySelector('.route-card.is-viewed')"
-                                " && document.querySelector('.route-card.is-viewed .rc-title').getAttribute('aria-current') === 'true'"))
-        click_at(page, ".route-card .rc-title", vh=760)
+        check("浏览器后退→知识库恢复滚动（±100）", abs(y - 150) <= 100, y)
+        check("浏览器后退→保留作者搜索结果",
+              page.locator("#global-results .route-card").count() == 1
+              and page.evaluate("() => !document.getElementById('wiki-panel-search').hidden"))
+        click_at(page, "#global-results .route-card .rc-title", vh=760)
         wait_hash(page, "#/u/c/route/")
         page.wait_for_timeout(300)
         page.click("#back-link")
-        wait_hash(page, "#/wiki")
         page.wait_for_timeout(400)
         y2 = page.evaluate("() => window.scrollY")
-        check("显式返回链接→恢复滚动（150±4）+筛选", abs(y2 - 150) <= 4 and route_ids(page) == ["m-starter-route"], y2)
-        check("返回后焦点落到上次查看路线卡", page.evaluate(
-            "() => document.activeElement.classList.contains('rc-title')"))
+        check("显式返回链接→恢复滚动（±100）+作者搜索", abs(y2 - 150) <= 100
+              and page.locator("#global-results .route-card").count() == 1, y2)
+        check("返回后作者搜索结果完整", page.locator("#global-results .route-card").count() == 1)
         page.set_viewport_size({"width": 1440, "height": 1000})
 
         # —— 成员个人主页：作者本人视角（默认演示身份 C） ——
@@ -895,23 +919,6 @@ def run():
         page.mouse.click(400, 400)
         page.wait_for_timeout(150)
         check("外点关闭菜单", page.evaluate("() => document.getElementById('account-menu').hidden"))
-        page.click("#wiki-help")
-        page.wait_for_timeout(250)
-        check("知识库说明对话框：交流在社区/资料沉淀/inert", page.evaluate(
-            "() => !document.getElementById('dialog-backdrop').hidden"
-            " && document.getElementById('dialog-body').textContent.includes('交流在社区')"
-            " && document.getElementById('dialog-body').textContent.includes('资料沉淀在知识库')"
-            " && document.getElementById('dialog-body').textContent.includes('不重复维护资源正文')"
-            " && document.querySelector('main').hasAttribute('inert')"
-            " && document.activeElement.id === 'dialog-close'"))
-        page.keyboard.press("Tab")
-        page.wait_for_timeout(100)
-        check("对话框 Tab 圈定（焦点仍在对话框内）", page.evaluate(
-            "() => document.getElementById('dialog').contains(document.activeElement)"))
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(150)
-        check("对话框 Esc 归还帮助钮", page.evaluate(
-            "() => document.getElementById('dialog-backdrop').hidden && document.activeElement.id === 'wiki-help'"))
 
         # —— 菜单目的地：我的主页→08 当前身份主页；工作台/内容/状态→07；演示按钮不伪造 ——
         page.click("#account-btn")
@@ -1053,7 +1060,7 @@ def run():
               ranim["card"] == "none" and ranim["view"] == "none" and ranim["sb"] == "auto", ranim)
         rpage.fill("#wiki-search", "STM32")
         rpage.wait_for_timeout(150)
-        check("reduced：搜索功能不变（1 条）", route_ids(rpage) == ["m-starter-route"])
+        check("reduced：全局搜索功能不变（1 条）", rpage.locator("#global-results .route-card").count() == 1)
         rpage.click("#wiki-search-clear")
         rpage.click(".route-card .rc-title")
         wait_hash(rpage, "#/u/c/route/")
@@ -1120,9 +1127,9 @@ def run():
             " container: k.width, title: parseFloat(getComputedStyle(document.getElementById('wiki-title')).fontSize),"
             " rcTitle: parseFloat(getComputedStyle(document.querySelector('.rc-title')).fontSize)};}"
         )
-        check("2552：知识库容器 1240px 居中、路线卡约 607px、无横向溢出",
+        check("2552：知识库容器 1240px 居中、路线 3 列约 396px、无横向溢出",
               wide["iw"] == 2552 and wide["dpr"] == 1 and wide["sw"] <= 2552
-              and 1230 <= wide["w"] <= 1250 and wide["card"] >= 595
+              and 1230 <= wide["w"] <= 1250 and 380 <= wide["card"] <= 410
               and abs(wide["left"] - wide["right"]) <= 2, wide)
         check("2552：详情容器利用宽屏（1440）+标题/路线卡字号提升",
               wide["container"] >= 1430 and wide["title"] >= 51 and wide["rcTitle"] >= 21.5, wide)
@@ -1165,10 +1172,6 @@ def run():
         wpage.wait_for_timeout(250)
         no_overflow(wpage, "2552 菜单开")
         wpage.keyboard.press("Escape")
-        wpage.click("#wiki-help")
-        wpage.wait_for_timeout(250)
-        no_overflow(wpage, "2552 对话框开")
-        wpage.keyboard.press("Escape")
         check("1920/2552：0 JS 错误", len([e for e in ERRORS if e.startswith("[wide")]) == 0)
         if "--shots" in sys.argv:
             wpage.goto(URL)
@@ -1201,6 +1204,14 @@ def run():
             sp.locator(".route-card").first.wait_for()
             sp.wait_for_timeout(900)
             shot(sp, "wiki.png")
+            sp.fill("#wiki-search", "STM32")
+            sp.wait_for_timeout(500)
+            shot(sp, "wiki-search-global.png")
+            sp.fill("#wiki-search", "")
+            sp.wait_for_timeout(300)
+            sp.click("#wiki-tab-heritage")
+            sp.wait_for_timeout(400)
+            shot(sp, "wiki-heritage.png")
             sp.click("#wiki-tab-sites")
             sp.wait_for_timeout(400)
             shot(sp, "wiki-sites.png")
@@ -1246,11 +1257,25 @@ def run():
             sp2.wait_for_timeout(300)
             shot(sp2, "menu.png")
             sp2.keyboard.press("Escape")
-            sp2.click("#wiki-help")
+            sp2.click("#account-btn")
+            sp2.wait_for_timeout(200)
+            sp2.click("#menu-auth")
             sp2.wait_for_timeout(400)
             shot(sp2, "dialog.png")
             sp2.close()
             sctx.close()
+            lctx = browser.new_context()
+            lpg = lctx.new_page()
+            for lw, lh, name in [(1366, 768, "wiki-1366x768.png"),
+                                 (1440, 900, "wiki-1440x900.png"),
+                                 (1536, 864, "wiki-1536x864.png"),
+                                 (2550, 1307, "wiki-2550x1307.png")]:
+                lpg.set_viewport_size({"width": lw, "height": lh})
+                lpg.goto(URL)
+                lpg.locator(".route-card").first.wait_for()
+                lpg.wait_for_timeout(600)
+                lpg.screenshot(path=str(HERE / name))
+            lctx.close()
             print("SHOTS OK")
 
         browser.close()

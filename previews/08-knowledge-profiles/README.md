@@ -6,7 +6,8 @@
 
 | 入口 | 地址 |
 | --- | --- |
-| 知识库·学习路线 | `index.html#/wiki`（方向/难度/作者筛选，`?dir=&diff=&author=&q=`） |
+| 知识库·学习路线 | `index.html#/wiki`（方向/难度；`?dir=&diff=`） |
+| 全局搜索（跨四类，按分类分组） | `index.html#/wiki?q=<关键词>`；作者昵称也参与搜索 |
 | 知识库·器件与手册 | `index.html#/wiki?tab=docs`（真实 DAP 资料） |
 | 知识库·工具与站点 | `index.html#/wiki?tab=sites`（官方工具 + 成员站点分享；旧 `wiki?tab=sites` 直达这里） |
 | 知识库·课业传承 | `index.html#/wiki?tab=heritage`（真实高数合集） |
@@ -44,8 +45,8 @@
 ## 复跑实测
 
 ```
-python verify.py          # 197 项断言（1440 / 1920 / 2552 / reduced-motion，Playwright + 本机 Edge，file://）
-python verify.py --shots  # 全部通过后重新生成 13 张交付截图
+python verify.py          # 198 项断言（1440/1920/2552 + 1366/1440x900/1536 笔记本 + reduced-motion）
+python verify.py --shots  # 全部通过后重新生成 19 张交付截图
 ```
 
 `verify-results.json` 由 `verify.py` 本地生成、不入库；截图清单与已知不足见 `notes.md`。

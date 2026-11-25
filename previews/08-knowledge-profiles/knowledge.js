@@ -297,12 +297,12 @@
     var sp = new URLSearchParams();
     var tab = p.tab && p.tab !== "routes" ? p.tab : "";
     if (tab) sp.set("tab", tab);
-    if (!tab) {
+    if (p.q) sp.set("q", p.q);
+    if (p.tab === "routes" || !p.tab) {
       if (p.dir) sp.set("dir", p.dir);
       if (p.diff) sp.set("diff", p.diff);
-      if (p.author) sp.set("author", p.author);
-      if (p.q) sp.set("q", p.q);
     }
+    if (tab === "sites" && p.kind) sp.set("kind", p.kind);
     var qs = sp.toString();
     return "#/wiki" + (qs ? "?" + qs : "");
   }
@@ -337,11 +337,13 @@
     if (!dirName(dir)) dir = "";
     var diff = wtab === "routes" ? (sp.get("diff") || "") : "";
     if (!DIFFICULTY[diff]) diff = "";
-    var author = wtab === "routes" ? (sp.get("author") || "") : "";
-    if (!MEMBER.authors[author]) author = "";
-    var q = wtab === "routes" ? (sp.get("q") || "") : "";
-    /* 旧 #/wiki?tab=sites 即「工具与站点」分类，可直接到达。 */
-    return { view: "wiki", tab: wtab, dir: dir, diff: diff, author: author, q: q };
+    var kind = wtab === "sites" ? (sp.get("kind") || "") : "";
+    if (kind !== "tool" && kind !== "site") kind = "";
+    var q = sp.get("q") || "";
+    /* 旧 author= 链接统一规范化为全局搜索（作者昵称），不再保留作者筛选行。 */
+    var legacyAuthor = sp.get("author") || "";
+    if (legacyAuthor && MEMBER.authors[legacyAuthor]) q = authorOf(legacyAuthor).nickname;
+    return { view: "wiki", tab: wtab, dir: dir, diff: diff, kind: kind, q: q };
   }
   function filteredRoutes(p) {
     var list = ROUTES.filter(function (r) {
@@ -389,78 +391,137 @@
 
   function renderWiki(p, opts) {
     opts = opts || {};
-
-    /* tabs：学习路线 / 器件与手册 / 工具与站点 / 课业传承 */
-    RESOURCE_TABS.forEach(function (t) {
-      var b = $("wiki-tab-" + t.id);
-      var on = p.tab === t.id;
-      b.setAttribute("aria-selected", on ? "true" : "false");
-      b.tabIndex = on ? 0 : -1;
-      $("wiki-panel-" + t.id).hidden = !on;
-    });
-    if (p.tab !== "routes") { renderResources(p.tab); return; }
-
-    /* 搜索 */
     if (wikiSearch.value !== p.q) wikiSearch.value = p.q;
     $("wiki-search-clear").hidden = !p.q;
     $("wiki-search-kbd").hidden = !!p.q;
 
-    /* 方向 / 难度 / 作者 chips（只保留真正服务于路线浏览的维度） */
-    var dirBox = $("dir-filters");
-    dirBox.innerHTML = "";
-    dirBox.appendChild(chip("全部方向", ROUTES.length, !p.dir, function () { setWikiParam("dir", ""); }));
-    DIRS.forEach(function (d) {
-      var n = ROUTES.filter(function (r) { return r.direction === d.id; }).length;
-      dirBox.appendChild(chip(d.name, n, p.dir === d.id, function () { setWikiParam("dir", p.dir === d.id ? "" : d.id); }));
+    RESOURCE_TABS.forEach(function (t) {
+      var b = $("wiki-tab-" + t.id);
+      var on = p.tab === t.id && !p.q;
+      b.setAttribute("aria-selected", on ? "true" : "false");
+      b.tabIndex = on ? 0 : -1;
+      $("wiki-panel-" + t.id).hidden = p.q || p.tab !== t.id;
     });
-    var diffBox = $("diff-filters");
-    diffBox.innerHTML = "";
-    diffBox.appendChild(chip("全部难度", ROUTES.length, !p.diff, function () { setWikiParam("diff", ""); }));
-    DIFFS.forEach(function (d) {
-      var n = ROUTES.filter(function (r) { return r.difficulty === d.id; }).length;
-      diffBox.appendChild(chip(d.name, n, p.diff === d.id, function () { setWikiParam("diff", p.diff === d.id ? "" : d.id); }));
-    });
-    var authorBox = $("author-filters");
-    authorBox.innerHTML = "";
-    authorBox.appendChild(chip("全部作者", ROUTES.length, !p.author, function () { setWikiParam("author", ""); }));
-    Object.keys(MEMBER.authors).forEach(function (k) {
-      var a = MEMBER.authors[k];
-      var n = routesByAuthor(k).length;
-      authorBox.appendChild(chip(a.nickname, n, p.author === k, function () { setWikiParam("author", p.author === k ? "" : k); }));
-    });
+    $("wiki-panel-search").hidden = !p.q;
+    if (p.q) { renderGlobalSearch(p, opts); return; }
+    $("global-results").innerHTML = "";
+    $("global-empty").hidden = true;
 
-    /* 路线卡 */
-    var list = filteredRoutes(p);
-    var tokens = tokenize(p.q);
-    var grid = $("route-grid");
-    grid.innerHTML = "";
-    list.forEach(function (r, i) { grid.appendChild(routeCard(r, i, tokens, opts.typing)); });
-    $("route-empty").hidden = list.length > 0;
-    grid.hidden = list.length === 0;
-    if (!list.length) renderRouteEmpty(p);
-
-    /* 状态行 */
-    var status;
-    if (p.q) {
-      status = list.length
-        ? "找到 " + list.length + " 条与「" + p.q + "」匹配的路线 · 均为成员演示数据"
-        : "没有与「" + p.q + "」匹配的路线";
-    } else {
-      status = "共 " + list.length + " 条成员学习路线 · 界面演示数据 · 路线在作者主页维护";
-    }
-    $("wiki-status").textContent = status;
-
-    /* 上次查看标记 */
-    if (lastViewedRoute) {
-      var viewed = grid.querySelector('[data-route="' + CSS.escape(lastViewedRoute) + '"]');
-      if (viewed) {
-        viewed.classList.add("is-viewed");
-        var top = viewed.querySelector(".rc-top");
-        if (top && !top.querySelector(".viewed-mark")) top.appendChild(el("span", "viewed-mark", "· 上次查看"));
-        var tl = viewed.querySelector(".rc-title");
-        if (tl) tl.setAttribute("aria-current", "true");
+    if (p.tab === "routes") {
+      var dirBox = $("dir-filters");
+      dirBox.innerHTML = "";
+      dirBox.appendChild(chip("全部方向", ROUTES.length, !p.dir, function () { setWikiParam("dir", ""); }));
+      DIRS.forEach(function (d) {
+        var n = ROUTES.filter(function (r) { return r.direction === d.id; }).length;
+        dirBox.appendChild(chip(d.name, n, p.dir === d.id, function () { setWikiParam("dir", p.dir === d.id ? "" : d.id); }));
+      });
+      var diffBox = $("diff-filters");
+      diffBox.innerHTML = "";
+      diffBox.appendChild(chip("全部难度", ROUTES.length, !p.diff, function () { setWikiParam("diff", ""); }));
+      DIFFS.forEach(function (d) {
+        var n = ROUTES.filter(function (r) { return r.difficulty === d.id; }).length;
+        diffBox.appendChild(chip(d.name, n, p.diff === d.id, function () { setWikiParam("diff", p.diff === d.id ? "" : d.id); }));
+      });
+      var list = filteredRoutes(p);
+      var tokens = tokenize(p.q);
+      var grid = $("route-grid");
+      grid.innerHTML = "";
+      list.forEach(function (r, i) { grid.appendChild(routeCard(r, i, tokens, opts.typing)); });
+      $("route-empty").hidden = list.length > 0;
+      grid.hidden = list.length === 0;
+      if (!list.length) renderRouteEmpty(p);
+      $("wiki-status").textContent = "共 " + list.length + " 条成员学习路线 · 界面演示数据";
+      if (lastViewedRoute) {
+        var viewed = grid.querySelector('[data-route="' + CSS.escape(lastViewedRoute) + '"]');
+        if (viewed) {
+          viewed.classList.add("is-viewed");
+          var top = viewed.querySelector(".rc-top");
+          if (top && !top.querySelector(".viewed-mark")) top.appendChild(el("span", "viewed-mark", "· 上次查看"));
+          var tl = viewed.querySelector(".rc-title");
+          if (tl) tl.setAttribute("aria-current", "true");
+        }
       }
+      return;
     }
+
+    if (p.tab === "sites") {
+      var kindBox = $("kind-filters");
+      kindBox.innerHTML = "";
+      var counts = { tool: resourcesByTab("sites").filter(function (r) { return resourceKind(r) === "tool"; }).length,
+                     site: resourcesByTab("sites").filter(function (r) { return resourceKind(r) === "site"; }).length };
+      kindBox.appendChild(chip("全部类型", counts.tool + counts.site, !p.kind, function () { setWikiParam("kind", ""); }));
+      kindBox.appendChild(chip("在线工具", counts.tool, p.kind === "tool", function () { setWikiParam("kind", p.kind === "tool" ? "" : "tool"); }));
+      kindBox.appendChild(chip("外部站点", counts.site, p.kind === "site", function () { setWikiParam("kind", p.kind === "site" ? "" : "site"); }));
+    }
+    renderResources(p.tab, p.kind);
+    $("wiki-status").textContent = resourcesByTab(p.tab).length + " 条" +
+      (p.tab === "sites" ? "工具与站点" : p.tab === "docs" ? "器件与手册" : "课业资料") + " · 界面演示数据";
+  }
+
+  function resourceKind(r) {
+    return r.kind === "member" ? "site" : (/^tools\//.test(r.url || "") ? "tool" : "site");
+  }
+  function resourceHaystack(r) {
+    return [r.title, r.summary, r.why || "", (r.tags || []).join(" "), r.source || "", r.categoryName || "",
+      r.kind === "member" ? authorOf(r.author).nickname : ""].join(" ").toLowerCase();
+  }
+  function matchTokens(text, tokens) {
+    return tokens.every(function (t) { return text.indexOf(t) !== -1; });
+  }
+
+  function renderGlobalSearch(p, opts) {
+    var tokens = tokenize(p.q);
+    var routeList = ROUTES.filter(function (r) { return matchTokens(routeHaystack(r), tokens); });
+    var docs = resourcesByTab("docs").filter(function (r) { return matchTokens(resourceHaystack(r), tokens); });
+    var sites = resourcesByTab("sites").filter(function (r) { return matchTokens(resourceHaystack(r), tokens); });
+    var heritage = resourcesByTab("heritage").filter(function (r) { return matchTokens(resourceHaystack(r), tokens); });
+    var box = $("global-results"), empty = $("global-empty");
+    box.innerHTML = "";
+    var groups = 0;
+    function group(title, count, build) {
+      if (!count) return;
+      groups++;
+      var g = el("section", "global-group");
+      var h = el("h2", "global-head", title + " ");
+      h.appendChild(el("span", "global-n", String(count)));
+      g.appendChild(h);
+      g.appendChild(build());
+      box.appendChild(g);
+    }
+    group("学习路线", routeList.length, function () {
+      var g = el("div", "route-grid");
+      routeList.forEach(function (r, i) { g.appendChild(routeCard(r, i, tokens, opts.typing)); });
+      return g;
+    });
+    group("器件与手册", docs.length, function () {
+      var g = el("div", "resource-list");
+      docs.forEach(function (r) { g.appendChild(resourceRow(r)); });
+      return g;
+    });
+    group("工具与站点", sites.length, function () {
+      var g = el("div", "tool-grid");
+      sites.forEach(function (r) { g.appendChild(toolCard(r)); });
+      return g;
+    });
+    group("课业传承", heritage.length, function () {
+      var g = el("div", "resource-list");
+      heritage.forEach(function (r) { g.appendChild(resourceRow(r)); });
+      return g;
+    });
+    empty.hidden = groups > 0;
+    box.hidden = groups === 0;
+    if (!groups) {
+      empty.innerHTML = "";
+      empty.appendChild(icon("search", 30));
+      empty.appendChild(el("h2", "", "没有找到匹配内容"));
+      empty.appendChild(el("p", "", "换个关键词，或清除搜索返回分类浏览。"));
+      var b = el("button", "btn btn-ghost btn-sm", "清除搜索");
+      b.type = "button";
+      b.addEventListener("click", function () { setWikiParam("q", ""); });
+      empty.appendChild(b);
+    }
+    $("wiki-status").textContent = "搜索「" + p.q + "」 · " +
+      (routeList.length + docs.length + sites.length + heritage.length) + " 条结果 · 分组显示";
   }
 
   function resourceNote(r) {
@@ -473,8 +534,9 @@
     return bits.join(" · ");
   }
 
-  function renderResources(tab) {
+  function renderResources(tab, kind) {
     var list = resourcesByTab(tab);
+    if (tab === "sites" && kind) list = list.filter(function (r) { return resourceKind(r) === kind; });
     var box = $("resource-list-" + tab);
     var empty = $("resource-empty-" + tab);
     box.innerHTML = "";
@@ -492,7 +554,27 @@
     }
     empty.hidden = true;
     box.hidden = false;
-    list.forEach(function (r) { box.appendChild(resourceRow(r)); });
+    list.forEach(function (r) {
+      box.appendChild(tab === "sites" ? toolCard(r) : resourceRow(r));
+    });
+  }
+
+  function toolCard(r) {
+    var card = el("a", "tool-card");
+    card.href = resourceHash(r.id);
+    card.dataset.resource = r.id;
+    var mark = el("span", "tool-mark");
+    mark.textContent = r.kind === "member" ? authorOf(r.author).initial || "站" : (r.title.charAt(0) || "工");
+    card.appendChild(mark);
+    var body = el("div", "tool-body");
+    body.appendChild(el("h3", "tool-name", r.title));
+    body.appendChild(el("p", "tool-desc", r.kind === "official" ? r.summary : (r.why || r.summary)));
+    var meta = el("span", "tool-meta");
+    meta.appendChild(el("span", "tool-type", resourceKind(r) === "tool" ? "在线工具" : (r.kind === "member" ? "外部站点 · 演示" : "外部站点")));
+    meta.appendChild(el("span", "tool-open", "查看详情"));
+    body.appendChild(meta);
+    card.appendChild(body);
+    return card;
   }
 
   function resourceRow(r) {
@@ -617,6 +699,11 @@
   function setWikiParam(key, val) {
     var r = parseHash(location.hash);
     r[key] = val;
+    if (key === "tab") {
+      r.q = "";
+      r.kind = "";
+      if (val !== "routes") { r.dir = ""; r.diff = ""; }
+    }
     var h = buildWikiHash(r);
     history.replaceState(null, "", h);
     lastWikiHash = h;
@@ -1983,7 +2070,7 @@
     setWikiParam("q", "");
     focusEl(wikiSearch);
   });
-  $("wiki-help").addEventListener("click", function () { openDialog("wiki-help"); });
+  
   $("wiki-tabs").addEventListener("keydown", function (ev) {
     if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft") return;
     ev.preventDefault();
