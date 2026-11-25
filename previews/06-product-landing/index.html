@@ -13,7 +13,7 @@
 <body>
   <a class="skip-link" href="#entries">跳到内容入口</a>
 
-  <!-- ══ 顶栏：品牌(首页) ｜ 全局导航 首页/社区探索/知识库/关于 ｜ 本页内容 + 进入社区 + 个人中心 ══ -->
+  <!-- ══ 顶栏：品牌(首页) ｜ 全局导航 首页/社区探索/知识库 ｜ 个人中心 ══ -->
   <header class="topbar" id="topbar">
     <div class="topbar-inner">
       <a class="brand" href="#top" aria-label="电创导航 · 回到顶部">
@@ -24,14 +24,8 @@
         <a href="#top" data-nav="home" class="is-active" aria-current="page">首页</a>
         <a href="../07-community-explore/index.html#/explore" data-nav="explore">社区探索</a>
         <a href="../08-knowledge-profiles/index.html#/wiki" data-nav="wiki">知识库</a>
-        <a href="#about" data-nav="about">关于</a>
       </nav>
       <div class="top-actions">
-        <div class="top-local" role="group" aria-label="本页内容">
-          <a href="#entries">内容入口</a>
-          <a href="#works">成员作品</a>
-        </div>
-        <a class="btn-console" id="community-link" href="../07-community-explore/index.html#/explore">进入社区</a>
         <div class="account-wrap">
           <button class="avatar-btn" id="account-btn" aria-haspopup="menu" aria-expanded="false" aria-label="个人中心" title="个人中心">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5"/></svg>
@@ -69,7 +63,7 @@
           <a class="btn btn-primary" id="hero-community" href="../07-community-explore/index.html#/explore">进入社区</a>
           <a class="btn btn-ghost" href="#works">查看成员作品</a>
         </div>
-        <p class="hero-note hero-in" style="--d:340ms">官方资料与成员分享，来源清晰标注 · 无需注册即可浏览下载</p>
+        
       </div>
 
       <div class="hero-visual hero-in" style="--d:420ms" aria-hidden="true">
@@ -123,9 +117,7 @@
     <!-- ══ 四个内容入口（链接到社区探索对应分类筛选） ══ -->
     <section class="section" id="entries" aria-labelledby="entries-title">
       <div class="section-head" data-reveal>
-        <p class="section-eyebrow">内容入口</p>
         <h2 id="entries-title">四类内容，各就各位</h2>
-        <p class="section-sub">首页只留四个常用入口；社区做交流，知识库沉淀资料：学习路线、器件手册、工具与站点、课业传承。</p>
       </div>
       <div class="entry-grid" data-reveal-group>
         <div data-reveal>
@@ -161,30 +153,14 @@
           </a>
         </div>
       </div>
-      <p class="section-note" data-reveal>社区收录成员项目与讨论；资料沉淀在知识库：<a href="../08-knowledge-profiles/index.html#/wiki?tab=docs">器件与手册</a> / <a href="../08-knowledge-profiles/index.html#/wiki?tab=sites">工具与站点</a> / <a href="../08-knowledge-profiles/index.html#/wiki?tab=heritage">课业传承</a>。本原型中成员内容为界面演示。</p>
-    </section>
+      </section>
 
     <!-- ══ 成员作品精选（最多 3 个，演示数据，链接到社区独立详情） ══ -->
     <section class="section" id="works" aria-labelledby="works-title">
       <div class="section-head" data-reveal>
-        <p class="section-eyebrow">成员作品</p>
         <h2 id="works-title">成员正在做什么</h2>
-        <p class="section-sub">社区联调演示条目，展示成员分享的呈现方式；正式作品将在社区发布与浏览。</p>
       </div>
       <div class="works-grid" data-reveal-group id="works-grid"><!-- landing.js 渲染 --></div>
-      <p class="section-note" data-reveal>官方资料沉淀在知识库：高数历年真题、DAP 调试器资料、引脚规划器工具等。<a href="../08-knowledge-profiles/index.html#/wiki">打开知识库<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></p>
-    </section>
-
-    <!-- ══ 关于 + CTA ══ -->
-    <section class="section section-about" id="about" aria-labelledby="about-title">
-      <div class="about-card" data-reveal>
-        <h2 id="about-title">一个协会，一个入口</h2>
-        <p>电创导航是大学生电子创新协会的静态入口站。官方资料来自协会仓库，成员分享来自社区；本原型中成员内容为界面演示，未连接后端。想补充资料，发给维护人或提交到仓库即可。</p>
-        <div class="about-cta">
-          <a class="btn btn-primary" href="../07-community-explore/index.html#/explore">进入社区</a>
-          <a class="btn btn-ghost" href="https://github.com/ww2186874-cyber/dianchuang-nav" target="_blank" rel="noopener">GitHub 仓库<span aria-hidden="true">↗</span></a>
-        </div>
-      </div>
     </section>
   </main>
 

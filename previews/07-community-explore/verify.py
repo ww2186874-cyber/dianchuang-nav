@@ -130,12 +130,11 @@ def run():
         nav = page.evaluate(
             "() => [...document.querySelectorAll('.topnav a')].map(a => ({t: a.textContent, h: a.getAttribute('href')}))"
         )
-        check("顶栏全局导航=首页/社区探索/知识库/关于（无来源过滤语义）",
-              [x["t"] for x in nav] == ["首页", "社区探索", "知识库", "关于"]
+        check("顶栏全局导航=首页/社区探索/知识库（无来源过滤语义）",
+              [x["t"] for x in nav] == ["首页", "社区探索", "知识库"]
               and nav[0]["h"] == "../06-product-landing/index.html"
               and nav[1]["h"] == "#/explore"
-              and nav[2]["h"] == "../08-knowledge-profiles/index.html#/wiki"
-              and nav[3]["h"] == "../06-product-landing/index.html#about", nav)
+              and nav[2]["h"] == "../08-knowledge-profiles/index.html#/wiki", nav)
         check("顶栏不含官方资料/成员分享来源语义", page.evaluate(
             "() => {const t = document.querySelector('.topnav').textContent;"
             " return !t.includes('官方资料') && !t.includes('成员分享');}"))
@@ -875,11 +874,10 @@ def run():
         attach(ext, "ext-nav")
         ext.goto(URL)
         ext.locator(".feed-item").first.wait_for()
-        ext.click('.topnav a[data-nav="about"]')
+        ext.click('.topnav a[data-nav="home"]')
         ext.wait_for_url(lambda u: "06-product-landing" in u)
-        ext.locator("#about").wait_for()
-        check("关于真实链接→06 关于区（#about）", ext.evaluate("() => location.hash") == "#about"
-              and ext.evaluate("() => !!document.getElementById('about')"))
+        ext.locator("#hero-title").wait_for()
+        check("首页真实链接→06 首屏", ext.evaluate("() => !!document.getElementById('hero-title')"))
         ext.go_back()
         ext.wait_for_url(lambda u: "07-community-explore" in u)
         ext.locator(".feed-item").first.wait_for()
@@ -937,9 +935,9 @@ def run():
         )
         check("reduced：列表/视图动画 none、平滑滚动 auto",
               ranim["item"] == "none" and ranim["view"] == "none" and ranim["sb"] == "auto", ranim)
-        check("reduced：顶栏四导航含知识库", rpage.evaluate(
+        check("reduced：顶栏三导航含知识库", rpage.evaluate(
             "() => [...document.querySelectorAll('.topnav a')].map(a => a.textContent).join(',')")
-            == "首页,社区探索,知识库,关于")
+            == "首页,社区探索,知识库")
         rpage.fill("#search-input", "STM32")
         rpage.wait_for_timeout(150)
         check("reduced：搜索功能不变（1 条）", feed_ids(rpage) == ["m-stm32-min-system"])

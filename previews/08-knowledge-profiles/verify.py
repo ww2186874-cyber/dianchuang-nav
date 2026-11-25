@@ -137,12 +137,11 @@ def run():
         nav = page.evaluate(
             "() => [...document.querySelectorAll('.topnav a')].map(a => ({t: a.textContent, h: a.getAttribute('href')}))"
         )
-        check("顶栏全局导航=首页/社区探索/知识库/关于（沿用 06/07）",
-              [x["t"] for x in nav] == ["首页", "社区探索", "知识库", "关于"]
+        check("顶栏全局导航=首页/社区探索/知识库（沿用 06/07）",
+              [x["t"] for x in nav] == ["首页", "社区探索", "知识库"]
               and nav[0]["h"] == "../06-product-landing/index.html"
               and nav[1]["h"] == "../07-community-explore/index.html#/explore"
-              and nav[2]["h"] == "#/wiki"
-              and nav[3]["h"] == "../06-product-landing/index.html#about", nav)
+              and nav[2]["h"] == "#/wiki", nav)
         check("知识库保持激活态", page.evaluate(
             "() => document.querySelector('.topnav a[data-nav=wiki]').classList.contains('is-active')"
             " && document.querySelector('.topnav a[data-nav=wiki]').getAttribute('aria-current') === 'page'"))
@@ -993,10 +992,6 @@ def run():
         ext.go_back()
         ext.wait_for_url(lambda u: "08-knowledge-profiles" in u)
         ext.locator(".route-card").first.wait_for()
-        ext.click('.topnav a[data-nav="about"]')
-        ext.wait_for_url(lambda u: "06-product-landing" in u)
-        ext.locator("#about").wait_for()
-        check("关于真实链接→06 关于区", ext.evaluate("() => !!document.getElementById('about')"))
         # 品牌 logo：真实回 06 首页，后退恢复 08 当前带筛选的路线视图（不重置本 section）
         ext.goto(URL + "#/wiki?dir=embedded&diff=beginner")
         ext.locator(".route-card").first.wait_for()

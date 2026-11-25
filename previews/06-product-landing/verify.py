@@ -114,26 +114,16 @@ def run():
             "() => [...document.querySelectorAll('.topnav a')].map(a => ({t: a.textContent, h: a.getAttribute('href'),"
             " n: a.dataset.nav, cur: a.getAttribute('aria-current'), act: a.classList.contains('is-active')}))"
         )
-        check("顶栏全局导航恰 4 项=首页/社区探索/知识库/关于（顺序统一）",
-              [n["t"] for n in nav] == ["首页", "社区探索", "知识库", "关于"], nav)
-        check("全局导航目的地=06/07#explore/08#wiki/06#about",
-              [n["h"] for n in nav] == ["#top", C07 + "#/explore", C08 + "#/wiki", "#about"], nav)
+        check("顶栏全局导航恰 3 项=首页/社区探索/知识库（顺序统一）",
+              [n["t"] for n in nav] == ["首页", "社区探索", "知识库"], nav)
+        check("全局导航目的地=06/07#explore/08#wiki",
+              [n["h"] for n in nav] == ["#top", C07 + "#/explore", C08 + "#/wiki"], nav)
         check("06 首页激活态（is-active + aria-current=page，其余不激活）",
               nav[0]["act"] and nav[0]["cur"] == "page"
               and all((not n["act"]) and not n["cur"] for n in nav[1:]), nav)
-        local = page.evaluate(
-            "() => ({items: [...document.querySelectorAll('.top-local a')].map(a => [a.textContent, a.getAttribute('href')]),"
-            " inNav: document.querySelectorAll('.topnav .top-local, .topnav a[href=\"#entries\"], .topnav a[href=\"#works\"]').length,"
-            " group: !!document.querySelector('.top-local[role=group]')})"
-        )
-        check("本页内容入口/成员作品是独立内容按钮组，不与全局 nav 混排",
-              local["items"] == [["内容入口", "#entries"], ["成员作品", "#works"]]
-              and local["inNav"] == 0 and local["group"], local)
-        top_btn = page.evaluate(
-            "() => ({t: document.getElementById('community-link').textContent,"
-            " h: document.getElementById('community-link').getAttribute('href')})"
-        )
-        check("顶栏主入口=进入社区→07 探索", top_btn["t"] == "进入社区" and top_btn["h"] == C07 + "#/explore", top_btn)
+        check("顶栏无关于/旧本页动作/黑色进入社区", page.evaluate(
+            "() => !document.querySelector('a[data-nav=about], .top-local, #community-link')"
+            " && !document.querySelector('.topnav').textContent.includes('关于')"))
         check("个人中心按钮存在", page.locator("#account-btn").count() == 1)
         check("首页无工作台密集列表（.result-card=0）", page.locator(".result-card").count() == 0)
         check("顶栏三列布局：主导航光学居中、动作右对齐", page.evaluate(
@@ -175,10 +165,12 @@ def run():
         check("1440：已认可布局不回归（首屏文本≈750、标题 64、入口区≈1056）",
               740 <= base_layout["inner"] <= 780 and abs(base_layout["title"] - 64) <= 1
               and 1040 <= base_layout["grid"] <= 1070, base_layout)
+        check("1440：首屏占满视口且下一 section 不露出", page.evaluate(
+            "() => document.querySelector('#entries').getBoundingClientRect().top >= innerHeight - 1"))
 
         # —— 滚动跃出（与第一轮一致，不改） ——
         r0 = revealed(page)
-        check("reveal 总数 12（头3+入口4+注2+卡3）", r0["total"] == 12, r0)
+        check("reveal 总数 9（头2+入口4+卡3）", r0["total"] == 9, r0)
         check("加载时首屏以下全部未跃出（IO 门控，非一载全现）", r0["done"] == 0, r0)
         check("成员作品卡 3 张（演示数据渲染）", page.locator(".work-card").count() == 3)
         check("作品卡均带成员分享·演示标识", page.evaluate(
@@ -219,8 +211,6 @@ def run():
         r2 = revealed(page)
         check("滑到作品区：3 卡跃出", page.evaluate(
             "() => [...document.querySelectorAll('.works-grid > [data-reveal]')].every(e => e.classList.contains('is-revealed'))"))
-        check("滑到作品区：关于区仍未跃出", page.evaluate(
-            "() => !document.querySelector('.about-card').classList.contains('is-revealed')"))
         check("跃出数量随滚动递增", r0["done"] < r1["done"] < r2["done"], {"r0": r0, "r1": r1, "r2": r2})
         stag2 = page.evaluate(
             "() => [...document.querySelectorAll('.works-grid > [data-reveal]')].map(e => getComputedStyle(e).transitionDelay)"
@@ -235,17 +225,17 @@ def run():
         page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
         page.wait_for_timeout(1000)
         r3 = revealed(page)
-        check("滑到底：12/12 全部跃出", r3["done"] == 12, r3)
+        check("滑到底：9/9 全部跃出", r3["done"] == 9, r3)
         page.evaluate("window.scrollTo(0, 0)")
         page.wait_for_timeout(400)
-        check("回顶后已跃出内容保持可见（一次性）", revealed(page)["done"] == 12)
+        check("回顶后已跃出内容保持可见（一次性）", revealed(page)["done"] == 9)
         no_overflow(page, "1440 滑到底")
 
         # —— 锚点平滑滚动（不改） ——
         check("html scroll-behavior=smooth", page.evaluate("() => getComputedStyle(document.documentElement).scrollBehavior") == "smooth")
-        page.click('.top-local a[href="#works"]')
+        page.evaluate("location.hash = '#works'")
         page.wait_for_timeout(900)
-        check("点击成员作品锚点：hash+滚动到位", page.evaluate("() => location.hash") == "#works"
+        check("锚点 #works 仍可用", page.evaluate("() => location.hash") == "#works"
               and page.evaluate("() => window.scrollY") > 800)
 
         # —— 键盘焦点可见（不改） ——
@@ -319,13 +309,6 @@ def run():
 
         # —— 全部入口真实可达：07 渲染 + 后退返回 06 ——
         page.evaluate("window.scrollTo(0, 0)")
-        page.click("#community-link")
-        page.wait_for_url(lambda u: "07-community-explore" in u)
-        page.locator(".feed-link").first.wait_for()
-        check("顶栏进入社区→07 探索 2 条", page.evaluate("() => location.hash") == "#/explore"
-              and page.locator(".feed-link").count() == 2, page.url)
-        back_to_06(page)
-
         page.click("#hero-community")
         page.wait_for_url(lambda u: "07-community-explore" in u)
         page.locator(".feed-link").first.wait_for()
@@ -380,21 +363,6 @@ def run():
         check("08 品牌 logo 真实链接 06 首页", st["logo"] == "../06-product-landing/index.html", st["logo"])
         back_to_06(page)
 
-        # 器件与手册 / 课业传承入口（首页注脚链接）→ 08 对应分类
-        for tab, n, label in [("docs", 1, "器件与手册"), ("heritage", 1, "课业传承")]:
-            scroll_to(page, "#entries")
-            page.click(f'#entries .section-note a[href$="tab={tab}"]')
-            page.wait_for_url(lambda u: "08-knowledge-profiles" in u)
-            page.locator(f"#resource-list-{tab} .site-row").first.wait_for()
-            st = page.evaluate(
-                "([t]) => ({hash: location.hash, n: document.querySelectorAll('#resource-list-' + t + ' .site-row').length,"
-                " tab: document.getElementById('wiki-tab-' + t).getAttribute('aria-selected'),"
-                " active: document.querySelector('.topnav a[data-nav=wiki]').classList.contains('is-active')})", [tab]
-            )
-            check(f"首页{label}注脚→08 tab={tab} {n} 项且知识库激活",
-                  st["hash"] == f"#/wiki?tab={tab}" and st["n"] == n and st["tab"] == "true" and st["active"], st)
-            back_to_06(page)
-
         for mid, title in [("m-stm32-min-system", "STM32 最小系统板"), ("m-esp32-driver", "ESP32 驱动")]:
             scroll_to(page, "#works")
             page.click(f'.work-card[href$="#/i/{mid}"]')
@@ -422,26 +390,6 @@ def run():
               st["hash"] == "#/u/c/route/m-starter-route" and st["title"] == "入门路线"
               and st["stages"] == 4 and st["active"] and st["cur"] == "page", st)
         check("08 冷加载路线：返回链接指向作者主页（不误导回知识库）", "联调测试C的主页" in st["back"], st["back"])
-        back_to_06(page)
-
-        scroll_to(page, "#works")
-        page.click('#works .section-note a[href$="/08-knowledge-profiles/index.html#/wiki"]')
-        page.wait_for_url(lambda u: "08-knowledge-profiles" in u)
-        page.locator(".route-card").first.wait_for()
-        st = page.evaluate(
-            "() => ({hash: location.hash, n: document.querySelectorAll('.route-card').length,"
-            " active: document.querySelector('.topnav a[data-nav=wiki]').classList.contains('is-active')})"
-        )
-        check("作品区注脚「打开知识库」→08 路线分类（官方资料沉淀在知识库）",
-              st["hash"] == "#/wiki" and st["n"] == 2 and st["active"], st)
-        back_to_06(page)
-
-        page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-        page.wait_for_timeout(700)
-        page.click(".about-cta .btn-primary")
-        page.wait_for_url(lambda u: "07-community-explore" in u)
-        page.locator(".feed-link").first.wait_for()
-        check("关于区进入社区→07 探索 2 条", page.locator(".feed-link").count() == 2)
         back_to_06(page)
 
         page.evaluate("window.scrollTo(0, 0)")
@@ -588,13 +536,12 @@ def run():
             )
             matrix_rows.append(row)
         check("导航矩阵：三原型全局导航标签/顺序完全一致",
-              all(r["labels"] == ["首页", "社区探索", "知识库", "关于"] for r in matrix_rows),
+              all(r["labels"] == ["首页", "社区探索", "知识库"] for r in matrix_rows),
               [r["labels"] for r in matrix_rows])
-        check("导航矩阵：四目的地 resolved URL 统一（06 / 07#explore / 08#wiki / 06#about）",
+        check("导航矩阵：三目的地 resolved URL 统一（06 / 07#explore / 08#wiki）",
               all(r["res"][0].split("#")[0].endswith("06-product-landing/index.html") for r in matrix_rows)
               and all(r["res"][1].endswith("07-community-explore/index.html#/explore") for r in matrix_rows)
-              and all(r["res"][2].endswith("08-knowledge-profiles/index.html#/wiki") for r in matrix_rows)
-              and all(r["res"][3].endswith("06-product-landing/index.html#about") for r in matrix_rows),
+              and all(r["res"][2].endswith("08-knowledge-profiles/index.html#/wiki") for r in matrix_rows),
               [r["res"] for r in matrix_rows])
         check("导航矩阵：激活态正确（06=首页；07 探索/详情=社区探索；07 工作台=工作台；08 三视图=知识库）",
               all(r["active"] == case[2] and r["cur"] == case[2] for r, case in zip(matrix_rows, matrix_cases))
@@ -604,8 +551,36 @@ def run():
               [r["brand"] for r in matrix_rows])
         mp.close()
 
-        check("GitHub 仓库链接真实（不点击）", page.evaluate(
-            "() => document.querySelector('.about-cta .btn-ghost').href") == "https://github.com/ww2186874-cyber/dianchuang-nav")
+        # —— 跨页顶栏 bounding boxes：1440 / 1920 / 2550，允许 1px 舍入 ——
+        def header_boxes(vw, vh):
+            bx = browser.new_context(viewport={"width": vw, "height": vh})
+            rows = []
+            for u in [URL, U07 + "#/explore", U08 + "#/wiki"]:
+                p = bx.new_page()
+                p.goto(u)
+                p.wait_for_timeout(500)
+                rows.append(p.evaluate(
+                    "() => {const r = e => {const b=e.getBoundingClientRect();"
+                    " return [b.left,b.top,b.width,b.height];};"
+                    " return {logo:r(document.querySelector('.brand')), nav:r(document.querySelector('.topnav')),"
+                    " home:r(document.querySelector('.topnav a[data-nav=home]')),"
+                    " explore:r(document.querySelector('.topnav a[data-nav=explore]')),"
+                    " wiki:r(document.querySelector('.topnav a[data-nav=wiki]')),"
+                    " account:r(document.querySelector('.top-actions .account-wrap'))};}"
+                ))
+                p.close()
+            bx.close()
+            return rows
+
+        for vw, vh in [(1440, 1000), (1920, 1080), (2550, 1307)]:
+            rows = header_boxes(vw, vh)
+            same = all(
+                all(abs(a - b) <= 1 for a, b in zip(rows[0][k], rows[i][k]))
+                for i in (1, 2) for k in rows[0]
+            )
+            check(f"{vw}：06/07/08 顶栏 logo/nav/账号 bounding boxes 不跳（≤1px）", same,
+                  rows)
+
         check("全程 0 真实下载", len(DOWNLOADS) == 0, DOWNLOADS)
         check("0 JS 错误（桌面全程含 07 导航）", len(ERRORS) == 0, ERRORS)
         ctx.close()
@@ -627,7 +602,7 @@ def run():
         )
         check("reduced：hero/浮动标签动画≈0（none）", ranim["hero"] == "none" and ranim["tag"] == "none", ranim)
         check("reduced：平滑滚动禁用（auto）", ranim["sb"] == "auto", ranim["sb"])
-        check("reduced：首屏以下无需滚动直接可见", all(o == 1 for o in ranim["rev"]) and len(ranim["rev"]) == 12, len(ranim["rev"]))
+        check("reduced：首屏以下无需滚动直接可见", all(o == 1 for o in ranim["rev"]) and len(ranim["rev"]) == 9, len(ranim["rev"]))
         rpage.click("#account-btn")
         rpage.click("#menu-auth")
         rpage.wait_for_timeout(120)
@@ -636,9 +611,9 @@ def run():
         rpage.keyboard.press("Escape")
         rpage.wait_for_timeout(120)
         check("reduced：Esc 归还焦点", rpage.evaluate("() => document.activeElement.id === 'account-btn'"))
-        rpage.click('.topnav a[href="#about"]')
+        rpage.evaluate("location.hash = '#works'")
         rpage.wait_for_timeout(300)
-        check("reduced：锚点仍可用", rpage.evaluate("() => location.hash") == "#about")
+        check("reduced：锚点仍可用", rpage.evaluate("() => location.hash") == "#works")
         rpage.click('.topnav a[href$="#/wiki"]')
         rpage.wait_for_url(lambda u: "08-knowledge-profiles" in u)
         rpage.locator(".route-card").first.wait_for()
@@ -671,6 +646,7 @@ def run():
                 " sw: document.documentElement.scrollWidth,"
                 " inner: inner.width, left: inner.left, right: innerWidth - inner.right,"
                 " vw: vis.width, gap: vis.top - inner.bottom, hh: hero.height,"
+                " nextTop: document.querySelector('#entries').getBoundingClientRect().top,"
                 " grid: grid.width, title: getComputedStyle(document.getElementById('hero-title')).fontSize,"
                 " sub: getComputedStyle(document.querySelector('.hero-sub')).fontSize,"
                 " section: getComputedStyle(document.querySelector('.section-head h2')).fontSize};}"
@@ -684,7 +660,8 @@ def run():
         check("1920：首屏文本/大视觉/入口区随宽屏放大（非窄条）",
               w1920["inner"] >= 1000 and w1920["vw"] >= 1080 and w1920["grid"] >= 1160
               and float(w1920["title"].rstrip("px")) >= 78
-              and float(w1920["sub"].rstrip("px")) >= 20, w1920)
+              and float(w1920["sub"].rstrip("px")) >= 20
+              and w1920["nextTop"] >= 1079, w1920)
 
         w2552 = wide_measure(2552, 1308)
         check("2552：CSS viewport=2552、DPR=1、无横向溢出（用户截图尺寸）",
@@ -695,8 +672,8 @@ def run():
               float(w2552["title"].rstrip("px")) >= 78
               and float(w2552["sub"].rstrip("px")) >= 20
               and float(w2552["section"].rstrip("px")) >= 42, w2552)
-        check("2552：首屏高度受控（100vh 上限 1080，避免超高视口空白）",
-              1000 <= w2552["hh"] <= 1120, w2552["hh"])
+        check("2552：首屏占满视口且下一 section 不露出", w2552["hh"] >= 1300
+              and w2552["nextTop"] >= 1307, w2552)
         wctx = browser.new_context(viewport={"width": 2552, "height": 1308})
         wpage = wctx.new_page()
         attach(wpage, "wide2552")
@@ -730,7 +707,6 @@ def run():
             sp.screenshot(path=str(HERE / "works.png"))
             sp.evaluate("window.scrollTo(0, document.body.scrollHeight)")
             sp.wait_for_timeout(1000)
-            sp.screenshot(path=str(HERE / "about.png"))
             sp.evaluate("window.scrollTo(0, 0)")
             sp.wait_for_timeout(500)
             sp.screenshot(path=str(HERE / "full.png"), full_page=True)

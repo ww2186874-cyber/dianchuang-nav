@@ -16,7 +16,7 @@
 
 ## 导航与身份
 
-- 全局导航顺序与 06/07 一致：首页 / 社区探索 / 知识库 / 关于；品牌与页脚 logo 都回 06 首页。
+- 全局导航顺序与 06/07 一致：首页 / 社区探索 / 知识库；品牌与页脚 logo 都回 06 首页。
 - 知识库、资料详情、成员主页、路线详情四个视图都归「知识库」section，顶栏「知识库」激活并带 `aria-current`。
 - 右上角头像菜单可切换演示身份（匿名 / 联调测试C / 联调测试A / 管理员，**默认匿名**）；
   身份只写入 localStorage 键 `dc-nav-demo-identity-v1`，06/07/08 共用，不保存真实资料或会话。
@@ -44,7 +44,7 @@
 ## 复跑实测
 
 ```
-python verify.py          # 198 项断言（1440 / 1920 / 2552 / reduced-motion，Playwright + 本机 Edge，file://）
+python verify.py          # 197 项断言（1440 / 1920 / 2552 / reduced-motion，Playwright + 本机 Edge，file://）
 python verify.py --shots  # 全部通过后重新生成 13 张交付截图
 ```
 
