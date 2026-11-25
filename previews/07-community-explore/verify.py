@@ -13,6 +13,8 @@
 器件手册、工具与站点、课业传承等静态资料与学习路线全部移入知识库；移除来源筛选与静态资料分类；
 旧官方/站点/课业/路线深链统一显示迁移说明并链到 08 #/k/<id> 或 #/u/<member>/route/<id>；
 成员详情/工作台/评论/身份/Esc/返回等既有行为保留。
+列表底部/页脚清理（2026-11-26）：删除列表末尾「想继续看资料？」说明小字与「浏览知识库」按钮、
+页脚右侧原型说明；末尾只保留「发布内容」入口（仍在原位，未移到顶栏）。
 四个上下文：1440×1000 桌面 / 1920×1080 过渡 / 2552×1308 实际验收 / 1440×1000 reduced-motion。
 不做手机测试（本轮仅桌面）。--shots 在全部断言通过后生成交付截图。
 结果写入 verify-results.json。只读写本目录（导航验证会真实打开 ../06、../08 原型并后退返回）。
@@ -220,10 +222,26 @@ def run():
             "() => [...document.querySelectorAll('.card-cover img')].every(i => i.complete && i.naturalWidth > 0)"))
         check("每条都是详情深链锚点", page.evaluate(
             "() => [...document.querySelectorAll('.feed-link')].every(a => a.getAttribute('href').startsWith('#/i/'))"))
-        check("列表末尾有知识库/发布引导（不编造内容）", page.evaluate(
+        check("列表末尾只保留「发布内容」（无知识库说明小字、无浏览知识库按钮）", page.evaluate(
             "() => {const n = document.getElementById('feed-next');"
-            " return !n.hidden && !!n.querySelector('a[href$=\"#/wiki\"]')"
-            " && !!document.getElementById('feed-publish');}"))
+            " return !n.hidden && n.textContent.replace(/\\s/g, '') === '发布内容'"
+            " && n.querySelectorAll('a').length === 0 && !n.querySelector('p');}"))
+        check("页脚只保留品牌/协会信息（右侧原型说明已删、无死链接）", page.evaluate(
+            "() => {const f = document.querySelector('.footer');"
+            " const links = [...f.querySelectorAll('a')];"
+            " return f.textContent.replace(/\\s/g, '') === '电创导航·大学生电子创新协会'"
+            " && !f.querySelector('.footer-note') && links.length === 1"
+            " && links[0].getAttribute('href') === '../06-product-landing/index.html';}"))
+        page.click("#feed-publish")
+        page.wait_for_timeout(250)
+        check("列表末尾「发布内容」可用：打开发布流程说明", page.evaluate(
+            "() => !document.getElementById('dialog-backdrop').hidden"
+            " && document.getElementById('dialog-title').textContent.indexOf('发布流程') === 0"))
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(200)
+        check("发布说明 Esc 关闭后焦点归还列表末尾按钮", page.evaluate(
+            "() => document.getElementById('dialog-backdrop').hidden"
+            " && document.activeElement.id === 'feed-publish'"))
 
         # —— 结构：居中单列开放内容流，无右辅栏、无三栏工作台 ——
         wrap = page.evaluate(
@@ -296,7 +314,7 @@ def run():
         page.fill("#search-input", "STM32")
         page.wait_for_timeout(120)
         check("搜索「STM32」→1 条成员板卡", feed_ids(page) == ["m-stm32-min-system"], feed_ids(page))
-        check("搜索时列表末尾引导隐藏", page.evaluate("() => document.getElementById('feed-next').hidden"))
+        check("搜索时列表末尾发布入口隐藏", page.evaluate("() => document.getElementById('feed-next').hidden"))
         check("命中高亮 mark 存在", page.locator(".feed-item mark").count() > 0)
         check("状态行含查询与计数", page.evaluate(
             "() => document.getElementById('search-status').textContent").startswith("找到 1 条与「STM32」"))
