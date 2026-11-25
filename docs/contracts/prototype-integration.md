@@ -3,14 +3,14 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档路径 | `docs/contracts/prototype-integration.md` |
-| 版本 | v1.0.1（2026-11-26；P1 已接入） |
+| 版本 | v1.0.2（2026-11-26；P1/P2/P4/P5 已接入） |
 | 文档 owner | 唯一社区集成子代理；后续变更同样只由该角色修改，并在第 9 节登记 |
 | 适用范围 | 把 `previews/06`、`07`、`08` 的**信息架构与视觉语言**接入已有真实实现的 `community/` 与 `supabase/` |
 | 不适用范围 | `community/` 之外的正式首页三件套 + `data/links.js`；`previews/**`；`tools/**`；`assets/**`；任何云资源创建/部署 |
 | 上位契约 | [`docs/contracts/member-community.md`](member-community.md)（v1.2.0）。本文只解决「原型 → 真实实现」的映射与排期，**不重新定义**表结构、枚举、RLS、端点与错误码 |
 | 编码约定 | UTF-8 无 BOM；LF；中文全角标点；路径含全角括号时命令一律加引号 |
 
-> **状态声明**：本文是计划与契约，不是完成声明。v1.0.0 只建立 Git 基线并写本文档；v1.0.1 起 **P1（公开成员主页）已真实接入**（证据见 §5 P1 与 §8.4）。除 P1 之外的其他阶段仍为计划：**未改 SQL、未改 Edge 函数、未做任何云端写操作、未 push**。文中「已实现」均指仓库内确实存在的代码；「未实现」均指仓库内确实不存在的代码。
+> **状态声明**：本文是计划与契约，不是完成声明。v1.0.0 只建立 Git 基线并写本文档；v1.0.1 起 **P1（公开成员主页）已接入**（§8.4）；v1.0.2 起 **P2/P4/P5 与整体换版已接入**（首页/探索/知识库/资料详情/详情/公开主页/成员中心统一外壳，§8.5）。仍未做的是 P3 的评论数聚合与后续 OSS：**未改 SQL、未改 Edge 函数、未做任何云端写操作、未 push**。文中「已实现」均指仓库内确实存在的代码；「未实现」均指仓库内确实不存在的代码。
 
 ---
 
@@ -85,20 +85,21 @@
 | 原型视图 | 应落在 | 目标路由 | 当前状态 | 数据来源 |
 | --- | --- | --- | --- | --- |
 | 06 产品首页（整屏首屏 + 四类入口 + 成员作品） | **根正式首页**，不进 `community/` | `index.html`（暂定） | 未开始；契约阶段 7 单独任务 | 导航类目来自 `data/links.js`；成员作品来自 community 公开列表 |
-| 06 → 07「进入社区」 | `community/` | `community/#/` 或 `#/explore` | `#/` 已存在；`#/explore` 待新增 | PostgREST `posts` |
-| 07 社区探索列表（推荐/最新、分类、搜索、换一批） | `community/` | `community/#/explore`（新增） | 待新增 | `posts`（published） |
-| 07 独立详情 `#/i/<id>` | `community/` | `community/#/p/<post_id>` | 已存在（视觉待接） | `posts` + `comments` |
-| 07 成员中心 `#/me?tab=content\|status\|admin` | `community/` | `#/me`、`#/status`、`#/admin`、`#/me/profile`（并列路由） | 已存在（分组与导航待接） | `posts`（本人）+ `profile_private`（本人）+ `admin-read` |
-| 07 发布内容（顶栏按钮 → 说明对话框） | `community/` | `#/me/new/<type>`、`#/me/edit/<id>` | 已存在（真实表单） | PostgREST 直写草稿 + 0014 RPC |
-| 08 成员公开主页 `#/u/<member>` | `community/` | `community/#/u/<user_id>` | 已存在（视觉待接） | `profiles` + `posts`(author) |
-| 08 成员主页 tabs（路线/作品/网站推荐/关于） | `community/` | 同上，作为前端内部分组 | 待前端实现 | 同上（路线=`route` 帖，网站推荐=`site` 帖） |
-| 08 学习路线详情 `#/u/<m>/route/<id>` | `community/` | `#/p/<post_id>`（`type=route`）或新增 `#/u/<id>/route/<post_id>` | 走 `#/p` 可用；独立路线页待定 | `posts.details`（`route`） |
-| 08 知识库左侧目录 + 资料详情 `#/wiki`、`#/k/<id>` | **官方资料仍在根 `data/links.js`**；成员路线/站点可在 `community/#/knowledge` 聚合 | 待定（见 §7.1） | 未开始 | 官方：`data/links.js`；成员：`posts` |
+| 06 → 07「进入社区」 | `community/` | `community/#/` | 已存在 | PostgREST `posts` |
+| 06 产品首页（hero + 入口 + 成员作品） | `community/` | `community/#/` | **已接入**（`renderHome`，真实 listPublished） | `posts`（published，板卡/驱动） |
+| 07 社区探索列表（推荐/最新、分类、搜索、换一批） | `community/` | `community/#/explore` | **已接入**（`renderExplore`，07 卡片流） | `posts`（published，board/driver） |
+| 07 独立详情 `#/i/<id>` | `community/` | `community/#/p/<post_id>` | 已存在；**排版已换版**（类型详情 + 真实评论） | `posts` + `comments` |
+| 07 成员中心 | `community/` | `#/me`（内容与草稿）、`#/status`（账号与权限）、`#/admin`（管理台，仅管理员）、`#/me/profile` | **已分栏**（深链不变） | `posts`（本人）+ `profile_private`（本人）+ `admin-read` |
+| 07 发布内容（顶栏按钮） | `community/` | `#/me/new/<type>`、`#/me/edit/<id>` | 已存在（真实表单，顶栏「发布内容」入口） | PostgREST 直写草稿 + 0014 RPC |
+| 08 成员公开主页 `#/u/<member>` | `community/` | `community/#/u/<user_id>` | **已接入**（P1，融入新版外壳） | `profiles` + `posts`(author) |
+| 08 学习路线详情 | `community/` | `#/p/<post_id>`（`type=route`） | 已可用（详情页通用排版） | `posts.details`（`route`） |
+| 08 知识库左侧目录 + 资料详情 `#/wiki`、`#/k/<id>` | `community/` | `community/#/wiki`、`#/k/<id>` | **已接入**（官方只读 `NAV_DATA`；成员路线/站点走 `#/p`） | 官方：根 `data/links.js`；成员：`posts` |
+| 旧浏览入口 `#/browse/<type>`、`#/featured` | `community/` | 规范化重定向到 `#/explore` | 已接入（`replaceState` 规范化，不保留第二套 UI） | —— |
 
 ### 2.2 关键边界
 
 1. **官方资料不搬家**：器件与手册、工具与站点、课业传承的数据权威仍是 `data/links.js`。社区精选（`posts.is_featured`）与成员分享**不得**回写 `data/links.js`；官方资料也**不得**被复制成社区帖子。
-2. **社区不读根数据文件（默认）**：默认不允许 `community/` 引用 `../data/links.js`，避免跨目录耦合并破坏 GitHub Pages 相对路径约定；若用户坚持把知识库整体放进 `community/`，必须显式批准该只读引用（§7.1）。
+2. **官方数据只读引用（已批准）**：知识库通过 `community/index.html` 的 `<script src="../data/links.js?v=N">` 只读加载 `window.NAV_DATA`，不复制快照、不回写；这是 §7.1 决策落地方式（用户要求知识库进社区）。
 3. **不把原型深层链接当生产链接**：原型的 `#/i/<demo-id>`、`#/u/a`、`#/k/jiben-gaoshu-y1` 是演示键；生产 id 是 UUID / `links.js` 的条目 id，二者不可互相替换使用。
 4. **发布入口**：原型顶栏「发布内容」是说明性对话框；真实实现是 `#/me/new/<type>` 表单页。接入时保留顶栏入口位置，但必须指向真实创作页；未获批/未登录时给明确状态说明，不伪造成功。
 5. **成员中心**：原型是单页三 tab；真实实现是并列路由（`#/me`、`#/status`、`#/admin`）。接入时可用前端 tab 壳包装这四条路由，但**不得**把管理员入口做成前端可切换的「演示身份」——管理员身份只能来自服务端 `app_metadata`。
@@ -185,45 +186,52 @@
 
 > 备选第一块（未采用）：直接把 `#/explore` 列表接真实数据。理由是它更接近 07 主体，但当时按 E-07 推断 dev 中没有已发布内容（E-07 只证明未调用真实发布业务），端到端验收可能退化成「只能验空态」，因此放到 P2。**P1 实测修正了该推断**：匿名可见的 approved 账号中已有真实已发布内容（详见 §8.4），P2 可直接用真实数据验收。
 
-### P2 · 社区探索列表与卡片
+### P2（已完成）· 社区探索列表与卡片 + 整体换版外壳
 
 | 项 | 内容 |
 | --- | --- |
+| 状态 | **已接入**（2026-11-26，commit `96f599d`）；`community` 资源 `?v=7` |
 | 目标 | 新增 `community/#/explore`：分类筛选、搜索、推荐/最新、换一批、卡片封面（代码/文字）、精选交错；列表顺序与滚动在详情往返后保持 |
-| 允许改动 | `community/assets/app.js`（新增 explore 路由与渲染、导航项）、`community/assets/community.css`、`community/index.html`（`?v`）、`community/tests/**`、`community/README.md` |
-| 依赖 | dev 已有匿名可见的真实 `published` 内容（P1 实测，见 §8.4），可直接验收列表与卡片；新增发布仍需用户登录。若采用评论数，先按 §3 第 6 项在契约 §12.3 登记 `comments(count)` 查询形状（**只改文档，不改 SQL**） |
-| 验收命令 | 同 P1 的静态检查与 stub 探针；真实浏览器：`#/explore` 空态、有内容时的筛选/搜索/换一批、点击进详情再返回（顺序/筛选/滚动不变）；`pending` 登录态下列表为空且有说明 |
-| 回退 | `git revert <P2 commit>` |
-| commit | 「社区探索列表接入真实数据与卡片封面」 |
+| 实际范围 | 整体换版外壳（首页/探索/知识库/详情/公开主页/成员中心统一顶栏）；`#/explore` 只列真实 published 的 `board`/`driver`（路线/站点归知识库，不重复、不造空分类）；卡片为 16:9 文字/代码封面（真实 `details` 字段，无图片、无原型 SVG、无伪造评论数）；推荐 seed 只在点击「换一批」时 +1 且仅存内存；详情返回保留筛选、顺序与滚动；旧 `#/browse`、`#/featured` 规范化重定向 |
+| 数据边界 | 只调 `Api.listPublished`（服务端 `status=eq.published` + RLS），前端不做任何权限补丁；无演示数据、无演示身份 |
+| 验收结果 | 静态 95/95；stub 85 项；匿名 E2E 31 项（首页/探索/知识库/资料详情/详情/公开主页/成员中心/旧链接），详见 §8.5 |
+| 未验证 | 登录态成员中心与写操作（stub 覆盖，真实账号待用户）、≤900px 移动端、>50 条分页 |
+| 允许改动 | `community/assets/app.js`（新版外壳与页面渲染）、`community/assets/community.css`、`community/index.html`（`?v` 与 `../data/links.js` 引用）、`community/tests/**`、`community/README.md` |
+| 依赖 | dev 已有匿名可见的真实 `published` 内容（实测板卡 1 + 驱动 1 + 路线 1 + 站点 1） |
+| 回退 | `git revert 96f599d` |
+| commit | 「整体换版：社区外壳、首页、探索与知识库」 |
 
-### P3 · 内容详情与评论视觉接入
+### P3（部分完成）· 内容详情与评论视觉接入
 
 | 项 | 内容 |
 | --- | --- |
 | 目标 | `#/p/<id>` 采用 07 详情结构（作者行、类型详情、平铺评论）；评论数按 §3 第 6 项查询，评论提交沿用 `comment-create`；管理员操作区沿用 `admin-moderate` |
+| 当前状态 | 排版与中文状态（已发布/草稿/已隐藏）已随整体换版落地；**评论数聚合（`comments(count)`）未做**，列表不显示评论数；评论提交/管理沿用既有能力（stub 覆盖，真实登录待验收） |
 | 允许改动 | `community/assets/app.js`（`renderPost`/`commentRow` 等）、`community/assets/community.css`、`community/index.html`、`community/tests/**` |
 | 依赖 | P2；真实评论需获批账号登录（密码由用户自行保管，本项目不保存） |
 | 验收命令 | 静态检查 + stub 探针；匿名读详情、`hidden`/草稿帖不可见；获批评论后平铺可见；`< >` 与超 2000 字被拒；管理 hide/feature 生效 |
 | 回退 | `git revert <P3 commit>` |
 | commit | 「社区内容详情与评论视觉接入」 |
 
-### P4 · 成员中心分组
+### P4（已完成）· 成员中心分组
 
 | 项 | 内容 |
 | --- | --- |
 | 目标 | 用前端 tab 壳把 `#/me`（内容）、`#/status`（账号与权限）、`#/admin`（管理台）组织成原型的信息架构；保留真实路由可直接深链 |
+| 当前状态 | **已接入**：`meTabs()` 在三条路由与「我的资料」统一呈现「内容与草稿 / 账号与权限 / 管理台（仅管理员）」，深链不变；权限仍由后端判定 |
 | 允许改动 | `community/assets/app.js`（导航与分组，不改任何 RPC 调用语义）、`community/assets/community.css`、`community/index.html`、`community/tests/**` |
 | 依赖 | P3；管理员与成员登录验收需要用户账号 |
 | 验收命令 | 静态检查 + stub 探针（管理页用 stub，不读真实凭据）；真实浏览器核对四条路由深链、无权限时 guard、审批后列表局部更新 |
 | 回退 | `git revert <P4 commit>` |
 | commit | 「成员中心按原型分组真实数据视图」 |
 
-### P5 · 知识库（取决于 §7.1 决策）
+### P5（已完成）· 知识库（官方资料只读引用）
 
 | 项 | 内容 |
 | --- | --- |
 | 目标 | 若用户决定官方资料留在根：社区只增加成员路线/站点聚合视图（`#/knowledge`），官方资料仍走 `data/links.js`。若决定整体进 `community/`：必须先批准只读引用方式与目录约定，再动手 |
 | 允许改动 | 仅在决策后确定；无论如何不改 `data/links.js` 内容 |
+| 当前状态 | **已接入**：`#/wiki` 目录式（学习路线成员 / 器件手册 / 工具与站点 / 课业传承）+ `#/k/<id>` 官方资料详情；官方资料只读 `window.NAV_DATA`，成员路线/站点走真实 `posts` 与 `#/p`；官方 `learning` 类目未在社区重复（留根站） |
 | 依赖 | §7.1 决策；学习路线富字段若要用，需先做 §3 第 11 项 |
 | 验收命令 | 静态检查 + stub 探针 + 真实浏览器 |
 | 回退 | `git revert <P5 commit>` |
@@ -333,6 +341,22 @@
 | 过程修正 | ① 首轮 E2E 的 1 条 401 经定位为上一轮 stub 探针遗留的假会话被刷新，改为导航前用 CDP 清站点存储后 4xx 归零（测试卫生，非产品代码）；② 不可用/错误态复用 `.loading` 容器导致卡片被挤窄，已在本块修复；③ 空态样式收紧到 `.member-works` 作用域，未影响其他页面 `.empty` |
 | 未验证 | `pending`/`rejected`/`disabled` 的本人视角（需真实账号登录，「本人自查」提示分支未在真实环境触发）；≤900px 的移动端设计（仅测 360 不溢出）；HTTPS/Pages 未部署；作品数超 20 的分页未做；`#/p` 详情视觉与评论属 P3 未动 |
 
+### 8.5 P2 整体换版轮（2026-11-26，commit `96f599d`）
+
+只记录可公开复现的实施证据，不含昵称、邮箱、姓名、学号、UUID、签名 URL 或密钥。
+
+| 项 | 结果 |
+| --- | --- |
+| 代码范围 | `community/assets/app.js`、`community/assets/community.css`、`community/index.html`、`community/tests/browser_stub_probe.mjs`、`community/tests/static_checks.py`（5 个文件，+1050/−205） |
+| 资源版本 | `community` 资源 `?v=7`（css / vendor / config / `../data/links.js` / api / app 六处同步），根正式页 `?v=27` 未动 |
+| 页面 | `#/` 首页、`#/explore` 探索、`#/wiki` 知识库、`#/k/<id>` 官方资料详情、`#/p/<id>` 详情、`#/u/<id>` 公开主页、`#/me`+`#/status`+`#/admin` 成员中心分栏、`#/me/new\|edit\|profile` 表单；旧 `#/browse`、`#/featured` 规范化重定向 |
+| 数据边界 | 社区内容只来自 `Api.listPublished`（published + RLS）；官方资料只读 `window.NAV_DATA`（`../data/links.js`）；无演示数据/演示身份/原型 SVG/图片/伪造评论数 |
+| 静态检查 | `python "community\tests\static_checks.py"` → **95/95 通过**，exit 0（新增 N1–N7：新版路由、真实类型边界、无演示引用、NAV_DATA 只读、顶栏收敛、旧入口重定向、封面无图无伪造计数） |
+| stub 探针 | `node "community\tests\browser_stub_probe.mjs"` → **85 项全过**，console 0、exception 0，exit 0（覆盖首页/探索/旧链接/详情返回/顶栏与头像菜单/知识库三类目录/官方资料页/2550 溢出） |
+| 匿名 E2E | **31 项全过**：首页作品卡 2 = API（板卡 1 + 驱动 1）；探索卡片 2 同源、chip 计数 1/1、路线与站点不混入；知识库路线 1 = API route、工具与站点 = 官方 2 + 成员 1、官方资料页外链可达；详情评论 1 = API；公开主页/成员中心正常；1440 与 2550 首页·探索·知识库无横向溢出；console/exception/4xx 全空 |
+| 验收环境 | 既有 `python -m http.server 8123 --bind 127.0.0.1` + headless Edge（CDP 9222），**未登录**；未使用 HTTPS/Pages（本轮未部署） |
+| 未验证 | 登录态成员中心三分栏与发布/编辑/撤回/评论/管理真实写操作（stub 覆盖，真实账号待用户）；≤900px 移动端设计；>50 条分页；P3 评论数聚合 |
+
 ---
 
 ## 9. 变更记录
@@ -340,6 +364,7 @@
 | 版本 | 日期 | 作者 | 变更 |
 | --- | --- | --- | --- |
 | v1.0.0 | 2026-11-26 | 唯一社区集成子代理 | 初版：建立真实实现现状事实、页面/路由映射、数据差异分类、推荐与浏览落地口径、P1–P6 分阶段计划（含允许路径/依赖/验收/回退/commit 边界）、视觉可变范围、未决事项与本轮自测记录 |
+| v1.0.2 | 2026-11-26 | 唯一社区集成子代理 | 整体换版落地：① §2.1 路由表更新为新版（首页/探索/知识库/资料详情/详情/公开主页/成员中心分栏 + 旧链接规范化）；② §2.2 官方数据改为「只读引用 `../data/links.js`」；③ P2 标为已接入并补实际范围/数据边界/验收/未验证，P3 标部分完成（评论数聚合未做），P4/P5 标已接入；④ 新增 §8.5 换版轮证据（commit `96f599d`、`?v=7`、静态 95/95、stub 85、匿名 E2E 31）；⑤ 版本号与状态声明同步。只记录公开可复现证据 |
 | v1.0.1 | 2026-11-26 | 唯一社区集成子代理 | 记录 P1 落地：§5 P1 标记为已接入并补状态/实际范围/验收结果/未验证；§8.1 标注为基线轮口径；新增 §8.4 P1 公开主页接入轮证据（commit `81f7ac0`、`?v=6`、静态 87/87、stub 69 项、匿名 E2E 18+5 项、未验证项）；按实测修正「dev 无已发布内容」的旧推断（§5 P2 依赖、§7.6、§1.1 与 §5 的 `?v` 版本号同步为 6）。只记录公开可复现证据，不含昵称/邮箱/姓名/学号/签名 URL/密钥 |
 
 后续变更规则：只有唯一社区集成子代理（或经 lead 明确指派的代理）可以修改本文；每次变更必须新增一行记录，并在改动处标注受影响章节。
