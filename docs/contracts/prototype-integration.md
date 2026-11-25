@@ -1,0 +1,324 @@
+# 电创导航 · 原型接入真实社区契约与计划
+
+| 项目 | 内容 |
+| --- | --- |
+| 文档路径 | `docs/contracts/prototype-integration.md` |
+| 版本 | v1.0.0（2026-11-26） |
+| 文档 owner | 唯一社区集成子代理；后续变更同样只由该角色修改，并在第 9 节登记 |
+| 适用范围 | 把 `previews/06`、`07`、`08` 的**信息架构与视觉语言**接入已有真实实现的 `community/` 与 `supabase/` |
+| 不适用范围 | `community/` 之外的正式首页三件套 + `data/links.js`；`previews/**`；`tools/**`；`assets/**`；任何云资源创建/部署 |
+| 上位契约 | [`docs/contracts/member-community.md`](member-community.md)（v1.2.0）。本文只解决「原型 → 真实实现」的映射与排期，**不重新定义**表结构、枚举、RLS、端点与错误码 |
+| 编码约定 | UTF-8 无 BOM；LF；中文全角标点；路径含全角括号时命令一律加引号 |
+
+> **状态声明**：本文是计划与契约，不是完成声明。本轮只建立 Git 基线并写本文档，**未改任何 UI、SQL、Edge 函数**，**未做任何云端写操作**，**未 push**。文中「已实现」均指仓库内确实存在的代码；「未实现」均指仓库内确实不存在的代码。
+
+---
+
+## 目录
+
+1. [现状事实：真实实现到哪一步](#1-现状事实真实实现到哪一步)
+2. [页面与路由映射](#2-页面与路由映射)
+3. [数据差异表](#3-数据差异表)
+4. [浏览与推荐逻辑的落地口径](#4-浏览与推荐逻辑的落地口径)
+5. [分阶段实施计划](#5-分阶段实施计划)
+6. [视觉可变范围与契约变更触发条件](#6-视觉可变范围与契约变更触发条件)
+7. [未决定事项与需要用户确认的内容](#7-未决定事项与需要用户确认的内容)
+8. [本轮自测记录与已知风险](#8-本轮自测记录与已知风险)
+9. [变更记录](#9-变更记录)
+
+---
+
+## 1. 现状事实：真实实现到哪一步
+
+### 1.1 已在仓库中的真实实现（可作为接入目标）
+
+| 层 | 事实 | 依据 |
+| --- | --- | --- |
+| 社区 SPA | `community/index.html` + `community/assets/community.css` + `community/assets/api.js` + `community/assets/app.js`，hash 路由，资源版本 `?v=5` | 文件存在 |
+| 公开配置 | `community/config.js` 仅含 Supabase Project URL 与 `sb_publishable_…` 公开 key（46 字符），无其他秘密 | 本次扫描 |
+| 第三方依赖 | `community/vendor/supabase-js-2.119.2.min.js` + MIT 许可 + `SHA256SUMS.txt`；不走 CDN、无 npm | vendor 文件 |
+| 数据库 | `supabase/migrations/0001–0014`：7 表 + RLS + 列权限 + 配额函数 + 0013 账号事务 RPC + 0014 内容工作流 RPC | 迁移文件 |
+| 内容工作流 | `0014` 提供 `post_mutation()`（publish/withdraw）、`post_update_published()`、`comment_create()`、`admin_moderate()`（hide/restore/feature/unfeature；post/comment） | `0014_content_workflows.sql` |
+| Edge 函数 | **7 个**：`account-apply`、`admin-review`、`admin-read`、`post-mutation`、`post-update-published`、`comment-create`、`admin-moderate` | `supabase/functions/*/index.ts` |
+| 审批链 | 注册 → `account-apply`（`pending`）→ 管理员 `admin-review`（approve/reject/disable/enable）；管理员身份只来自 `app_metadata.role` | 0001/0013/0010 |
+| 公开读 | PostgREST 显式列查询：`posts`（`status=eq.published`）、`comments`、`profiles`，均受 RLS 过滤 | `api.js` + 0010 |
+| 内容类型 | 仅 4 类：`board` / `driver` / `route` / `site`；`posts.details` 键受 `0014` 白名单校验 | 0004 + 0014 |
+| 内容状态 | 仅 `draft` / `published` / `hidden`；**没有**任何公开前审核状态 | 0004 |
+
+已由用户完成、本文只引用的既有证据：001/002/003/004 手工安装包在唯一 dev 项目执行成功（契约 E-01/E-03/E-04/E-07）；7 个 Edge 已部署且 `verify_jwt=true`；测试账号 A/C 获批（公开 `profiles.status=approved`）、B 被拒、D 保持 `pending`（E-05/E-06）。**真实发布、评论、编辑、管理业务从未被调用过**（E-07 原文），因此按现有证据推断当前 dev 中没有「已发布内容」——该推断未做真实计数，接入前应在真实浏览器里确认一次；它直接影响验收口径，见 §5。
+
+### 1.2 明确尚未实现（不得在计划里假设存在）
+
+| 缺项 | 影响 |
+| --- | --- |
+| 附件与 OSS 全链路（`upload-init`/`upload-complete`/`upload-cancel`/`attachment-download-url`/`cleanup-uploads`/`account-delete`） | 无封面图、无附件下载、无头像；`posts.details.cover_attachment_id` 只有契约字段，没有可用链路 |
+| `post-delete` | 删除草稿只能用 PostgREST 之外的路径——当前前端**没有**提供删除入口 |
+| `0015_cleanup_cron.sql` | 无限流计数清理（不影响本轮接入） |
+| `supabase/config.toml` | 仓库无法自证 `verify_jwt` 配置，部署状态只以控制台/Dashboard 为准 |
+| 评论数聚合 | 列表查询不返回评论数（详见 §3） |
+| 跨类型搜索、服务端排序/推荐 | 现有查询只有 `order=published_at.desc` + `range` 分页 |
+
+### 1.3 三个原型的定位（本轮不改动）
+
+| 原型 | 内容 | 与真实实现的关系 |
+| --- | --- | --- |
+| `previews/06-product-landing` | 产品官网式首页、四类内容入口、≤3 张成员作品卡 | 视觉与信息架构参考；数据全部为演示 |
+| `previews/07-community-explore` | 社区探索（推荐/最新、分类、搜索、换一批）、独立详情与评论、成员中心（内容/账号/管理台） | 与 `community/` 重叠最多，是主要接入来源 |
+| `previews/08-knowledge-profiles` | 知识库左侧目录 + 资料详情、成员公开主页、学习路线详情 | 成员主页与路线可接真实数据；官方资料来自 `data/links.js` 快照 |
+
+原型数据文件（`links-data.js`、`member-data.js`、`comments-data.js`、`routes-data.js`、`demo-media/*.svg`）是**演示快照**：`links-data.js` 是 `data/links.js` 的只读副本，其余为虚构演示数据。接入真实社区时**不得**把这些文件复制进 `community/` 当作生产数据。
+
+### 1.4 本轮硬边界
+
+- 根正式首页（`index.html` / `assets/style.css` / `assets/app.js`）与 `data/links.js` **本轮及社区阶段均不改**；首页入口是契约阶段 7 的单独任务。
+- `previews/**` 不改（06/07/08 已按用户确认暂时定稿）。
+- 社区与正式首页隔离：社区不得 import/改写根 `assets/style.css`、`assets/app.js`；品牌资产可用相对路径只读引用。
+- 社区需 HTTPS；正式首页继续支持 `file://`。两者不可混谈。
+- 任何阶段都不得声称「已上线/已验证」，除非有真实执行记录。
+
+---
+
+## 2. 页面与路由映射
+
+### 2.1 目标归属总表
+
+| 原型视图 | 应落在 | 目标路由 | 当前状态 | 数据来源 |
+| --- | --- | --- | --- | --- |
+| 06 产品首页（整屏首屏 + 四类入口 + 成员作品） | **根正式首页**，不进 `community/` | `index.html`（暂定） | 未开始；契约阶段 7 单独任务 | 导航类目来自 `data/links.js`；成员作品来自 community 公开列表 |
+| 06 → 07「进入社区」 | `community/` | `community/#/` 或 `#/explore` | `#/` 已存在；`#/explore` 待新增 | PostgREST `posts` |
+| 07 社区探索列表（推荐/最新、分类、搜索、换一批） | `community/` | `community/#/explore`（新增） | 待新增 | `posts`（published） |
+| 07 独立详情 `#/i/<id>` | `community/` | `community/#/p/<post_id>` | 已存在（视觉待接） | `posts` + `comments` |
+| 07 成员中心 `#/me?tab=content\|status\|admin` | `community/` | `#/me`、`#/status`、`#/admin`、`#/me/profile`（并列路由） | 已存在（分组与导航待接） | `posts`（本人）+ `profile_private`（本人）+ `admin-read` |
+| 07 发布内容（顶栏按钮 → 说明对话框） | `community/` | `#/me/new/<type>`、`#/me/edit/<id>` | 已存在（真实表单） | PostgREST 直写草稿 + 0014 RPC |
+| 08 成员公开主页 `#/u/<member>` | `community/` | `community/#/u/<user_id>` | 已存在（视觉待接） | `profiles` + `posts`(author) |
+| 08 成员主页 tabs（路线/作品/网站推荐/关于） | `community/` | 同上，作为前端内部分组 | 待前端实现 | 同上（路线=`route` 帖，网站推荐=`site` 帖） |
+| 08 学习路线详情 `#/u/<m>/route/<id>` | `community/` | `#/p/<post_id>`（`type=route`）或新增 `#/u/<id>/route/<post_id>` | 走 `#/p` 可用；独立路线页待定 | `posts.details`（`route`） |
+| 08 知识库左侧目录 + 资料详情 `#/wiki`、`#/k/<id>` | **官方资料仍在根 `data/links.js`**；成员路线/站点可在 `community/#/knowledge` 聚合 | 待定（见 §7.1） | 未开始 | 官方：`data/links.js`；成员：`posts` |
+
+### 2.2 关键边界
+
+1. **官方资料不搬家**：器件与手册、工具与站点、课业传承的数据权威仍是 `data/links.js`。社区精选（`posts.is_featured`）与成员分享**不得**回写 `data/links.js`；官方资料也**不得**被复制成社区帖子。
+2. **社区不读根数据文件（默认）**：默认不允许 `community/` 引用 `../data/links.js`，避免跨目录耦合并破坏 GitHub Pages 相对路径约定；若用户坚持把知识库整体放进 `community/`，必须显式批准该只读引用（§7.1）。
+3. **不把原型深层链接当生产链接**：原型的 `#/i/<demo-id>`、`#/u/a`、`#/k/jiben-gaoshu-y1` 是演示键；生产 id 是 UUID / `links.js` 的条目 id，二者不可互相替换使用。
+4. **发布入口**：原型顶栏「发布内容」是说明性对话框；真实实现是 `#/me/new/<type>` 表单页。接入时保留顶栏入口位置，但必须指向真实创作页；未获批/未登录时给明确状态说明，不伪造成功。
+5. **成员中心**：原型是单页三 tab；真实实现是并列路由（`#/me`、`#/status`、`#/admin`）。接入时可用前端 tab 壳包装这四条路由，但**不得**把管理员入口做成前端可切换的「演示身份」——管理员身份只能来自服务端 `app_metadata`。
+
+---
+
+## 3. 数据差异表
+
+分类口径：
+
+- 🟢 **纯前端可实现**：现有数据足够，只改 `community/` 前端。
+- 🟡 **已有 RPC/查询可接**：现有后端能支持，只需新增/调整前端查询（若改变查询形状，须在契约 §12.3 登记）。
+- 🔴 **需契约/迁移/OSS 后补**：要改契约、`0014` 白名单、迁移或等 OSS 落地，**本阶段不现场发明字段**。
+
+| # | 差异项 | 原型（06/07/08） | 真实实现 | 分类 | 处理方式 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 内容类型枚举 | 07/08 有「开发记录 `devlog`」「讨论 `discussion`」 | 仅 `board`/`driver`/`route`/`site`；`details` 键受 0014 白名单校验 | 🔴 | 不得新增枚举。建议砍掉或并入 `board`/`driver` 的展示分组；若确需新类型，先改契约 + `0004` CHECK + `0014` + `validate.ts` 并重新部署 |
+| 2 | 卡片图片封面 | `cover:{kind:"image",src:"demo-media/*.svg"}` | 无图片链路；`cover_attachment_id` 只有契约字段 | 🔴 | 等 OSS/附件阶段；当前头像与封面一律用占位 |
+| 3 | 卡片代码封面 | `cover:{kind:"code",lang,lines[]}` | 无对应字段 | 🟢 | 由 `type=driver` + `details.language` 推导，用等宽文本块渲染，不编造代码内容 |
+| 4 | 卡片文字封面 | `cover:{kind:"text",kicker,label,note}` | 无对应字段 | 🟢 | 由 `type` + `title` + `details.tags` 生成；不写死文案 |
+| 5 | 推荐 seed / 换一批 | 前端 FNV 哈希 seed，存 `sessionStorage`；「推荐/最新」切换 | 只有 `order=published_at.desc` | 🟢（有数据量上限） | 前端对已加载集合排序；数据量增大后需服务端支持（§7.5） |
+| 6 | 评论数 | 列表卡片显示「N 条评论」（来自演示 threads） | 列表不返回评论数；详情页单独统计 | 🟡 | 采用 `comments(count)` 嵌入（anon 已有 `comments` select 授权，RLS 只计可见行）；须在契约 §12.3 登记查询形状；**不建**聚合表/触发器 |
+| 7 | 精选标记 | 推荐流里精选与普通交替穿插 | `posts.is_featured` 存在；仅 `published` 可精选 | 🟢 | 前端排序实现；`featured` 是事后标记，不是审核 |
+| 8 | 类型在 07 的分布 | 07 只展示 `board`/`driver`/`devlog`/`discussion`；`route`/`site` 归 08 | 4 类都在同一张表 | 🟡 | 前端决定入口归属：`route` 归知识库视图，`site` 归网站推荐分组，`#/explore` 只列 `board`/`driver`（或全部并列，需用户确认） |
+| 9 | 草稿/已发布过滤 | 成员中心内分「内容/草稿」 | 公开查询 `status=eq.published`；本人查询含 `draft` | 🟡 | 公开面只用 `published`；本人面按 `author_id=eq.self` 读显式列，草稿仅在成员中心出现 |
+| 10 | 公开主页 tabs | 路线 / 作品 / 网站推荐 / 关于 | `#/u/<id>` 单页：昵称/简介/方向/主页/作品 | 🟢 | 前端在同一页面内分组渲染（`getPublicProfile` + `listPublished({authorId, type})`） |
+| 11 | 学习路线富字段 | `audience`/`positioning`/`authorNote`/`stages[{title,goal,materials[],done}]`/`related`/`direction` | 只接受 `difficulty`/`stages: string[]`/`weeks`/`prereq`/`resource_urls`/`tags` | 🔴 | 第一阶段只渲染白名单字段；富字段需契约 + `0014` + `validate.ts` 扩键并重新部署 |
+| 12 | 路线基础字段 | 同上基础部分 | 已支持 | 🟡 | 直接使用；`stages` 是文本列表，不是嵌套结构 |
+| 13 | 知识库官方资料（器件/手册、工具、课业） | `links-data.js` 快照 + 资料包下载行 | 仍是 `data/links.js`，根正式页负责 | —— | 不迁移、不复制。社区只做成员内容聚合（§7.1） |
+| 14 | 成员「网站推荐」 | 原型个人主页展示作者分享的好站 | `posts.type='site'`（`site_name`/`site_url`/`why`） | 🟡 | 用 `listPublished({authorId, type:"site"})`；`why` 作推荐理由 |
+| 15 | 演示身份 | `localStorage` 键 `dc-nav-demo-identity-v1`（匿名/成员/管理员） | 真实 Supabase Auth 会话 | 🔴 | 生产页面**不得**出现演示身份切换；身份只能来自会话，管理员只看 `app_metadata.role` |
+| 16 | 评论挂在官方资料上 | 演示数据里给 `jiben-gaoshu-y1` 挂了评论线程 | `comments.post_id` 只能指向 `posts` | 🔴 | 官方资料不支持评论；接入后明确不提供该入口，不伪造 |
+| 17 | 演示封面资源 | `demo-media/*.svg`（本地演示图） | 无 | —— | 不得进入 `community/`；真实封面等 OSS（第 2 项） |
+| 18 | 日期/大小/来源 | 原型显示「演示」占位，不编造 | `published_at` 真实；大小/来源属于 `links.js` 官方资料 | 🟢 | 列表与详情只显示真实 `published_at`；无值时不显示 |
+| 19 | 搜索与高亮 | 07 单页多词 AND + 标题加权 + 高亮；08 跨四类全局搜索 | 按类型 `ilike(title)` + `details->tags` 包含；无跨类型搜索 | 🟢/🟡 | 本地过滤 + 高亮可纯前端做（对已加载集合）；跨类型搜索需多次分类型查询，属 🟡 |
+| 20 | 头像 | 原型用首字母圆形占位 | `avatar_attachment_id` 存在但无上传/下载链路 | 🔴 | 继续用首字母占位；等 OSS |
+
+### 3.1 不得现场发明的东西
+
+以下字段在原型/任务口头描述里出现过，但**后端明确不接受**，加入会被 `VALIDATION_FAILED`：`version`、`test_status`、`chip`、`env`、`refs`（见 `community/README.md` §5b）。要新增必须先改契约 + `0014` + `validate.ts` 并重新部署。
+
+---
+
+## 4. 浏览与推荐逻辑的落地口径
+
+原型已有的交互语义在真实数据下必须原样保留，具体规则：
+
+1. **只有用户点击「换一批」才变**：seed 存在会话级存储（原型键 `dc-nav-discover-seed-v1`），每次点击 `seed + 1` 后重排；刷新页面或从详情返回**不得**自动重排，也不得用 `Math.random()` 每次渲染随机。
+2. **从详情返回保留顺序、筛选与滚动**：列表 hash 就是状态（`cat`/`view`/`q`），列表顺序由 `(seed, id)` 决定而非服务器返回顺序，因此返回时重新计算即可复现；滚动位置按来源 hash 记录并恢复（原型用 `history.scrollRestoration="manual"` + 快照表，接入时保留该做法）。若改为服务端分页，必须同时固化「同一 seed 的分页顺序」，否则返回会跳动。
+3. **真实数据下 `hidden`/`disabled` 内容一律不可出现**：由 RLS 保证——`posts_select_published` 要求 `status='published'` 且作者 `status='approved'` 且 `can_read_public_content()`；`hidden` 帖只对作者本人可见（`posts_select_own`）。前端**不得**为了「展示完整」放宽或绕过查询，也不得缓存他人隐藏内容。
+4. **推荐不等于审核**：`is_featured` 只是事后推荐标记；列表可以「精选优先」，但不得引入 `pending`/审核中状态，也不得表现为「发布前需通过推荐」。
+5. **空态是真实结果**：没有已发布内容时，`#/explore` 必须显示空态引导，不得用演示数据填充、不得显示「演示」以外的伪造内容。
+6. **未获批账号**：`pending`/`rejected` 登录态读公开列表应为空（RLS 语义），页面对此要给明确说明，不得把它渲染成「加载失败」。
+
+---
+
+## 5. 分阶段实施计划
+
+通用规则（每阶段都适用）：
+
+- 每阶段只动「允许改动」列出的路径；`supabase/**`、`previews/**`、`data/links.js`、根三件套、`assets/**`、`tools/**` 默认禁止。
+- 每阶段一个中文小 commit，提交前跑该阶段验收命令；失败不提交。
+- 改 `community/assets/*` 或 `community/index.html` 时，`?v=5` 必须**五处同步**升到同一新值（css、vendor、config、api、app），并同步改 `community/tests/static_checks.py` 中硬编码 `?v=5` 的 B13/K12 两条断言（根正式 `?v=27` 不动）。
+- 回退点统一是「`git revert` 该阶段单个 commit」；不额外保留目录/zip 备份。
+- 原型截图与 `previews/*/verify.py` 断言**不迁移**到 `community/`，它们是原型自测口径。
+
+### P1（推荐的第一实现块）· 公开成员主页接入真实数据
+
+| 项 | 内容 |
+| --- | --- |
+| 目标 | 把 `community/#/u/<user_id>` 从「纯文本行」升级为 07/08 的公开主页结构：头部（首字母头像占位 + 昵称 + 方向）、简介、公开作品主页链接、公开作品列表；**不含 tabs** |
+| 为什么选它 | ① 数据与权限 100% 落在**现有**查询内（`getPublicProfile` + `listPublished({authorId})`），不需要迁移、RPC、OSS 或新 Edge；② 匿名即可端到端验证（A/C 已获批），不依赖任何未保留的测试密码；③ 它是 06/07/08 三处共同的落点链接目标，先修它能让后续页面都有正确归属；④ 体量小，能一次性检验「前端改动 → 静态检查 → 真实浏览器」整条工作流 |
+| 允许改动 | `community/assets/app.js`（仅 `renderUser` 及新增的渲染辅助函数）；`community/assets/community.css`（新增 class，不改已有 `:root` 变量语义）；`community/index.html`（仅 `?v` 与必要的静态说明）；`community/tests/static_checks.py`（版本断言同步 + 新增「公开主页无私密字段」断言）；`community/tests/browser_stub_probe.mjs`（新增主页用例）；`community/README.md`（§2 路由与 §5 自测数字同步） |
+| 禁止改动 | `supabase/**`、`previews/**`、`data/links.js`、`index.html`、`assets/**`、`tools/**`、`docs/contracts/member-community.md` |
+| 依赖 | 无后端依赖。验收需要用户提供/确认 **1 个 approved 账号的公开 `user_id`**（或用户自己打开对应链接）；不需要密码、不需要真实姓名或学号 |
+| 验收命令 | `python "community\tests\static_checks.py"`（全过，断言总数随新增项增加）；`node "community\tests\browser_stub_probe.mjs"`（需先起 `python -m http.server 8123 --bind 127.0.0.1` 与 Edge CDP 9222，见 `community/README.md` §5）；真实浏览器匿名打开 `http://127.0.0.1:8123/community/#/u/<user_id>` |
+| 人工核对 | 1440 与 360 无横向溢出；昵称/方向/简介/主页链接/作品列表来自真实数据；**不出现**真名、学号、邮箱、申请备注、联系方式；不存在的 id 走空态；`prefers-reduced-motion` 下动效降级、焦点可见 |
+| 回退 | `git revert <P1 commit>` |
+| commit | 「社区公开成员主页接入真实数据」 |
+
+> 备选第一块（未采用）：直接把 `#/explore` 列表接真实数据。理由是它更接近 07 主体，但按现有证据推断 dev 中没有已发布内容（E-07 只证明未调用真实发布业务，未做内容计数），端到端验收会退化成「只能验空态」，因此放到 P2，等 P1 打通工作流且至少有一条真实发布后再做。
+
+### P2 · 社区探索列表与卡片
+
+| 项 | 内容 |
+| --- | --- |
+| 目标 | 新增 `community/#/explore`：分类筛选、搜索、推荐/最新、换一批、卡片封面（代码/文字）、精选交错；列表顺序与滚动在详情往返后保持 |
+| 允许改动 | `community/assets/app.js`（新增 explore 路由与渲染、导航项）、`community/assets/community.css`、`community/index.html`（`?v`）、`community/tests/**`、`community/README.md` |
+| 依赖 | 至少 1 条真实 `published` 帖子（由用户登录后发布，或接受只用 stub + 空态验收）；若采用评论数，先按 §3 第 6 项在契约 §12.3 登记 `comments(count)` 查询形状（**只改文档，不改 SQL**） |
+| 验收命令 | 同 P1 的静态检查与 stub 探针；真实浏览器：`#/explore` 空态、有内容时的筛选/搜索/换一批、点击进详情再返回（顺序/筛选/滚动不变）；`pending` 登录态下列表为空且有说明 |
+| 回退 | `git revert <P2 commit>` |
+| commit | 「社区探索列表接入真实数据与卡片封面」 |
+
+### P3 · 内容详情与评论视觉接入
+
+| 项 | 内容 |
+| --- | --- |
+| 目标 | `#/p/<id>` 采用 07 详情结构（作者行、类型详情、平铺评论）；评论数按 §3 第 6 项查询，评论提交沿用 `comment-create`；管理员操作区沿用 `admin-moderate` |
+| 允许改动 | `community/assets/app.js`（`renderPost`/`commentRow` 等）、`community/assets/community.css`、`community/index.html`、`community/tests/**` |
+| 依赖 | P2；真实评论需获批账号登录（密码由用户自行保管，本项目不保存） |
+| 验收命令 | 静态检查 + stub 探针；匿名读详情、`hidden`/草稿帖不可见；获批评论后平铺可见；`< >` 与超 2000 字被拒；管理 hide/feature 生效 |
+| 回退 | `git revert <P3 commit>` |
+| commit | 「社区内容详情与评论视觉接入」 |
+
+### P4 · 成员中心分组
+
+| 项 | 内容 |
+| --- | --- |
+| 目标 | 用前端 tab 壳把 `#/me`（内容）、`#/status`（账号与权限）、`#/admin`（管理台）组织成原型的信息架构；保留真实路由可直接深链 |
+| 允许改动 | `community/assets/app.js`（导航与分组，不改任何 RPC 调用语义）、`community/assets/community.css`、`community/index.html`、`community/tests/**` |
+| 依赖 | P3；管理员与成员登录验收需要用户账号 |
+| 验收命令 | 静态检查 + stub 探针（管理页用 stub，不读真实凭据）；真实浏览器核对四条路由深链、无权限时 guard、审批后列表局部更新 |
+| 回退 | `git revert <P4 commit>` |
+| commit | 「成员中心按原型分组真实数据视图」 |
+
+### P5 · 知识库（取决于 §7.1 决策）
+
+| 项 | 内容 |
+| --- | --- |
+| 目标 | 若用户决定官方资料留在根：社区只增加成员路线/站点聚合视图（`#/knowledge`），官方资料仍走 `data/links.js`。若决定整体进 `community/`：必须先批准只读引用方式与目录约定，再动手 |
+| 允许改动 | 仅在决策后确定；无论如何不改 `data/links.js` 内容 |
+| 依赖 | §7.1 决策；学习路线富字段若要用，需先做 §3 第 11 项 |
+| 验收命令 | 静态检查 + stub 探针 + 真实浏览器 |
+| 回退 | `git revert <P5 commit>` |
+| commit | 「社区知识库目录接入（官方资料仍来自 data/links.js）」 |
+
+### P6 · 产品首页接入（正式首页，单独任务）
+
+| 项 | 内容 |
+| --- | --- |
+| 目标 | 按契约阶段 7：给根正式首页加入口，`?v=27` 三处同步加一，完整回归 `file://`、1440/360/2550、Esc 分层、键盘、`reduced-motion` |
+| 允许改动 | `index.html`、`assets/style.css`、`assets/app.js`（仅入口相关） |
+| 依赖 | P1–P5 完成且用户人工验收通过；**用户明确批准** |
+| 回退 | `git revert` 该次提交（入口是唯一改动点） |
+| commit | 「正式首页接入社区入口」（阶段 7 单独任务） |
+
+---
+
+## 6. 视觉可变范围与契约变更触发条件
+
+### 6.1 后端接入后仍可继续调整（不需要改契约）
+
+- 布局、栅格、间距、字号层级、色板在社区 `:root` 内的取值；
+- 卡片比例、代码/文字封面的排版与配色、标签样式、空态插图与文案；
+- 动效、错峰入场、hover/focus 细节、`prefers-reduced-motion` 降级方式；
+- 顶栏/页脚结构、导航项文案（不得引入未实现能力的承诺）；
+- ≤900px 的移动端断点（目前原型未设计，接入后可重新设计）；
+- tab 壳与路由的对应方式（只要深链可用）。
+
+### 6.2 只有接口/数据变更才需要改契约或 SQL
+
+| 需求 | 需要动作 |
+| --- | --- |
+| 新增内容类型（`devlog`/`discussion` 等） | 契约枚举 + `0004` CHECK + `0014` 白名单 + `validate.ts` + 重新部署 + 迁移安装记录 |
+| `details` 新增键（路线富字段、`version` 等） | 同上（`0014` + `validate.ts` + 契约 §7.7） |
+| 图片封面 / 头像 / 附件下载 | OSS 链路 + 上传/下载/清理函数（契约 §5.2 B）+ CSP 补 OSS 源 + 契约 §11/§14 |
+| 评论数聚合 | 契约 §12.3 登记查询形状（不改 SQL）；若要服务端缓存/视图，才需要迁移 |
+| 服务端排序 / 推荐 / 分页稳定性 | 契约 §12.3 + 可能的视图或 RPC；不得在前端擅自假设顺序 |
+| 官方资料进社区 | 需用户批准只读引用或复制策略，且不得回写 `data/links.js` |
+| 管理员可见内容 | 只能经 `admin-read`（白名单字段 + `no-store`），不得直查表 |
+
+### 6.3 明确不把当前截图当规格
+
+06/07/08 的截图与 `verify.py` 断言记录的是**原型**的视觉与交互定稿，不是生产规格。接入真实数据后，凡与数据可得性冲突的视觉（如无图封面、无评论的官方资料、无法支撑的富字段）以本文 §3 分类为准调整，并在对应 commit 说明里写清「因何调整」，不需要回到原型改图。
+
+---
+
+## 7. 未决定事项与需要用户确认的内容
+
+| # | 事项 | 现状 | 需要谁决定 | 代价/影响 |
+| --- | --- | --- | --- | --- |
+| 7.1 | 知识库（`#/wiki` + `#/k/<id>`）落哪里 | 官方资料权威在根 `data/links.js`；`community/` 默认不读它 | 用户 | 若进 `community/` 需批准只读引用 `../data/links.js`（破坏目录隔离但省维护）；若留在根，则社区只做成员路线/站点聚合，官方资料视图仍需另做 |
+| 7.2 | 是否新增 `devlog`/`discussion` 类型 | 后端只有 4 类 | 用户 | 一旦新增需改契约 + 迁移 + `0014` + 重新部署，属高风险改动 |
+| 7.3 | 附件/OSS 排期（封面图、头像、下载） | 未实现 | 用户 | 需 OSS 桶、RAM、预算、CSP 变更；本轮不购买、不部署 |
+| 7.4 | 是否采用 `comments(count)` 评论数 | 未使用 | 用户（低成本） | 只改前端查询 + 契约 §12.3 登记；不影响表结构 |
+| 7.5 | 「推荐」数据量增大后的服务端支持 | 前端 seed 排序 | 用户（可延后） | 内容少时无需处理；超过单页上限才需要方案 |
+| 7.6 | 验收数据 | 据现有证据推断 dev 无已发布内容（未做真实计数）；测试密码未保留 | 用户 | 需提供 1–2 个 approved 公开 `user_id`，并在 P2 前至少发布 1 条真实内容；成员流程验收需用户自己登录 |
+| 7.7 | 云资源 | 唯一 dev 项目已存在 | 用户 | 本轮不需要新建项目或桶；任何购买/部署须用户明确批准 |
+| 7.8 | 正式首页入口时机 | 契约阶段 7 | 用户 | 需社区验收通过 + 完整首页回归 + `?v` 升版 |
+| 7.9 | 06/07/08 原型去留 | 用户已确认暂时定稿 | 用户 | 本轮不动；真实页面稳定后再决定是否归档 |
+| 7.10 | 仓库换行策略（`core.autocrlf=true`，无 `.gitattributes`） | 见 §8.3 | 用户 | 新克隆可能把 LF 转 CRLF，导致 vendor 哈希断言失败；修它要改仓库根配置（本轮未授权） |
+
+---
+
+## 8. 本轮自测记录与已知风险
+
+### 8.1 实际执行的命令与结果（2026-11-26）
+
+| 命令 | 结果 |
+| --- | --- |
+| `python "community\tests\static_checks.py"` | 合计 81 项、通过 81、失败 0，退出码 0 |
+| `python "supabase\functions\tests\static_checks.py"` | PASS（15 个生产 TS 文件 + 0013/003/manual + tests），退出码 0 |
+| `python "supabase\manual\edge\static_checks.py"` | 7 个单文件 bundle 与生产源一致，静态检查通过，退出码 0 |
+| `node --experimental-strip-types "supabase\functions\tests\run_pure_cases.ts"` | PASS（策略/校验/错误码/CORS 纯用例），退出码 0 |
+| `node "supabase\manual\edge\node_load_check.mjs"` | 7 个 bundle 可加载且 CORS 预检通过，退出码 0 |
+| vendor 校验 | `SHA256SUMS.txt` 两条与本地文件一致（本次修正了许可哈希少一位的问题）；许可为完整 MIT 文本，21 行 1065 字节 |
+
+**未执行**（不要当成已通过）：`community/tests/browser_stub_probe.mjs` 与其余浏览器探针（需要本机 Edge CDP 9222 与 `127.0.0.1:8123` 静态服务）；`previews/*/verify.py`（本轮未改原型）；任何真实云端业务调用；`supabase/tests/002` 的数据库行为测试（本机无 PostgreSQL）。
+
+### 8.2 敏感信息检查结论（不列具体值）
+
+- 基线 commit 纳入的 72 个文件经模式扫描：无 `service_role` 实值、无私钥、无 JWT 字面量、无阿里云 AccessKey、无签名 URL、无数据库连接串/密码、无真实邮箱/姓名/学号。
+- `community/config.js` 只含 Supabase Project URL 与 `sb_publishable_…` 公开 key（46 字符），符合契约 D8/§5.3；报告与文档不复述其值。
+- 测试数据中的占位（`stub@example.com`、`13800000000`、全零 UUID）已确认是示例值，不是真实个人资料。
+- `supabase/manual/002_bootstrap_first_admin.sql` 已是占位符模板（`REPLACE_WITH_ADMIN_*`），**无需替换真实值**。
+
+### 8.3 已知风险
+
+1. **换行策略**：系统级 `core.autocrlf=true`，仓库无 `.gitattributes`。索引与工作区当前都是 LF，但新克隆会把文本转成 CRLF，届时 `community/vendor/supabase-js-*.min.js` 的字节数变化会让 `static_checks.py` 的 F1 哈希断言失败（许可哈希同理）。建议单独任务加 `.gitattributes`（`* text=auto eol=lf`）或把 `core.autocrlf` 设为 false；本轮不改仓库根配置。
+2. **部署不可复现**：仓库没有 `supabase/config.toml`，`verify_jwt` 只在控制台配置；7 个函数的部署状态无法由仓库自证。
+3. **能力缺口**：附件/OSS、`post-delete`、`0015` 清理、`account-delete` 等尚未实现，原型里「附件后续开放」的说明必须继续保留，不得提前暗示可用。
+4. **真实业务仍未验收**：E-07 只证明 SQL/目录/部署/CORS；发布、评论、编辑、管理从未真实调用，P2 起的验收都要以真实调用为准。
+5. **契约文档 `member-community.md` 阶段 3（§17）规划了 16 个函数**，实际只有 7 个；引用函数清单时以本文 §1.1 为准。
+
+---
+
+## 9. 变更记录
+
+| 版本 | 日期 | 作者 | 变更 |
+| --- | --- | --- | --- |
+| v1.0.0 | 2026-11-26 | 唯一社区集成子代理 | 初版：建立真实实现现状事实、页面/路由映射、数据差异分类、推荐与浏览落地口径、P1–P6 分阶段计划（含允许路径/依赖/验收/回退/commit 边界）、视觉可变范围、未决事项与本轮自测记录 |
+
+后续变更规则：只有唯一社区集成子代理（或经 lead 明确指派的代理）可以修改本文；每次变更必须新增一行记录，并在改动处标注受影响章节。
