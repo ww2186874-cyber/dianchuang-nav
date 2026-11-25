@@ -332,7 +332,7 @@
   // ── 公开读 / 成员写 / 评论 / 管理（v1.2.0 内容切片） ──
   // 全部显式列；posts→profiles 仅一条 FK（author_id），无需 hint；
   // 不嵌入 attachments（本阶段无 OSS），避免双向 FK 歧义与 N+1。
-  var POST_LIST_COLS = "id,type,title,summary,published_at,is_featured,author_id,author:profiles(id,nickname,avatar_attachment_id)";
+  var POST_LIST_COLS = "id,type,title,summary,details,published_at,is_featured,author_id,author:profiles(id,nickname,avatar_attachment_id)";
   var POST_DETAIL_COLS = "id,type,title,summary,details,status,published_at,created_at,updated_at,is_featured,author_id,author:profiles(id,nickname,avatar_attachment_id,bio,direction,homepage_url,status)";
   var MY_POST_COLS = "id,type,title,summary,details,status,published_at,updated_at,is_featured,author_id";
   var COMMENT_COLS = "id,body,created_at,author_id,author:profiles(id,nickname)";

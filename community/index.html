@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>电创导航 · 成员社区</title>
-  <meta name="description" content="电创导航成员社区：公开浏览、账号申请与审批、成员创作与评论、内容管理。需 HTTPS 环境。">
+  <title>电创导航 · 大学生电子创新协会</title>
+  <meta name="description" content="大学生电子创新协会的成员社区与知识库：板子、驱动、学习路线与成员作品，集中在一个地方。">
   <meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#f3eee3">
+  <meta name="theme-color" content="#faf7f1">
   <!--
     CSP 基线（契约 §4.6）。说明：
     * 不含 frame-ancestors：meta 中该指令被规范忽略，GitHub Pages 也无法自定义响应头，
@@ -19,7 +19,7 @@
         content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://dlveuxllnuydzlpmzcqn.supabase.co; form-action 'self'; base-uri 'none'; object-src 'none'">
   <link rel="icon" href="../assets/favicon.ico" sizes="32x32">
   <link rel="icon" type="image/png" href="../assets/favicon.png" sizes="48x48">
-  <link rel="stylesheet" href="assets/community.css?v=7">
+  <link rel="stylesheet" href="assets/community.css?v=8">
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要内容</a>
@@ -27,7 +27,7 @@
   <!-- ═══ 环境闸门：默认静态可见，无需 JS/网络。file:// 或禁用 JS 时保留此说明。 ═══ -->
   <section id="env-gate" class="env-gate" aria-labelledby="env-gate-title">
     <div class="gate-card">
-      <p class="pane-kicker">COMMUNITY / 成员社区</p>
+      <p class="pane-kicker">COMMUNITY / 社区</p>
       <h1 id="env-gate-title">成员社区需要 HTTPS 环境</h1>
       <p>社区涉及账号登录与云端数据，必须在 <strong>HTTPS</strong>（或 localhost 调试）下打开。
          直接双击本文件（<code>file://</code>）无法使用注册、登录与审批功能。</p>
@@ -41,17 +41,24 @@
     </div>
   </section>
 
-  <!-- ═══ 应用外壳：默认隐藏；JS 在安全上下文启动后显示。 ═══ -->
+  <!-- ═══ 应用外壳：默认隐藏；JS 在安全上下文启动后显示。与 previews/06-08 同版顶栏与页脚。 ═══ -->
   <div id="app" class="app" hidden>
-    <header class="topbar">
-      <a class="brand" href="#/" aria-label="电创导航成员社区，回到入口">
-        <img src="../assets/logo.png" width="34" height="34" alt="">
-        <span class="brand-text">
-          <b class="brand-name">电创导航</b>
-          <span class="brand-sub">· 成员社区</span>
-        </span>
-      </a>
-      <nav class="nav" id="nav" aria-label="社区导航"></nav>
+    <header class="topbar" id="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="#/" aria-label="电创导航 · 回到首页">
+          <img src="../assets/logo.png" alt="" width="28" height="28">
+          <span class="brand-name">电创导航</span>
+        </a>
+        <nav class="topnav" id="nav" aria-label="全局导航">
+          <a href="#/" data-nav="home">首页</a>
+          <a href="#/explore" data-nav="explore">社区探索</a>
+          <a href="#/wiki" data-nav="wiki">知识库</a>
+        </nav>
+        <div class="top-actions">
+          <a class="btn-console" id="publish-top" href="#/me/new/board">发布内容</a>
+          <div class="account-wrap" id="account-wrap"></div>
+        </div>
+      </div>
     </header>
 
     <div id="config-banner" class="banner banner-warn" role="note" hidden></div>
@@ -60,13 +67,11 @@
       <div id="view" class="view"></div>
     </main>
 
-    <footer class="foot">
-      <p>电创导航 · 成员社区。公开内容可浏览；获批成员可创作。发布即公开，管理员可事后隐藏。</p>
-      <p class="foot-links">
-        <a href="../index.html">返回导航首页</a>
-        <span aria-hidden="true">·</span> 社区需 HTTPS
-        <span aria-hidden="true">·</span> 忘记密码请联系管理员人工重置
-      </p>
+    <footer class="footer">
+      <div class="footer-inner">
+        <span class="footer-brand"><a href="#/" aria-label="电创导航 · 返回首页"><img src="../assets/logo.png" alt="" width="20" height="20"></a>电创导航 · 大学生电子创新协会</span>
+        <span class="footer-note">成员社区 · 公开内容由成员发布</span>
+      </div>
     </footer>
   </div>
 
@@ -76,10 +81,115 @@
   <!-- 对话框：原生 dialog，焦点 trapping / Esc / 焦点归还由浏览器与脚本共同管理 -->
   <dialog id="dlg" class="dlg" aria-labelledby="dlg-title"></dialog>
 
-  <script src="vendor/supabase-js-2.119.2.min.js?v=7"></script>
-  <script src="config.js?v=7"></script>
-  <script src="../data/links.js?v=7"></script>
-  <script src="assets/api.js?v=7"></script>
-  <script src="assets/app.js?v=7"></script>
+  <!-- ═══ 06 首页静态 DOM 模板：逐组件复用 previews/06 的实际 DOM、class 与 SVG ═══ -->
+  <template id="tpl-home-hero">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="hero-inner">
+        <p class="eyebrow hero-in d0"><span class="eyebrow-dot" aria-hidden="true"></span>大学生电子创新协会</p>
+        <h1 id="hero-title" class="hero-in d90">电创导航<span class="hero-sep" aria-hidden="true">·</span>让动手更快开始</h1>
+        <p class="hero-sub hero-in d180">板子、驱动、学习路线与成员作品，集中在一个地方。</p>
+        <div class="hero-cta hero-in d270">
+          <a class="btn btn-primary" id="hero-community" href="#/explore">进入社区</a>
+          <a class="btn btn-ghost" href="#works">查看成员作品</a>
+        </div>
+      </div>
+
+      <div class="hero-visual hero-in d420" aria-hidden="true">
+        <svg viewBox="0 0 960 300" xmlns="http://www.w3.org/2000/svg" role="presentation" focusable="false">
+          <defs>
+            <linearGradient id="edge-fade" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#000"/><stop offset="0.06" stop-color="#fff"/>
+              <stop offset="0.94" stop-color="#fff"/><stop offset="1" stop-color="#000"/>
+            </linearGradient>
+            <mask id="trace-mask"><rect width="960" height="300" fill="url(#edge-fade)"/></mask>
+          </defs>
+          <g mask="url(#trace-mask)" fill="none" stroke="#1b1813" stroke-opacity="0.14" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M430 125 H368 L338 95 H218"/>
+            <path d="M430 150 H158"/>
+            <path d="M430 175 H378 L348 205 H248"/>
+            <path d="M462 105 V72 L432 42 H318"/>
+            <path d="M530 125 H592 L622 95 H742"/>
+            <path d="M530 150 H802"/>
+            <path d="M530 175 H582 L612 205 H712"/>
+            <path d="M498 105 V64 L528 34 H642"/>
+            <path d="M480 195 V232 L510 262 H628"/>
+            <g stroke-opacity="0.18">
+              <circle cx="218" cy="95" r="4.5"/><circle cx="248" cy="205" r="4.5"/>
+              <circle cx="318" cy="42" r="4.5"/><circle cx="802" cy="150" r="4.5"/>
+              <circle cx="712" cy="205" r="4.5"/><circle cx="642" cy="34" r="4.5"/>
+            </g>
+          </g>
+          <g fill="#b02a22" fill-opacity="0.5">
+            <circle cx="158" cy="150" r="4"/><circle cx="742" cy="95" r="4"/><circle cx="628" cy="262" r="4"/>
+          </g>
+          <g fill="#1b1813" fill-opacity="0.12">
+            <circle cx="300" cy="130" r="2"/><circle cx="390" cy="230" r="2"/><circle cx="560" cy="240" r="2"/>
+            <circle cx="660" cy="120" r="2"/><circle cx="270" cy="60" r="2"/><circle cx="700" cy="60" r="2"/>
+            <circle cx="400" cy="60" r="2"/><circle cx="580" cy="210" r="2"/>
+          </g>
+          <rect x="430" y="105" width="100" height="90" rx="12" fill="#fffdf9" stroke="#1b1813" stroke-opacity="0.18" stroke-width="1.5"/>
+          <rect x="446" y="121" width="68" height="58" rx="6" fill="none" stroke="#1b1813" stroke-opacity="0.12" stroke-width="1.2"/>
+          <text x="480" y="154" text-anchor="middle" font-family="ui-monospace, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#1b1813" fill-opacity="0.5">DC·01</text>
+        </svg>
+        <span class="float-tag pos-1"><span class="tag-dot" aria-hidden="true"></span>板子</span>
+        <span class="float-tag pos-2"><span class="tag-dot" aria-hidden="true"></span>驱动</span>
+        <span class="float-tag pos-3"><span class="tag-dot" aria-hidden="true"></span>学习路线</span>
+        <span class="float-tag pos-4"><span class="tag-dot" aria-hidden="true"></span>成员作品</span>
+      </div>
+
+      <a class="scroll-hint" href="#entries" aria-label="向下滚动查看内容入口">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </a>
+    </section>
+  </template>
+
+  <template id="tpl-home-entries">
+    <section class="section" id="entries" aria-labelledby="entries-title">
+      <div class="section-head" data-reveal>
+        <h2 id="entries-title">四类内容，各就各位</h2>
+      </div>
+      <div class="entry-grid" data-reveal-group>
+        <div data-reveal>
+          <a class="entry" href="#/explore?cat=board">
+            <span class="entry-icon tint-red" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="8" height="8" x="8" y="8" rx="1"/><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/></svg></span>
+            <span class="entry-name">板子</span>
+            <span class="entry-desc">成员分享的板卡项目与开发记录，在社区交流。</span>
+            <span class="entry-go">进入分类<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
+          </a>
+        </div>
+        <div data-reveal>
+          <a class="entry" href="#/explore?cat=driver">
+            <span class="entry-icon tint-olive" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg></span>
+            <span class="entry-name">驱动与代码</span>
+            <span class="entry-desc">成员分享的驱动、代码与工程记录，在社区交流。</span>
+            <span class="entry-go">进入分类<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
+          </a>
+        </div>
+        <div data-reveal>
+          <a class="entry" href="#/wiki">
+            <span class="entry-icon tint-amber" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg></span>
+            <span class="entry-name">学习路线</span>
+            <span class="entry-desc">成员自己维护的路线，按方向与难度浏览。</span>
+            <span class="entry-go">浏览路线<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
+          </a>
+        </div>
+        <div data-reveal>
+          <a class="entry" href="#/wiki?tab=sites">
+            <span class="entry-icon tint-slate" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span>
+            <span class="entry-name">网站与工具</span>
+            <span class="entry-desc">协会工具与成员分享的站点，沉淀在知识库。</span>
+            <span class="entry-go">进入知识库<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </template>
+
+  <script src="vendor/supabase-js-2.119.2.min.js?v=8"></script>
+  <script src="config.js?v=8"></script>
+  <script src="../data/links.js?v=8"></script>
+  <script src="assets/api.js?v=8"></script>
+  <script src="assets/app.js?v=8"></script>
 </body>
 </html>

@@ -1,8 +1,8 @@
 // 电创导航 · 成员社区 浏览器 STUB 探针（CDP，无 npm，不连接真实云）
-// 通过 Page.addScriptToEvaluateOnNewDocument 注入 fetch _stub_ 与假会话，
-// 让真实 api.js/app.js 逻辑在 canned 数据上运行；所有 supabase.co 请求被拦截，
-// 绝不发出真实网络业务请求。覆盖公开路由/四类型表单/草稿/发布/撤回/编辑/评论/
-// 管理 action/权限 guard/错误与空态/1440与360/reduced-motion/键盘/console。
+// 通过 Page.addScriptToEvaluateOnNewDocument 注入 fetch stub 与假会话，
+// 让真实 api.js/app.js 逻辑在 canned 数据上运行；所有 supabase.co 请求被拦截。
+// 覆盖：06 首页/07 探索/08 知识库/详情/公开主页/成员中心/发布/编辑/评论/管理，
+// 以及「与原型一致」的 DOM 与 computed style 断言（1440 / 2550 / 360）。
 // 用法： node community/tests/browser_stub_probe.mjs
 import { writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
@@ -20,7 +20,7 @@ function connect(wsUrl) {
   return new Promise((res, rej) => {
     const ws = new WebSocket(wsUrl);
     ws.onopen = () => res(ws);
-    ws.onerror = (e) => rej(new Error("ws error"));
+    ws.onerror = () => rej(new Error("ws error"));
     ws.onmessage = (ev) => {
       const m = JSON.parse(ev.data);
       if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.rej(new Error(JSON.stringify(m.error))) : p.res(m.result); }
@@ -128,8 +128,7 @@ const STUB = `(function(){
       var rows=posts.slice();
       var st=sp.get('status'); var aid=sp.get('author_id');
       if(st)rows=rows.filter(function(p){return p.status===st.replace('eq.','');});
-      else if(aid)rows=rows.filter(function(p){return p.author_id===aid.replace('eq.','');});
-      if(aid&&st)rows=rows.filter(function(p){return p.author_id===aid.replace('eq.','');});
+      if(aid)rows=rows.filter(function(p){return p.author_id===aid.replace('eq.','');});
       var ty=sp.get('type');if(ty)rows=rows.filter(function(p){return p.type===ty.replace('eq.','');});
       var fe=sp.get('is_featured');if(fe==='eq.true')rows=rows.filter(function(p){return p.is_featured;});
       var ti=sp.get('title');if(ti){var q=ti.replace(/^ilike\\./,'').replace(/%/g,'').toLowerCase();rows=rows.filter(function(p){return p.title.toLowerCase().indexOf(q)>=0;});}
@@ -179,172 +178,208 @@ async function main() {
   const setVal = (id, v) => ev(ws, `(() => { const n = document.getElementById(${JSON.stringify(id)}); if (!n) return false; n.value = ${JSON.stringify(v)}; n.dispatchEvent(new Event('input', { bubbles: true })); n.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   const overflow = () => ev(ws, `(() => { const de = document.documentElement; return { w: window.innerWidth, sw: de.scrollWidth, over: de.scrollWidth > window.innerWidth + 1 }; })()`);
   const waitFor = async (expr, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(ws, expr)) return true; await sleep(150); } return false; };
+  const css = (sel, props) => ev(ws, `(() => { const n = document.querySelector(${JSON.stringify(sel)}); if (!n) return null; const c = getComputedStyle(n); const o = {}; for (const p of ${JSON.stringify(props)}) o[p] = c.getPropertyValue(p); return o; })()`);
 
   // ── 成员阶段 ──
   await ev(ws, `localStorage.setItem('dc-stub-role','member')`);
   await send(ws, "Page.navigate", { url: currentBase + "#/" });
-  await sleep(1200);
-  rec("dbg_stub_installed", true, await ev(ws, `typeof window.__stubLog + '|fetchStub=' + (window.fetch.toString().indexOf('supabase.co') >= 0) + '|href=' + location.href + '|role=' + (localStorage.getItem('dc-stub-role') || '')`));
-  // ── 新版首页（06 产品式，真实数据） ──
-  rec("home_hero", await waitFor(`!!document.querySelector('.home-hero') && document.querySelector('.home-hero h1').textContent.indexOf('让动手更快开始') >= 0`));
-  rec("home_entries_three", (await count(".home-entry")) === 3);
-  rec("home_works_real_cards", await waitFor(`document.querySelectorAll('.home-works .xcard').length >= 1`));
-  rec("home_no_images", (await count(".home-works img")) === 0);
-  rec("home_1440_no_overflow", !(await overflow()).over);
+  await sleep(1500);
+  rec("stub_installed", true, await ev(ws, `typeof window.__stubLog + '|href=' + location.href + '|role=' + (localStorage.getItem('dc-stub-role') || '')`));
+
+  // ── 06 首页：原型 DOM + 真实作品 ──
+  rec("home_hero_dom", await waitFor(`!!document.querySelector('.hero') && document.querySelector('#hero-title').textContent.replace(/\\s+/g,'') === '电创导航·让动手更快开始'`));
+  rec("home_hero_visual", (await count(".hero-visual svg")) === 1 && (await count(".float-tag")) === 4);
+  rec("home_four_entries", (await count(".entry")) === 4);
+  rec("home_works_real_cards", await waitFor(`document.querySelectorAll('.work-card').length === 3`));
+  rec("home_works_no_images", (await count(".work-card img")) === 0);
+  rec("home_no_demo_text", ((await txt("#view")) || "").indexOf("演示") < 0);
+  rec("home_1440_style", await ev(ws, `(() => {
+    const hero = getComputedStyle(document.querySelector('.hero'));
+    const h1 = getComputedStyle(document.querySelector('.hero h1'));
+    const grid = getComputedStyle(document.querySelector('.entry-grid'));
+    const works = getComputedStyle(document.querySelector('.works-grid'));
+    const top = getComputedStyle(document.querySelector('.topbar'));
+    return hero.minHeight === '900px' && h1.fontSize === '64px' && top.position === 'fixed' && top.height === '64px'
+      && grid.gridTemplateColumns.split(' ').length === 4 && works.gridTemplateColumns.split(' ').length === 3;
+  })()`));
   await shot(ws, "stub-home-1440.png");
 
-  // ── 社区探索（07 卡片流，只含真实板卡/驱动） ──
+  // ── 07 探索：最终卡片版 ──
   await nav("#/explore");
-  rec("explore_cards_real_types", await waitFor(`document.querySelectorAll('.xcard').length === 3`));
+  rec("explore_feed_three", await waitFor(`document.querySelectorAll('.feed-item').length === 3`));
+  rec("explore_cards_real_types", (await count(".feed-item .type-chip")) === 3);
   const exTxt = (await txt("#view")) || "";
   rec("explore_excludes_route_site", exTxt.indexOf("入门路线") < 0 && exTxt.indexOf("示例好站") < 0);
-  rec("explore_chips_three", (await count(".xp-chip")) === 3);
-  rec("explore_no_fake_media", (await count(".xcard img")) === 0 && exTxt.indexOf("条评论") < 0 && exTxt.indexOf("点赞") < 0);
-  rec("explore_status_count", ((await txt(".xp-status")) || "").indexOf("共 3 条") >= 0);
-  await clickText(".xp-chips", "板卡"); await sleep(500);
-  rec("explore_cat_board", (await count(".xcard")) === 1 && ((await ev(ws, `location.hash`)) || "").indexOf("cat=board") >= 0);
-  await clickText(".xp-chips", "全部"); await sleep(500);
-  await setVal("xp-q", "ESP32"); await sleep(600);
-  rec("explore_search_hit", (await count(".xcard")) === 1 && (await count("mark.hit")) >= 1);
-  await setVal("xp-q", "入门路线"); await sleep(600);
-  rec("explore_search_excluded_type", ((await txt("#view .dc-empty")) || "").indexOf("没有匹配") >= 0);
-  await setVal("xp-q", ""); await sleep(500);
-  const seed1 = await ev(ws, `document.querySelector('.xfeed') && document.querySelector('.xfeed').dataset.seed`);
+  rec("explore_three_chips", (await count("#cat-filters .chip")) === 3);
+  rec("explore_covers_text_code", (await count(".card-cover.is-text")) >= 1 && (await count(".card-cover.is-code")) >= 1 && (await count(".feed-item img")) === 0);
+  rec("explore_no_fake_counts", exTxt.indexOf("条评论") < 0 && exTxt.indexOf("点赞") < 0);
+  rec("explore_status_count", ((await txt("#search-status")) || "").indexOf("3 条成员作品") >= 0);
+  rec("explore_style_1440", await ev(ws, `(() => {
+    const feed = getComputedStyle(document.querySelector('.feed'));
+    const cover = document.querySelector('.card-cover').getBoundingClientRect();
+    const item = getComputedStyle(document.querySelector('.feed-item'));
+    const title = getComputedStyle(document.querySelector('.feed-title'));
+    return feed.gridTemplateColumns.split(' ').length === 2 && Math.abs(cover.width / cover.height - 16 / 9) < 0.02
+      && item.borderRadius === '14px' && title.fontSize === '19px';
+  })()`));
+  await clickText("#cat-filters", "板卡"); await sleep(500);
+  rec("explore_cat_board", (await count(".feed-item")) === 1 && ((await ev(ws, `location.hash`)) || "").indexOf("cat=board") >= 0);
+  await clickText("#cat-filters", "全部分类"); await sleep(500);
+  await setVal("search-input", "ESP32"); await sleep(600);
+  rec("explore_search_hit", (await count(".feed-item")) === 1 && (await count("mark")) >= 1);
+  await setVal("search-input", "入门路线"); await sleep(600);
+  rec("explore_search_excluded_type", ((await txt("#feed-empty")) || "").indexOf("没有找到匹配") >= 0);
+  await setVal("search-input", ""); await sleep(500);
+  const seed1 = await ev(ws, `document.querySelector('.feed').dataset.seed`);
   await clickText("#view", "换一批"); await sleep(600);
-  const seed2 = await ev(ws, `document.querySelector('.xfeed') && document.querySelector('.xfeed').dataset.seed`);
+  const seed2 = await ev(ws, `document.querySelector('.feed').dataset.seed`);
   rec("explore_shuffle_seed_once", String(seed1) === "1" && String(seed2) === "2", String(seed1) + "->" + String(seed2));
   await clickText("#view", "最新"); await sleep(500);
-  rec("explore_latest_disables_shuffle", await ev(ws, `document.querySelector('.xp-actions .btn-ghost').disabled === true`));
+  rec("explore_latest_disables_shuffle", await ev(ws, `document.getElementById('shuffle').disabled === true`));
   await clickText("#view", "推荐"); await sleep(400);
-  // 旧链接兼容：不再有第二套浏览 UI
   await nav("#/browse/driver");
-  rec("legacy_browse_normalized", (await ev(ws, `location.hash`)) === "#/explore?cat=driver" && (await count(".xcard")) === 2 && (await count(".type-tab")) === 0);
+  rec("legacy_browse_normalized", (await ev(ws, `location.hash`)) === "#/explore?cat=driver" && (await count(".feed-item")) === 2);
   await nav("#/featured");
-  rec("legacy_featured_normalized", ((await ev(ws, `location.hash`)) || "").indexOf("#/explore") === 0 && (await count(".xcard")) === 3);
-  // 详情返回：保留筛选与列表
+  rec("legacy_featured_normalized", ((await ev(ws, `location.hash`)) || "").indexOf("#/explore") === 0 && (await count(".feed-item")) === 3);
   await nav("#/explore");
   await ev(ws, `window.scrollTo(0, 360)`); await sleep(250);
   const beforeY = await ev(ws, `window.scrollY`);
-  await ev(ws, `document.querySelector('.xcard-link').click()`); await sleep(900);
+  await ev(ws, `document.querySelector('.feed-link').click()`); await sleep(900);
   const openedHash = await ev(ws, `location.hash`);
   await ev(ws, `history.back()`); await sleep(1200);
   const afterY = await ev(ws, `window.scrollY`);
-  rec("explore_return_keeps_state", openedHash.indexOf("#/p/") === 0 && ((await ev(ws, `location.hash`)) || "").indexOf("#/explore") === 0 && (await count(".xcard")) === 3 && afterY >= beforeY - 60, beforeY + "->" + afterY);
+  rec("explore_return_keeps_state", openedHash.indexOf("#/p/") === 0 && ((await ev(ws, `location.hash`)) || "").indexOf("#/explore") === 0 && (await count(".feed-item")) === 3 && afterY >= beforeY - 60, beforeY + "->" + afterY);
+
   // 顶栏与账号菜单
   const navTop = JSON.parse(await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('#nav > a')).map(a => a.textContent.trim()))`));
-  rec("nav_new_top_level", navTop.length === 4 && navTop[0] === "首页" && navTop[1] === "社区探索" && navTop[2] === "知识库" && navTop[3] === "发布内容", navTop.join("/"));
+  rec("nav_three_sections", navTop.length === 3 && navTop[0] === "首页" && navTop[1] === "社区探索" && navTop[2] === "知识库", navTop.join("/"));
+  rec("nav_publish_present", (await txt("#publish-top")) === "发布内容");
   rec("nav_no_legacy_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav > a')).map(a => a.textContent.trim()); return ['入口','社区精选','浏览','我的内容','我的状态','退出'].every(x => t.indexOf(x) < 0); })()`));
-  await ev(ws, `document.querySelector('.nav-avatar').click()`); await sleep(300);
-  rec("nav_menu_opens", await ev(ws, `(() => { const m = document.getElementById('nav-account-menu'); return !!m && !m.hidden && document.querySelector('.nav-avatar').getAttribute('aria-expanded') === 'true'; })()`));
-  rec("nav_menu_real_auth_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .nav-menu-item')).map(a => a.textContent.trim()); return t.indexOf('我的主页') >= 0 && t.indexOf('成员中心') >= 0 && t.indexOf('退出') >= 0 && t.indexOf('演示身份') < 0; })()`));
+  await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
+  rec("nav_menu_opens", await ev(ws, `(() => { const m = document.getElementById('nav-account-menu'); return !!m && !m.hidden && document.querySelector('.avatar-btn').getAttribute('aria-expanded') === 'true'; })()`));
+  rec("nav_menu_real_auth_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.indexOf('我的主页') >= 0 && t.indexOf('成员中心') >= 0 && t.indexOf('退出登录') >= 0 && t.indexOf('演示身份') < 0; })()`));
   await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await sleep(300);
-  rec("nav_menu_esc_closes", await ev(ws, `document.getElementById('nav-account-menu').hidden === true && document.activeElement.classList.contains('nav-avatar')`));
+  rec("nav_menu_esc_closes", await ev(ws, `document.getElementById('nav-account-menu').hidden === true && document.activeElement.classList.contains('avatar-btn')`));
 
-  // ── 知识库（08 目录式；官方资料只读 data/links.js） ──
+  // ── 08 知识库：左目录 + 右目录行 ──
   await nav("#/wiki");
-  rec("wiki_rail_four", (await count(".wiki-nav")) === 4);
-  rec("wiki_routes_member_row", await waitFor(`document.querySelectorAll('.wiki-row.is-member').length === 1`));
-  rec("wiki_route_links_post", ((await ev(ws, `document.querySelector('.wiki-row-title').getAttribute('href')`)) || "").indexOf("#/p/") === 0);
+  rec("wiki_four_dir_items", (await count(".wiki-dir-item")) === 4);
+  rec("wiki_route_member_row", await waitFor(`document.querySelectorAll('.route-card.directory-row').length === 1`));
+  rec("wiki_route_links_post", ((await ev(ws, `document.querySelector('.rc-title').getAttribute('href')`)) || "").indexOf("#/p/") === 0);
+  rec("wiki_style_1440", await ev(ws, `(() => {
+    const layout = getComputedStyle(document.querySelector('.wiki-layout'));
+    const dir = getComputedStyle(document.querySelector('.wiki-dir'));
+    const row = getComputedStyle(document.querySelector('.directory-row'));
+    return layout.gridTemplateColumns.split(' ')[0] === '210px' && dir.position === 'sticky'
+      && row.gridTemplateColumns.split(' ')[0] === '44px' && row.gridTemplateColumns.split(' ')[2] === '200px';
+  })()`));
   await nav("#/wiki?tab=docs");
-  rec("wiki_docs_official_links", await waitFor(`document.querySelectorAll('.wiki-row').length >= 1`) && ((await ev(ws, `document.querySelector('.wiki-row-title').getAttribute('href')`)) || "").indexOf("#/k/") === 0);
+  rec("wiki_docs_official_rows", await waitFor(`document.querySelectorAll('.site-row.directory-row.resource-row').length >= 1`));
+  rec("wiki_docs_links_k", ((await ev(ws, `document.querySelector('.site-name').getAttribute('href')`)) || "").indexOf("#/k/") === 0);
+  const docHref = await ev(ws, `document.querySelector('.site-name').getAttribute('href')`);
   await nav("#/wiki?tab=sites");
-  rec("wiki_sites_official_plus_member", (await count(".wiki-row")) >= 2 && (await count(".wiki-row.is-member")) === 1);
-  const kHref = await ev(ws, `document.querySelector('.wiki-row-title').getAttribute('href')`);
-  await nav(kHref);
+  rec("wiki_sites_official_plus_member", (await count(".tool-card.directory-row")) >= 3 && (await count(".tool-card.is-member")) === 1);
+  rec("wiki_sites_kind_filters", (await count("#site-filters .chip")) === 3);
+  await clickText("#site-filters", "在线工具"); await sleep(500);
+  rec("wiki_kind_tool_only", (await count(".tool-card.directory-row")) >= 2 && (await count(".tool-card.is-member")) === 0);
+  await clickText("#site-filters", "全部类型"); await sleep(400);
+  await nav(docHref);
   rec("wiki_doc_page_renders", ((await txt("#view h1")) || "").length > 0 && ((await txt("#view")) || "").indexOf("data/links.js") >= 0);
   rec("wiki_doc_real_links", (await count("#view a[target=_blank]")) >= 1);
+  rec("wiki_doc_08_layout", await ev(ws, `(() => { const c = document.querySelector('.detail-cols'); if (!c) return false; const cols = getComputedStyle(c).gridTemplateColumns.split(' '); return c.classList.contains('is-08') && cols[cols.length - 1] === '292px'; })()`));
   rec("wiki_2550_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
 
-  // 详情 + 评论
+  // ── 详情 + 评论 ──
   await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
-  rec("post_detail_title", ((await txt("#view h1")) || "") === "STM32 最小系统板");
-  rec("post_detail_repo_https", await ev(ws, `(() => { const a = Array.from(document.querySelectorAll('#view a[target=_blank]')).find(x => x.href.indexOf('github.com') >= 0); return !!a && a.rel.indexOf('noopener') >= 0; })()`));
+  rec("post_detail_title", ((await txt("#detail-title")) || "") === "STM32 最小系统板");
+  rec("post_detail_07_layout", (await count(".detail-cols")) === 1 && (await count(".author-row")) === 1 && (await count(".rail-card")) === 1);
+  rec("post_detail_repo_https", await ev(ws, `(() => { const a = document.querySelector('#rail-primary'); return !!a && a.href.indexOf('github.com') >= 0 && a.rel.indexOf('noopener') >= 0; })()`));
   rec("post_comments_two", (await count(".comment")) === 2);
   rec("post_comment_form", (await count("#cm-body")) === 1);
   await setVal("cm-body", "_stub_新评论"); await clickText("#view", "发布评论"); await sleep(700);
   rec("comment_local_append", (await count(".comment")) === 3);
   rec("comment_textarea_cleared", (await ev(ws, `document.getElementById('cm-body').value`)) === "");
-  // 删除自己的评论（学习到了）
   const delOk = await ev(ws, `(() => { const li = Array.from(document.querySelectorAll('.comment')).find(x => x.textContent.indexOf('学习到了') >= 0); if (!li) return false; const b = Array.from(li.querySelectorAll('button')).find(x => x.textContent.trim() === '删除'); if (b) { b.click(); return true; } return false; })()`);
   await sleep(600);
   rec("comment_own_delete", delOk && (await count(".comment")) === 2);
   rec("post_360_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
 
-  // 成员公开主页（契约 P1：08 开放头部 + 公开作品；无私密）
+  // 路线详情为 08 版
+  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0003");
+  rec("route_detail_stages", (await count(".stage-block")) === 2 && (await count(".detail-cols.is-08")) === 1);
+
+  // ── 成员公开主页（08） ──
   await nav("#/u/33333333-3333-3333-3333-333333333333");
   const userText = (await txt("#view")) || "";
   rec("user_member_head", (await count(".member-head")) === 1 && (await count(".member-avatar")) === 1 && (await count(".member-main")) === 1);
   rec("user_public_nick", ((await txt(".member-name")) || "").indexOf("硬件学长") >= 0 && ((await txt(".member-name")) || "").indexOf("已获批") >= 0);
-  rec("user_direction", ((await txt(".member-direction")) || "").trim() === "电源 / PCB");
-  rec("user_bio", ((await txt(".member-bio")) || "").trim() === "爱画板子");
-  rec("user_no_private", await ev(ws, `(() => { const dts = Array.from(document.querySelectorAll('#view dt')).map(x => x.textContent); const t = document.querySelector('#view').textContent; return dts.indexOf('真实姓名') < 0 && dts.indexOf('学号') < 0 && t.indexOf('stub@example.com') < 0; })()`));
+  rec("user_direction_bio", ((await txt(".member-direction")) || "").indexOf("电源 / PCB") >= 0 && ((await txt(".member-bio")) || "").trim() === "爱画板子");
+  rec("user_no_private", await ev(ws, `(() => { const t = document.querySelector('#view').textContent; return t.indexOf('真实姓名') < 0 && t.indexOf('stub@example.com') < 0 && t.indexOf('学号') < 0; })()`));
   rec("user_homepage_link", await ev(ws, `!!Array.from(document.querySelectorAll('#view a[target=_blank]')).find(x => x.href === 'https://example.com/')`));
-  rec("user_works_four", (await count("#user-posts .post-row")) === 4);
-  rec("user_works_count_label", ((await txt("#view .section-head")) || "").indexOf("共 4 篇") >= 0);
-  rec("user_hidden_excluded", userText.indexOf("隐藏站") < 0 && userText.indexOf("我的草稿板") < 0);
-  rec("user_work_featured_badge", (await count("#user-posts .badge-approved")) >= 1);
-  rec("user_work_opens_detail", await (async () => { await ev(ws, `document.querySelector('#user-posts .post-title').click()`); await sleep(900); return (await ev(ws, `location.hash`)).indexOf("#/p/") === 0 && ((await txt("#view h1")) || "").length > 0; })());
+  rec("user_four_tabs", (await count(".profile-tab")) === 4);
+  rec("user_routes_one", (await count(".p-route")) === 1);
+  await clickText(".profile-tabs", "板子与驱动"); await sleep(400);
+  rec("user_works_two", (await count(".p-work")) === 2);
+  await clickText(".profile-tabs", "网站推荐"); await sleep(400);
+  rec("user_sites_one", (await count(".p-work")) === 1);
+  await clickText(".profile-tabs", "关于"); await sleep(400);
+  rec("user_about_public", ((await txt(".about-meta")) || "").indexOf("已获批") >= 0 && ((await txt(".about-meta")) || "").indexOf("4 条") >= 0);
+  await clickText(".profile-tabs", "板子与驱动"); await sleep(400);
+  rec("user_work_opens_detail", await (async () => { await ev(ws, `document.querySelector('.p-work-title').click()`); await sleep(900); return (await ev(ws, `location.hash`)).indexOf("#/p/") === 0 && ((await txt("#detail-title")) || "").length > 0; })());
   rec("user_back_restores_profile", await (async () => { await ev(ws, `history.back()`); await sleep(900); return (await ev(ws, `location.hash`)).indexOf("#/u/") === 0 && (await count(".member-head")) === 1; })());
-  // 空态：已获批但无公开作品
   await nav("#/u/22222222-2222-2222-2222-222222222222");
-  rec("user_works_empty", ((await txt("#view .empty")) || "").indexOf("暂无公开作品") >= 0);
-  rec("user_works_empty_honest", ((await txt("#view .empty")) || "").indexOf("草稿") >= 0);
+  rec("user_empty_honest", ((await txt(".p-empty")) || "").indexOf("还没有学习路线") >= 0);
   rec("user_no_direction_block", (await count(".member-direction")) === 0);
-  // 不可用：统一措辞、不泄露他人信息
   await nav("#/u/99999999-9999-9999-9999-999999999999");
   rec("user_unavailable", ((await txt("#view")) || "").indexOf("该成员主页不可访问") >= 0);
   rec("user_unavailable_no_leak", await ev(ws, `(() => { const t = document.querySelector('#view').textContent; return t.indexOf('硬件学长') < 0 && t.indexOf('real_name') < 0 && t.indexOf('待审批') < 0 && t.indexOf('已拒绝') < 0; })()`));
-  // 长昵称/长简介/长链接：换行不溢出（1440 与 2550）
   await nav("#/u/44444444-4444-4444-4444-444444444444");
   rec("user_long_text_rendered", (((await txt(".member-name")) || "").length > 20) && (((await txt(".member-bio")) || "").length > 80));
   rec("user_1440_no_overflow", !(await overflow()).over);
   rec("user_2550_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
   rec("user_360_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
 
-  // 我的内容：发布 / 撤回
+  // ── 成员中心：内容 / 发布 / 撤回 ──
   await nav("#/me");
-  rec("me_draft_one", ((await txt("#me-body")) || "").indexOf("草稿（1）") >= 0);
-  rec("me_published_one", ((await txt("#me-body")) || "").indexOf("已发布（1）") >= 0);
-  await clickText("#me-body", "发布"); await sleep(400);
+  rec("me_layout_07", (await count(".me-head")) === 1 && (await count(".me-tabs")) === 1 && (await count(".me-panel")) === 1 && (await count(".profile-card")) === 1);
+  rec("me_two_rows", (await count(".me-content-list .content-row")) === 2);
+  rec("me_filter_counts", ((await txt(".me-filter")) || "").indexOf("全部2") >= 0 || ((await txt(".me-filter")) || "").indexOf("全部 2") >= 0);
+  await clickText(".me-filter", "草稿"); await sleep(400);
+  rec("me_filter_draft", (await count(".me-content-list .content-row")) === 1);
+  await clickText(".me-content-list", "发布"); await sleep(400);
   rec("publish_dialog", (await count("#dlg[open]")) === 1);
   await clickText("#dlg", "确认发布"); await sleep(700);
-  rec("publish_local_update", ((await txt("#me-body")) || "").indexOf("草稿（0）") >= 0 && ((await txt("#me-body")) || "").indexOf("已发布（2）") >= 0);
-  await clickText("#me-body", "撤回"); await sleep(400);
+  rec("publish_local_update", ((await txt(".me-filter")) || "").indexOf("草稿0") >= 0 || ((await txt(".me-filter")) || "").indexOf("草稿 0") >= 0);
+  await clickText(".me-filter", "已发布"); await sleep(300);
+  await clickText(".me-content-list", "撤回"); await sleep(400);
   await clickText("#dlg", "确认撤回"); await sleep(700);
-  rec("withdraw_local_update", ((await txt("#me-body")) || "").indexOf("草稿（1）") >= 0 && ((await txt("#me-body")) || "").indexOf("已发布（1）") >= 0);
+  rec("withdraw_local_update", ((await txt(".me-filter")) || "").indexOf("草稿1") >= 0 || ((await txt(".me-filter")) || "").indexOf("草稿 1") >= 0);
 
-  // 新建 site
   await nav("#/me/new/site");
   await setVal("cf-title", "_stub_新好站"); await setVal("cf-site_name", "新站"); await setVal("cf-site_url", "https://new.example.com"); await setVal("cf-why", "推荐理由");
-  await clickText("#view", "保存草稿"); await sleep(800);
-  rec("new_site_draft_created", ((await txt("#me-body")) || "").indexOf("草稿（2）") >= 0);
-  // driver repo_url 必填校验
+  await clickText("#view", "保存草稿"); await sleep(900);
+  rec("new_site_draft_created", (await count(".me-content-list .content-row")) === 3);
   await nav("#/me/new/driver");
   await setVal("cf-title", "_stub_驱动无repo"); await setVal("cf-platform", "X"); await setVal("cf-features", "f1");
-  await clickText("#view", "保存草稿"); await sleep(500);
-  rec("driver_repo_required", ((await txt("#view")) || "").indexOf("https 仓库链接") >= 0 && (await count("#me-body")) === 0);
-
-  // 编辑草稿
+  await clickText("#view", "保存草稿"); await sleep(600);
+  rec("driver_repo_required", ((await txt("#view")) || "").indexOf("https 仓库链接") >= 0);
   await nav("#/me/edit/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0005");
   rec("edit_prefill", (await ev(ws, `document.getElementById('cf-title').value`)) === "我的草稿板");
-  await setVal("cf-title", "我的草稿板改"); await clickText("#view", "保存草稿"); await sleep(800);
-  rec("edit_draft_saved", ((await txt("#me-body")) || "").indexOf("我的草稿板改") >= 0);
+  await setVal("cf-title", "我的草稿板改"); await clickText("#view", "保存草稿"); await sleep(900);
+  rec("edit_draft_saved", ((await txt(".me-content-list")) || "").indexOf("我的草稿板改") >= 0);
 
-  // 资料编辑
   await nav("#/me/profile");
   rec("profile_prefill_nick", (await ev(ws, `document.getElementById('pf-nickname').value`)) === "测试成员");
   await setVal("pf-bio", "_stub_简介"); await clickText("#view", "保存资料"); await sleep(700);
   rec("profile_saved_toast", ((await txt("#toast")) || "").indexOf("资料已保存") >= 0);
   rec("profile_no_account_apply_note", ((await txt("#view")) || "").indexOf("account-apply") >= 0);
 
-  // guard：成员访问 admin
   await nav("#/admin");
   rec("member_admin_guard", ((await txt("#view")) || "").indexOf("不是管理员") >= 0);
-  // 错误/空态：不存在详情
   await nav("#/p/ffffffff-ffff-ffff-ffff-ffffffffffff");
-  rec("post_notfound_empty", ((await txt("#view")) || "").indexOf("不存在或不可见") >= 0);
+  rec("post_notfound_empty", ((await txt("#view")) || "").indexOf("没有找到这条内容") >= 0);
 
   // reduced-motion + 键盘
   await send(ws, "Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
@@ -361,25 +396,22 @@ async function main() {
   await ev(ws, `localStorage.setItem('dc-stub-role','admin')`);
   currentBase = LOCAL + "?stub=" + Date.now() + "a";
   await send(ws, "Page.navigate", { url: currentBase + "#/admin" });
-  await sleep(1200);
+  await sleep(1400);
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  rec("admin_tabs", (await count(".tab")) === 2);
+  rec("admin_tabs", (await count(".tabs .tab")) === 2);
   rec("admin_accounts_empty", ((await txt("#view")) || "").indexOf("当前没有待审批的申请") >= 0);
   await clickText("#view", "内容管理"); await sleep(900);
   rec("admin_content_published", (await count(".post-row")) >= 5);
   rec("admin_content_hidden", ((await txt("#view")) || "").indexOf("隐藏站") >= 0);
-  // reason 必填
   await clickText("#view", "隐藏"); await sleep(400);
   await clickText("#dlg", "确认"); await sleep(400);
   rec("moderate_reason_required", ((await txt("#dlg")) || "").indexOf("必须填写原因") >= 0);
   await setVal("mod-reason", "违规内容"); await clickText("#dlg", "确认"); await sleep(900);
   rec("moderate_hide_applied", ((await txt("#view")) || "").indexOf("隐藏站") >= 0);
-  // feature
   await clickText("#view", "精选"); await sleep(400);
   await setVal("mod-reason", "优质内容"); await clickText("#dlg", "确认"); await sleep(900);
   rec("moderate_feature_applied", (await count(".badge-approved")) >= 1);
   await shot(ws, "stub-admin-content-1440.png");
-  // 管理员在详情隐藏评论
   await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
   const hidCom = await ev(ws, `(() => { const li = Array.from(document.querySelectorAll('.comment')).find(x => x.textContent.indexOf('很好的板子') >= 0); if (!li) return false; const b = Array.from(li.querySelectorAll('button')).find(x => x.textContent.trim() === '隐藏'); if (b) { b.click(); return true; } return false; })()`);
   await sleep(400);

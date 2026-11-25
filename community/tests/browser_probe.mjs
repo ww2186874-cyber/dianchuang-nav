@@ -95,6 +95,8 @@ async function main() {
   await send(ws, "Log.enable");
   await send(ws, "Network.enable");
   await send(ws, "Network.setCacheDisabled", { cacheDisabled: true });
+  /* 清掉上一轮 stub/登录遗留的 localStorage，保证本次是真实匿名视角 */
+  try { await send(ws, "Storage.clearDataForOrigin", { origin: "http://127.0.0.1:8123", storageTypes: "local_storage,session_storage" }); } catch (_) {}
   const out = {};
   try {
 

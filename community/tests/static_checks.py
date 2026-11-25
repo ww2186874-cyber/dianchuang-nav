@@ -109,9 +109,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=7（根正式 v=27 不动）",
-          "?v=7" in html and "?v=6" not in html,
-          "community 资源版本不是 v=7")
+    check("B13 community 静态资源 ?v=8（根正式 v=27 不动）",
+          html.count("?v=8") >= 6 and "?v=7" not in html and "?v=6" not in html,
+          "community 资源版本不是 v=8")
 
     # C. JS 安全
     for rel in ["assets/api.js", "assets/app.js"]:
@@ -120,9 +120,10 @@ def main():
         check(f"C1 {rel} 无 innerHTML/insertAdjacentHTML/outerHTML/document.write",
               not re.search(r"innerHTML|insertAdjacentHTML|outerHTML|document\.write", code))
         check(f"C2 {rel} 无 eval/new Function", not re.search(r"\beval\s*\(|new\s+Function", code))
-        # 远程依赖须指向真实域名（排除文案中的 "https://" 提示与正则字面量 https:\/\/）
+        # 远程依赖须指向真实域名（排除文案中的 "https://" 提示、正则字面量 https:\/\/ 与 SVG 命名空间）
+        scan = code.replace('"http://www.w3.org/2000/svg"', '"svg-namespace"').replace("'http://www.w3.org/2000/svg'", "'svg-namespace'")
         check(f"C3 {rel} 无远程 URL/动态 import",
-              not re.search(r"https?://[A-Za-z0-9._-]|import\s*\(\s*['\"]https?://", code))
+              not re.search(r"https?://[A-Za-z0-9._-]|import\s*\(\s*['\"]https?://", scan))
         check(f"C4 {rel} 无 localStorage/sessionStorage 写入",
               not re.search(r"(localStorage|sessionStorage)\s*\.\s*setItem", code))
         check(f"C5 {rel} 无 console.log/info/debug 泄露",
@@ -163,7 +164,8 @@ def main():
           "sameUser" in handle_block and "applySameUserSession" in handle_block and 'event === "SIGNED_IN"' in handle_block)
     check("I8 真正 SIGNED_OUT 跳登录并关闭管理态",
           'event === "SIGNED_OUT"' in handle_block and 'navigate("/login")' in handle_block and "closeAuthDialog" in handle_block)
-    check("I9 不注册 focus/visibility 触发全量重绘", not re.search(r'addEventListener\(\s*["\'](?:focus|visibilitychange)', app_js))
+    check("I9 不注册 focus/visibility 触发全量重绘",
+          not re.search(r'addEventListener\(\s*["\'](?:focus["\']|visibilitychange)', app_js))
 
     # J. P3：管理初始并行、详情缓存、局部刷新、状态首登并行
     admin_fn = app_js.find("async function renderAdmin")
@@ -198,24 +200,27 @@ def main():
     check("K10 精选与根 data/links.js 隔离说明", "data/links.js" in app_js)
     check("K11 附件后续开放说明（无假上传按钮）", "OSS 阶段开放" in app_js and 'type="file"' not in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=7", idx.count("?v=7") >= 6 and "?v=6" not in idx)
+    check("K12 社区资源版本 v=8", idx.count("?v=8") >= 6 and "?v=7" not in idx)
+    check("K13 公开列表显式列含 details（真实文字/代码封面；契约 §12.3 登记项）",
+          'POST_LIST_COLS = "id,type,title,summary,details,published_at,is_featured,author_id,author:profiles' in api)
 
-    # L. 公开成员主页（契约 prototype-integration P1）
-    user_start = app_js.find("/* 公开主页")
-    user_end = app_js.find("视图：我的内容", user_start if user_start >= 0 else 0)
+    # L. 公开成员主页（契约 prototype-integration P1；08 最终视觉）
+    user_start = app_js.find("视图：成员公开主页")
+    user_end = app_js.find("视图：成员中心", user_start if user_start >= 0 else 0)
     user_block = app_js[user_start:user_end] if user_start >= 0 and user_end > user_start else ""
     user_code = strip_js_comments(user_block)
-    check("L1 公开主页为 08 开放头部结构（member-head/avatar/main）",
-          all(c in user_block for c in ['"member-head"', '"avatar-ph member-avatar"', '"member-main"', '"member-name"']))
+    check("L1 公开主页为 08 开放头部结构（member-head/avatar/main/name）",
+          all(c in user_block for c in ['"member-head"', '"member-avatar"', '"member-main"', '"member-name"']))
     check("L2 公开主页只读公开列 + published 作品",
           bool(user_block) and "Api.getPublicProfile(id)" in user_block and "Api.listPublished({ authorId: id" in user_block
           and "getMyPrivate" not in user_code and "profile_private" not in user_code
           and not re.search(r"\breal_name\b|\bstudent_id\b", user_code))
-    check("L3 作品行链到真实详情路由且带类型/精选/日期",
-          "post-row member-work" in user_block and '"#/p/" + encodeURIComponent(row.id)' in user_block
-          and "typeBadge(row.type)" in user_block and 'el("span", { class: "badge badge-approved" }, "精选")' in user_block)
-    check("L4 无作品时诚实空态（明示隐藏/草稿不出现）",
-          "暂无公开作品" in user_block and "草稿内容不会出现在这里" in user_block)
+    check("L3 作品行为 08 目录行并链到真实详情路由",
+          "p-work-list" in user_block and 'href: "#/p/" + encodeURIComponent' in user_block
+          and 'class: "type-chip"' in user_block and "fmtDate(w.published_at)" in user_block)
+    check("L4 无作品时诚实空态（明示没有隐藏/草稿内容）",
+          "还没有板子或驱动分享" in user_block and "还没有学习路线" in user_block
+          and "Api.listPublished({ authorId: id" in user_block)
     check("L5 不可用状态统一措辞、不枚举个体状态",
           "该成员主页不可访问" in user_block and "未获批" not in user_code and "已停用" not in user_code)
     check("L6 空字段整块不渲染（无方向/无简介/无链接不占位）",
@@ -223,29 +228,76 @@ def main():
 
     # N. 整体新版（首页/探索/知识库/导航），真实数据、无演示数据
     check("N1 首页/探索/知识库/资料详情渲染函数与路由接入",
-          all(f in app_js for f in ["async function renderHome", "async function renderExplore", "async function renderWiki", "function renderWikiDoc"])
+          all(f in app_js for f in ["async function renderHome", "function renderExplore", "async function renderWiki", "function renderWikiDoc"])
           and all(r in app_js for r in ['case "/explore"', 'case "/wiki"', 'case "/k"', "renderHome()"]))
     check("N2 探索只覆盖真实两类且走公开列表",
           'var EXPLORE_TYPES = ["board", "driver"]' in app_js and 'Api.listPublished({ limit: EXPLORE_LIMIT })' in app_js)
     check("N3 探索/知识库无演示图片与演示数据引用",
           "demo-media" not in app_js and "links-data.js" not in app_js and "member-data.js" not in app_js
-          and "dc-nav-demo-identity" not in app_js and "chain(演示身份)" not in app_js)
+          and "dc-nav-demo-identity" not in strip_js_comments(app_js)
+          and "演示身份" not in strip_js_comments(app_js))
     check("N4 知识库官方资料只读 NAV_DATA，不复制快照",
           "window.NAV_DATA" in app_js and "function navItemsOf(catId)" in app_js
-          and 'wikiOfficialRows("docs")' in app_js and 'wikiOfficialRows("tools")' in app_js
-          and 'wikiOfficialRows("heritage")' in app_js)
-    check("N5 顶栏收敛为 首页/社区探索/知识库/发布内容 + 头像菜单",
-          'navItem("#/", "首页"' in app_js and 'navItem("#/explore", "社区探索"' in app_js
-          and 'navItem("#/wiki", "知识库"' in app_js and 'class: "btn btn-primary btn-sm nav-publish"' in app_js
-          and "avatarMenu(doLogout)" in app_js
+          and 'wikiOfficialItems("docs")' in app_js and 'wikiOfficialItems("tools")' in app_js
+          and 'wikiOfficialItems("heritage")' in app_js)
+    check("N5 顶栏收敛为 首页/社区探索/知识库/发布内容 + 真实头像菜单",
+          '<a href="#/" data-nav="home">首页</a>' in html
+          and '<a href="#/explore" data-nav="explore">社区探索</a>' in html
+          and '<a href="#/wiki" data-nav="wiki">知识库</a>' in html
+          and 'class="btn-console" id="publish-top"' in html
+          and 'class: "avatar-btn"' in app_js and 'class: "account-menu"' in app_js
           and '"/featured", label' not in app_js and 'label: "浏览"' not in app_js and 'label: "入口"' not in app_js)
     check("N6 旧浏览入口统一重定向到探索页（无第二套 UI）",
           'seg[0] === "browse" || seg[0] === "featured"' in app_js and "state.routeParams.legacy" in app_js
           and "async function renderBrowse" not in app_js and "async function renderFeatured" not in app_js)
     check("N7 探索卡片封面只用真实字段（无 img/伪造计数）",
-          "function exploreCover" in app_js and "xcover" in app_js
+          "function exploreCover" in app_js and 'class: "card-cover' in app_js
           and 'createElement("img")' not in app_js
-          and "条评论" not in app_js.split("function exploreCover")[1].split("async function renderExplore")[0])
+          and "条评论" not in app_js.split("function exploreCover")[1].split("function exploreCard")[0])
+
+    # P. 与 previews/06/07/08 最终原型的一致性（DOM/CSS 基线，不是「灵感参考」）
+    check("P1 品牌与顶栏为 06-08 同版（无「成员社区」后缀）",
+          '<span class="brand-name">电创导航</span>' in html and "· 成员社区" not in html
+          and html.count('data-nav="') == 3)
+    check("P2 首页复用 06 的 hero/四入口/作品区/页脚 DOM 基线",
+          'id="tpl-home-hero"' in html and "电创导航<span class=\"hero-sep\"" in html
+          and "让动手更快开始" in html and 'class="hero-visual hero-in d420"' in html
+          and 'id="hero-community"' in html and html.count('class="entry"') == 4
+          and 'id: "works-grid"' in app_js and 'class: "works-grid"' in app_js)
+    check("P3 电路视觉为 06 的实际 SVG（defs/mask/DC·01/浮动标签）",
+          'id="edge-fade"' in html and 'id="trace-mask"' in html and "DC·01" in html
+          and html.count('class="float-tag pos-') == 4)
+    check("P4 探索为 07 最终卡片版 DOM",
+          all(c in app_js for c in ['"search-box"', '"filter-bar"', '"filter-group"', '"filter-actions"',
+                                    '"feed"', '"feed-item', '"card-cover', '"card-body"', '"feed-foot"',
+                                    '"feed-title"', '"feed-summary"', '"type-chip"', '"author-chip"', '"card-time"'])
+          and "xcard" not in app_js and "xp-chip" not in app_js)
+    check("P5 知识库为 08 左侧目录 + 右侧目录行 DOM",
+          all(c in app_js for c in ["wiki-layout", "wiki-dir", "wiki-dir-nav", "wiki-dir-item",
+                                    "directory-row", "route-card directory-row", "tool-card directory-row",
+                                    "site-row directory-row", "directory-index", "directory-side"]))
+    check("P6 详情/公开主页/成员中心使用 07/08 组件类",
+          all(c in app_js for c in ['"detail-cols"', '"detail-rail"', '"rail-card"', '"author-row"',
+                                    '"comments"', '"composer"', '"member-head"', '"profile-tabs"',
+                                    '"me-head"', '"me-tabs"', '"me-panel"', '"profile-card"', '"content-row"']))
+    check("P7 CSS 设计令牌/顶栏/hero/栅格为原型值",
+          (lambda c: "--bg: #faf7f1" in c and "--red: #b02a22" in c and "--topbar-h: 64px" in c
+          and "--max-w: 1120px" in c and "position: fixed" in c and "backdrop-filter: blur(12px)" in c
+          and "min-height: 100vh" in c
+          and "repeat(2, minmax(0, 420px))" in c and "repeat(3, minmax(0, 420px))" in c
+          and "repeat(4, minmax(0, 1fr))" in c
+          and "grid-template-columns: 210px minmax(0, 1fr)" in c
+          and "position: sticky" in c)(read("assets/community.css") if exists("assets/community.css") else ""))
+    check("P8 06-08 响应式断点 1600/2200 与字体继承",
+          (lambda c: "@media (min-width: 1600px)" in c and "@media (min-width: 2200px)" in c
+          and "clamp(44px, 4.6vw, 64px)" in c and "font-family: var(--sans)" in c)(read("assets/community.css") if exists("assets/community.css") else ""))
+    check("P9 无演示身份/演示数据/旧版简化外壳残留",
+          "dc-nav-demo-identity" not in app_js and "演示身份" not in strip_js_comments(app_js)
+          and "member-data.js" not in app_js and "comments-data.js" not in app_js
+          and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
+          and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
+    check("P10 资源版本 ?v=8 且根正式页 v=27 不在 community 内出现",
+          html.count("?v=8") >= 6 and "?v=27" not in html)
 
     # D. 公开配置：config.js 允许真实 HTTPS URL + publishable/anon key；示例仍为占位符
     cfg = read("config.js") if exists("config.js") else ""

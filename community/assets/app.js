@@ -14,6 +14,9 @@
   var gate = document.getElementById("env-gate");
   var appEl = document.getElementById("app");
   var navEl = document.getElementById("nav");
+  var accountWrap = document.getElementById("account-wrap");
+  var topbarEl = document.getElementById("topbar");
+  var publishTopEl = document.getElementById("publish-top");
   var bannerEl = document.getElementById("config-banner");
   var viewEl = document.getElementById("view");
   var mainEl = document.getElementById("main");
@@ -42,6 +45,7 @@
   /* 社区探索只覆盖后端真实存在的两类「项目型」内容；学习路线/站点/官方资料归知识库（契约 §2/§3）。
    * 不设 devlog/discussion 分类：后端枚举里没有这两个类型，前端不造空分类也不混入演示数据。 */
   var EXPLORE_TYPES = ["board", "driver"];
+  var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动" };
   var EXPLORE_LIMIT = 50;              /* 契约公开列表上限 ≤50 */
   var exploreCache = { rows: null, full: false, error: null, inflight: null };
   var exploreSeed = 1;                 /* 「换一批」只在点击时 +1；只存内存，前端不写 storage */
@@ -87,6 +91,96 @@
   function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
   function card(children) { return el("div", { class: "card" }, children); }
   function heading(tag, text) { return el(tag, { tabindex: "-1", "data-autofocus": "true" }, text); }
+
+  /* ── SVG 助手（原型图标路径原样复用；无 innerHTML） ── */
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var ICON_PATHS = {
+    "arrow-right": "M5 12h14m-6-6 6 6-6 6",
+    "arrow-left": "M19 12H5m6 6-6-6 6-6",
+    search: "m20 20-3.5-3.5",
+    x: "M18 6 6 18M6 6l12 12",
+    user: "M12 8m-3.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M5 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5",
+    home: "M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5",
+    info: "M12 8h.01M12 11v5",
+    message: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
+    copy: "M9 9h13v13H9zM5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1",
+    check: "M20 6 9 17l-5-5",
+    edit: "M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z",
+    undo: "M3 7v6h6M3 13a9 9 0 1 0 3-7.7L3 7",
+    "eye-off": "M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.4 5.2A9.5 9.5 0 0 1 12 5c5 0 9 4.5 9 7a12 12 0 0 1-2.2 3.2M6.2 6.2C4 7.6 3 9.6 3 12c0 2.5 4 7 9 7a9.7 9.7 0 0 0 3.8-.8",
+    star: "M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17l-5.4 2.8 1.1-6.1L3.2 9.4l6.1-.8z",
+    lock: "M4 10h16v11H4zM8 10V7a4 4 0 0 1 8 0v3",
+    plus: "M12 5v14M5 12h14",
+    inbox: "M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
+    book: "M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20",
+    download: "M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2",
+    ext: "M7 17 17 7M9 7h8v8"
+  };
+  function svgIcon(name, size) {
+    var s = size || 16;
+    var svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("width", String(s));
+    svg.setAttribute("height", String(s));
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", name === "user" ? "1.7" : "1.7");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    var path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", ICON_PATHS[name] || "");
+    svg.appendChild(path);
+    if (name === "search") {
+      var circle = document.createElementNS(SVG_NS, "circle");
+      circle.setAttribute("cx", "11"); circle.setAttribute("cy", "11"); circle.setAttribute("r", "7");
+      svg.replaceChild(circle, path);
+      svg.appendChild(path);
+    } else if (name === "info") {
+      var circle2 = document.createElementNS(SVG_NS, "circle");
+      circle2.setAttribute("cx", "12"); circle2.setAttribute("cy", "12"); circle2.setAttribute("r", "9");
+      svg.replaceChild(circle2, path);
+      svg.appendChild(path);
+    } else if (name === "copy") {
+      var rect = document.createElementNS(SVG_NS, "rect");
+      rect.setAttribute("width", "13"); rect.setAttribute("height", "13");
+      rect.setAttribute("x", "9"); rect.setAttribute("y", "9"); rect.setAttribute("rx", "2");
+      svg.replaceChild(rect, path);
+      svg.appendChild(path);
+    } else if (name === "lock") {
+      var rect2 = document.createElementNS(SVG_NS, "rect");
+      rect2.setAttribute("width", "16"); rect2.setAttribute("height", "11");
+      rect2.setAttribute("x", "4"); rect2.setAttribute("y", "10"); rect2.setAttribute("rx", "2");
+      svg.replaceChild(rect2, path);
+      svg.appendChild(path);
+    } else if (name === "user") {
+      var circle3 = document.createElementNS(SVG_NS, "circle");
+      circle3.setAttribute("cx", "12"); circle3.setAttribute("cy", "8"); circle3.setAttribute("r", "3.5");
+      var p2 = document.createElementNS(SVG_NS, "path");
+      p2.setAttribute("d", "M5 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5");
+      svg.replaceChild(circle3, path);
+      svg.appendChild(p2);
+    }
+    return svg;
+  }
+  function cloneTemplate(id) {
+    var t = document.getElementById(id);
+    if (!t || !t.content) return null;
+    return t.content.cloneNode(true);
+  }
+
+  /* 真实页面统一页头 / 内容区（登录、注册、表单、状态、管理） */
+  function pageShell(kicker, title, lead, panelKids, opts) {
+    opts = opts || {};
+    var head = el("header", { class: "page-head" }, [
+      el("p", { class: "pane-kicker" }, kicker),
+      heading("h1", title),
+      lead ? el("p", null, lead) : null
+    ]);
+    var panel = el("div", { class: "page-panel" + (opts.wide ? " wide" : "") }, panelKids);
+    return el("div", { class: "container" }, [head, panel]);
+  }
 
   function focusHeading(container) {
     var target = (container || viewEl).querySelector("[data-autofocus]");
@@ -244,81 +338,131 @@
     return a;
   }
 
-  /* 真实头像菜单：身份只来自真实会话；未登录为访客菜单，不提供任何演示身份切换。 */
+  /* 真实头像菜单：身份只来自真实会话；未登录为访客菜单，不提供任何演示身份切换。
+   * DOM/class 与 previews/06-08 的 .avatar-btn + .account-menu 一致。 */
   function avatarMenu(onLogout) {
     var nick = state.profile && state.profile.nickname ? String(state.profile.nickname).trim() : "";
-    var initial = nick ? nick.charAt(0).toUpperCase() : (state.session ? "我" : "访");
+    var label = !state.session ? "匿名访客" : (nick || "已登录成员");
+    var initial = nick ? nick.charAt(0).toUpperCase() : (state.session ? "我" : "");
     var btn = el("button", {
-      class: "nav-avatar", type: "button", "aria-haspopup": "true", "aria-expanded": "false",
-      "aria-controls": "nav-account-menu", "aria-label": state.session ? "账号菜单" : "访客菜单"
-    }, initial);
-    var menu = el("div", { class: "nav-menu", id: "nav-account-menu", role: "menu", hidden: true });
-    var entries = [];
-    if (!state.session) {
-      entries.push({ label: "登录", href: "#/login" });
-      entries.push({ label: "注册并申请", href: "#/register" });
-      entries.push({ sep: true });
-      entries.push({ label: "浏览公开内容", href: "#/explore" });
-    } else {
-      entries.push({ label: "我的主页", href: "#/u/" + encodeURIComponent(state.user.id) });
-      entries.push({ label: "成员中心", href: "#/me" });
-      if (isAdminHint()) entries.push({ label: "管理", href: "#/admin" });
-      entries.push({ sep: true });
-      entries.push({ label: "退出", run: onLogout });
-    }
-    entries.forEach(function (it) {
-      if (it.sep) { menu.appendChild(el("div", { class: "nav-menu-sep", role: "separator" })); return; }
-      if (it.run) {
-        menu.appendChild(el("button", { class: "nav-menu-item", type: "button", role: "menuitem", onclick: function () { close(false); it.run(); } }, it.label));
-      } else {
-        menu.appendChild(el("a", { class: "nav-menu-item", role: "menuitem", href: it.href, onclick: function () { close(false); } }, it.label));
-      }
+      class: "avatar-btn", id: "account-btn", type: "button", "aria-haspopup": "menu",
+      "aria-expanded": "false", "aria-controls": "nav-account-menu", "aria-label": "个人中心",
+      title: "个人中心 · " + label
     });
-    var wrap = el("div", { class: "nav-account" }, [btn, menu]);
+    if (initial) btn.appendChild(el("span", { class: "avatar-initial" }, initial));
+    else btn.appendChild(svgIcon("user", 18));
+    var menu = el("div", { class: "account-menu", id: "nav-account-menu", role: "menu", "aria-label": "个人中心", hidden: true });
+    menu.appendChild(el("p", { class: "menu-head", role: "presentation" }, label));
 
-    function focusables() { return Array.prototype.slice.call(menu.querySelectorAll(".nav-menu-item")); }
+    function addLink(text, href, id) {
+      var a = el("a", { class: "menu-item", role: "menuitem", href: href }, text);
+      if (id) a.id = id;
+      a.addEventListener("click", function () { close(false); });
+      return a;
+    }
+    function addButton(text, fn, id) {
+      var b = el("button", { class: "menu-item", type: "button", role: "menuitem" }, text);
+      if (id) b.id = id;
+      b.addEventListener("click", function () { close(false); fn(); });
+      return b;
+    }
+
+    if (state.session) {
+      menu.appendChild(addLink("我的主页", "#/u/" + encodeURIComponent(state.user.id), "menu-profile"));
+    } else {
+      menu.appendChild(addButton("我的主页", function () {
+        state.loginNotice = "登录后可查看自己的公开主页。";
+        navigate("/login");
+      }, "menu-profile"));
+    }
+    menu.appendChild(addLink("成员中心", "#/me", "menu-center"));
+    if (isAdminHint()) menu.appendChild(addLink("管理台", "#/admin"));
+    menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));
+    if (state.session) {
+      menu.appendChild(addButton("退出登录", onLogout, "menu-auth"));
+    } else {
+      menu.appendChild(addLink("登录 / 注册", "#/login", "menu-auth"));
+    }
+    menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));
+    menu.appendChild(el("p", { class: "menu-kicker", role: "presentation" }, "账号"));
+    if (state.session) {
+      menu.appendChild(addLink("账号与权限", "#/status"));
+      menu.appendChild(addLink("我的资料", "#/me/profile"));
+    } else {
+      menu.appendChild(addLink("注册并申请", "#/register"));
+      menu.appendChild(addLink("浏览公开内容", "#/explore"));
+    }
+
+    var menuOpen = false;
+    function visibleItems() {
+      return Array.prototype.filter.call(menu.querySelectorAll(".menu-item"), function (b) { return !b.hidden; });
+    }
+    function focusEl(node) {
+      if (!node) return;
+      try { node.focus({ preventScroll: true }); } catch (_) { node.focus(); }
+    }
     function open() {
       menu.hidden = false;
+      menuOpen = true;
       btn.setAttribute("aria-expanded", "true");
-      document.addEventListener("click", onDocClick, true);
-      document.addEventListener("keydown", onKey);
-      var first = focusables()[0];
-      if (first) { try { first.focus({ preventScroll: true }); } catch (_) { first.focus(); } }
+      document.addEventListener("pointerdown", onDocPointer, true);
+      document.addEventListener("keydown", onDocKey);
+      var items = visibleItems();
+      if (items.length) focusEl(items[0]);
     }
     function close(restoreFocus) {
-      if (menu.hidden) return;
+      if (!menuOpen) return;
       menu.hidden = true;
+      menuOpen = false;
       btn.setAttribute("aria-expanded", "false");
-      document.removeEventListener("click", onDocClick, true);
-      document.removeEventListener("keydown", onKey);
-      if (restoreFocus) { try { btn.focus({ preventScroll: true }); } catch (_) { btn.focus(); } }
+      document.removeEventListener("pointerdown", onDocPointer, true);
+      document.removeEventListener("keydown", onDocKey);
+      if (restoreFocus) focusEl(btn);
     }
-    function onDocClick(ev) { if (!wrap.contains(ev.target)) close(false); }
-    function onKey(ev) {
+    function onDocPointer(ev) {
+      if (!menu.contains(ev.target) && !btn.contains(ev.target)) close(false);
+    }
+    function onDocKey(ev) {
       if (ev.key === "Escape") { ev.preventDefault(); close(true); return; }
-      if (ev.key === "Tab") { close(false); return; }
-      if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+      if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp" && ev.key !== "Home" && ev.key !== "End") return;
+      var items = visibleItems();
+      if (!items.length) return;
       ev.preventDefault();
-      var list = focusables();
-      if (!list.length) return;
-      var i = list.indexOf(document.activeElement);
-      var next = ev.key === "ArrowDown" ? (i + 1) % list.length : (i - 1 + list.length) % list.length;
-      list[next].focus();
+      var i = items.indexOf(document.activeElement);
+      var next = i;
+      if (ev.key === "ArrowDown") next = (i + 1) % items.length;
+      else if (ev.key === "ArrowUp") next = (i - 1 + items.length) % items.length;
+      else if (ev.key === "Home") next = 0;
+      else next = items.length - 1;
+      focusEl(items[next]);
     }
     btn.addEventListener("click", function (ev) {
       ev.stopPropagation();
-      if (menu.hidden) open(); else close(true);
+      if (menuOpen) close(true); else open();
     });
-    return wrap;
+    menu.addEventListener("focusout", function (ev) {
+      if (menuOpen && ev.relatedTarget && !menu.contains(ev.relatedTarget) && ev.relatedTarget !== btn) close(false);
+    });
+    accountWrap.appendChild(btn);
+    accountWrap.appendChild(menu);
   }
 
   function renderNav() {
-    clear(navEl);
-    navEl.appendChild(navItem("#/", "首页", state.route === "/"));
-    navEl.appendChild(navItem("#/explore", "社区探索", state.route === "/explore"));
-    navEl.appendChild(navItem("#/wiki", "知识库", state.route === "/wiki" || state.route === "/k"));
-    navEl.appendChild(el("a", { class: "btn btn-primary btn-sm nav-publish", href: "#/me/new/board" }, "发布内容"));
-    navEl.appendChild(avatarMenu(doLogout));
+    if (!navEl || !accountWrap) return;
+    var active = state.route === "/" ? "home"
+      : (state.route === "/explore" || state.route === "/p") ? "explore"
+        : (state.route === "/wiki" || state.route === "/k" || state.route === "/u") ? "wiki" : "";
+    Array.prototype.forEach.call(navEl.querySelectorAll("a[data-nav]"), function (a) {
+      var on = a.dataset.nav === active;
+      a.classList.toggle("is-active", on);
+      if (on) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
+    if (publishTopEl) publishTopEl.classList.toggle("is-active", state.route === "/me/new" || state.route === "/me/edit");
+    appEl.classList.toggle("is-home", state.route === "/");
+    mainEl.classList.toggle("is-home", state.route === "/");
+    clear(accountWrap);
+    avatarMenu(doLogout);
   }
 
   /* 成员中心分栏：内容与草稿 / 账号与权限 / 管理台（仅管理员）；深链仍是真实路由 */
@@ -328,8 +472,8 @@
       { key: "account", label: "账号与权限", href: "#/status" }
     ];
     if (isAdminHint()) items.push({ key: "admin", label: "管理台", href: "#/admin" });
-    return el("nav", { class: "mc-tabs", "aria-label": "成员中心" }, items.map(function (it) {
-      var a = el("a", { class: "mc-tab", href: it.href }, it.label);
+    return el("nav", { class: "me-tabs", "aria-label": "成员中心" }, items.map(function (it) {
+      var a = el("a", { class: "me-tab", href: it.href }, it.label);
       if (it.key === active) a.setAttribute("aria-current", "page");
       return a;
     }));
@@ -403,9 +547,11 @@
   }
 
   var ROUTE_TITLE = {
-    "/": "首页", "/login": "登录", "/register": "注册并申请", "/status": "我的状态", "/admin": "管理",
-    "/explore": "社区探索", "/wiki": "知识库", "/k": "资料详情", "/p": "内容详情", "/u": "成员主页",
-    "/me": "成员中心", "/me/new": "新建内容", "/me/edit": "编辑内容", "/me/profile": "我的资料"
+    "/": "电创导航 · 大学生电子创新协会", "/login": "电创导航 · 登录", "/register": "电创导航 · 注册并申请",
+    "/status": "电创导航 · 账号与权限", "/admin": "电创导航 · 管理",
+    "/explore": "电创导航 · 社区探索", "/wiki": "电创导航 · 知识库与成员主页", "/k": "电创导航 · 资料详情",
+    "/p": "电创导航 · 内容详情", "/u": "电创导航 · 成员主页",
+    "/me": "电创导航 · 成员中心", "/me/new": "电创导航 · 新建内容", "/me/edit": "电创导航 · 编辑内容", "/me/profile": "电创导航 · 我的资料"
   };
 
   function onRoute() {
@@ -422,8 +568,7 @@
     }
     if (state.route !== "/admin") clearAdminDetailCache();
     renderNav();
-    mainEl.classList.toggle("is-wide", state.route === "/" || state.route === "/explore" || state.route === "/wiki" || state.route === "/k");
-    document.title = "电创导航 · 成员社区 · " + (ROUTE_TITLE[state.route] || "首页");
+    document.title = ROUTE_TITLE[state.route] || "电创导航 · 成员社区";
     clear(viewEl);
     state.registerError = null;
     switch (state.route) {
@@ -445,68 +590,69 @@
   }
 
   /* ══════════ 视图：首页（06 产品式，真实数据） ══════════ */
-  async function renderHome() {
-    var hero = el("section", { class: "home-hero" }, [
-      el("p", { class: "dc-kicker" }, "COMMUNITY / 电创导航"),
-      heading("h1", "让动手更快开始"),
-      el("p", { class: "home-sub" }, "协会成员的板卡与驱动项目，这里公开分享；官方器件手册、工具与课业资料在知识库。"),
-      el("div", { class: "home-cta" }, [
-        el("a", { class: "btn btn-primary", href: "#/explore" }, "进入社区"),
-        el("a", { class: "btn btn-ghost", href: "#/wiki" }, "浏览知识库")
-      ])
-    ]);
-
-    var entries = el("section", { class: "home-entries", "aria-label": "内容入口" }, [
-      el("a", { class: "home-entry", href: "#/explore" }, [
-        el("span", { class: "home-entry-kicker" }, "EXPLORE"),
-        el("span", { class: "home-entry-name" }, "社区探索"),
-        el("span", { class: "home-entry-desc" }, "成员分享的板卡与驱动，按推荐或最新浏览。")
-      ]),
-      el("a", { class: "home-entry", href: "#/wiki" }, [
-        el("span", { class: "home-entry-kicker" }, "WIKI"),
-        el("span", { class: "home-entry-name" }, "知识库"),
-        el("span", { class: "home-entry-desc" }, "器件手册、在线工具、课业传承与成员路线。")
-      ]),
-      el("a", { class: "home-entry", href: "#/me" }, [
-        el("span", { class: "home-entry-kicker" }, "MEMBER"),
-        el("span", { class: "home-entry-name" }, "成员中心"),
-        el("span", { class: "home-entry-desc" }, state.session ? "我的内容、账号与权限。" : "登录或注册后申请加入。")
-      ])
-    ]);
-
-    var worksBox = el("div", { class: "home-works-body" });
-    var works = el("section", { class: "home-works" }, [
-      el("div", { class: "home-section-head" }, [
-        el("h2", null, "成员作品"),
-        el("a", { class: "home-more", href: "#/explore" }, "全部作品")
-      ]),
-      worksBox
-    ]);
-
-    var kids = [hero, entries, works];
-    if (!state.session) {
-      kids.push(el("section", { class: "home-join" }, [
-        el("h2", null, "如何加入"),
-        el("ol", { class: "steps" }, [
-          el("li", null, "注册账号：填写邮箱与密码（密码至少 8 位）。"),
-          el("li", null, "提交申请：公开昵称必填；真实姓名、学号必填，仅管理员可见。"),
-          el("li", null, "等待管理员审批：页面会显示状态，不承诺时长。"),
-          el("li", null, "获批后即可创作：发布草稿、评论、编辑公开资料。")
-        ]),
-        el("div", { class: "btn-row" }, [
-          el("a", { class: "btn btn-primary", href: "#/register" }, "注册并申请"),
-          el("a", { class: "btn btn-ghost", href: "#/login" }, "登录")
-        ])
-      ]));
+  function setupReveal() {
+    var els = Array.prototype.slice.call(viewEl.querySelectorAll("[data-reveal]"));
+    if (!els.length) return;
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce || !("IntersectionObserver" in window)) {
+      els.forEach(function (e) { e.classList.add("is-revealed"); });
+      return;
     }
-    appendChildren(viewEl, kids);
-    focusHeading();
+    document.documentElement.classList.add("js");
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { en.target.classList.add("is-revealed"); io.unobserve(en.target); }
+      });
+    }, { threshold: 0.18, rootMargin: "0px 0px -6% 0px" });
+    els.forEach(function (e) { io.observe(e); });
+  }
+
+  function homeWorkCard(row) {
+    var author = row.author || {};
+    var nick = author.nickname || "成员";
+    var initial = nick.trim().charAt(0).toUpperCase() || "·";
+    var typeLabel = row.type === "board" ? "板子" : (row.type === "driver" ? "驱动" : "作品");
+    var cardEl = el("a", {
+      class: "work-card", href: "#/p/" + encodeURIComponent(row.id),
+      "aria-label": row.title + "（成员分享），在社区查看"
+    }, [
+      el("span", { class: "work-top" }, [
+        el("span", { class: "work-type" }, typeLabel),
+        el("span", { class: "badge-member" }, "成员分享")
+      ]),
+      el("span", { class: "work-title" }, row.title)
+    ]);
+    if (row.summary) cardEl.appendChild(el("span", { class: "work-summary" }, row.summary));
+    var go = el("span", { class: "work-go" }, "在社区查看");
+    go.appendChild(svgIcon("arrow-right", 13));
+    cardEl.appendChild(el("span", { class: "work-foot" }, [
+      el("span", { class: "work-avatar", "aria-hidden": "true" }, initial),
+      el("span", { class: "work-author" }, nick),
+      go
+    ]));
+    var wrap = el("div", { "data-reveal": "" }, cardEl);
+    return wrap;
+  }
+
+  async function renderHome() {
+    var hero = cloneTemplate("tpl-home-hero");
+    var entries = cloneTemplate("tpl-home-entries");
+    var grid = el("div", { class: "works-grid", id: "works-grid", "data-reveal-group": "" });
+    var works = el("section", { class: "section", id: "works", "aria-labelledby": "works-title" }, [
+      el("div", { class: "section-head", "data-reveal": "" }, [
+        el("h2", { id: "works-title" }, "成员正在做什么")
+      ]),
+      grid
+    ]);
+    appendChildren(viewEl, [hero, entries, works]);
+    setupReveal();
 
     var latest = await Api.listPublished({ limit: 6 });
-    clear(worksBox);
+    if (state.route !== "/") return;
+    clear(grid);
     if (!latest.ok) {
-      worksBox.appendChild(latest.error.code === "NOT_CONFIGURED"
-        ? el("p", { class: "muted small" }, "后端未配置，暂无法加载公开内容。")
+      grid.appendChild(latest.error.code === "NOT_CONFIGURED"
+        ? el("p", { class: "empty-block" }, "后端未配置，暂无法加载公开内容。")
         : errorBox(latest.error, function () { renderHome(); }));
       return;
     }
@@ -514,23 +660,21 @@
       .filter(function (row) { return EXPLORE_TYPES.indexOf(row.type) >= 0; })
       .slice(0, 3);
     if (!rows.length) {
-      worksBox.appendChild(emptyBlock({
-        title: "还没有公开作品",
-        text: "社区里的板卡与驱动发布后会出现在这里。",
-        actions: [el("a", { class: "btn btn-primary", href: "#/me/new/board" }, "发布内容")]
-      }));
+      grid.appendChild(el("div", { class: "empty-block" }, [
+        svgIcon("inbox", 30),
+        el("h2", null, "还没有公开作品"),
+        el("p", null, "社区里的板卡与驱动发布后会出现在这里。"),
+        el("a", { class: "btn btn-ghost btn-sm", href: "#/explore" }, "去社区探索")
+      ]));
       return;
     }
-    worksBox.appendChild(el("ul", { class: "xfeed xfeed-home" }, rows.map(function (row) { return exploreCard(row, []); })));
+    rows.forEach(function (row) { grid.appendChild(homeWorkCard(row)); });
+    setupReveal();
   }
 
   /* ══════════ 视图：登录 ══════════ */
   function renderLogin() {
     if (state.session) { renderAlreadyLoggedIn(); return; }
-    var kids = [];
-    kids.push(el("p", { class: "pane-kicker" }, "COMMUNITY / 登录"));
-    kids.push(heading("h1", "登录"));
-    if (state.loginNotice) kids.push(el("div", { class: "banner banner-info" }, el("p", null, state.loginNotice)));
 
     var email = makeField({ id: "login-email", label: "邮箱", type: "email", required: true, autocomplete: "username", placeholder: "you@example.com", value: state.loginEmail || "" });
     var pass = makeField({ id: "login-pass", label: "密码", type: "password", required: true, autocomplete: "current-password", placeholder: "输入密码" });
@@ -564,23 +708,23 @@
       navigate(dest);
     });
 
-    kids.push(card(form));
-    appendChildren(viewEl, kids);
+    appendChildren(viewEl, [pageShell("COMMUNITY / 登录", "登录", null, [
+      state.loginNotice ? el("div", { class: "banner banner-info" }, el("p", null, state.loginNotice)) : null,
+      card(form)
+    ])]);
     focusHeading();
   }
 
   function renderAlreadyLoggedIn() {
-    appendChildren(viewEl, [
-      el("p", { class: "pane-kicker" }, "COMMUNITY / 登录"),
-      heading("h1", "你已登录"),
+    appendChildren(viewEl, [pageShell("COMMUNITY / 登录", "你已登录", null, [
       card([
         el("p", { class: "lead" }, "当前已处于登录状态，无需重复登录。"),
         el("div", { class: "btn-row" }, [
-          el("a", { class: "btn btn-primary", href: "#/status" }, "前往我的状态"),
+          el("a", { class: "btn btn-primary", href: "#/status" }, "账号与权限"),
           el("button", { class: "btn btn-ghost", type: "button", onclick: doLogout }, "退出登录")
         ])
       ])
-    ]);
+    ])]);
     focusHeading();
   }
 
@@ -592,11 +736,8 @@
 
   function renderRegisterAnonymous() {
     var disabled = !Api.configState.configured;
-    var kids = [];
-    kids.push(el("p", { class: "pane-kicker" }, "COMMUNITY / 注册"));
-    kids.push(heading("h1", "注册并申请"));
-    kids.push(el("p", { class: "lead" }, "先用邮箱与密码注册账号，再提交申请。真实姓名、学号必填，仅管理员可见。"));
-    if (disabled) kids.push(el("div", { class: "banner banner-warn" }, el("p", null, "后端未配置，暂不能提交。请管理员完成 community/config.js 配置后刷新。")));
+    var panelKids = [];
+    if (disabled) panelKids.push(el("div", { class: "banner banner-warn" }, el("p", null, "后端未配置，暂不能提交。请管理员完成 community/config.js 配置后刷新。")));
 
     var email = makeField({ id: "reg-email", label: "邮箱", type: "email", required: true, autocomplete: "email", placeholder: "you@example.com", disabled: disabled });
     var pass = makeField({ id: "reg-pass", label: "密码", type: "password", required: true, minlength: 8, autocomplete: "new-password", placeholder: "至少 8 位", hint: "至少 8 位。第一版无邮件验证，请牢记密码。", disabled: disabled });
@@ -658,18 +799,14 @@
       }
     });
 
-    kids.push(card(form));
-    appendChildren(viewEl, kids);
+    panelKids.push(card(form));
+    appendChildren(viewEl, [pageShell("COMMUNITY / 注册", "注册并申请", "先用邮箱与密码注册账号，再提交申请。真实姓名、学号必填，仅管理员可见。", panelKids)]);
     focusHeading();
   }
 
   async function renderRegisterLoggedIn() {
-    var kids = [];
-    kids.push(el("p", { class: "pane-kicker" }, "COMMUNITY / 申请"));
-    kids.push(heading("h1", "提交申请"));
     var loadSlot = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取你的申请状态…"]);
-    kids.push(loadSlot);
-    appendChildren(viewEl, kids);
+    appendChildren(viewEl, [pageShell("COMMUNITY / 申请", "提交申请", null, loadSlot)]);
     focusHeading();
 
     var pr = await Api.getMyProfile();
@@ -708,16 +845,16 @@
 
     var title = !profile ? "提交申请" : (profile.status === "rejected" ? "重新提交申请" : "更新申请");
     clear(viewEl);
-    var head = [el("p", { class: "pane-kicker" }, "COMMUNITY / 申请"), heading("h1", title)];
-    if (state.registerError) head.push(errorBox(state.registerError));
-    if (!Api.configState.configured) head.push(el("div", { class: "banner banner-warn" }, el("p", null, "后端未配置，暂不能提交。")));
+    var panelKids = [];
+    if (state.registerError) panelKids.push(errorBox(state.registerError));
+    if (!Api.configState.configured) panelKids.push(el("div", { class: "banner banner-warn" }, el("p", null, "后端未配置，暂不能提交。")));
     var form = buildApplyForm({
       prefix: "regli", prefill: prefill, disabled: !Api.configState.configured,
       submitLabel: "提交申请",
       onSuccess: function () { state.draftApply = null; toast("申请已提交，等待管理员审批"); navigate("/status"); }
     });
-    head.push(card(form));
-    appendChildren(viewEl, head);
+    panelKids.push(card(form));
+    appendChildren(viewEl, [pageShell("COMMUNITY / 申请", title, null, panelKids)]);
     focusHeading();
   }
 
@@ -751,22 +888,26 @@
 
   /* ══════════ 视图：本人状态 ══════════ */
   async function renderStatus() {
-    var kids = [meTabs("account")];
-    kids.push(el("p", { class: "pane-kicker" }, "MEMBER / 账号与权限"));
-    kids.push(heading("h1", "账号与权限"));
+    var container = el("div", { class: "container" });
+    var h1 = heading("h1", "账号与权限");
+    h1.id = "status-title";
+    container.appendChild(el("header", { class: "me-head" }, h1));
+    container.appendChild(meTabs("account"));
+    var panel = el("div", { class: "me-panel", id: "status-body" });
+    container.appendChild(panel);
+    viewEl.appendChild(container);
     if (!state.session) {
-      kids.push(card([
+      panel.appendChild(card([
         el("p", { class: "lead" }, "请先登录后再查看你的申请状态。"),
         el("div", { class: "btn-row" }, el("button", {
           class: "btn btn-primary", type: "button",
           onclick: function () { state.pendingRoute = "/status"; navigate("/login"); }
         }, "去登录"))
       ]));
-      appendChildren(viewEl, kids); focusHeading(); return;
+      focusHeading(); return;
     }
     var loadSlot = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取状态…"]);
-    kids.push(loadSlot);
-    appendChildren(viewEl, kids);
+    panel.appendChild(loadSlot);
     focusHeading();
 
     // 首次登录也并行：private 为本人自读，approved 会忽略其结果且不因它报错。
@@ -798,8 +939,8 @@
     block.push(el("div", { class: "status-head" }, [badge(status), el("span", { class: "muted small" }, "昵称：" + (profile.nickname || "（未填写）"))]));
 
     if (status === "approved") {
-      block.push(el("p", { class: "lead" }, "账号已获批，创作功能将在下一步开放。"));
-      block.push(el("p", { class: "muted small" }, "当前第一版仅完成账号审批，创作功能尚未开放，暂无可操作内容。"));
+      block.push(el("p", { class: "lead" }, "账号已获批，可发布内容、评论与编辑公开资料。"));
+      block.push(el("p", { class: "muted small" }, "发布即公开，无发布前审核；管理员可事后隐藏违规内容。"));
     } else if (status === "pending") {
       block.push(el("p", { class: "lead" }, "申请已提交，等待管理员审批。审批期间不会开放创作功能，也不承诺时长。"));
       block.push(el("dl", { class: "kv" }, [el("dt", null, "申请时间"), el("dd", null, fmtDate(profile.created_at))]));
@@ -887,12 +1028,17 @@
   }
 
   async function renderAdmin() {
-    var kids = [meTabs("admin")];
-    kids.push(el("p", { class: "pane-kicker" }, "MEMBER / 管理台"));
-    kids.push(heading("h1", "管理台"));
+    var container = el("div", { class: "container" });
+    var h1 = heading("h1", "管理台");
+    h1.id = "admin-title";
+    container.appendChild(el("header", { class: "me-head" }, h1));
+    container.appendChild(meTabs("admin"));
+    var panel = el("div", { class: "me-panel", id: "admin-body" });
+    container.appendChild(panel);
+    viewEl.appendChild(container);
 
     if (!state.session) {
-      kids.push(card([
+      panel.appendChild(card([
         el("p", { class: "lead" }, "请先使用管理员账号登录。"),
         el("div", { class: "btn-row" }, el("button", {
           class: "btn btn-primary", type: "button",
@@ -900,20 +1046,20 @@
         }, "去登录")),
         el("p", { class: "admin-guard" }, "前端判断仅为引导；真正的安全边界在后端，每次调用都会实时校验管理员身份与本人获批状态。")
       ]));
-      appendChildren(viewEl, kids); focusHeading(); return;
+      focusHeading(); return;
     }
     if (!isAdminHint()) {
-      kids.push(card([
+      panel.appendChild(card([
         el("p", { class: "lead" }, "该页面仅管理员可用。你的账号不是管理员。"),
-        el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost", href: "#/status" }, "返回我的状态")),
+        el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost", href: "#/status" }, "返回账号与权限")),
         el("p", { class: "admin-guard" }, "管理员身份只来自服务端 app_metadata，前端无法提权；后端会再次校验。")
       ]));
-      appendChildren(viewEl, kids); focusHeading(); return;
+      focusHeading(); return;
     }
 
     var loadSlot = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在校验管理员状态…"]);
-    kids.push(loadSlot);
-    appendChildren(viewEl, kids); focusHeading();
+    panel.appendChild(loadSlot);
+    focusHeading();
 
     // session app_metadata 角色只是前置；profile 校验与 list 并行启动，后端 admin-read 仍是权限边界。
     var profilePromise = Api.getMyProfile();
@@ -938,15 +1084,13 @@
     }
     state.profile = pr.data;
 
-    clear(viewEl);
+    clear(panel);
     var tabBar = el("div", { class: "tabs", role: "tablist", "aria-label": "管理视图" }, [
       adminTabBtn("accounts", "账号审批"),
       adminTabBtn("content", "内容管理")
     ]);
     adminBodyEl = el("div", null);
-    appendChildren(viewEl, [
-      el("p", { class: "pane-kicker" }, "COMMUNITY / 管理"),
-      heading("h1", "管理"),
+    appendChildren(panel, [
       el("p", { class: "admin-guard" }, "后端才是安全边界；前端判断仅为引导。私密资料仅用于审批，请勿外传；不展示邮箱。"),
       tabBar, adminBodyEl
     ]);
@@ -1601,86 +1745,134 @@
 
   function miniAvatar(nickname) {
     var ch = (nickname || "?").trim().charAt(0).toUpperCase() || "?";
-    return el("span", { class: "avatar-ph avatar-xs", "aria-hidden": "true" }, ch);
+    return el("span", { class: "mini-avatar", "aria-hidden": "true" }, ch);
   }
 
   /* 封面只用真实字段（main_chip / platform / language / board_size / features / tags）；
    * 附件上传未实现，不引用任何原型 SVG，也不伪造图片。 */
   function exploreCover(row) {
     var d = row.details || {};
-    var isBoard = row.type === "board";
-    var main = isBoard
-      ? (d.main_chip || "板卡项目")
-      : (d.platform || d.language || "驱动 / 固件");
-    var bits = [];
-    if (isBoard) {
-      if (d.board_size) bits.push(String(d.board_size));
-    } else {
-      if (d.language) bits.push(String(d.language));
-      if (Array.isArray(d.features) && d.features.length) bits.push(d.features.slice(0, 2).join(" · "));
+    if (row.type === "driver") {
+      var lines = [];
+      if (d.platform) lines.push("# platform: " + d.platform);
+      if (d.language) lines.push("# language: " + d.language);
+      if (Array.isArray(d.features)) d.features.slice(0, 4).forEach(function (f) { lines.push("- " + f); });
+      if (!lines.length && d.build_note) lines.push(String(d.build_note).slice(0, 160));
+      if (!lines.length) lines.push("# " + row.title);
+      var box = el("div", { class: "card-cover is-code" });
+      var pre = el("pre", { class: "cover-code" });
+      pre.appendChild(el("code", null, lines.join("\n")));
+      box.appendChild(pre);
+      box.appendChild(el("span", { class: "cover-lang" }, d.language || "CODE"));
+      return box;
     }
-    if (Array.isArray(d.tags) && d.tags.length) bits.push(d.tags.slice(0, isBoard ? 2 : 1).join(" · "));
-    return el("div", { class: "xcover is-" + row.type }, [
-      el("span", { class: "xcover-kicker" }, isBoard ? "BOARD / 板卡" : "DRIVER / 驱动"),
-      el("span", { class: "xcover-main" }, String(main)),
-      bits.length ? el("span", { class: "xcover-note" }, bits.join(" · ")) : null
-    ]);
+    var card = el("div", { class: "card-cover is-text" });
+    card.appendChild(el("span", { class: "cover-kicker" }, "BOARD / 板卡"));
+    card.appendChild(el("span", { class: "cover-title" }, row.title));
+    var noteBits = [];
+    if (d.main_chip) noteBits.push(String(d.main_chip));
+    if (d.board_size) noteBits.push(String(d.board_size));
+    if (Array.isArray(d.tags)) noteBits = noteBits.concat(d.tags.slice(0, 2).map(String));
+    if (noteBits.length) card.appendChild(el("span", { class: "cover-note" }, noteBits.join(" · ")));
+    return card;
   }
 
-  function exploreCard(row, tokens) {
+  function exploreCard(row, tokens, index) {
     var author = row.author || {};
     var nick = author.nickname || "成员";
-    var li = el("li", { class: "xcard" + (row.id === exploreLastViewed ? " is-viewed" : ""), "data-item": row.id });
-    li.appendChild(el("a", {
-      class: "xcard-link", href: "#/p/" + encodeURIComponent(row.id),
-      "aria-label": row.title + "（查看详情）",
-      onclick: function () { exploreLastViewed = row.id; }
-    }, [
-      exploreCover(row),
-      el("div", { class: "xcard-body" }, [
-        el("div", { class: "xcard-meta" }, [
-          el("span", { class: "xchip" }, TYPE_LABEL[row.type] || row.type),
-          row.is_featured ? el("span", { class: "xchip xchip-feat" }, "精选") : null
-        ]),
-        highlightInto(el("div", { class: "xcard-title" }), row.title, tokens),
-        row.summary ? highlightInto(el("div", { class: "xcard-summary" }), row.summary, tokens) : null
-      ])
-    ]));
-    li.appendChild(el("div", { class: "xcard-foot" }, [
-      author.id
-        ? el("a", { class: "xcard-author", href: "#/u/" + encodeURIComponent(author.id), "aria-label": "查看 " + nick + " 的公开主页" }, [miniAvatar(nick), el("span", null, nick)])
-        : el("span", { class: "xcard-author" }, [miniAvatar(nick), el("span", null, nick)]),
-      el("time", { class: "xcard-time", datetime: row.published_at || "" }, fmtDate(row.published_at))
-    ]));
+    var li = el("li", {
+      class: "feed-item i" + Math.min(index || 0, 8) + (row.id === exploreLastViewed ? " is-viewed" : ""),
+      "data-item": row.id
+    });
+    var link = el("a", {
+      class: "feed-link", href: "#/p/" + encodeURIComponent(row.id),
+      "aria-label": row.title + "（成员分享），查看详情"
+    });
+    link.addEventListener("click", function () { exploreLastViewed = row.id; });
+    link.appendChild(exploreCover(row));
+    var meta = el("span", { class: "feed-meta" }, [
+      el("span", { class: "src-badge is-member" }, "成员分享"),
+      el("span", { class: "type-chip" }, FEED_TYPE_LABEL[row.type] || row.type)
+    ]);
+    if (row.is_featured) meta.appendChild(el("span", { class: "feat-mark" }, "精选"));
+    var body = el("div", { class: "card-body" }, [meta]);
+    var title = el("span", { class: "feed-title" });
+    highlightInto(title, row.title, tokens);
+    body.appendChild(title);
+    if (row.summary) {
+      var summary = el("span", { class: "feed-summary" });
+      highlightInto(summary, row.summary, tokens);
+      body.appendChild(summary);
+    }
+    link.appendChild(body);
+    li.appendChild(link);
+
+    var foot = el("div", { class: "feed-foot" });
+    if (author.id) {
+      foot.appendChild(el("a", {
+        class: "author-chip", href: "#/u/" + encodeURIComponent(author.id),
+        "aria-label": "查看 " + nick + " 的公开主页"
+      }, [miniAvatar(nick), el("span", null, nick)]));
+    } else {
+      foot.appendChild(el("span", { class: "author-chip" }, [miniAvatar(nick), el("span", null, nick)]));
+    }
+    foot.appendChild(el("time", { class: "card-time", datetime: row.published_at || "" }, fmtDate(row.published_at)));
+    li.appendChild(foot);
     return li;
   }
 
-  async function renderExplore() {
-    var p = exploreParams();
-    var searchInput = makeField({
-      id: "xp-q", label: "搜索标题、摘要、标签或作者", maxlength: 60,
-      placeholder: "搜索板卡 / 驱动…", value: p.q
-    });
-    searchInput.root.classList.add("xp-search");
-    var chipsBox = el("div", { class: "xp-chips" });
-    var viewBox = el("div", { class: "xp-view", role: "group", "aria-label": "排序方式" });
-    var shuffleBtn = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, "换一批");
-    var statusEl = el("p", { class: "xp-status", role: "status" });
-    var feedBox = el("div", { class: "xp-feed-wrap" });
-    var loading = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在加载真实内容…"]);
+  function exploreEmptyIcon(name) {
+    return svgIcon(name, 30);
+  }
 
-    appendChildren(viewEl, [
-      el("section", { class: "xp-head" }, [
-        el("p", { class: "dc-kicker" }, "COMMUNITY / 探索"),
-        heading("h1", "社区探索"),
-        el("p", { class: "lead" }, "协会成员公开分享的板卡与驱动项目。学习路线、站点与官方资料在知识库。"),
-        el("div", { class: "xp-toolbar" }, [searchInput.root, el("div", { class: "xp-actions" }, [viewBox, shuffleBtn])]),
-        chipsBox,
-        statusEl
-      ]),
-      feedBox
+  function renderExplore() {
+    var p = exploreParams();
+    var searchBox = el("div", { class: "search-box", role: "search" });
+    searchBox.appendChild(svgIcon("search", 18));
+    var searchInput = el("input", {
+      id: "search-input", type: "search", placeholder: "搜索作品标题、摘要、标签、作者…",
+      "aria-label": "搜索社区成员作品", autocomplete: "off", maxlength: "60", value: p.q
+    });
+    searchBox.appendChild(searchInput);
+    var clearBtn = el("button", { id: "search-clear", type: "button", "aria-label": "清除搜索", hidden: !p.q });
+    clearBtn.appendChild(svgIcon("x", 15));
+    searchBox.appendChild(clearBtn);
+    var kbd = el("kbd", { class: "search-kbd", id: "search-kbd", "aria-hidden": "true", hidden: !!p.q }, "/");
+    searchBox.appendChild(kbd);
+    var statusEl = el("p", { class: "search-status", id: "search-status", "aria-live": "polite" });
+    var chipsBox = el("div", { class: "filter-group", role: "group", "aria-label": "分类", id: "cat-filters" });
+    var shuffleBtn = el("button", { class: "btn btn-ghost btn-sm", type: "button", id: "shuffle" }, "换一批");
+    var viewBox = el("div", { class: "view-toggle", role: "group", "aria-label": "推荐 / 最新视图" }, [
+      el("button", { type: "button", id: "view-recommended", "aria-pressed": p.view === "recommended" ? "true" : "false" }, "推荐"),
+      el("button", { type: "button", id: "view-latest", "aria-pressed": p.view === "latest" ? "true" : "false" }, "最新")
     ]);
-    feedBox.appendChild(loading);
+    var feedEl = el("ul", { class: "feed", id: "feed", "aria-label": "内容流" });
+    var emptyEl = el("div", { class: "empty-block", id: "feed-empty", hidden: true });
+
+    var head = el("header", { class: "explore-head" }, [
+      el("p", { class: "eyebrow" }, [el("span", { class: "eyebrow-dot", "aria-hidden": "true" }), "大学生电子创新协会 · 社区"]),
+      heading("h1", "社区探索"),
+      el("p", { class: "explore-sub" }, "按时间浏览成员项目与开发记录；器件手册、工具与站点、课业传承与学习路线在知识库。"),
+      searchBox,
+      statusEl
+    ]);
+    var h1 = head.querySelector("h1");
+    if (h1) h1.id = "explore-title";
+
+    var filterBar = el("div", { class: "filter-bar" }, [
+      el("div", { class: "filter-row" }, [
+        chipsBox,
+        el("div", { class: "filter-actions" }, [shuffleBtn, viewBox])
+      ])
+    ]);
+    var feedCol = el("div", { class: "feed-col" }, [feedEl, emptyEl]);
+    var wrap = el("div", { class: "explore-wrap" }, [
+      head,
+      el("p", { class: "demo-note" }, "公开内容来自成员发布；发布即公开，管理员可事后隐藏。"),
+      filterBar,
+      feedCol
+    ]);
+    viewEl.appendChild(el("section", { class: "view view-in", id: "view-explore" }, el("div", { class: "container" }, wrap)));
     focusHeading();
 
     function paint(opts) {
@@ -1689,96 +1881,111 @@
       var data = exploreCache.rows || [];
       var res = filteredForExplore(cur, data);
       var tokens = res.tokens;
+      var current = searchInput.value;
+      if (current !== cur.q) searchInput.value = cur.q;
+      clearBtn.hidden = !cur.q;
+      kbd.hidden = !!cur.q;
 
-      /* 分类 chips：只列后端真实存在且归社区的两类 */
       clear(chipsBox);
-      function chip(label, count, active, onClick, key) {
-        var b = el("button", {
-          class: "xp-chip" + (active ? " is-active" : ""), type: "button", "aria-pressed": active ? "true" : "false",
-          "data-cat": key, onclick: onClick
-        }, [label, el("span", { class: "xp-chip-n" }, String(count))]);
-        if (opts.focusChip === key) { setTimeout(function () { try { b.focus({ preventScroll: true }); } catch (_) { b.focus(); } }, 0); }
+      function chip(label, count, active, onClick, key, ariaLabel) {
+        var b = el("button", { class: "chip" + (active ? " is-active" : ""), type: "button", "aria-pressed": active ? "true" : "false", "data-cat": key }, [
+          label,
+          el("span", { class: "chip-n" }, String(count))
+        ]);
+        if (ariaLabel) b.setAttribute("aria-label", ariaLabel);
+        b.addEventListener("click", onClick);
+        if (opts.focusChip === key) setTimeout(function () { try { b.focus({ preventScroll: true }); } catch (_) { b.focus(); } }, 0);
         return b;
       }
-      chipsBox.appendChild(chip("全部", data.length, !cur.cat, function () { exploreNav({ cat: "" }, { focusChip: "all" }); }, "all"));
+      chipsBox.appendChild(chip("全部分类", data.length, !cur.cat, function () { exploreNav({ cat: "" }, { focusChip: "all" }); }, "all"));
       EXPLORE_TYPES.forEach(function (t) {
         var n = data.filter(function (r) { return r.type === t; }).length;
-        chipsBox.appendChild(chip(TYPE_LABEL[t], n, cur.cat === t, function () {
+        chipsBox.appendChild(chip(FEED_TYPE_LABEL[t], n, cur.cat === t, function () {
           exploreNav({ cat: cur.cat === t ? "" : t }, { focusChip: cur.cat === t ? "all" : t });
         }, t));
       });
 
-      /* 推荐 / 最新 */
-      clear(viewBox);
-      [["recommended", "推荐"], ["latest", "最新"]].forEach(function (pair) {
-        viewBox.appendChild(el("button", {
-          class: "xp-view-btn" + (cur.view === pair[0] ? " is-active" : ""), type: "button",
-          "aria-pressed": cur.view === pair[0] ? "true" : "false",
-          onclick: function () { if (cur.view !== pair[0]) exploreNav({ view: pair[0] }); }
-        }, pair[1]));
-      });
+      var recBtn = document.getElementById("view-recommended");
+      var latestBtn = document.getElementById("view-latest");
+      if (recBtn) recBtn.setAttribute("aria-pressed", cur.view === "recommended" ? "true" : "false");
+      if (latestBtn) latestBtn.setAttribute("aria-pressed", cur.view === "latest" ? "true" : "false");
       shuffleBtn.disabled = cur.view === "latest";
       shuffleBtn.title = cur.view === "latest" ? "「最新」按发布时间排序，换一批仅用于推荐" : "换一批：重新打乱推荐顺序";
 
-      /* 状态行 */
-      var status = "共 " + res.list.length + " 条";
-      if (cur.q) status += " · 匹配「" + cur.q + "」";
-      status += cur.view === "latest" ? " · 最新优先" : " · 推荐排序";
+      var status = cur.q
+        ? (res.list.length ? "找到 " + res.list.length + " 条与「" + cur.q + "」匹配的成员作品" : "没有与「" + cur.q + "」匹配的成员作品")
+        : ((cur.view === "recommended" && !cur.cat ? "推荐 · " : "共 ") + res.list.length + " 条成员作品");
       if (exploreCache.full) status += " · 仅加载最近 " + EXPLORE_LIMIT + " 篇";
       statusEl.textContent = status;
 
-      /* 列表 / 空态 / 错误 */
-      clear(feedBox);
+      clear(feedEl);
+      clear(emptyEl);
+      feedEl.hidden = false;
+      emptyEl.hidden = true;
       if (exploreCache.error) {
-        feedBox.appendChild(card([
-          el("h2", null, "暂时无法加载内容"),
-          errorBox(exploreCache.error, function () { invalidateExplore(); renderExplore(); })
-        ]));
+        feedEl.hidden = true;
+        emptyEl.hidden = false;
+        emptyEl.appendChild(errorBox(exploreCache.error, function () { invalidateExplore(); renderExplore(); }));
         return;
       }
       if (!data.length) {
-        feedBox.appendChild(emptyBlock({
-          title: "社区还没有公开的板卡或驱动项目",
-          text: "发布后会出现在这里（发布即公开，管理员可事后隐藏）。学习路线与站点在知识库。",
-          actions: [
-            el("a", { class: "btn btn-primary", href: "#/me/new/board" }, "发布内容"),
-            el("a", { class: "btn btn-ghost", href: "#/wiki" }, "去知识库")
-          ]
-        }));
+        feedEl.hidden = true;
+        emptyEl.hidden = false;
+        emptyEl.appendChild(exploreEmptyIcon("inbox"));
+        emptyEl.appendChild(el("h2", null, "社区还没有公开的板卡或驱动项目"));
+        emptyEl.appendChild(el("p", null, "发布后会出现在这里（发布即公开，管理员可事后隐藏）。学习路线与站点在知识库。"));
+        emptyEl.appendChild(el("a", { class: "btn btn-ghost btn-sm", href: "#/wiki" }, "浏览知识库"));
         return;
       }
       if (!res.list.length) {
-        feedBox.appendChild(emptyBlock({
-          title: "没有匹配的内容",
-          text: "换个关键词或分类试试。",
-          actions: [el("button", { class: "btn btn-ghost", type: "button", onclick: function () { searchInput.input.value = ""; exploreNav({ q: "", cat: "" }); } }, "清除筛选")]
-        }));
+        feedEl.hidden = true;
+        emptyEl.hidden = false;
+        emptyEl.appendChild(exploreEmptyIcon(cur.q ? "search" : "inbox"));
+        emptyEl.appendChild(el("h2", null, cur.q ? "没有找到匹配的作品" : "该筛选下暂时没有作品"));
+        emptyEl.appendChild(el("p", null, cur.q ? "没有与「" + cur.q + "」匹配的成员作品，换个词试试，或清除搜索浏览全部。" : "换个分类试试，或查看全部作品。"));
+        var act = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, cur.q ? "清除搜索" : "查看全部作品");
+        act.addEventListener("click", function () {
+          if (cur.q) { exploreNav({ q: "" }); try { searchInput.focus(); } catch (_) {} }
+          else exploreNav({ cat: "", view: "recommended" });
+        });
+        emptyEl.appendChild(act);
         return;
       }
-      var ul = el("ul", { class: "xfeed", "data-view": cur.view, "data-seed": String(exploreSeed) });
-      res.list.forEach(function (row) { ul.appendChild(exploreCard(row, tokens)); });
-      feedBox.appendChild(ul);
+      feedEl.hidden = false;
+      feedEl.dataset.view = cur.view;
+      feedEl.dataset.seed = String(exploreSeed);
+      res.list.forEach(function (row, i) { feedEl.appendChild(exploreCard(row, tokens, i)); });
+      if (cur.q) {
+        var marks = feedEl.querySelectorAll("mark");
+        if (marks.length) { /* 命中高亮由 mark 样式承担 */ }
+      }
     }
     explorePaint = paint;
 
-    searchInput.input.addEventListener("input", function () {
-      exploreNav({ q: searchInput.getValue() });
-    });
+    searchInput.addEventListener("input", function () { exploreNav({ q: searchInput.value }); });
+    clearBtn.addEventListener("click", function () { exploreNav({ q: "" }); try { searchInput.focus(); } catch (_) {} });
+    document.getElementById("view-recommended").addEventListener("click", function () { if (exploreParams().view !== "recommended") exploreNav({ view: "recommended" }); });
+    document.getElementById("view-latest").addEventListener("click", function () { if (exploreParams().view !== "latest") exploreNav({ view: "latest" }); });
     shuffleBtn.addEventListener("click", function () {
       exploreSeed += 1;   /* 只在点击时改变种子；刷新页面回到默认 */
       exploreLastViewed = "";
-      paint({ focusChip: exploreParams().cat || "all" });
+      paint({});
       try { shuffleBtn.focus({ preventScroll: true }); } catch (_) { shuffleBtn.focus(); }
     });
 
-    loading.remove();
-    await loadExploreRows();
-    paint();
-    if (exploreScroll.hash === location.hash) {
-      var y = exploreScroll.y;
-      exploreScroll = { hash: "", y: 0 };
-      setTimeout(function () { window.scrollTo(0, y); }, 0);
-    }
+    (async function () {
+      var loading = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在加载真实内容…"]);
+      feedCol.insertBefore(loading, emptyEl);
+      await loadExploreRows();
+      if (state.route !== "/explore") return;
+      loading.remove();
+      paint();
+      if (exploreScroll.hash === location.hash) {
+        var y = exploreScroll.y;
+        exploreScroll = { hash: "", y: 0 };
+        setTimeout(function () { window.scrollTo(0, y); }, 0);
+      }
+    })();
   }
 
   /* 筛选/排序改变：写 hash（replaceState，不新增历史），再局部重绘 */
@@ -1798,21 +2005,26 @@
   /* 由 renderExplore 注册的当前绘制器（避免整页重绘导致搜索框失焦） */
   var explorePaint = null;
 
-  /* ══════════ 内容空态小部件 ══════════ */
+  /* ══════════ 内容空态小部件（06/07/08 开放式引导） ══════════ */
   function emptyBlock(o) {
-    return el("div", { class: "dc-empty" }, [
+    var box = el("div", { class: "empty-block" + (o.compact ? " compact" : "") }, [
+      o.icon ? svgIcon(o.icon, 30) : null,
       el("h2", null, o.title),
-      o.text ? el("p", null, o.text) : null,
-      el("div", { class: "btn-row" }, o.actions || [])
+      o.text ? el("p", null, o.text) : null
     ]);
+    var actions = o.actions || [];
+    if (actions.length) {
+      box.appendChild(el("div", { class: "empty-actions btn-row" }, actions));
+    }
+    return box;
   }
 
   /* ══════════ 知识库（08 目录式；官方资料只读 ../data/links.js） ══════════ */
   var WIKI_TABS = [
-    { key: "routes", label: "学习路线", note: "成员分享" },
-    { key: "docs", label: "器件手册", note: "协会资料" },
-    { key: "sites", label: "工具与站点", note: "协会 + 成员" },
-    { key: "heritage", label: "课业传承", note: "协会资料" }
+    { key: "routes", label: "学习路线" },
+    { key: "docs", label: "器件与手册" },
+    { key: "sites", label: "工具与站点" },
+    { key: "heritage", label: "课业传承" }
   ];
   var wikiCache = { routes: null, sites: null, error: null, inflight: null };
 
@@ -1848,36 +2060,76 @@
     return null;
   }
 
-  function wikiMemberRows(tab) {
-    var src = tab === "routes" ? wikiCache.routes : wikiCache.sites;
-    return (src || []).map(function (row) {
+  function hostNote(url) {
+    var s = String(url || "");
+    var m = s.match(/^https?:\/\/([^/?#]+)/i);
+    if (m) return m[1];
+    if (/^tools\//.test(s)) return "站内工具";
+    return "";
+  }
+  function resourceNote(it) {
+    var packs = Array.isArray(it.pack) ? it.pack : [];
+    if (packs.length) return packs.length + " 个资料包";
+    var bits = [];
+    if (it.size) bits.push(String(it.size));
+    if (it.format) bits.push(String(it.format));
+    if (!bits.length && it.urlLabel === "打开工具") bits.push("网页版");
+    return bits.join(" · ");
+  }
+  function wikiTabIcon(kind) {
+    var svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("width", "16"); svg.setAttribute("height", "16");
+    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor"); svg.setAttribute("stroke-width", "1.7");
+    svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("aria-hidden", "true");
+    function p(d) { var n = document.createElementNS(SVG_NS, "path"); n.setAttribute("d", d); svg.appendChild(n); }
+    if (kind === "docs") {
+      var r = document.createElementNS(SVG_NS, "rect");
+      r.setAttribute("width", "16"); r.setAttribute("height", "18"); r.setAttribute("x", "4"); r.setAttribute("y", "3"); r.setAttribute("rx", "2");
+      svg.appendChild(r); p("M8 7h8M8 11h8M8 15h5");
+    } else if (kind === "sites") {
+      p("M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z");
+    } else if (kind === "heritage") {
+      p("M4 20h16M6 20V9l6-5 6 5v11M9 20v-6h6v6");
+    } else {
+      p("M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20");
+    }
+    return svg;
+  }
+
+  function wikiRouteRows() {
+    return (wikiCache.routes || []).map(function (row) {
       var d = row.details || {};
-      return {
-        kind: "member", id: row.id, type: row.type, title: row.title, summary: row.summary,
-        tags: Array.isArray(d.tags) ? d.tags : [], time: row.published_at,
-        href: "#/p/" + encodeURIComponent(row.id),
-        meta: tab === "routes" ? (d.difficulty ? DIFF_LABEL[d.difficulty] || "" : "") : (d.site_name || "")
-      };
+      return { kind: "route", id: row.id, title: row.title, summary: row.summary, details: d, author: row.author || {}, time: row.published_at };
     });
   }
-  function wikiOfficialRows(catId) {
+  function wikiMemberSites() {
+    return (wikiCache.sites || []).map(function (row) {
+      var d = row.details || {};
+      return { kind: "member-site", id: row.id, title: row.title, summary: row.summary, details: d, author: row.author || {}, time: row.published_at };
+    });
+  }
+  function wikiOfficialItems(catId) {
     return navItemsOf(catId).map(function (it) {
-      var meta = [];
-      if (it.pack && it.pack.length) meta.push(it.pack.length + " 个资料包");
-      else if (it.size || it.format) meta.push([it.size, it.format].filter(Boolean).join(" · "));
-      if (it.source) meta.push(it.source);
-      return {
-        kind: "official", id: it.id, title: it.title, summary: it.summary,
-        tags: Array.isArray(it.tags) ? it.tags : [], meta: meta.join(" · "),
-        href: "#/k/" + encodeURIComponent(it.id)
-      };
+      return { kind: "official", cat: catId, item: it, title: it.title, summary: it.summary || "", tags: it.tags || [] };
     });
   }
-  function wikiRows(tab) {
-    if (tab === "routes") return wikiMemberRows("routes");
-    if (tab === "sites") return wikiOfficialRows("tools").concat(wikiMemberRows("sites"));
-    if (tab === "docs") return wikiOfficialRows("docs");
-    return wikiOfficialRows("heritage");
+  function siteKindOf(it) {
+    return /^tools\//.test(it.url || "") ? "tool" : "site";
+  }
+  function haystackOf(r) {
+    var bits = [r.title, r.summary];
+    if (r.kind === "official") bits.push((r.item.tags || []).join(" "), r.item.source || "", r.item.url || "");
+    else {
+      bits.push((r.details && r.details.tags || []).join(" "), r.author && r.author.nickname || "");
+      if (r.details) bits.push(r.details.main_chip || "", r.details.platform || "", r.details.site_name || "", r.details.why || "");
+    }
+    return bits.join(" ").toLowerCase();
+  }
+  function wikiMatch(r, tokens) {
+    if (!tokens.length) return true;
+    var hay = haystackOf(r);
+    return tokens.every(function (t) { return hay.indexOf(t) !== -1; });
   }
 
   function loadWikiMembers() {
@@ -1898,181 +2150,565 @@
     return wikiCache.inflight;
   }
 
-  async function renderWiki() {
-    var tab = state.routeParams.tab || "routes";
-    var q = state.routeParams.q || "";
-    var rail = el("nav", { class: "wiki-rail", "aria-label": "知识库目录" });
-    var listBox = el("div", { class: "wiki-list-wrap" });
-    var statusEl = el("p", { class: "wiki-status", role: "status" });
-    var searchInput = makeField({
-      id: "wiki-q", label: "在知识库中搜索", maxlength: 60, placeholder: "搜索标题、摘要或标签…", value: q
-    });
-    searchInput.root.classList.add("wiki-search");
+  function wikiRouteRow(r, i, tokens) {
+    var d = r.details || {};
+    var row = el("article", { class: "route-card directory-row", "data-route": r.id });
+    row.appendChild(el("span", { class: "directory-index" }, String(i + 1).padStart(2, "0")));
+    var main = el("div", { class: "directory-main" });
+    var top = el("div", { class: "rc-top" }, [el("span", { class: "src-badge is-member" }, "成员路线")]);
+    main.appendChild(top);
+    var h3 = el("h3");
+    var title = el("a", { class: "rc-title", href: "#/p/" + encodeURIComponent(r.id) });
+    highlightInto(title, r.title, tokens);
+    h3.appendChild(title);
+    main.appendChild(h3);
+    if (r.summary) {
+      var sum = el("p", { class: "rc-summary" });
+      highlightInto(sum, r.summary, tokens);
+      main.appendChild(sum);
+    }
+    var stages = Array.isArray(d.stages) ? d.stages.length : 0;
+    if (d.prereq) main.appendChild(el("p", { class: "rc-audience" }, "前置：" + d.prereq));
+    row.appendChild(main);
 
-    appendChildren(viewEl, [
-      el("section", { class: "wiki-head" }, [
-        el("p", { class: "dc-kicker" }, "WIKI / 知识库"),
-        heading("h1", "知识库"),
-        el("p", { class: "lead" }, "官方器件手册、在线工具与课业资料来自协会资料库；学习路线与站点由成员分享。"),
-        searchInput.root
-      ]),
-      el("div", { class: "wiki-wrap" }, [rail, el("div", { class: "wiki-main" }, [statusEl, listBox])])
+    var side = el("div", { class: "directory-side rc-side" });
+    var meta = el("div", { class: "rc-meta" });
+    if (stages) meta.appendChild(el("span", null, stages + " 个阶段"));
+    if (d.difficulty) meta.appendChild(el("span", null, "难度 · " + (DIFF_LABEL[d.difficulty] || d.difficulty)));
+    if (d.weeks) meta.appendChild(el("span", null, d.weeks + " 周"));
+    side.appendChild(meta);
+    var author = r.author || {};
+    if (author.id) {
+      side.appendChild(el("a", { class: "author-chip", href: "#/u/" + encodeURIComponent(author.id), "aria-label": "查看作者 " + (author.nickname || "成员") + " 的主页" }, [
+        miniAvatar(author.nickname), el("span", null, author.nickname || "成员")
+      ]));
+    }
+    var go = el("a", { class: "rc-go", href: "#/p/" + encodeURIComponent(r.id) }, "查看路线");
+    go.appendChild(svgIcon("arrow-right", 13));
+    side.appendChild(go);
+    row.appendChild(side);
+    return row;
+  }
+
+  function wikiOfficialResourceRow(r) {
+    var it = r.item;
+    var row = el("div", { class: "site-row directory-row resource-row", "data-resource": it.id });
+    row.appendChild(el("span", { class: "directory-index" }, (it.pack && it.pack.length) ? (it.pack.length + " 包") : (it.format || "资料")));
+    var main = el("div", { class: "site-main directory-main" });
+    var line = el("div");
+    var a = el("a", { class: "site-name", href: "#/k/" + encodeURIComponent(it.id) }, it.title);
+    a.appendChild(svgIcon("arrow-right", 13));
+    line.appendChild(a);
+    var note = [hostNote(it.url || it.allUrl), resourceNote(it)].filter(Boolean).join(" · ");
+    if (note) line.appendChild(el("span", { class: "site-host" }, note));
+    main.appendChild(line);
+    if (it.summary) main.appendChild(el("p", { class: "site-why" }, it.summary));
+    row.appendChild(main);
+
+    var side = el("div", { class: "site-side" });
+    if (Array.isArray(it.tags) && it.tags.length) {
+      var tags = el("span", { class: "site-tags" });
+      it.tags.slice(0, 3).forEach(function (t) { tags.appendChild(el("span", null, String(t))); });
+      side.appendChild(tags);
+    }
+    side.appendChild(el("span", { class: "site-sharer" }, "分享者 · 协会维护"));
+    row.appendChild(side);
+    return row;
+  }
+
+  function wikiOfficialToolRow(r) {
+    var it = r.item;
+    var row = el("a", { class: "tool-card directory-row", href: "#/k/" + encodeURIComponent(it.id), "data-resource": it.id });
+    row.appendChild(el("span", { class: "tool-mark directory-index" }, (it.title || "工").charAt(0)));
+    var body = el("div", { class: "tool-body directory-main" }, [
+      el("h3", { class: "tool-name" }, it.title),
+      el("p", { class: "tool-desc" }, it.summary || "")
     ]);
+    row.appendChild(body);
+    var side = el("div", { class: "tool-meta directory-side" }, [
+      el("span", { class: "tool-type" }, siteKindOf(it) === "tool" ? "在线工具" : "外部站点"),
+      el("span", { class: "tool-open" }, "查看详情")
+    ]);
+    row.appendChild(side);
+    return row;
+  }
+
+  function wikiMemberSiteToolRow(r) {
+    var d = r.details || {};
+    var author = r.author || {};
+    var row = el("a", { class: "tool-card directory-row is-member", href: "#/p/" + encodeURIComponent(r.id), "data-resource": r.id });
+    row.appendChild(el("span", { class: "tool-mark directory-index" }, (author.nickname || "站").trim().charAt(0).toUpperCase() || "站"));
+    var body = el("div", { class: "tool-body directory-main" }, [
+      el("h3", { class: "tool-name" }, r.title),
+      el("p", { class: "tool-desc" }, d.why || r.summary || "")
+    ]);
+    row.appendChild(body);
+    var host = hostNote(d.site_url);
+    var side = el("div", { class: "tool-meta directory-side" }, [
+      el("span", { class: "tool-type" }, host ? "外部站点 · " + host : "外部站点 · 成员分享"),
+      el("span", { class: "tool-open" }, "查看详情")
+    ]);
+    row.appendChild(side);
+    return row;
+  }
+
+  function wikiRowsFor(tab) {
+    if (tab === "routes") return wikiRouteRows();
+    if (tab === "docs") return wikiOfficialItems("docs");
+    if (tab === "heritage") return wikiOfficialItems("heritage");
+    return wikiOfficialItems("tools").concat(wikiMemberSites());
+  }
+  function wikiRenderRow(r, i, tokens) {
+    if (r.kind === "route") return wikiRouteRow(r, i, tokens);
+    if (r.kind === "member-site") return wikiMemberSiteToolRow(r);
+    if (r.kind === "official") return siteKindOf(r.item) === "tool" ? wikiOfficialToolRow(r) : wikiOfficialResourceRow(r);
+    return null;
+  }
+  function wikiTabLabel(tab) {
+    var t = WIKI_TABS.filter(function (x) { return x.key === tab; })[0];
+    return t ? t.label : "知识库";
+  }
+
+  async function renderWiki() {
+    var q = state.routeParams.q || "";
+    var tab = state.routeParams.tab || "routes";
+    var tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
+    var panel = el("div", { class: "wiki-panel", id: "wiki-panel", role: "tabpanel" });
+    var kindBox = el("div", { class: "filter-group", role: "group", "aria-labelledby": "kind-label", id: "kind-filters" });
+    var siteFilters = el("div", { class: "filter-bar", id: "site-filters", hidden: true }, [
+      el("div", { class: "filter-row" }, [
+        el("span", { class: "filter-label", id: "kind-label" }, "类型"),
+        kindBox
+      ])
+    ]);
+    var tabsBox = el("nav", { class: "wiki-dir-nav", role: "tablist", "aria-label": "知识库分类", id: "wiki-tabs" });
+    var tabButtons = {};
+    WIKI_TABS.forEach(function (t) {
+      var b = el("button", {
+        class: "wiki-tab wiki-dir-item", role: "tab", id: "wiki-tab-" + t.key,
+        "data-tab": t.key, type: "button", "aria-controls": "wiki-panel"
+      }, [
+        wikiTabIcon(t.key),
+        el("span", null, t.label),
+        el("span", { class: "tab-n", id: "wiki-count-" + t.key }, "0")
+      ]);
+      b.addEventListener("click", function () { wikiGo(t.key); });
+      tabButtons[t.key] = b;
+      tabsBox.appendChild(b);
+    });
+    var dir = el("aside", { class: "wiki-dir", id: "wiki-dir", "aria-label": "知识目录" }, [
+      el("p", { class: "wiki-dir-kicker" }, "知识目录"),
+      tabsBox,
+      el("div", { class: "wiki-dir-filters" }, siteFilters)
+    ]);
+
+    var searchBox = el("div", { class: "search-box", role: "search" });
+    searchBox.appendChild(svgIcon("search", 18));
+    var searchInput = el("input", {
+      id: "wiki-search", type: "search", placeholder: "搜索路线、手册、工具、课业资料或作者…",
+      "aria-label": "搜索整个知识库", autocomplete: "off", maxlength: "60", value: q
+    });
+    searchBox.appendChild(searchInput);
+    var clearBtn = el("button", { id: "wiki-search-clear", type: "button", "aria-label": "清除搜索", hidden: !q });
+    clearBtn.appendChild(svgIcon("x", 15));
+    searchBox.appendChild(clearBtn);
+    var kbd = el("kbd", { class: "search-kbd", id: "wiki-search-kbd", "aria-hidden": "true", hidden: !!q }, "/");
+    searchBox.appendChild(kbd);
+    var main = el("div", { class: "wiki-main" }, [searchBox, panel]);
+    var layout = el("div", { class: "wiki-layout" }, [dir, main]);
+    var h1 = heading("h1", "知识库");
+    h1.id = "wiki-title";
+    var wrap = el("div", { class: "wiki-wrap" }, [
+      el("header", { class: "wiki-head" }, h1),
+      layout
+    ]);
+    viewEl.appendChild(el("section", { class: "view view-in", id: "view-wiki" }, el("div", { class: "container" }, wrap)));
     focusHeading();
 
-    function wikiHash(t, query) {
-      var parts = [];
-      if (t !== "routes") parts.push("tab=" + encodeURIComponent(t));
-      if (query) parts.push("q=" + encodeURIComponent(query));
-      return "#/wiki" + (parts.length ? "?" + parts.join("&") : "");
+    var siteKind = "";
+    function updateCounts() {
+      var counts = {
+        routes: wikiRouteRows().length,
+        docs: wikiOfficialItems("docs").length,
+        sites: wikiOfficialItems("tools").length + wikiMemberSites().length,
+        heritage: wikiOfficialItems("heritage").length
+      };
+      WIKI_TABS.forEach(function (t) {
+        var n = document.getElementById("wiki-count-" + t.key);
+        if (n) n.textContent = String(counts[t.key] || 0);
+      });
     }
 
-    function paint(opts) {
-      opts = opts || {};
-      var curTab = state.routeParams.tab || "routes";
-      var curQ = state.routeParams.q || "";
-      /* 左侧目录 */
-      clear(rail);
+    function setTabState(cur) {
       WIKI_TABS.forEach(function (t) {
-        var active = t.key === curTab;
-        rail.appendChild(el("a", {
-          class: "wiki-nav" + (active ? " is-active" : ""),
-          href: wikiHash(t.key, curQ),
-          "aria-current": active ? "page" : null,
-          onclick: function (ev) { ev.preventDefault(); wikiGo(t.key, curQ); }
-        }, [el("span", { class: "wiki-nav-label" }, t.label), el("span", { class: "wiki-nav-note" }, t.note)]));
+        var b = tabButtons[t.key];
+        var on = !q && cur === t.key;
+        b.setAttribute("aria-selected", on ? "true" : "false");
+        b.tabIndex = on ? 0 : -1;
       });
+      panel.setAttribute("aria-labelledby", "wiki-tab-" + cur);
+    }
 
-      /* 右侧列表 */
-      clear(listBox);
-      if (wikiCache.error) {
-        listBox.appendChild(card([el("h2", null, "暂时无法加载知识库"), errorBox(wikiCache.error, function () { wikiCache.routes = null; wikiCache.sites = null; wikiCache.error = null; renderWiki(); })]));
-        statusEl.textContent = "";
-        return;
+    function renderKindChips() {
+      clear(kindBox);
+      var tools = wikiOfficialItems("tools");
+      var memberSites = wikiMemberSites();
+      var toolCount = tools.filter(function (r) { return siteKindOf(r.item) === "tool"; }).length;
+      var siteCount = tools.length - toolCount + memberSites.length;
+      function chip(label, n, active, onClick) {
+        var b = el("button", { class: "chip" + (active ? " is-active" : ""), type: "button", "aria-pressed": active ? "true" : "false" }, [
+          label, el("span", { class: "chip-n" }, String(n))
+        ]);
+        b.addEventListener("click", onClick);
+        return b;
       }
-      var rows = wikiRows(curTab);
-      var tokens = curQ.toLowerCase().split(/\s+/).filter(Boolean);
-      if (tokens.length) {
+      kindBox.appendChild(chip("全部类型", toolCount + siteCount, !siteKind, function () { siteKind = ""; paint(); }));
+      kindBox.appendChild(chip("在线工具", toolCount, siteKind === "tool", function () { siteKind = siteKind === "tool" ? "" : "tool"; paint(); }));
+      kindBox.appendChild(chip("外部站点", siteCount, siteKind === "site", function () { siteKind = siteKind === "site" ? "" : "site"; paint(); }));
+    }
+
+    function renderList() {
+      var rows = wikiRowsFor(tab).filter(function (r) { return wikiMatch(r, tokens); });
+      if (tab === "sites" && siteKind) {
         rows = rows.filter(function (r) {
-          var hay = [r.title, r.summary, (r.tags || []).join(" "), r.meta].join(" ").toLowerCase();
-          return tokens.every(function (t) { return hay.indexOf(t) >= 0; });
+          if (r.kind === "member-site") return siteKind === "site";
+          return siteKindOf(r.item) === siteKind;
         });
       }
-      var tabMeta = WIKI_TABS.filter(function (t) { return t.key === curTab; })[0] || WIKI_TABS[0];
-      statusEl.textContent = "共 " + rows.length + " 条 · " + tabMeta.label + (curQ ? " · 匹配「" + curQ + "」" : "");
+      clear(panel);
+      if (q) {
+        var groups = 0;
+        function group(title, key, list) {
+          if (!list.length) return;
+          groups++;
+          var sec = el("section", { class: "global-group" });
+          var h = el("h2", { class: "global-head" }, title + " ");
+          h.appendChild(el("span", { class: "global-n" }, String(list.length)));
+          sec.appendChild(h);
+          var box = el("div", { class: key === "routes" ? "route-grid" : (key === "sites" ? "tool-grid" : "resource-list") });
+          list.forEach(function (r, i) { box.appendChild(wikiRenderRow(r, i, tokens)); });
+          sec.appendChild(box);
+          panel.appendChild(sec);
+        }
+        var routes = wikiRouteRows().filter(function (r) { return wikiMatch(r, tokens); });
+        var docs = wikiOfficialItems("docs").filter(function (r) { return wikiMatch(r, tokens); });
+        var sites = wikiOfficialItems("tools").concat(wikiMemberSites()).filter(function (r) { return wikiMatch(r, tokens); });
+        var heritage = wikiOfficialItems("heritage").filter(function (r) { return wikiMatch(r, tokens); });
+        group("学习路线", "routes", routes);
+        group("器件与手册", "docs", docs);
+        group("工具与站点", "sites", sites);
+        group("课业传承", "heritage", heritage);
+        if (!groups) {
+          panel.appendChild(emptyBlock({
+            icon: "search", title: "没有找到匹配内容",
+            text: "换个关键词，或清除搜索返回分类浏览。",
+            actions: [el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: function () { wikiGo(tab, ""); } }, "清除搜索")]
+          }));
+        }
+        return;
+      }
       if (!rows.length) {
-        listBox.appendChild(emptyBlock({
-          title: curQ ? "没有匹配的资料" : (curTab === "routes" ? "还没有成员分享的学习路线" : "这一分类暂时没有资料"),
-          text: curQ ? "换个关键词试试。" : (curTab === "routes" ? "成员发布学习路线后会出现在这里。" : "官方资料库暂无条目。"),
-          actions: curQ
-            ? [el("button", { class: "btn btn-ghost", type: "button", onclick: function () { searchInput.input.value = ""; wikiGo(curTab, ""); } }, "清除搜索")]
-            : [el("a", { class: "btn btn-ghost", href: "#/explore" }, "去社区探索")]
+        panel.appendChild(emptyBlock({
+          icon: "inbox", title: tab === "routes" ? "还没有成员分享的学习路线" : "这一分类暂时没有资料",
+          text: tab === "routes" ? "成员发布学习路线后会出现在这里。" : "没有可用的条目，不编造资料；可以先去学习路线或社区看看。",
+          actions: [el("a", { class: "btn btn-ghost btn-sm", href: tab === "routes" ? "#/explore" : "#/wiki" }, tab === "routes" ? "去社区探索" : "浏览学习路线")]
         }));
         return;
       }
-      var ul = el("ul", { class: "wiki-list" });
-      rows.forEach(function (r, i) {
-        var li = el("li", { class: "wiki-row" + (r.kind === "member" ? " is-member" : "") });
-        li.appendChild(el("span", { class: "wiki-index" }, String(i + 1).padStart(2, "0")));
-        var main = el("div", { class: "wiki-row-main" });
-        main.appendChild(el("a", { class: "wiki-row-title", href: r.href }, r.title));
-        if (r.summary) main.appendChild(el("p", { class: "wiki-row-summary" }, r.summary));
-        li.appendChild(main);
-        var side = el("div", { class: "wiki-row-side" });
-        if (r.kind === "member") side.appendChild(el("span", { class: "xchip" }, r.type === "route" ? "成员路线" : "成员站点"));
-        if (r.meta) side.appendChild(el("span", { class: "wiki-row-meta" }, r.meta));
-        if (r.time) side.appendChild(el("span", { class: "wiki-row-time" }, fmtDate(r.time)));
-        li.appendChild(side);
-        ul.appendChild(li);
-      });
-      listBox.appendChild(ul);
+      var list = el("div", { class: tab === "routes" ? "route-grid" : (tab === "sites" ? "tool-grid" : "resource-list") });
+      rows.forEach(function (r, i) { list.appendChild(wikiRenderRow(r, i, tokens)); });
+      panel.appendChild(list);
+    }
+
+    function paint() {
+      updateCounts();
+      setTabState(tab);
+      if (searchInput.value !== q) searchInput.value = q;
+      clearBtn.hidden = !q;
+      kbd.hidden = !!q;
+      siteFilters.hidden = !!q || tab !== "sites";
+      if (!siteFilters.hidden) renderKindChips();
+      renderList();
     }
     wikiPaint = paint;
 
-    function wikiGo(t, query) {
-      var h = wikiHash(t, query);
+    function wikiGo(nextTab, nextQ) {
+      var parts = [];
+      if (nextTab && nextTab !== "routes") parts.push("tab=" + encodeURIComponent(nextTab));
+      var nq = nextQ == null ? q : nextQ;
+      if (nq) parts.push("q=" + encodeURIComponent(nq));
+      var h = "#/wiki" + (parts.length ? "?" + parts.join("&") : "");
       if (location.hash !== h) history.replaceState(null, "", h);
-      state.routeParams.tab = t;
-      state.routeParams.q = query;
+      tab = nextTab || "routes";
+      q = nq;
+      tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
+      state.routeParams.tab = tab;
+      state.routeParams.q = q;
+      if (nextQ == null) window.scrollTo({ top: 0, behavior: "instant" });
       paint();
     }
-    searchInput.input.addEventListener("input", function () {
-      state.routeParams.q = searchInput.getValue();
-      var h = wikiHash(state.routeParams.tab || "routes", state.routeParams.q);
-      if (location.hash !== h) history.replaceState(null, "", h);
-      paint();
-    });
+    searchInput.addEventListener("input", function () { wikiGo(tab, searchInput.value); });
+    clearBtn.addEventListener("click", function () { wikiGo(tab, ""); try { searchInput.focus(); } catch (_) {} });
 
+    panel.appendChild(el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在加载知识库…"]));
     await loadWikiMembers();
+    if (state.route !== "/wiki") return;
     paint();
+    if (wikiCache.error) {
+      clear(panel);
+      panel.appendChild(errorBox(wikiCache.error, function () { wikiCache.routes = null; wikiCache.sites = null; wikiCache.error = null; renderWiki(); }));
+    }
   }
   var wikiPaint = null;
 
   function renderWikiDoc() {
     var id = state.routeParams.id || "";
     var found = navFind(id);
-    appendChildren(viewEl, [el("p", { class: "dc-kicker" }, "WIKI / 资料详情")]);
+    var container = el("div", { class: "container" });
+    var tabKey = found ? (found.cat && found.cat.id === "tools" ? "sites" : (found.cat && found.cat.id) || "docs") : "docs";
+    var backHref = "#/wiki" + (tabKey !== "routes" ? "?tab=" + tabKey : "");
+    var top = el("div", { class: "detail-top" }, [
+      (function () {
+        var a = el("a", { class: "back-link", id: "resource-back-link", href: backHref }, "返回知识库");
+        a.insertBefore(svgIcon("arrow-left", 15), a.firstChild);
+        return a;
+      })()
+    ]);
+    container.appendChild(top);
+
     if (!found) {
-      appendChildren(viewEl, [
-        heading("h1", "没有找到这份资料"),
-        emptyBlock({
-          title: "链接可能已失效",
-          text: "该条目不在根站 data/links.js 中。",
-          actions: [el("a", { class: "btn btn-ghost", href: "#/wiki" }, "返回知识库")]
-        })
-      ]);
+      container.appendChild(emptyBlock({
+        icon: "inbox", title: "没有找到这份资料",
+        text: "链接可能已失效，或该条目不在根站 data/links.js 中。",
+        actions: [el("a", { class: "btn btn-ghost btn-sm", href: "#/wiki" }, "返回知识库")]
+      }));
+      viewEl.appendChild(container);
       focusHeading();
       return;
     }
+
     var it = found.item;
     var catLabel = (found.cat && found.cat.name) || "协会资料";
-    var tabKey = found.cat && found.cat.id === "tools" ? "sites" : (found.cat && found.cat.id) || "docs";
-    var meta = [];
-    if (it.source) meta.push(it.source);
-    if (it.updated) meta.push("更新 " + it.updated);
-    if (it.size || it.format) meta.push([it.size, it.format].filter(Boolean).join(" · "));
-
-    var kids = [
-      heading("h1", it.title),
-      el("p", { class: "dc-kicker" }, "KNOWLEDGE / " + catLabel),
-      it.summary ? el("p", { class: "wiki-doc-summary" }, it.summary) : null,
-      meta.length ? el("p", { class: "wiki-doc-meta" }, meta.join(" · ")) : null,
-      Array.isArray(it.tags) && it.tags.length ? el("ul", { class: "dc-tags" }, it.tags.map(function (t) { return el("li", null, String(t)); })) : null
-    ];
-    if (it.url) {
-      kids.push(el("div", { class: "btn-row" }, el("a", {
-        class: "btn btn-primary", href: it.url, target: "_blank", rel: "noopener noreferrer"
-      }, it.urlLabel || "资料下载")));
-    }
     var packs = Array.isArray(it.pack) ? it.pack : [];
+    var article = el("article", { class: "detail-article" });
+    var head = el("header");
+    head.appendChild(el("p", { class: "dc-kicker" }, "KNOWLEDGE / " + catLabel));
+    var flags = el("div", { class: "dc-flags" }, [el("span", { class: "src-badge" }, "协会资料")]);
+    head.appendChild(flags);
+    head.appendChild(heading("h1", it.title));
+    if (it.summary) head.appendChild(el("p", { class: "dc-summary" }, it.summary));
+    var metaLine = [];
+    if (it.source) metaLine.push(it.source);
+    if (it.updated) metaLine.push("更新 " + it.updated);
+    if (it.size || it.format) metaLine.push([it.size, it.format].filter(Boolean).join(" · "));
+    if (metaLine.length) head.appendChild(el("p", { class: "dc-meta-line" }, metaLine.join(" · ")));
+    if (Array.isArray(it.tags) && it.tags.length) {
+      head.appendChild(el("ul", { class: "dc-tags" }, it.tags.map(function (t) { return el("li", null, String(t)); })));
+    }
+    article.appendChild(head);
+
+    var info = el("section", { class: "dc-section" }, [el("h3", null, "资料信息")]);
+    var meta = el("div", { class: "dc-meta-list" });
+    function metaRow(label, value) {
+      var row = el("div");
+      row.appendChild(el("i", null, label));
+      row.appendChild(el("b", null, value));
+      return row;
+    }
+    meta.appendChild(metaRow("分类", catLabel));
+    if (it.source) meta.appendChild(metaRow("来源", it.source));
+    if (it.size || it.format) meta.appendChild(metaRow("文件", [it.size, it.format].filter(Boolean).join(" · ")));
+    if (it.updated) meta.appendChild(metaRow("更新", it.updated));
+    if (packs.length) meta.appendChild(metaRow("资料包", packs.length + " 个"));
+    info.appendChild(meta);
+    article.appendChild(info);
+
     if (packs.length) {
-      kids.push(el("h2", null, "资料包 · " + packs.length + " 个"));
-      kids.push(el("ul", { class: "wiki-packs" }, packs.map(function (p) {
+      var packSec = el("section", { class: "dc-section" }, [el("h3", null, "资料包 · " + packs.length + " 个")]);
+      var packList = el("div", { class: "pack-list" });
+      packs.forEach(function (p) {
+        var row = el("a", { class: "pack-row" + (p.id === found.packId ? " is-target" : ""), href: p.url, target: "_blank", rel: "noopener noreferrer" });
+        var body = el("div", { class: "pack-body" });
+        var title = el("div", { class: "pack-title" }, [svgIcon("download", 14), p.title || "资料包"]);
+        body.appendChild(title);
+        if (p.summary) body.appendChild(el("p", { class: "pack-summary" }, p.summary));
+        row.appendChild(body);
         var bits = [p.size, p.format].filter(Boolean).join(" · ");
-        return el("li", { class: "wiki-pack" + (p.id === found.packId ? " is-target" : "") }, [
-          el("div", { class: "wiki-pack-main" }, [
-            el("a", { class: "wiki-pack-title", href: p.url, target: "_blank", rel: "noopener noreferrer" }, p.title || "资料包"),
-            p.summary ? el("p", { class: "wiki-pack-summary" }, p.summary) : null
-          ]),
-          bits ? el("span", { class: "wiki-pack-meta" }, bits) : null
-        ]);
-      })));
+        if (bits) row.appendChild(el("span", { class: "pack-dl" }, bits));
+        else row.appendChild(el("span", { class: "pack-dl" }, "下载"));
+        packList.appendChild(row);
+      });
+      packSec.appendChild(packList);
+      packSec.appendChild(el("p", { class: "resource-note" }, "官方资料直接读取根站 data/links.js（只读），社区不复制快照、不改内容。"));
+      article.appendChild(packSec);
+    }
+
+    if (it.extractCode) article.appendChild(el("p", { class: "resource-note" }, "提取码：" + it.extractCode));
+    if (it.allUrl) {
+      article.appendChild(el("div", { class: "dc-section" }, [
+        el("a", { class: "btn btn-ghost btn-sm", href: it.allUrl, target: "_blank", rel: "noopener noreferrer" }, "查看全部资料包")
+      ]));
+    }
+
+    var rail = el("aside", { class: "detail-rail", "aria-label": "资料链接与信息" });
+    var railCard = el("div", { class: "rail-card" });
+    railCard.appendChild(el("p", { class: "rail-kicker" }, "资料链接"));
+    if (it.url) {
+      var primary = el("a", {
+        class: "btn btn-primary btn-block", href: it.url, target: "_blank", rel: "noopener noreferrer", id: "resource-primary"
+      }, it.urlLabel || "资料下载");
+      primary.appendChild(svgIcon("ext", 14));
+      railCard.appendChild(primary);
     }
     if (it.allUrl) {
-      kids.push(el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost", href: it.allUrl, target: "_blank", rel: "noopener noreferrer" }, "查看全部资料包")));
+      railCard.appendChild(el("a", { class: "btn btn-ghost btn-block", href: it.allUrl, target: "_blank", rel: "noopener noreferrer" }, "全部资料包"));
     }
-    if (it.extractCode) kids.push(el("p", { class: "wiki-doc-note" }, "提取码：" + it.extractCode));
-    kids.push(el("p", { class: "wiki-doc-note" }, "官方资料直接读取根站 data/links.js（只读），社区不复制快照、不改内容。"));
-    kids.push(el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost", href: "#/wiki?tab=" + tabKey }, "返回知识库")));
-    appendChildren(viewEl, kids);
+    railCard.appendChild(el("p", { class: "rail-note" }, it.url ? "链接直接来自根站 data/links.js，由协会维护。" : "该条目没有单独的外链，请使用资料包下载。"));
+    var railMeta = el("div", { class: "rail-meta" });
+    railMeta.appendChild(metaRow("分类", catLabel));
+    if (it.source) railMeta.appendChild(metaRow("来源", it.source));
+    if (it.updated) railMeta.appendChild(metaRow("更新", it.updated));
+    railCard.appendChild(railMeta);
+    var copy = el("button", { class: "copy-link", type: "button", id: "resource-copy-link" }, "复制本页链接");
+    copy.insertBefore(svgIcon("copy", 14), copy.firstChild);
+    copy.addEventListener("click", function () {
+      var text = location.href;
+      function done() {
+        copy.lastChild.textContent = "已复制";
+        copy.classList.add("is-done");
+        setTimeout(function () { copy.lastChild.textContent = "复制本页链接"; copy.classList.remove("is-done"); }, 2400);
+      }
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, function () { copy.lastChild.textContent = "复制失败，请手动复制地址栏"; });
+      else copy.lastChild.textContent = "复制失败，请手动复制地址栏";
+    });
+    railCard.appendChild(copy);
+    rail.appendChild(railCard);
+
+    var cols = el("div", { class: "detail-cols is-08" }, [article, rail]);
+    container.appendChild(cols);
+    var bottom = el("div", { class: "detail-bottom" });
+    var back2 = el("a", { class: "back-link", href: backHref }, "返回知识库");
+    back2.insertBefore(svgIcon("arrow-left", 15), back2.firstChild);
+    bottom.appendChild(back2);
+    container.appendChild(bottom);
+    viewEl.appendChild(container);
     focusHeading();
   }
 
-  /* ══════════ 视图：内容详情 + 评论 ══════════ */
+  /* ══════════ 视图：内容详情 + 评论（07 详情 / 08 路线详情） ══════════ */
+  function detailBackHref(type) {
+    return (type === "route" || type === "site") ? "#/wiki" : "#/explore";
+  }
+  function detailBackLabel(type) {
+    return (type === "route" || type === "site") ? "返回知识库" : "返回社区探索";
+  }
+  function metaRowNode(label, value) {
+    var row = el("div");
+    row.appendChild(el("i", null, label));
+    var b = el("b");
+    b.appendChild(document.createTextNode(value));
+    row.appendChild(b);
+    return row;
+  }
+
+  function renderTypeDetail(article, post) {
+    var d = post.details || {};
+    if (post.type === "board") {
+      if (d.function_desc) {
+        var s1 = el("section", { class: "dc-section" }, [el("h3", null, "功能描述"), el("p", { class: "plain-value" }, d.function_desc)]);
+        article.appendChild(s1);
+      }
+      var params = el("div", { class: "dc-meta" });
+      if (d.main_chip) params.appendChild(metaRowNode("主控芯片", d.main_chip));
+      if (d.board_size) params.appendChild(metaRowNode("板卡尺寸", d.board_size));
+      if (params.childNodes.length) {
+        article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "板卡参数"), params]));
+      }
+      if (d.design_notes) {
+        article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "设计说明"), el("p", { class: "plain-value" }, d.design_notes)]));
+      }
+    } else if (post.type === "driver") {
+      var info = el("div", { class: "dc-meta" });
+      if (d.platform) info.appendChild(metaRowNode("平台", d.platform));
+      if (d.language) info.appendChild(metaRowNode("语言", d.language));
+      article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "驱动信息"), info]));
+      if (Array.isArray(d.features) && d.features.length) {
+        var fl = el("ul", { class: "feature-list" }, d.features.map(function (f) { return el("li", null, String(f)); }));
+        article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "特性"), fl]));
+      }
+      if (d.build_note) {
+        article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "构建说明"), el("p", { class: "plain-value" }, d.build_note)]));
+      }
+    } else if (post.type === "route") {
+      var overview = el("div", { class: "dc-meta" });
+      if (d.difficulty) overview.appendChild(metaRowNode("难度", DIFF_LABEL[d.difficulty] || d.difficulty));
+      if (Array.isArray(d.stages) && d.stages.length) overview.appendChild(metaRowNode("阶段", d.stages.length + " 个"));
+      if (d.weeks) overview.appendChild(metaRowNode("预计", d.weeks + " 周"));
+      if (d.prereq) overview.appendChild(metaRowNode("前置", d.prereq));
+      if (overview.childNodes.length) {
+        article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "学习概览"), overview]));
+      }
+      if (Array.isArray(d.stages) && d.stages.length) {
+        var blocks = el("div", { class: "stage-blocks" });
+        d.stages.forEach(function (stage, i) {
+          var block = el("div", { class: "stage-block", id: "stage-" + (i + 1) });
+          block.appendChild(el("span", { class: "stage-n" }, String(i + 1)));
+          block.appendChild(el("h4", null, "阶段 " + (i + 1)));
+          var field = el("div", { class: "stage-field" });
+          field.appendChild(el("i", null, "目标与内容"));
+          field.appendChild(el("p", null, String(stage)));
+          block.appendChild(field);
+          blocks.appendChild(block);
+        });
+        article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "学习阶段"), blocks]));
+      }
+      if (Array.isArray(d.resource_urls) && d.resource_urls.length) {
+        var links = el("ul", { class: "feature-list" }, d.resource_urls.map(function (u) {
+          var li = el("li");
+          if (isHttps(u)) li.appendChild(safeLink(u, u));
+          else li.appendChild(document.createTextNode(String(u)));
+          return li;
+        }));
+        article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "参考链接"), links]));
+      }
+    } else if (post.type === "site") {
+      var siteMeta = el("div", { class: "dc-meta" });
+      if (d.site_name) siteMeta.appendChild(metaRowNode("站点", d.site_name));
+      if (d.site_url) {
+        var siteRow = el("div");
+        siteRow.appendChild(el("i", null, "网址"));
+        var sb = el("b");
+        if (isHttps(d.site_url)) sb.appendChild(safeLink(d.site_url, d.site_url));
+        else sb.appendChild(document.createTextNode(String(d.site_url)));
+        siteRow.appendChild(sb);
+        siteMeta.appendChild(siteRow);
+      }
+      if (siteMeta.childNodes.length) {
+        article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "网站资料"), siteMeta]));
+      }
+      if (d.why) {
+        article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "推荐理由"), el("p", { class: "plain-value" }, d.why)]));
+      }
+    }
+    return d;
+  }
+
+  function detailPrimaryUrl(post) {
+    var d = post.details || {};
+    if (post.type === "site") return d.site_url || "";
+    if (post.type === "route") return (Array.isArray(d.resource_urls) && d.resource_urls[0]) || "";
+    return d.repo_url || "";
+  }
+  function detailPrimaryLabel(post) {
+    if (post.type === "site") return "访问网站";
+    if (post.type === "route") return "打开参考链接";
+    return "打开仓库";
+  }
+
   async function renderPost() {
     var id = state.routeParams.id;
     var loadSlot = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在加载内容…"]);
-    appendChildren(viewEl, [el("p", { class: "dc-kicker" }, "POST / 内容详情"), loadSlot]);
+    appendChildren(viewEl, [el("section", { class: "view view-in", id: "view-detail" }, el("div", { class: "container" }, loadSlot))]);
     focusHeading();
 
     var postP = Api.getPost(id);
@@ -2081,18 +2717,28 @@
     var pr = await postP;
     if (state.route !== "/p" || state.routeParams.id !== id) return;
     if (!pr.ok) {
-      clear(loadSlot);
-      if (maybeHandleAuthError(pr.error)) return;
-      loadSlot.appendChild(errorBox(pr.error, function () { onRoute(); }));
+      clear(viewEl);
+      viewEl.appendChild(el("section", { class: "view view-in", id: "view-detail" }, el("div", { class: "container" }, errorBox(pr.error, function () { onRoute(); }))));
       return;
     }
     var post = pr.data;
     if (!post) {
-      clear(loadSlot);
-      loadSlot.appendChild(card([
-        el("p", { class: "lead" }, "内容不存在或不可见（可能为草稿/被隐藏，或作者未获批）。"),
-        el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost", href: "#/browse/board" }, "返回浏览"))
+      clear(viewEl);
+      var nfContainer = el("section", { class: "view view-in", id: "view-detail" }, el("div", { class: "container" }));
+      nfContainer.appendChild(el("div", { class: "detail-top" }, [
+        (function () {
+          var a = el("a", { class: "back-link", href: "#/explore" }, "返回社区探索");
+          a.insertBefore(svgIcon("arrow-left", 15), a.firstChild);
+          return a;
+        })()
       ]));
+      nfContainer.appendChild(emptyBlock({
+        icon: "inbox", title: "没有找到这条内容",
+        text: "内容不存在或不可见（可能为草稿/被隐藏，或作者未获批）。",
+        actions: [el("a", { class: "btn btn-ghost btn-sm", href: "#/explore" }, "返回社区探索")]
+      }));
+      viewEl.appendChild(nfContainer);
+      focusHeading();
       return;
     }
     var cr = await comP;
@@ -2101,60 +2747,120 @@
     var canComment = !!(myProfile && myProfile.status === "approved" && post.status === "published");
     var isAdmin = isAdminHint();
     var comments = (cr.ok && Array.isArray(cr.data)) ? cr.data : [];
+    var author = post.author || {};
+    var authorNick = author.nickname || "成员";
+    var backHref = detailBackHref(post.type);
+    var backLabel = detailBackLabel(post.type);
+    var typeLabel = TYPE_LABEL[post.type] || post.type;
 
     clear(viewEl);
-    var author = post.author || {};
-    var headKids = [
-      el("p", { class: "dc-kicker" }, "POST / 内容详情"),
-      el("div", { class: "post-meta" }, [typeBadge(post.type), post.is_featured ? el("span", { class: "badge badge-approved" }, "精选") : null, el("span", { class: "badge badge-type" }, POST_STATUS_LABEL[post.status] || post.status)]),
-      heading("h1", post.title),
-      el("div", { class: "post-byline" }, [
-        avatarPh(author.nickname),
-        author.id ? el("a", { href: "#/u/" + author.id }, author.nickname || "成员") : el("span", null, "成员"),
-        el("span", { class: "muted small" }, "发布于 " + fmtDate(post.published_at))
-      ]),
-      post.summary ? el("p", { class: "lead" }, post.summary) : null,
-      card([el("h2", null, "类型详情"), renderDetailsBlock(post.type, post.details)])
-    ];
-    if (isAdmin && post.status === "published") {
-      headKids.push(card([
-        el("h2", null, "管理操作"),
-        el("div", { class: "btn-row" }, [
-          el("button", { class: "btn btn-danger btn-sm", type: "button", onclick: function () { openModerateDialog("post", post.id, "hide", "隐藏该内容", function () { toast("已隐藏"); navigate("/browse/" + post.type); }); } }, "隐藏"),
-          post.is_featured
-            ? el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: function () { openModerateDialog("post", post.id, "unfeature", "取消精选", function () { renderPost(); }); } }, "取消精选")
-            : el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: function () { openModerateDialog("post", post.id, "feature", "设为社区精选", function () { renderPost(); }); } }, "设为精选")
-        ]),
-        el("p", { class: "muted small" }, "精选仅影响本社区，与根导航 data/links.js 无关。")
-      ]));
-    }
-    appendChildren(viewEl, headKids);
+    var container = el("div", { class: "container" });
+    var top = el("div", { class: "detail-top" });
+    var back = el("a", { class: "back-link", id: "back-link", href: backHref }, backLabel);
+    back.insertBefore(svgIcon("arrow-left", 15), back.firstChild);
+    top.appendChild(back);
+    top.appendChild(el("span", { class: "detail-crumb" }, (post.type === "route" || post.type === "site" ? "知识库 / " : "社区探索 / ") + typeLabel));
+    container.appendChild(top);
 
-    // 评论区
-    var comCount = el("span", { class: "muted small" });
-    var comList = el("ul", { class: "comment-list" });
-    var comCard = card([el("div", { class: "section-head" }, [el("h2", null, "评论"), comCount]), comList]);
-    function paintCount() { comCount.textContent = comments.length + " 条"; }
+    var cols = el("div", { class: "detail-cols" + ((post.type === "route" || post.type === "site") ? " is-08" : "") });
+    var article = el("article", { class: "detail-article" });
+    var rail = el("aside", { class: "detail-rail", "aria-label": "操作与信息" });
+
+    var head = el("header");
+    head.appendChild(el("p", { class: "dc-kicker" }, "MEMBER / " + String(post.type).toUpperCase() + " · " + typeLabel));
+    var flags = el("div", { class: "dc-flags" }, [el("span", { class: "src-badge is-member" }, "成员分享")]);
+    var statusCls = post.status === "published" ? "badge badge-approved" : (post.status === "draft" ? "badge badge-pending" : "badge badge-disabled");
+    flags.appendChild(el("span", { class: statusCls }, POST_STATUS_LABEL[post.status] || post.status));
+    if (post.is_featured) flags.appendChild(el("span", { class: "type-chip" }, "精选"));
+    if (post.published_at) flags.appendChild(el("span", { class: "flag-note" }, "发布于 " + fmtDate(post.published_at)));
+    head.appendChild(flags);
+    var h1 = heading("h1", post.title);
+    h1.id = "detail-title";
+    head.appendChild(h1);
+    if (post.summary) head.appendChild(el("p", { class: "dc-summary" }, post.summary));
+    var tags = (post.details && Array.isArray(post.details.tags)) ? post.details.tags : [];
+    if (tags.length) {
+      head.appendChild(el("ul", { class: "dc-tags" }, tags.map(function (t) { return el("li", null, String(t)); })));
+    }
+    article.appendChild(head);
+
+    var authorRow = el("div", { class: "author-row" });
+    authorRow.appendChild(el("span", { class: "avatar", "aria-hidden": "true" }, authorNick.trim().charAt(0).toUpperCase() || "·"));
+    var authorMain = el("div", { class: "author-main" });
+    var authorName = el("div", { class: "author-name" });
+    if (author.id) authorName.appendChild(el("a", { href: "#/u/" + encodeURIComponent(author.id) }, authorNick));
+    else authorName.appendChild(document.createTextNode(authorNick));
+    authorName.appendChild(el("span", { class: "approved-chip" }, "已获批"));
+    authorMain.appendChild(authorName);
+    authorMain.appendChild(el("div", { class: "author-sub" }, "成员 · " + (post.published_at ? "发布于 " + fmtDate(post.published_at) : "尚未发布")));
+    authorRow.appendChild(authorMain);
+    if (author.id) {
+      var home = el("a", { class: "btn-quiet author-home", href: "#/u/" + encodeURIComponent(author.id), "aria-label": "查看 " + authorNick + " 的公开主页" }, "查看主页");
+      home.insertBefore(svgIcon("home", 14), home.firstChild);
+      authorRow.appendChild(home);
+    }
+    article.appendChild(authorRow);
+
+    renderTypeDetail(article, post);
+
+    var risk = el("div", { class: "risk-note" });
+    risk.appendChild(svgIcon("info", 16));
+    var riskText = el("div");
+    riskText.appendChild(el("b", null, "成员内容由作者自行发布，无发布前审核。"));
+    riskText.appendChild(document.createTextNode("请自行判断适用性与文件安全；管理员可事后隐藏违规内容。被精选也不代表官方验证。"));
+    risk.appendChild(riskText);
+    article.appendChild(risk);
+
+    /* ── 评论（真实数据；提交沿用 comment-create） ── */
+    var commentsSec = el("section", { class: "comments", id: "comments" });
+    var commentsHead = el("div", { class: "comments-head" }, [svgIcon("message", 17), el("h3", null, "评论")]);
+    var commentsCount = el("span", { class: "comments-count" });
+    commentsHead.appendChild(commentsCount);
+    commentsSec.appendChild(commentsHead);
+    var commentsList = el("div", { class: "comments-list" });
+    commentsSec.appendChild(commentsList);
+
     function commentRow(c) {
       var ca = c.author || {};
+      var cNick = ca.nickname || "成员";
       var mine = !!(state.user && c.author_id === state.user.id);
+      var row = el("div", { class: "comment", "data-comment-id": c.id });
+      row.appendChild(el("span", { class: "avatar", "aria-hidden": "true" }, cNick.trim().charAt(0).toUpperCase() || "·"));
+      var main = el("div", { class: "comment-main" });
+      var name = el("div", { class: "comment-name" });
+      if (ca.id) name.appendChild(el("a", { href: "#/u/" + encodeURIComponent(ca.id) }, cNick));
+      else name.appendChild(document.createTextNode(cNick));
+      name.appendChild(el("span", { class: "flag-note" }, fmtDate(c.created_at)));
       var actions = [];
-      if (mine) actions.push(el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: function () { deleteComment(c); } }, "删除"));
-      if (isAdmin) actions.push(el("button", { class: "btn btn-danger btn-sm", type: "button", onclick: function () { openModerateDialog("comment", c.id, "hide", "隐藏该评论", function () { comments = comments.filter(function (x) { return x.id !== c.id; }); paintComments(); }); } }, "隐藏"));
-      return el("li", { class: "comment", "data-comment-id": c.id }, [
-        el("div", { class: "comment-head" }, [
-          avatarPh(ca.nickname),
-          ca.id ? el("a", { href: "#/u/" + ca.id }, ca.nickname || "成员") : el("span", null, "成员"),
-          el("span", { class: "muted small" }, fmtDate(c.created_at)),
-          actions.length ? el("span", { class: "comment-actions" }, actions) : null
-        ]),
-        el("p", { class: "comment-body" }, c.body)
-      ]);
+      if (mine) {
+        var del = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, "删除");
+        del.addEventListener("click", function () { deleteComment(c); });
+        actions.push(del);
+      }
+      if (isAdmin) {
+        var hideBtn = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, "隐藏");
+        hideBtn.addEventListener("click", function () {
+          openModerateDialog("comment", c.id, "hide", "隐藏该评论", function () {
+            comments = comments.filter(function (x) { return x.id !== c.id; });
+            paintComments();
+          });
+        });
+        actions.push(hideBtn);
+      }
+      if (actions.length) name.appendChild(el("span", { class: "comment-actions" }, actions));
+      main.appendChild(name);
+      main.appendChild(el("p", { class: "comment-body" }, c.body));
+      row.appendChild(main);
+      return row;
     }
     function paintComments() {
-      clear(comList); paintCount();
-      if (!comments.length) { comList.appendChild(el("li", { class: "muted small" }, "暂无评论。")); return; }
-      comments.forEach(function (c) { comList.appendChild(commentRow(c)); });
+      clear(commentsList);
+      commentsCount.textContent = comments.length ? comments.length + " 条" : "暂无";
+      if (!comments.length) {
+        commentsList.appendChild(el("p", { class: "comments-empty" }, "还没有评论。"));
+        return;
+      }
+      comments.forEach(function (c) { commentsList.appendChild(commentRow(c)); });
     }
     async function deleteComment(c) {
       var r = await Api.deleteMyComment(c.id);
@@ -2162,225 +2868,506 @@
       else if (!maybeHandleAuthError(r.error)) toast(Api.friendly(r.error));
     }
     paintComments();
-    appendChildren(viewEl, [comCard]);
+    article.appendChild(commentsSec);
 
+    /* 评论输入：获批成员可发；未登录/未获批给出真实引导 */
     if (canComment) {
-      var body = makeField({ id: "cm-body", label: "发表评论", textarea: true, rows: 3, maxlength: 2000, required: true, placeholder: "1–2000 字，纯文本，不含 < >" });
-      var errSlot = el("div", null);
-      var submit = el("button", { class: "btn btn-primary", type: "submit" }, "发布评论");
-      var form = el("form", { class: "form", novalidate: true }, [
-        body.root, errSlot,
-        el("div", { class: "form-actions" }, submit),
-        el("p", { class: "form-foot" }, "评论发布即公开，平铺展示；管理员可事后隐藏。")
+      var composer = el("div", { class: "composer" });
+      var label = el("label", { for: "cm-body" }, "发表评论");
+      composer.appendChild(label);
+      var ta = el("textarea", { id: "cm-body", maxlength: "2000", placeholder: "友善交流，自行判断内容安全性…", required: true });
+      composer.appendChild(ta);
+      var errSlot = el("div");
+      composer.appendChild(errSlot);
+      var submit = el("button", { class: "btn btn-primary btn-sm", type: "submit" }, "发布评论");
+      var foot = el("div", { class: "composer-foot" }, [
+        el("span", { class: "composer-hint" }, "评论发布即公开，平铺展示；管理员可事后隐藏。"),
+        submit
       ]);
+      composer.appendChild(foot);
+      var form = el("form", { novalidate: true }, [composer]);
       form.addEventListener("submit", async function (ev) {
         ev.preventDefault();
         clear(errSlot);
-        var text = body.getValue().trim();
-        if (!text || text.length > 2000) { body.setError("评论需 1–2000 字。"); body.input.focus(); return; }
-        if (text.indexOf("<") !== -1 || text.indexOf(">") !== -1) { body.setError("评论不能包含 < 或 >。"); body.input.focus(); return; }
-        body.setError("");
+        var text = ta.value.trim();
+        if (!text || text.length > 2000) { toast("评论需 1–2000 字。"); ta.focus(); return; }
+        if (text.indexOf("<") !== -1 || text.indexOf(">") !== -1) { toast("评论不能包含 < 或 >。"); ta.focus(); return; }
         submit.disabled = true; submit.textContent = "发布中…";
         var r = await Api.commentCreate(post.id, text);
         submit.disabled = false; submit.textContent = "发布评论";
         if (r.ok) {
-          // 本地追加，不整页刷新
           comments.push({ id: r.data.comment.id, body: text, created_at: r.data.comment.created_at, author_id: state.user.id, author: { id: state.user.id, nickname: myProfile.nickname } });
           paintComments();
-          body.input.value = "";
+          ta.value = "";
           toast("评论已发布");
         } else if (!maybeHandleAuthError(r.error)) {
           errSlot.appendChild(errorBox(r.error));
         }
       });
-      appendChildren(viewEl, [card(form)]);
-    } else if (state.session) {
-      appendChildren(viewEl, [card(el("p", { class: "muted small" }, "获批成员才能发表评论。"))]);
+      article.appendChild(form);
     } else {
-      appendChildren(viewEl, [card(el("p", { class: "muted small" }, ["登录并获批后可发表评论。", el("a", { href: "#/login" }, "去登录")]))]);
+      var loginLine = el("div", { class: "composer-login" }, [
+        el("span", null, state.session ? "获批成员才能发表评论。" : "登录并获批后可发表评论。"),
+        el("a", { class: "btn-quiet", href: state.session ? "#/status" : "#/login" }, state.session ? "查看我的状态" : "登录 / 注册")
+      ]);
+      article.appendChild(loginLine);
     }
-    focusHeading();
+
+    /* 右栏：真实链接 / 复制 / 元信息 / 管理员事后操作 */
+    var railCard = el("div", { class: "rail-card" });
+    railCard.appendChild(el("p", { class: "rail-kicker" }, "操作"));
+    var primaryUrl = detailPrimaryUrl(post);
+    if (primaryUrl && isHttps(primaryUrl)) {
+      var primary = el("a", { class: "btn btn-primary btn-block", id: "rail-primary", href: primaryUrl, target: "_blank", rel: "noopener noreferrer" }, detailPrimaryLabel(post));
+      primary.appendChild(svgIcon("ext", 14));
+      railCard.appendChild(primary);
+    } else {
+      railCard.appendChild(el("p", { class: "rail-note" }, "本阶段无附件下载能力，图片与文件附件将在后续 OSS 阶段开放。"));
+    }
+    var copy = el("button", { class: "copy-link", type: "button", id: "copy-link" }, "复制本页链接");
+    copy.insertBefore(svgIcon("copy", 14), copy.firstChild);
+    copy.addEventListener("click", function () {
+      function done() {
+        copy.lastChild.textContent = "已复制";
+        copy.classList.add("is-done");
+        setTimeout(function () { copy.lastChild.textContent = "复制本页链接"; copy.classList.remove("is-done"); }, 2400);
+      }
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(location.href).then(done, function () { copy.lastChild.textContent = "复制失败，请手动复制地址栏"; });
+      else copy.lastChild.textContent = "复制失败，请手动复制地址栏";
+    });
+    railCard.appendChild(copy);
+
+    var railMeta = el("div", { class: "rail-meta" });
+    railMeta.appendChild(metaRowNode("类型", typeLabel));
+    railMeta.appendChild(metaRowNode("状态", POST_STATUS_LABEL[post.status] || post.status));
+    if (post.published_at) railMeta.appendChild(metaRowNode("发布", fmtDate(post.published_at)));
+    if (post.is_featured) railMeta.appendChild(metaRowNode("推荐", "社区精选"));
+    railCard.appendChild(railMeta);
+
+    if (isAdmin && post.status === "published") {
+      var adminRow = el("div", { class: "admin-row", id: "admin-row" });
+      adminRow.appendChild(el("p", { class: "rail-kicker" }, "ADMIN / 事后管理"));
+      var acts = el("div", { class: "admin-actions" });
+      var hidePost = el("button", { class: "btn-quiet", type: "button" }, "隐藏");
+      hidePost.insertBefore(svgIcon("eye-off", 13), hidePost.firstChild);
+      hidePost.addEventListener("click", function () {
+        openModerateDialog("post", post.id, "hide", "隐藏该内容", function () { toast("已隐藏"); navigate("/explore"); });
+      });
+      acts.appendChild(hidePost);
+      var feat = el("button", { class: "btn-quiet", type: "button" }, post.is_featured ? "取消精选" : "设为精选");
+      feat.insertBefore(svgIcon("star", 13), feat.firstChild);
+      feat.addEventListener("click", function () {
+        openModerateDialog("post", post.id, post.is_featured ? "unfeature" : "feature", post.is_featured ? "取消精选" : "设为社区精选", function () { renderPost(); });
+      });
+      acts.appendChild(feat);
+      adminRow.appendChild(acts);
+      adminRow.appendChild(el("p", { class: "admin-hint" }, "不做发布前审核；隐藏/精选均为事后操作，原因与动作写入审计。"));
+      railCard.appendChild(adminRow);
+    }
+
+    rail.appendChild(railCard);
+    cols.appendChild(article);
+    cols.appendChild(rail);
+    container.appendChild(cols);
+
+    var bottom = el("div", { class: "detail-bottom" });
+    var back2 = el("a", { class: "back-link", href: backHref }, backLabel);
+    back2.insertBefore(svgIcon("arrow-left", 15), back2.firstChild);
+    bottom.appendChild(back2);
+    container.appendChild(bottom);
+    viewEl.appendChild(el("section", { class: "view view-in", id: "view-detail" }, container));
+
+    var detailTitle = document.getElementById("detail-title");
+    if (detailTitle) { detailTitle.tabIndex = -1; detailTitle.focus({ preventScroll: true }); }
+    document.title = "电创导航 · " + post.title;
   }
 
-  /* ══════════ 视图：成员公开主页 ══════════ */
+  /* ══════════ 视图：成员公开主页（08 开放头部 + 目录页） ══════════ */
   /* 公开主页（契约 prototype-integration P1）：只渲染 profiles 公开列 + published 帖；
    * 不读 profile_private，不显示真名/学号/邮箱；无字段就整块不渲染，不用占位填充。 */
-  function memberHead(p) {
-    var name = heading("h1", (p.nickname && String(p.nickname).trim()) || "成员");
-    name.className = "member-name";
-    name.appendChild(el("span", { class: "badge badge-approved" }, "已获批"));
-    var main = el("div", { class: "member-main" }, name);
-    if (p.direction) main.appendChild(el("p", { class: "member-direction" }, String(p.direction)));
-    if (p.bio) main.appendChild(el("p", { class: "member-bio" }, String(p.bio)));
-    if (p.homepage_url) {
-      main.appendChild(el("p", { class: "member-link" }, [
-        el("span", { class: "member-link-label" }, "公开作品主页"),
-        isHttps(p.homepage_url) ? safeLink(p.homepage_url) : el("span", { class: "muted" }, "（链接格式不可用）")
-      ]));
-    }
-    return el("header", { class: "member-head" }, [
-      memberAvatar(p.nickname),
-      main
-    ]);
-  }
-
   function memberAvatar(nickname) {
-    var av = avatarPh(nickname);
-    av.className = "avatar-ph member-avatar";
-    return av;
+    var ch = (nickname || "?").trim().charAt(0).toUpperCase() || "?";
+    return el("span", { class: "member-avatar", "aria-hidden": "true" }, ch);
   }
-
-  function memberWorkRow(row) {
-    return el("li", { class: "post-row member-work" }, [
-      el("div", { class: "post-row-main" }, [
-        el("a", { class: "post-title", href: "#/p/" + encodeURIComponent(row.id) }, row.title),
-        el("div", { class: "post-meta" }, [
-          typeBadge(row.type),
-          row.is_featured ? el("span", { class: "badge badge-approved" }, "精选") : null,
-          row.published_at ? el("span", { class: "muted small" }, "发布于 " + fmtDate(row.published_at)) : null
-        ])
-      ]),
-      row.summary ? el("p", { class: "post-summary" }, row.summary) : null
-    ]);
+  function profileMetaRow(label, value) {
+    var div = el("div");
+    div.appendChild(el("i", null, label));
+    div.appendChild(el("b", null, value));
+    return div;
   }
 
   async function renderUser() {
     var id = state.routeParams.id;
     var loadSlot = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在加载成员主页…"]);
-    appendChildren(viewEl, [el("p", { class: "pane-kicker" }, "COMMUNITY / 成员"), loadSlot]);
+    appendChildren(viewEl, [el("section", { class: "view view-in", id: "view-profile" }, el("div", { class: "container" }, loadSlot))]);
     focusHeading();
     var profP = Api.getPublicProfile(id);
     var postsP = Api.listPublished({ authorId: id, limit: 20 });
     var pr = await profP;
     if (state.route !== "/u" || state.routeParams.id !== id) return;
     if (!pr.ok) {
-      clear(loadSlot);
-      loadSlot.className = "";
-      if (maybeHandleAuthError(pr.error)) return;
-      loadSlot.appendChild(errorBox(pr.error, function () { onRoute(); }));
+      clear(viewEl);
+      viewEl.appendChild(el("section", { class: "view view-in", id: "view-profile" }, el("div", { class: "container" }, errorBox(pr.error, function () { onRoute(); }))));
       return;
     }
     var p = pr.data;
     var ownAccount = !!(state.user && state.user.id === id);
     if (!p || p.status !== "approved") {
       /* 统一不可用：不区分不存在/未获批/已停用，也不透露他人状态；仅本人多一条自查入口。 */
-      clear(loadSlot);
-      loadSlot.className = "";
-      var nf = card([
-        el("h2", null, "该成员主页不可访问"),
-        el("p", { class: "lead" }, "可能不存在，或该账号当前未公开。公开主页只展示已获批成员主动公开的资料。"),
-        el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost", href: "#/browse/board" }, "浏览公开内容"))
-      ]);
+      clear(viewEl);
+      var nfWrap = el("div", { class: "container" });
+      nfWrap.appendChild(el("div", { class: "profile-top" }, [
+        (function () {
+          var a = el("a", { class: "back-link", href: "#/wiki" }, "返回知识库");
+          a.insertBefore(svgIcon("arrow-left", 15), a.firstChild);
+          return a;
+        })()
+      ]));
+      nfWrap.appendChild(emptyBlock({
+        icon: "inbox", title: "该成员主页不可访问",
+        text: "可能不存在，或该账号当前未公开。公开主页只展示已获批成员主动公开的资料。",
+        actions: [el("a", { class: "btn btn-ghost btn-sm", href: "#/explore" }, "浏览公开内容")]
+      }));
       if (ownAccount) {
-        nf.appendChild(el("p", { class: "muted small" }, "这是你自己的账号：主页尚未公开，可在「我的状态」查看申请进度。"));
-        nf.appendChild(el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost btn-sm", href: "#/status" }, "我的状态")));
+        nfWrap.appendChild(el("p", { class: "muted small" }, "这是你自己的账号：主页尚未公开，可在「账号与权限」查看申请进度。"));
+        nfWrap.appendChild(el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost btn-sm", href: "#/status" }, "我的状态")));
       }
-      loadSlot.appendChild(nf);
+      viewEl.appendChild(el("section", { class: "view view-in", id: "view-profile" }, nfWrap));
       return;
     }
     var postsR = await postsP;
     if (state.route !== "/u" || state.routeParams.id !== id) return;
+    var rows = postsR.ok && Array.isArray(postsR.data) ? postsR.data : [];
+    var nick = (p.nickname && String(p.nickname).trim()) || "成员";
+    var routes = rows.filter(function (r) { return r.type === "route"; });
+    var works = rows.filter(function (r) { return r.type === "board" || r.type === "driver"; });
+    var sites = rows.filter(function (r) { return r.type === "site"; });
+
     clear(viewEl);
-    var worksBox = el("div", { id: "user-posts" });
-    var countLabel = el("span", { class: "muted small" });
-    appendChildren(viewEl, [
-      el("p", { class: "pane-kicker" }, "COMMUNITY / 成员"),
-      memberHead(p),
-      el("div", { class: "card member-works" }, [
-        el("div", { class: "section-head" }, [el("h2", null, "公开作品"), countLabel]),
-        worksBox
-      ]),
-      el("p", { class: "muted small" }, "公开主页仅展示昵称、方向、简介、公开作品主页与公开作品；不展示真实姓名、学号、邮箱。")
-    ]);
-    focusHeading();
-    if (!postsR.ok) {
-      worksBox.appendChild(errorBox(postsR.error, function () { onRoute(); }));
-      return;
+    var container = el("div", { class: "container" });
+    var wrap = el("div", { class: "profile-wrap" });
+    var top = el("div", { class: "profile-top" });
+    var back = el("a", { class: "back-link", id: "profile-back", href: "#/wiki" }, "返回知识库");
+    back.insertBefore(svgIcon("arrow-left", 15), back.firstChild);
+    top.appendChild(back);
+    top.appendChild(el("span", { class: "profile-crumb" }, "成员主页 / " + nick));
+    wrap.appendChild(top);
+
+    var head = el("header", { class: "member-head" });
+    head.appendChild(memberAvatar(nick));
+    var main = el("div", { class: "member-main" });
+    var name = heading("h1", nick);
+    name.className = "member-name";
+    name.id = "profile-title";
+    name.appendChild(el("span", { class: "approved-chip" }, "已获批"));
+    main.appendChild(name);
+    if (p.direction) main.appendChild(el("div", { class: "member-direction" }, String(p.direction)));
+    if (p.bio) main.appendChild(el("p", { class: "member-bio" }, String(p.bio)));
+    if (p.homepage_url) {
+      var hp = el("p", { class: "member-direction" }, "公开作品主页 · ");
+      if (isHttps(p.homepage_url)) hp.appendChild(safeLink(p.homepage_url));
+      else hp.appendChild(el("span", { class: "muted" }, "链接格式不可用"));
+      main.appendChild(hp);
     }
-    var rows = Array.isArray(postsR.data) ? postsR.data : [];
-    countLabel.textContent = rows.length ? (rows.length < 20 ? "共 " + rows.length + " 篇" : "最近 20 篇") : "";
-    if (!rows.length) {
-      worksBox.appendChild(el("div", { class: "empty" }, [
-        el("h2", null, "暂无公开作品"),
-        el("p", null, "该成员还没有发布公开内容。已隐藏或草稿内容不会出现在这里。"),
-        el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost btn-sm", href: "#/browse/board" }, "浏览公开内容"))
+    if (ownAccount) {
+      var owner = el("div", { class: "member-owner", id: "owner-banner" });
+      owner.appendChild(svgIcon("info", 14));
+      owner.appendChild(document.createTextNode("这是你的公开主页。"));
+      owner.appendChild(el("a", { class: "btn-quiet", href: "#/me/profile" }, "编辑资料"));
+      main.appendChild(owner);
+    }
+    head.appendChild(main);
+    wrap.appendChild(head);
+
+    var TABS = [
+      { key: "routes", label: "学习路线", n: routes.length },
+      { key: "works", label: "板子与驱动", n: works.length },
+      { key: "sites", label: "网站推荐", n: sites.length },
+      { key: "about", label: "关于", n: null }
+    ];
+    var tablist = el("div", { class: "profile-tabs", role: "tablist", "aria-label": "成员主页视图" });
+    var panel = el("div", { class: "profile-panel", id: "profile-panel", role: "tabpanel" });
+    var buttons = {};
+    TABS.forEach(function (t) {
+      var b = el("button", { class: "profile-tab", type: "button", role: "tab", id: "profile-tab-" + t.key, "data-tab": t.key }, t.label);
+      if (t.n != null) b.appendChild(el("span", { class: "tab-n" }, String(t.n)));
+      b.addEventListener("click", function () { setTab(t.key); });
+      buttons[t.key] = b;
+      tablist.appendChild(b);
+    });
+    wrap.appendChild(tablist);
+    wrap.appendChild(panel);
+    container.appendChild(wrap);
+    viewEl.appendChild(el("section", { class: "view view-in", id: "view-profile" }, container));
+
+    function setTab(key) {
+      TABS.forEach(function (t) {
+        var on = t.key === key;
+        buttons[t.key].setAttribute("aria-selected", on ? "true" : "false");
+        buttons[t.key].tabIndex = on ? 0 : -1;
+      });
+      panel.setAttribute("aria-labelledby", "profile-tab-" + key);
+      clear(panel);
+      if (key === "routes") renderRoutes();
+      else if (key === "works") renderWorks();
+      else if (key === "sites") renderSites();
+      else renderAbout();
+    }
+    function emptyP(text) { panel.appendChild(el("p", { class: "p-empty" }, text)); }
+    function ownerEdit(href) {
+      if (!ownAccount) return null;
+      return el("div", { class: "p-route-actions" }, el("a", { class: "btn-quiet", href: href }, "编辑"));
+    }
+    function renderRoutes() {
+      var toolbar = el("div", { class: "profile-toolbar" }, [
+        el("h2", null, ["学习路线", el("span", { class: "sec-n" }, routes.length + " 条")])
+      ]);
+      panel.appendChild(toolbar);
+      panel.appendChild(el("p", { class: "about-note" }, "这些路线由作者本人维护，代表作者个人经验，不是官方统一课程。"));
+      if (!routes.length) { emptyP("还没有学习路线。获批成员可在自己的主页创建并维护路线。"); return; }
+      var list = el("div", { class: "p-route-list" });
+      routes.forEach(function (r, i) {
+        var d = r.details || {};
+        var row = el("div", { class: "p-route", "data-route": r.id, "data-i": String(Math.min(i, 8)) });
+        var main = el("div", { class: "p-route-main" });
+        var a = el("a", { class: "p-route-title", href: "#/p/" + encodeURIComponent(r.id) }, r.title);
+        if (r.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
+        main.appendChild(a);
+        if (r.summary) main.appendChild(el("p", { class: "p-route-summary" }, r.summary));
+        var meta = el("div", { class: "p-route-meta" });
+        if (Array.isArray(d.stages) && d.stages.length) meta.appendChild(el("span", null, d.stages.length + " 个阶段"));
+        if (d.difficulty) meta.appendChild(el("span", null, "难度 · " + (DIFF_LABEL[d.difficulty] || d.difficulty)));
+        if (d.weeks) meta.appendChild(el("span", null, d.weeks + " 周"));
+        if (r.published_at) meta.appendChild(el("span", null, "发布 · " + fmtDate(r.published_at)));
+        main.appendChild(meta);
+        row.appendChild(main);
+        var edit = ownerEdit("#/me/edit/" + encodeURIComponent(r.id));
+        if (edit) row.appendChild(edit);
+        list.appendChild(row);
+      });
+      panel.appendChild(list);
+    }
+    function renderWorks() {
+      panel.appendChild(el("div", { class: "profile-toolbar" }, [
+        el("h2", null, ["板子与驱动", el("span", { class: "sec-n" }, works.length + " 条")])
       ]));
-      return;
+      panel.appendChild(el("p", { class: "about-note" }, "板子与驱动的完整详情在社区探索查看；这里只做主页入口。"));
+      if (!works.length) { emptyP("还没有板子或驱动分享。"); return; }
+      var list = el("div", { class: "p-work-list" });
+      works.forEach(function (w) {
+        var row = el("div", { class: "p-work" });
+        var main = el("div", { class: "p-work-main" });
+        var a = el("a", { class: "p-work-title", href: "#/p/" + encodeURIComponent(w.id) }, w.title);
+        if (w.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
+        a.appendChild(svgIcon("arrow-right", 13));
+        main.appendChild(a);
+        main.appendChild(el("div", { class: "p-work-meta" }, (TYPE_LABEL[w.type] || "作品") + (w.published_at ? " · 发布 " + fmtDate(w.published_at) : "")));
+        if (w.summary) main.appendChild(el("p", { class: "p-work-why" }, w.summary));
+        row.appendChild(main);
+        var edit = ownerEdit("#/me/edit/" + encodeURIComponent(w.id));
+        if (edit) row.appendChild(edit);
+        list.appendChild(row);
+      });
+      panel.appendChild(list);
     }
-    worksBox.appendChild(el("ul", { class: "post-list" }, rows.map(memberWorkRow)));
+    function renderSites() {
+      panel.appendChild(el("div", { class: "profile-toolbar" }, [
+        el("h2", null, ["网站推荐", el("span", { class: "sec-n" }, sites.length + " 条")])
+      ]));
+      if (!sites.length) { emptyP("还没有分享网站。作者分享的站点会进入知识库「工具与站点」。"); return; }
+      var list = el("div", { class: "p-work-list" });
+      sites.forEach(function (s) {
+        var d = s.details || {};
+        var row = el("div", { class: "p-work" });
+        var main = el("div", { class: "p-work-main" });
+        var a = el("a", { class: "p-work-title", href: "#/p/" + encodeURIComponent(s.id) }, s.title);
+        a.appendChild(svgIcon("arrow-right", 13));
+        main.appendChild(a);
+        main.appendChild(el("div", { class: "p-work-meta" }, [d.site_name || "", hostNote(d.site_url), "站内详情"].filter(Boolean).join(" · ")));
+        if (d.why) main.appendChild(el("p", { class: "p-work-why" }, d.why));
+        row.appendChild(main);
+        var edit = ownerEdit("#/me/edit/" + encodeURIComponent(s.id));
+        if (edit) row.appendChild(edit);
+        list.appendChild(row);
+      });
+      panel.appendChild(list);
+    }
+    function renderAbout() {
+      var block = el("div", { class: "about-block" });
+      block.appendChild(el("h2", null, "公开资料"));
+      var meta = el("div", { class: "about-meta" }, [
+        profileMetaRow("昵称", nick),
+        profileMetaRow("方向", p.direction || "—"),
+        profileMetaRow("账号状态", "已获批"),
+        profileMetaRow("公开内容", rows.length + " 条")
+      ]);
+      block.appendChild(meta);
+      if (p.bio) block.appendChild(el("p", { class: "about-note" }, p.bio));
+      block.appendChild(el("p", { class: "about-note" }, "公开主页只显示昵称、方向、简介、公开作品主页与公开内容；绝不显示真实姓名、学号、邮箱。"));
+      block.appendChild(el("p", { class: "about-note" }, "学习路线归作者个人所有，在作者主页维护；知识库同时沉淀学习路线、器件与手册、工具与站点、课业传承。板卡、驱动与讨论在社区交流。"));
+      panel.appendChild(block);
+    }
+
+    if (!postsR.ok) {
+      clear(panel);
+      panel.appendChild(errorBox(postsR.error, function () { onRoute(); }));
+    } else {
+      setTab("routes");
+    }
+    var profileTitle = document.getElementById("profile-title");
+    if (profileTitle) { profileTitle.tabIndex = -1; profileTitle.focus({ preventScroll: true }); }
+    document.title = "电创导航 · " + nick + " 的主页";
   }
 
-  /* ══════════ 视图：我的内容 ══════════ */
+  /* ══════════ 视图：成员中心（内容与草稿，07 工作台） ══════════ */
   async function renderMe() {
-    appendChildren(viewEl, [meTabs("content"), el("p", { class: "pane-kicker" }, "MEMBER / 成员中心"), heading("h1", "成员中心")]);
+    var container = el("div", { class: "container" });
+    var h1 = heading("h1", "成员中心");
+    h1.id = "me-title";
+    container.appendChild(el("header", { class: "me-head" }, h1));
+    container.appendChild(meTabs("content"));
+    var panel = el("div", { class: "me-panel", id: "me-body" });
+    container.appendChild(panel);
+    viewEl.appendChild(container);
     focusHeading();
+
     if (!state.session) {
-      viewEl.appendChild(card([
-        el("p", { class: "lead" }, "请先登录后管理你的内容。"),
-        el("div", { class: "btn-row" }, el("button", { class: "btn btn-primary", type: "button", onclick: function () { state.pendingRoute = "/me"; navigate("/login"); } }, "去登录"))
-      ]));
+      var gate = el("div", { class: "me-gate" }, [
+        svgIcon("lock", 30),
+        el("h2", null, "登录后进入成员中心"),
+        el("p", null, "获批成员可查看内容与草稿、账号权限；未登录只显示公开内容。"),
+        el("button", { class: "btn btn-primary btn-sm", type: "button", onclick: function () { state.pendingRoute = "/me"; navigate("/login"); } }, "登录 / 注册")
+      ]);
+      panel.appendChild(gate);
       return;
     }
-    var loadSlot = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取…"]);
-    viewEl.appendChild(loadSlot);
+    panel.appendChild(el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取…"]));
     var pr = await Api.getMyProfile();
-    if (!pr.ok) { clear(loadSlot); if (maybeHandleAuthError(pr.error)) return; loadSlot.appendChild(errorBox(pr.error, function () { onRoute(); })); return; }
+    if (state.route !== "/me") return;
+    if (!pr.ok) {
+      clear(panel);
+      if (maybeHandleAuthError(pr.error)) return;
+      panel.appendChild(errorBox(pr.error, function () { onRoute(); }));
+      return;
+    }
     if (!pr.data || pr.data.status !== "approved") {
-      clear(loadSlot);
-      loadSlot.appendChild(card([
-        el("p", { class: "lead" }, "获批成员才能创作内容。当前状态：" + (STATUS_LABEL[pr.data && pr.data.status] || "未申请") + "。"),
-        el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost", href: "#/status" }, "查看我的状态"))
+      clear(panel);
+      panel.appendChild(el("div", { class: "me-gate" }, [
+        svgIcon("lock", 30),
+        el("h2", null, "获批成员才能创作内容"),
+        el("p", null, "当前状态：" + (STATUS_LABEL[pr.data && pr.data.status] || "未申请") + "。"),
+        el("a", { class: "btn btn-ghost btn-sm", href: "#/status" }, "查看账号与权限")
       ]));
       return;
     }
     state.profile = pr.data;
     var mr = await Api.listMyPosts();
-    if (!mr.ok) { clear(loadSlot); if (maybeHandleAuthError(mr.error)) return; loadSlot.appendChild(errorBox(mr.error, function () { onRoute(); })); return; }
+    if (state.route !== "/me") return;
+    if (!mr.ok) {
+      clear(panel);
+      if (maybeHandleAuthError(mr.error)) return;
+      panel.appendChild(errorBox(mr.error, function () { onRoute(); }));
+      return;
+    }
     state.myPosts = Array.isArray(mr.data) ? mr.data : [];
-    clear(loadSlot);
+    clear(panel);
+    var filter = "all";
     paintMe();
 
-    function paintMe() {
-      // 移除旧的列表区（保留 heading）
-      var old = document.getElementById("me-body");
-      if (old) old.parentNode.removeChild(old);
-      var body = el("div", { id: "me-body" });
-      body.appendChild(card([
-        el("h2", null, "新建内容"),
-        el("div", { class: "btn-row" }, CONTENT_TYPES.map(function (t) {
-          return el("a", { class: "btn btn-ghost btn-sm", href: "#/me/new/" + t }, "新建" + TYPE_LABEL[t]);
-        }).concat([el("a", { class: "btn btn-ghost btn-sm", href: "#/me/profile" }, "我的资料")])),
-        el("p", { class: "muted small" }, "草稿仅自己可见；发布即公开，管理员可事后隐藏。图片与文件附件将在后续 OSS 阶段开放。")
-      ]));
-      [["draft", "草稿"], ["published", "已发布"], ["hidden", "被隐藏"]].forEach(function (pair) {
-        var rows = state.myPosts.filter(function (p) { return p.status === pair[0]; });
-        var sec = card([el("h2", null, pair[1] + "（" + rows.length + "）")]);
-        if (!rows.length) sec.appendChild(el("p", { class: "muted small" }, "暂无" + pair[1] + "内容。"));
-        else sec.appendChild(el("ul", { class: "post-list" }, rows.map(meRow)));
-        body.appendChild(sec);
-      });
-      viewEl.appendChild(body);
+    function countBy(status) {
+      return state.myPosts.filter(function (p) { return p.status === status; }).length;
     }
-
+    function profileCard() {
+      var nick = state.profile.nickname || "成员";
+      var cardEl = el("div", { class: "profile-card" });
+      cardEl.appendChild(el("span", { class: "avatar", "aria-hidden": "true" }, nick.trim().charAt(0).toUpperCase() || "·"));
+      var main = el("div");
+      var name = el("div", { class: "profile-name" }, [
+        el("span", null, nick),
+        el("span", { class: "approved-chip" }, "已获批")
+      ]);
+      main.appendChild(name);
+      if (state.profile.direction) main.appendChild(el("div", { class: "profile-sub" }, String(state.profile.direction)));
+      if (state.profile.bio) main.appendChild(el("p", { class: "profile-bio" }, String(state.profile.bio)));
+      var links = el("p", { class: "me-note" }, [
+        el("a", { class: "btn-quiet", href: "#/me/profile" }, "我的资料"),
+        document.createTextNode(" 公开主页只显示昵称、方向、简介与公开内容；不显示真实姓名、学号、邮箱。")
+      ]);
+      main.appendChild(links);
+      cardEl.appendChild(main);
+      return cardEl;
+    }
     function meRow(p) {
       var actions = [];
       if (p.status === "draft") {
-        actions.push(el("a", { class: "btn btn-ghost btn-sm", href: "#/me/edit/" + p.id }, "编辑"));
+        actions.push(el("a", { class: "btn-quiet", href: "#/me/edit/" + p.id }, "编辑"));
         actions.push(el("button", { class: "btn btn-primary btn-sm", type: "button", onclick: function () { confirmPublish(p); } }, "发布"));
       } else if (p.status === "published") {
-        actions.push(el("a", { class: "btn btn-ghost btn-sm", href: "#/p/" + p.id }, "查看"));
-        actions.push(el("a", { class: "btn btn-ghost btn-sm", href: "#/me/edit/" + p.id }, "编辑"));
-        actions.push(el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: function () { confirmWithdraw(p); } }, "撤回"));
+        actions.push(el("a", { class: "btn-quiet", href: "#/p/" + p.id }, "查看"));
+        actions.push(el("a", { class: "btn-quiet", href: "#/me/edit/" + p.id }, "编辑"));
+        actions.push(el("button", { class: "btn-quiet", type: "button", onclick: function () { confirmWithdraw(p); } }, "撤回"));
       } else {
-        actions.push(el("span", { class: "muted small" }, "被管理员隐藏，暂不可编辑。"));
+        actions.push(el("span", { class: "muted small" }, "被管理员隐藏，暂不可编辑"));
       }
-      return el("li", { class: "post-row" }, [
-        el("div", { class: "post-row-main" }, [
-          el("span", { class: "post-title" }, p.title),
-          el("div", { class: "post-meta" }, [typeBadge(p.type), badge(p.status), p.is_featured ? el("span", { class: "badge badge-approved" }, "精选") : null, el("span", { class: "muted small" }, fmtDate(p.updated_at))])
-        ]),
-        el("div", { class: "btn-row" }, actions)
+      var row = el("div", { class: "content-row" });
+      var main = el("div", { class: "content-main" });
+      var title = p.status === "published"
+        ? el("a", { class: "content-title", href: "#/p/" + p.id }, p.title)
+        : el("span", { class: "content-title" }, p.title);
+      title.appendChild(el("span", { class: "type-chip" }, TYPE_LABEL[p.type] || p.type));
+      if (p.is_featured) title.appendChild(el("span", { class: "type-chip" }, "精选"));
+      main.appendChild(title);
+      main.appendChild(el("div", { class: "content-meta" }, [
+        POST_STATUS_LABEL[p.status] || p.status,
+        p.updated_at ? "更新 · " + fmtDate(p.updated_at) : null,
+        p.published_at ? "发布 · " + fmtDate(p.published_at) : null
+      ].filter(Boolean).join(" · ")));
+      row.appendChild(main);
+      row.appendChild(el("div", { class: "content-actions" }, actions));
+      return row;
+    }
+    function renderList() {
+      var listHost = panel.querySelector(".me-content-list");
+      if (listHost) listHost.parentNode.removeChild(listHost);
+      var rows = state.myPosts.filter(function (p) {
+        if (filter === "all") return true;
+        return p.status === filter;
+      });
+      if (!rows.length) {
+        panel.appendChild(el("p", { class: "me-empty" }, filter === "draft" ? "暂无草稿。" : (filter === "all" ? "暂无内容。" : "暂无" + (POST_STATUS_LABEL[filter] || "") + "内容。")));
+        return;
+      }
+      var list = el("div", { class: "me-content-list" });
+      rows.forEach(function (p) { list.appendChild(meRow(p)); });
+      panel.appendChild(list);
+    }
+    function paintMe() {
+      clear(panel);
+      panel.appendChild(profileCard());
+      var sec = el("section", { class: "me-section" });
+      var toolbar = el("div", { class: "me-toolbar" }, [
+        el("h2", null, "内容与草稿"),
+        el("div", { class: "btn-row" }, [
+          el("a", { class: "btn-quiet", href: "#/me/new/board" }, "新建板卡"),
+          el("a", { class: "btn-quiet", href: "#/me/new/driver" }, "新建驱动"),
+          el("a", { class: "btn-quiet", href: "#/me/new/route" }, "新建路线"),
+          el("a", { class: "btn-quiet", href: "#/me/new/site" }, "新建站点"),
+          el("a", { class: "btn btn-primary btn-sm", href: "#/me/new/board" }, "发布内容")
+        ])
       ]);
+      sec.appendChild(toolbar);
+      var filters = el("div", { class: "me-filter" });
+      [["all", "全部", state.myPosts.length], ["published", "已发布", countBy("published")], ["draft", "草稿", countBy("draft")], ["hidden", "被隐藏", countBy("hidden")]].forEach(function (f) {
+        var b = el("button", { class: "chip" + (filter === f[0] ? " is-active" : ""), type: "button", "aria-pressed": filter === f[0] ? "true" : "false" }, [
+          f[1], el("span", { class: "chip-n" }, String(f[2]))
+        ]);
+        b.addEventListener("click", function () { filter = f[0]; paintMe(); });
+        filters.appendChild(b);
+      });
+      sec.appendChild(filters);
+      panel.appendChild(sec);
+      renderList();
+      panel.appendChild(el("p", { class: "me-note" }, "草稿仅自己可见；发布即公开，管理员可事后隐藏。图片与文件附件将在后续 OSS 阶段开放。"));
     }
 
     function confirmPublish(p) {
@@ -2431,11 +3418,7 @@
         if (r.ok) { toast("草稿已保存"); navigate("/me"); }
         else if (!maybeHandleAuthError(r.error)) errSlot.appendChild(errorBox(r.error));
       });
-      appendChildren(viewEl, [
-        el("p", { class: "pane-kicker" }, "COMMUNITY / 新建"),
-        heading("h1", "新建 · " + TYPE_LABEL[type]),
-        card(f)
-      ]);
+      appendChildren(viewEl, [pageShell("COMMUNITY / 新建", "新建 · " + TYPE_LABEL[type], null, card(f))]);
       focusHeading();
     });
   }
@@ -2444,7 +3427,7 @@
     var id = state.routeParams.id;
     await guardApprovedForContent(async function () {
       var loadSlot = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取内容…"]);
-      appendChildren(viewEl, [el("p", { class: "pane-kicker" }, "COMMUNITY / 编辑"), loadSlot]);
+      appendChildren(viewEl, [pageShell("COMMUNITY / 编辑", "编辑内容", null, loadSlot)]);
       focusHeading();
       var pr = await Api.getMyPost(id);
       if (!pr.ok) { clear(loadSlot); if (maybeHandleAuthError(pr.error)) return; loadSlot.appendChild(errorBox(pr.error, function () { onRoute(); })); return; }
@@ -2480,11 +3463,7 @@
         else if (!maybeHandleAuthError(r.error)) errSlot.appendChild(errorBox(r.error));
       });
       clear(viewEl);
-      appendChildren(viewEl, [
-        el("p", { class: "pane-kicker" }, "COMMUNITY / 编辑"),
-        heading("h1", "编辑 · " + TYPE_LABEL[post.type]),
-        card(f)
-      ]);
+      appendChildren(viewEl, [pageShell("COMMUNITY / 编辑", "编辑 · " + TYPE_LABEL[post.type], null, card(f))]);
       focusHeading();
     });
   }
@@ -2492,33 +3471,27 @@
   // 创作类路由 guard：登录 + 本人 approved（后端仍是边界）
   async function guardApprovedForContent(onReady) {
     if (!state.session) {
-      appendChildren(viewEl, [
-        el("p", { class: "pane-kicker" }, "COMMUNITY"),
-        heading("h1", "需要登录"),
+      appendChildren(viewEl, [pageShell("COMMUNITY / 创作", "需要登录", "请先登录后再创作内容。", [
         card([
-          el("p", { class: "lead" }, "请先登录后再创作内容。"),
           el("div", { class: "btn-row" }, el("button", { class: "btn btn-primary", type: "button", onclick: function () { state.pendingRoute = location.hash.replace(/^#/, "") || "/me"; navigate("/login"); } }, "去登录"))
         ])
-      ]);
+      ])]);
       focusHeading();
       return;
     }
     var pr = await Api.getMyProfile();
     if (!pr.ok) {
       if (maybeHandleAuthError(pr.error)) return;
-      appendChildren(viewEl, [heading("h1", "我的内容"), errorBox(pr.error, function () { onRoute(); })]);
+      appendChildren(viewEl, [pageShell("COMMUNITY / 创作", "我的内容", null, errorBox(pr.error, function () { onRoute(); }))]);
       focusHeading();
       return;
     }
     if (!pr.data || pr.data.status !== "approved") {
-      appendChildren(viewEl, [
-        el("p", { class: "pane-kicker" }, "COMMUNITY"),
-        heading("h1", "需要获批"),
+      appendChildren(viewEl, [pageShell("COMMUNITY / 创作", "需要获批", "获批成员才能创作内容。当前状态：" + (STATUS_LABEL[pr.data && pr.data.status] || "未申请") + "。", [
         card([
-          el("p", { class: "lead" }, "获批成员才能创作内容。当前状态：" + (STATUS_LABEL[pr.data && pr.data.status] || "未申请") + "。"),
-          el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost", href: "#/status" }, "查看我的状态"))
+          el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost", href: "#/status" }, "查看账号与权限"))
         ])
-      ]);
+      ])]);
       focusHeading();
       return;
     }
@@ -2529,8 +3502,16 @@
   /* ══════════ 视图：我的资料（公开列编辑，独立于 account-apply） ══════════ */
   async function renderProfileEdit() {
     await guardApprovedForContent(async function () {
+      var container = el("div", { class: "container" });
+      var h1 = heading("h1", "我的资料");
+      h1.id = "profile-edit-title";
+      container.appendChild(el("header", { class: "me-head" }, h1));
+      container.appendChild(meTabs("account"));
+      var panel = el("div", { class: "me-panel" });
+      container.appendChild(panel);
+      viewEl.appendChild(container);
       var loadSlot = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取资料…"]);
-      appendChildren(viewEl, [meTabs("account"), el("p", { class: "pane-kicker" }, "MEMBER / 我的资料"), heading("h1", "我的资料"), loadSlot]);
+      panel.appendChild(loadSlot);
       focusHeading();
       var pr = await Api.getPublicProfile(state.user.id);
       if (!pr.ok) { clear(loadSlot); if (maybeHandleAuthError(pr.error)) return; loadSlot.appendChild(errorBox(pr.error, function () { onRoute(); })); return; }
@@ -2629,11 +3610,11 @@
       if (hc.length) {
         hidSec.appendChild(el("h3", null, "隐藏评论"));
         hidSec.appendChild(el("ul", { class: "comment-list" }, hc.map(function (c) {
-          return el("li", { class: "comment" }, [
-            el("p", { class: "comment-body" }, c.body),
+          return el("li", { class: "post-row admin-comment-row" }, [
+            el("div", { class: "post-row-main" }, el("p", { class: "comment-body" }, c.body)),
             el("div", { class: "btn-row" }, [
-              el("a", { class: "btn btn-ghost btn-sm", href: "#/p/" + c.post_id }, "查看帖子"),
-              el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: function () { openModerateDialog("comment", c.id, "restore", "恢复该评论", refresh); } }, "恢复")
+              el("a", { class: "btn-quiet", href: "#/p/" + c.post_id }, "查看帖子"),
+              el("button", { class: "btn-quiet", type: "button", onclick: function () { openModerateDialog("comment", c.id, "restore", "恢复该评论", refresh); } }, "恢复")
             ])
           ]);
         })));
