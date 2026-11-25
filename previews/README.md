@@ -28,7 +28,7 @@ python "previews\07-community-explore\verify.py" --shots
 python "previews\08-knowledge-profiles\verify.py" --shots
 ```
 
-当前断言数分别为 06：105、07：182、08：197；`--shots` 会重生成各自交付截图。`verify-results.json` 由脚本本地生成、不入库。脚本需要本机 Python + Playwright + Edge。
+当前断言数分别为 06：108、07：182、08：197；`--shots` 会重生成各自交付截图。`verify-results.json` 由脚本本地生成、不入库。脚本需要本机 Python + Playwright + Edge。
 
 ## 旧原型
 

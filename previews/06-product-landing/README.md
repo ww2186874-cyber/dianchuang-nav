@@ -43,8 +43,8 @@
 ## 复跑验证与截图
 
 ```
-python verify.py          # 105 项断言（1440 / 1920 / 2552 / reduced-motion，含跨 06/07/08 导航与 2550×1307 首屏）
-python verify.py --shots  # 断言通过后重生成十张交付截图
+python verify.py          # 108 项断言（1440 / 1920 / 2552 / reduced-motion，含跨 06/07/08 逐控件与 2550×1307 首屏/底部）
+python verify.py --shots  # 断言通过后重生成 12 张交付截图
 ```
 
 `verify-results.json` 由 `verify.py` 本地生成、不入库。需本机 Python + Playwright + Edge。

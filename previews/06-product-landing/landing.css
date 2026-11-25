@@ -439,6 +439,7 @@ a:focus-visible, button:focus-visible {
   gap: 24px;
   margin-top: 56px;
 }
+#works { padding-bottom: 104px; }
 .work-card {
   display: flex;
   flex-direction: column;
@@ -539,11 +540,14 @@ a:focus-visible, button:focus-visible {
 .about-cta { margin-top: 32px; display: flex; justify-content: center; gap: 14px; }
 
 /* 页脚 */
-.footer { border-top: 1px solid var(--rule); }
+.footer {
+  border-top: 1px solid var(--rule);
+  background: linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 100%);
+}
 .footer-inner {
   max-width: calc(var(--max-w) + 120px);
   margin: 0 auto;
-  padding: 26px 32px;
+  padding: 40px 32px 44px;
   display: flex;
   justify-content: space-between;
   align-items: center;

@@ -124,6 +124,9 @@ def run():
         check("顶栏无关于/旧本页动作/黑色进入社区", page.evaluate(
             "() => !document.querySelector('a[data-nav=about], .top-local, #community-link')"
             " && !document.querySelector('.topnav').textContent.includes('关于')"))
+        check("首页个人工作台按钮存在且链 07 #/me", page.evaluate(
+            "() => {const a=document.getElementById('me-link');"
+            " return !!a && a.textContent === '个人工作台' && a.getAttribute('href') === '../07-community-explore/index.html#/me';}"))
         check("个人中心按钮存在", page.locator("#account-btn").count() == 1)
         check("首页无工作台密集列表（.result-card=0）", page.locator(".result-card").count() == 0)
         check("顶栏三列布局：主导航光学居中、动作右对齐", page.evaluate(
@@ -229,6 +232,16 @@ def run():
         page.evaluate("window.scrollTo(0, 0)")
         page.wait_for_timeout(400)
         check("回顶后已跃出内容保持可见（一次性）", revealed(page)["done"] == 9)
+        foot = page.evaluate(
+            "() => {const cards=[...document.querySelectorAll('.work-card')];"
+            " const last=cards[cards.length-1].getBoundingClientRect();"
+            " const f=document.querySelector('.footer').getBoundingClientRect();"
+            " return {lastBottom:last.bottom, footerTop:f.top, footerBottom:f.bottom,"
+            " scrollH:document.body.scrollHeight, vh:innerHeight};}"
+        )
+        check("1440 底部：作品卡完整、与 footer 有间距、footer 完整可见",
+              foot["lastBottom"] + 40 <= foot["footerTop"]
+              and foot["footerTop"] >= 0 and foot["footerBottom"] <= foot["scrollH"] + 1, foot)
         no_overflow(page, "1440 滑到底")
 
         # —— 锚点平滑滚动（不改） ——
@@ -566,7 +579,9 @@ def run():
                     " home:r(document.querySelector('.topnav a[data-nav=home]')),"
                     " explore:r(document.querySelector('.topnav a[data-nav=explore]')),"
                     " wiki:r(document.querySelector('.topnav a[data-nav=wiki]')),"
-                    " account:r(document.querySelector('.top-actions .account-wrap'))};}"
+                    " work:r(document.getElementById('me-link')),"
+                    " account:r(document.querySelector('.top-actions .account-wrap')),"
+                    " accountBtn:r(document.getElementById('account-btn'))};}"
                 ))
                 p.close()
             bx.close()
@@ -674,6 +689,26 @@ def run():
               and float(w2552["section"].rstrip("px")) >= 42, w2552)
         check("2552：首屏占满视口且下一 section 不露出", w2552["hh"] >= 1300
               and w2552["nextTop"] >= 1307, w2552)
+        bctx = browser.new_context(viewport={"width": 2550, "height": 1307})
+        bpage = bctx.new_page()
+        attach(bpage, "bottom2550")
+        bpage.goto(URL)
+        bpage.wait_for_timeout(1000)
+        bpage.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        bpage.wait_for_timeout(900)
+        bm = bpage.evaluate(
+            "() => {const cards=[...document.querySelectorAll('.work-card')];"
+            " const last=cards[cards.length-1].getBoundingClientRect();"
+            " const f=document.querySelector('.footer').getBoundingClientRect();"
+            " return {lastBottom:last.bottom, footerTop:f.top, footerBottom:f.bottom,"
+            " scrollH:document.body.scrollHeight, sw:document.documentElement.scrollWidth, vw:innerWidth};}"
+        )
+        check("2550×1307 底部：卡片不裁切、footer 完整可读、无横向溢出",
+              bm["lastBottom"] + 40 <= bm["footerTop"] and bm["footerBottom"] <= bm["scrollH"] + 1
+              and bm["sw"] <= bm["vw"], bm)
+        if "--shots" in sys.argv:
+            bpage.screenshot(path=str(HERE / "bottom-2550x1307.png"))
+        bctx.close()
         wctx = browser.new_context(viewport={"width": 2552, "height": 1308})
         wpage = wctx.new_page()
         attach(wpage, "wide2552")
@@ -716,6 +751,11 @@ def run():
             sp.click("#menu-auth")
             sp.wait_for_timeout(300)
             sp.screenshot(path=str(HERE / "dialog.png"))
+            sp.keyboard.press("Escape")
+            sp.wait_for_timeout(150)
+            sp.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+            sp.wait_for_timeout(900)
+            sp.screenshot(path=str(HERE / "bottom-1440x1000.png"))
             sctx.close()
             print("SHOTS OK")
 
