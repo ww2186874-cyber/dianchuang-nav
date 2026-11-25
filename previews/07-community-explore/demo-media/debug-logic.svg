@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="逻辑分析仪调试演示示意图">
+  <rect width="640" height="400" fill="#f2eee5"/>
+  <rect x="64" y="70" width="512" height="260" rx="14" fill="#fffdf9" stroke="#d8cdbd" stroke-width="2"/>
+  <g stroke="#d8cdbd" stroke-width="1"><path d="M92 130h456M92 180h456M92 230h456M92 280h456"/></g>
+  <path d="M100 150h48v34h44v-34h56v34h42v-34h58v34h44v-34h60v34h52" fill="none" stroke="#b02a22" stroke-width="3"/>
+  <path d="M100 246h64v-26h40v26h72v-26h42v26h70v-26h56v26h82" fill="none" stroke="#2f6f62" stroke-width="3"/>
+  <g fill="#6b6154" font-family="ui-monospace, Consolas, monospace" font-size="13"><text x="100" y="118">SCL</text><text x="100" y="214">SDA</text><text x="456" y="306">I2C / 100 kHz</text></g>
+  <circle cx="100" cy="150" r="5" fill="#b02a22"/><circle cx="100" cy="246" r="5" fill="#2f6f62"/>
+</svg>

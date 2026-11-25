@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="电机驱动板演示示意图">
+  <rect width="640" height="400" fill="#f1ece2"/>
+  <path d="M120 84h400l48 48v192l-48 48H120l-48-48V132z" fill="#2e4f48" stroke="#1e3832" stroke-width="3"/>
+  <g fill="#d8b35b"><rect x="112" y="122" width="20" height="34" rx="3"/><rect x="112" y="188" width="20" height="34" rx="3"/><rect x="112" y="254" width="20" height="34" rx="3"/><rect x="508" y="122" width="20" height="34" rx="3"/><rect x="508" y="188" width="20" height="34" rx="3"/><rect x="508" y="254" width="20" height="34" rx="3"/></g>
+  <rect x="220" y="132" width="84" height="60" rx="5" fill="#18201d"/><rect x="336" y="132" width="84" height="60" rx="5" fill="#18201d"/>
+  <g stroke="#8ea096" stroke-width="3"><path d="M220 148h-18M220 166h-18M304 148h18M304 166h18M336 148h-18M336 166h-18M420 148h18M420 166h18"/></g>
+  <path d="M220 246h200" stroke="#b02a22" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="238" cy="246" r="9" fill="#f1ece2" stroke="#b02a22" stroke-width="4"/><circle cx="402" cy="246" r="9" fill="#f1ece2" stroke="#b02a22" stroke-width="4"/>
+  <text x="112" y="344" fill="#6b6154" font-family="ui-monospace, Consolas, monospace" font-size="18">MOTOR DRIVER · H-BRIDGE</text>
+</svg>

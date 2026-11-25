@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="焊接练习演示示意图">
+  <rect width="640" height="400" fill="#f5efe4"/>
+  <circle cx="520" cy="98" r="92" fill="#f0dfc7" opacity=".7"/>
+  <path d="M92 306h456" stroke="#cfc2ad" stroke-width="2"/>
+  <g transform="rotate(-14 260 236)">
+    <rect x="160" y="216" width="220" height="40" rx="10" fill="#2f6f62" stroke="#1f4c43" stroke-width="3"/>
+    <g fill="#d9b45a"><rect x="184" y="224" width="12" height="24" rx="2"/><rect x="212" y="224" width="12" height="24" rx="2"/><rect x="240" y="224" width="12" height="24" rx="2"/><rect x="316" y="224" width="12" height="24" rx="2"/><rect x="344" y="224" width="12" height="24" rx="2"/></g>
+  </g>
+  <g stroke="#7b6c58" stroke-width="7" stroke-linecap="round"><path d="M402 126 356 238"/></g>
+  <path d="M402 126l26-34 18 14-24 34z" fill="#3b3630"/>
+  <circle cx="356" cy="238" r="10" fill="#b02a22" opacity=".8"/>
+  <g fill="#b8a992"><circle cx="128" cy="120" r="3"/><circle cx="164" cy="148" r="4"/><circle cx="210" cy="116" r="2"/><circle cx="492" cy="272" r="3"/></g>
+  <text x="92" y="348" fill="#6b6154" font-family="ui-monospace, Consolas, monospace" font-size="18">SOLDERING PRACTICE</text>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="STM32 最小系统板演示示意图">
+  <rect width="640" height="400" fill="#f4efe5"/>
+  <g stroke="#d8cdbd" stroke-width="1"><path d="M0 80h640M0 160h640M0 240h640M0 320h640M80 0v400M160 0v400M240 0v400M320 0v400M400 0v400M480 0v400M560 0v400"/></g>
+  <rect x="176" y="96" width="288" height="208" rx="18" fill="#2f6f62" stroke="#1d4b43" stroke-width="3"/>
+  <g fill="#d9b45a"><rect x="200" y="118" width="24" height="12" rx="2"/><rect x="200" y="270" width="24" height="12" rx="2"/><rect x="416" y="118" width="24" height="12" rx="2"/><rect x="416" y="270" width="24" height="12" rx="2"/></g>
+  <rect x="264" y="156" width="112" height="88" rx="6" fill="#1b2421" stroke="#0f1714" stroke-width="2"/>
+  <g stroke="#8b9b92" stroke-width="3" stroke-linecap="round"><path d="M284 156v-16M304 156v-16M324 156v-16M344 156v-16M364 156v-16M284 244v16M304 244v16M324 244v16M344 244v16M364 244v16"/><path d="M264 176h-16M264 196h-16M264 216h-16M376 176h16M376 196h16M376 216h16"/></g>
+  <circle cx="222" cy="142" r="10" fill="#b02a22"/><circle cx="438" cy="258" r="10" fill="#b02a22"/>
+  <g fill="#f4efe5"><circle cx="222" cy="142" r="4"/><circle cx="438" cy="258" r="4"/></g>
+  <text x="200" y="344" fill="#6b6154" font-family="ui-monospace, Consolas, monospace" font-size="18">STM32F103 · MIN SYSTEM</text>
+</svg>
