@@ -208,9 +208,10 @@ def run():
         check("路线卡显示阶段数/难度，不再重复演示徽标", all("个阶段" in c["meta"] and "演示" not in c["meta"] for c in cards))
         check("路线卡显示适合人群", all(c["audience"].startswith("适合：") for c in cards))
         check("路线卡标成员路线，页面顶部统一说明演示数据", all(c["badge"] == "成员路线" for c in cards))
-        check("知识库只保留一条简洁演示数据说明", page.evaluate(
-            "() => {const n=document.querySelector('.wiki-head .demo-note');"
-            " return !!n && n.textContent.includes('界面演示数据') && !document.getElementById('wiki-line');}"))
+        check("标题下/搜索下/页脚右侧说明已删除", page.evaluate(
+            "() => !document.querySelector('.wiki-head .demo-note')"
+            " && !document.getElementById('wiki-status')"
+            " && !document.querySelector('.footer-note')"))
         check("知识库左侧目录 4 项：学习路线/器件与手册/工具与站点/课业传承（路线默认）", page.evaluate(
             "() => [...document.querySelectorAll('.wiki-dir-item')].map(b => b.getAttribute('data-tab')).join('|')"
             " === 'routes|docs|sites|heritage'"
@@ -219,17 +220,11 @@ def run():
             " && document.getElementById('wiki-panel-docs').hidden"
             " && document.getElementById('wiki-panel-sites').hidden"
             " && document.getElementById('wiki-panel-heritage').hidden"))
-        check("状态行：共 2 条成员学习路线", page.evaluate(
-            "() => document.getElementById('wiki-status').textContent").startswith("共 2 条成员学习路线"))
-        check("方向/难度筛选 chips 计数正确，作者行已移除", page.evaluate(
-            "() => {const d = [...document.querySelectorAll('#dir-filters .chip')].map(c => c.textContent);"
-            " const f = [...document.querySelectorAll('#diff-filters .chip')].map(c => c.textContent);"
-            " return d.join('|') === '全部方向2|嵌入式硬件1|驱动与固件1'"
-            " && f.join('|') === '全部难度2|入门1|进阶1|高阶0'"
-            " && !document.getElementById('author-filters');}"))
-        check("方向/难度小标签 aria 关联", page.evaluate(
-            "() => document.getElementById('dir-filters').getAttribute('aria-labelledby') === 'dir-label'"
-            " && document.getElementById('diff-filters').getAttribute('aria-labelledby') === 'diff-label'"))
+        check("方向/难度筛选区与浏览层方向/难度标签不存在", page.evaluate(
+            "() => !document.getElementById('dir-filters') && !document.getElementById('diff-filters')"
+            " && !document.getElementById('dir-label') && !document.getElementById('diff-label')"
+            " && !document.querySelector('.route-card .rc-dir')"
+            " && ![...document.querySelectorAll('.route-card .rc-meta')].some(e => e.textContent.includes('难度'))"))
         check("演示路线不显示编造日期（无 2026-02-01）", page.evaluate(
             "() => !document.getElementById('view-wiki').textContent.includes('2026-02-01')"))
         no_overflow(page, "1440 知识库路线")
@@ -284,8 +279,8 @@ def run():
             "() => [...document.querySelectorAll('.global-head')].map(e=>e.textContent).join('|')"))
         check("搜索即时写入 hash（q=STM32）", hash_param(page, "q") == "STM32")
         check("命中高亮 mark 存在", page.locator("#global-results mark").count() > 0)
-        check("状态行含全局搜索与结果数", page.evaluate(
-            "() => document.getElementById('wiki-status').textContent").startswith("搜索「STM32」"))
+        check("全局搜索不再显示结果统计小字", page.evaluate(
+            "() => !document.getElementById('wiki-status')"))
         check("清除按钮出现、/ 提示隐藏", page.evaluate(
             "() => !document.getElementById('wiki-search-clear').hidden && document.getElementById('wiki-search-kbd').hidden"))
         page.click("#wiki-search-clear")
@@ -338,20 +333,14 @@ def run():
         page.wait_for_timeout(150)
         check("点击分类 tab 统一清除 query", hash_param(page, "q") is None and len(route_ids(page)) == 2)
 
-        # —— 路线筛选：方向/难度；作者行已移除 ——
-        click_chip(page, "#dir-filters", "嵌入式硬件")
-        page.wait_for_timeout(120)
-        check("方向筛选=嵌入式硬件→1 条", route_ids(page) == ["m-starter-route"])
-        check("方向写入 hash（dir=embedded）", hash_param(page, "dir") == "embedded")
-        check("作者筛选行已移除", page.evaluate("() => !document.getElementById('author-filters')"))
-        click_chip(page, "#diff-filters", "进阶")
-        page.wait_for_timeout(120)
-        check("方向+难度组合稳定返回（0–1 条，不空白）", len(route_ids(page)) <= 1)
-        click_chip(page, "#dir-filters", "全部方向")
-        page.wait_for_timeout(100)
-        click_chip(page, "#diff-filters", "全部难度")
-        page.wait_for_timeout(120)
-        check("清除筛选→路线 2 条", len(route_ids(page)) == 2 and hash_param(page, "dir") is None)
+        # —— 旧 dir/diff 深链兼容：参数被忽略，分类正常显示 ——
+        page.goto(URL + "#/wiki?dir=embedded&diff=beginner")
+        page.wait_for_timeout(200)
+        check("旧 dir/diff 链接忽略参数并正常显示路线", len(route_ids(page)) == 2
+              and page.evaluate("() => !document.getElementById('dir-filters')"
+                                " && !document.getElementById('diff-filters')"))
+        check("旧 dir/diff 参数不再渲染筛选状态", page.evaluate(
+            "() => !document.getElementById('dir-label') && !document.getElementById('diff-label')"))
 
         # —— 静态资料分类：工具与站点 / 器件与手册 / 课业传承（含旧 tab 直达） ——
         page.click("#wiki-tab-sites")
@@ -689,7 +678,7 @@ def run():
         page.wait_for_timeout(300)
         check("wiki→主页：返回知识库（带来源筛选 hash）", page.evaluate(
             "() => document.getElementById('profile-back').textContent.includes('返回知识库')"
-            " && document.getElementById('profile-back').getAttribute('href') === '#/wiki?dir=embedded'"))
+            " && document.getElementById('profile-back').getAttribute('href').startsWith('#/wiki')"))
         page.click(".p-route-title")
         wait_hash(page, "#/u/c/route/")
         page.locator("#route-title").wait_for()
@@ -715,7 +704,7 @@ def run():
         page.wait_for_timeout(300)
         check("路线页自身的「返回主页」保留主页原来源（返回知识库，不形成往返循环）", page.evaluate(
             "() => document.getElementById('profile-back').textContent.includes('返回知识库')"
-            " && document.getElementById('profile-back').getAttribute('href') === '#/wiki?dir=embedded'"))
+            " && document.getElementById('profile-back').getAttribute('href').startsWith('#/wiki')"))
         page.goto(URL + "#/wiki")
         page.locator(".route-card").first.wait_for()
         page.wait_for_timeout(200)
@@ -895,14 +884,15 @@ def run():
         page.goto(URL + "#/wiki?dir=driver")
         page.locator(".route-card").first.wait_for()
         page.wait_for_timeout(300)
-        page.click(".route-card .rc-title")
+        check("旧 dir=driver 链接忽略筛选并显示全部路线", len(route_ids(page)) == 2)
+        page.click('.route-card[data-route="m-esp32-s3-route"] .rc-title')
         wait_hash(page, "#/u/a/route/")
         page.wait_for_timeout(300)
         page.keyboard.press("Escape")
         wait_hash(page, "#/wiki")
         page.wait_for_timeout(300)
-        check("Esc 从路线返回知识库（保留方向筛选）", hash_param(page, "dir") == "driver"
-              and route_ids(page) == ["m-esp32-s3-route"])
+        check("Esc 从路线返回知识库（旧参数不渲染筛选）", len(route_ids(page)) == 2
+              and page.evaluate("() => !document.getElementById('dir-filters')"))
 
         # —— 菜单与对话框基础 ——
         page.goto(URL + "#/wiki")
@@ -1021,9 +1011,10 @@ def run():
         ext.wait_for_url(lambda u: "08-knowledge-profiles" in u)
         ext.locator(".route-card").first.wait_for()
         ext.wait_for_timeout(250)
-        check("浏览器后退→08 保留路线筛选（dir=embedded&diff=beginner）",
-              ext.evaluate("() => location.hash") == "#/wiki?dir=embedded&diff=beginner"
-              and route_ids(ext) == ["m-starter-route"])
+        check("浏览器后退→08 旧 dir/diff 参数被忽略且路线正常",
+              len(route_ids(ext)) == 2
+              and ext.evaluate("() => !document.getElementById('dir-filters')"
+                               " && !document.getElementById('diff-filters')"))
         ext.goto(URL + "#/u/c/route/m-starter-route")
         ext.locator("#route-title").wait_for()
         ext.click(".pack-row")

@@ -45,7 +45,7 @@
 ## 复跑实测
 
 ```
-python verify.py          # 200 项断言（1440/1920/2552 + 1366/1440x900/1536 笔记本 + reduced-motion）
+python verify.py          # 196 项断言（1440/1920/2552 + 1366/1440x900/1536 笔记本 + reduced-motion）
 python verify.py --shots  # 全部通过后重新生成 20 张交付截图
 ```
 

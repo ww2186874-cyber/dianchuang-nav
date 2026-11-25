@@ -338,7 +338,7 @@ main { padding-top: var(--topbar-h); min-height: calc(100vh - 140px); }
   padding: 1px 8px;
   background: var(--bg);
 }
-.search-status { margin-top: 12px; min-height: 22px; font-size: 13px; color: var(--faint); }
+
 
 /* ── 筛选条（方向 / 作者，与 07 同语言） ─────────────── */
 .filter-bar { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -410,7 +410,7 @@ main { padding-top: var(--topbar-h); min-height: calc(100vh - 140px); }
 .src-badge::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--faint); }
 .src-badge.is-member { color: var(--red); background: var(--red-wash); }
 .src-badge.is-member::before { background: var(--red); opacity: .7; }
-.rc-dir { color: var(--muted); }
+
 .rc-title {
   font-size: 18px;
   font-weight: 650;
@@ -1138,8 +1138,8 @@ button.p-work-title { border: 0; background: none; padding: 0; cursor: pointer; 
 .wiki-head { padding-top: 34px; }
 .wiki-head h1 { margin-top: 0; }
 .wiki-head .search-box { margin-top: 20px; max-width: 760px; height: 50px; }
-.wiki-head .search-status { margin-top: 8px; min-height: 18px; }
-.demo-note { margin-top: 7px; font-size: 12.5px; color: var(--faint); }
+
+
 .wiki-tabs { margin-top: 18px; }
 .wiki-panel { padding: 18px 0 64px; }
 .filter-bar { margin-top: 0; }
@@ -1183,7 +1183,7 @@ button.p-work-title { border: 0; background: none; padding: 0; cursor: pointer; 
 .wiki-wrap { max-width: 1180px; }
 .wiki-head { padding-top: 34px; }
 .wiki-head h1 { margin-top: 0; }
-.wiki-head .demo-note { margin-top: 8px; }
+
 .wiki-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 36px; align-items: start; margin-top: 24px; }
 .wiki-dir {
   position: sticky; top: calc(var(--topbar-h) + 20px);
@@ -1209,7 +1209,7 @@ button.p-work-title { border: 0; background: none; padding: 0; cursor: pointer; 
 .wiki-dir-filters .chip { font-size: 11.5px; padding: 3px 8px; }
 .wiki-main { min-width: 0; }
 .wiki-main .search-box { max-width: none; height: 48px; margin-top: 0; }
-.wiki-main .search-status { margin-top: 8px; min-height: 18px; }
+
 .wiki-main .wiki-panel { padding: 12px 0 56px; }
 .wiki-main .filter-bar { display: none; }
 .route-grid, .tool-grid { display: block; margin-top: 4px; }
