@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>电创导航 · 社区探索</title>
+  <meta name="description" content="大学生电子创新协会社区原型：按时间浏览最新动态、讨论与成员项目/作品交流；资料与学习路线在知识库。">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#faf7f1">
+  <link rel="icon" href="../../assets/favicon.ico" sizes="32x32">
+  <link rel="stylesheet" href="explore.css">
+</head>
+<body>
+  <a class="skip-link" href="#main" id="skip-link">跳到主要内容</a>
+
+  <!-- ══ 顶栏：与 06 同视觉 —— 品牌 ｜ 少量导航 ｜ 个人工作台 + 个人中心 ══ -->
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../06-product-landing/index.html" aria-label="电创导航 · 返回首页">
+        <img src="../../assets/logo.png" alt="" width="28" height="28">
+        <span class="brand-name">电创导航</span>
+      </a>
+      <nav class="topnav" aria-label="全局导航">
+        <a href="../06-product-landing/index.html" data-nav="home">首页</a>
+        <a href="#/explore" data-nav="explore">社区探索</a>
+        <a href="../08-knowledge-profiles/index.html#/wiki" data-nav="wiki">知识库</a>
+        <a href="../06-product-landing/index.html#about" data-nav="about">关于</a>
+      </nav>
+      <div class="top-actions">
+        <a class="btn-console" id="me-link" href="#/me">个人工作台</a>
+        <div class="account-wrap">
+          <button class="avatar-btn" id="account-btn" aria-haspopup="menu" aria-expanded="false" aria-label="个人中心" title="个人中心">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5"/></svg>
+          </button>
+          <div class="account-menu" id="account-menu" role="menu" aria-label="个人中心" hidden>
+            <p class="menu-head" id="menu-head" role="presentation">匿名访客 · 原型演示</p>
+            <button class="menu-item" role="menuitem" id="menu-profile">我的主页</button>
+            <button class="menu-item" role="menuitem" id="menu-workspace">个人工作台</button>
+            <button class="menu-item" role="menuitem" data-go="#/me?tab=content">我的内容 · 草稿</button>
+            <button class="menu-item" role="menuitem" data-go="#/me?tab=status">账号状态</button>
+            <button class="menu-item" role="menuitem" data-go="#/me?tab=admin" id="menu-admin" hidden>管理台</button>
+            <div class="menu-divider" role="separator"></div>
+            <button class="menu-item" role="menuitem" id="menu-auth">退出（演示）</button>
+            <div class="menu-divider" role="separator"></div>
+            <p class="menu-kicker" role="presentation">DEMO 演示身份</p>
+            <button class="menu-item identity-row" role="menuitemradio" data-identity="anon" aria-checked="true">匿名访客</button>
+            <button class="menu-item identity-row" role="menuitemradio" data-identity="c" aria-checked="false">获批成员 · 联调测试C</button>
+            <button class="menu-item identity-row" role="menuitemradio" data-identity="a" aria-checked="false">获批成员 · 联调测试A</button>
+            <button class="menu-item identity-row" role="menuitemradio" data-identity="admin" aria-checked="false">管理员 · 演示</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ══ 视图一：社区探索（内容流） ══ -->
+    <section class="view" id="view-explore" aria-labelledby="explore-title">
+      <div class="container">
+       <div class="explore-wrap">
+        <header class="explore-head">
+          <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>大学生电子创新协会 · 社区</p>
+          <h1 id="explore-title" tabindex="-1">社区探索</h1>
+          <p class="explore-sub">按时间浏览成员项目、开发记录与讨论；器件手册、工具与站点、课业传承与学习路线在知识库。</p>
+          <div class="search-box" role="search">
+            <svg class="search-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="search-input" type="search" placeholder="搜索作品标题、摘要、标签、作者…" aria-label="搜索社区成员作品" autocomplete="off">
+            <button id="search-clear" type="button" aria-label="清除搜索" hidden>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+            <kbd class="search-kbd" id="search-kbd" aria-hidden="true">/</kbd>
+          </div>
+          <p class="search-status" id="search-status" aria-live="polite"></p>
+        </header>
+
+        <p class="community-line" id="community-line">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M12 11v5"/></svg>
+          <span>社区只做交流 · 资料沉淀在知识库 · 发布即公开无预审，请自行判断</span>
+          <button type="button" class="help-btn" id="community-help" aria-label="查看完整社区说明" title="社区说明">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.4 2.4 0 0 1 4.8 0c0 1.6-2.4 2.1-2.4 3.4M12 16.6h.01"/></svg>
+          </button>
+        </p>
+
+        <p class="demo-note" id="demo-note">以下成员分享与评论为界面演示数据，未连接真实后端；正式社区需登录后发布。</p>
+
+        <div class="filter-bar">
+          <div class="filter-row">
+            <span class="filter-label" id="cat-label">分类</span>
+            <div class="filter-group" role="group" aria-labelledby="cat-label" id="cat-filters"></div>
+            <div class="view-toggle" role="group" aria-label="最新 / 精选视图">
+              <button type="button" id="view-latest" aria-pressed="true">最新</button>
+              <button type="button" id="view-featured" aria-pressed="false">精选</button>
+            </div>
+          </div>
+        </div>
+        <p class="featured-note" id="featured-note" hidden>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17l-5.4 2.8 1.1-6.1L3.2 9.4l6.1-.8z"/></svg>
+          精选是推荐标记，不是审核或官方保证；成员内容被精选也不代表官方验证。
+        </p>
+
+        <div class="feed-col">
+          <ul class="feed" id="feed" aria-label="内容流"></ul>
+          <div class="empty-block" id="feed-empty" hidden></div>
+          <div class="feed-next" id="feed-next" hidden>
+            <p>想继续看资料？知识库收录学习路线、器件与手册、工具与站点、课业传承。</p>
+            <div class="feed-next-actions">
+              <a class="btn btn-ghost btn-sm" href="../08-knowledge-profiles/index.html#/wiki">浏览知识库</a>
+              <button class="btn btn-ghost btn-sm" type="button" id="feed-publish">发布内容</button>
+            </div>
+          </div>
+        </div>
+       </div>
+      </div>
+    </section>
+
+    <!-- ══ 视图二：独立详情（explore.js 渲染，不与列表同屏） ══ -->
+    <section class="view" id="view-detail" aria-labelledby="detail-title" hidden></section>
+
+    <!-- ══ 视图三：个人工作台（explore.js 渲染） ══ -->
+    <section class="view" id="view-me" aria-labelledby="me-title" hidden></section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <span class="footer-brand"><a href="../06-product-landing/index.html" aria-label="电创导航 · 返回首页"><img src="../../assets/logo.png" alt="" width="20" height="20"></a>电创导航 · 大学生电子创新协会</span>
+      <span class="footer-note">社区探索原型 · 交流与成员项目 · 资料在知识库 · 未连接后端</span>
+    </div>
+  </footer>
+
+  <!-- ══ 原型说明对话框（登录/发布/作者主页；未接后端） ══ -->
+  <div class="dialog-backdrop" id="dialog-backdrop" hidden>
+    <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+      <div class="dialog-head">
+        <h3 id="dialog-title"></h3>
+        <button class="dialog-close" id="dialog-close" aria-label="关闭">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <span class="demo-badge">原型演示 · 未连接后端</span>
+      <div class="dialog-body" id="dialog-body"></div>
+      <div class="dialog-foot"><button class="btn btn-primary btn-sm" id="dialog-ok">知道了</button></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="links-data.js"></script>
+  <script src="member-data.js"></script>
+  <script src="comments-data.js"></script>
+  <script src="explore.js"></script>
+</body>
+</html>

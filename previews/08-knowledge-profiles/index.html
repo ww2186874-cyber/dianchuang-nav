@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>电创导航 · 知识库与成员主页</title>
+  <meta name="description" content="大学生电子创新协会原型：学习路线、器件与手册、工具与站点、课业传承的结构化资料库；交流与成员项目在社区探索。">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#faf7f1">
+  <link rel="icon" href="../../assets/favicon.ico" sizes="32x32">
+  <link rel="stylesheet" href="knowledge.css">
+</head>
+<body>
+  <a class="skip-link" href="#main" id="skip-link">跳到主要内容</a>
+
+  <!-- ══ 顶栏：与 06/07 同视觉 —— 品牌 ｜ 全局导航 ｜ 个人工作台 + 个人中心 ══ -->
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../06-product-landing/index.html" aria-label="电创导航 · 返回首页">
+        <img src="../../assets/logo.png" alt="" width="28" height="28">
+        <span class="brand-name">电创导航</span>
+      </a>
+      <nav class="topnav" aria-label="全局导航">
+        <a href="../06-product-landing/index.html" data-nav="home">首页</a>
+        <a href="../07-community-explore/index.html#/explore" data-nav="explore">社区探索</a>
+        <a href="#/wiki" data-nav="wiki">知识库</a>
+        <a href="../06-product-landing/index.html#about" data-nav="about">关于</a>
+      </nav>
+      <div class="top-actions">
+        <a class="btn-console" id="me-link" href="../07-community-explore/index.html#/me">个人工作台</a>
+        <div class="account-wrap">
+          <button class="avatar-btn" id="account-btn" aria-haspopup="menu" aria-expanded="false" aria-label="个人中心" title="个人中心">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5"/></svg>
+          </button>
+          <div class="account-menu" id="account-menu" role="menu" aria-label="个人中心" hidden>
+            <p class="menu-head" id="menu-head" role="presentation">匿名访客 · 原型演示</p>
+            <button class="menu-item" role="menuitem" id="menu-profile">我的主页</button>
+            <button class="menu-item" role="menuitem" id="menu-workspace">个人工作台</button>
+            <a class="menu-item" role="menuitem" id="menu-content" href="../07-community-explore/index.html#/me?tab=content">我的内容</a>
+            <a class="menu-item" role="menuitem" id="menu-status" href="../07-community-explore/index.html#/me?tab=status">账号状态</a>
+            <a class="menu-item" role="menuitem" id="menu-admin" href="../07-community-explore/index.html#/me?tab=admin" hidden>管理台</a>
+            <div class="menu-divider" role="separator"></div>
+            <button class="menu-item" role="menuitem" id="menu-auth">退出（演示）</button>
+            <div class="menu-divider" role="separator"></div>
+            <p class="menu-kicker" role="presentation">DEMO 演示身份</p>
+            <button class="menu-item identity-row" role="menuitemradio" data-identity="anon" aria-checked="true">匿名访客</button>
+            <button class="menu-item identity-row" role="menuitemradio" data-identity="c" aria-checked="false">获批成员 · 联调测试C</button>
+            <button class="menu-item identity-row" role="menuitemradio" data-identity="a" aria-checked="false">获批成员 · 联调测试A</button>
+            <button class="menu-item identity-row" role="menuitemradio" data-identity="admin" aria-checked="false">管理员 · 演示</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ══ 视图一：知识库（交流在社区，资料沉淀在这里：学习路线 + 静态资料） ══ -->
+    <section class="view" id="view-wiki" aria-labelledby="wiki-title">
+      <div class="container">
+       <div class="wiki-wrap">
+        <header class="wiki-head">
+          <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>大学生电子创新协会 · 知识库</p>
+          <h1 id="wiki-title" tabindex="-1">知识库</h1>
+          <p class="wiki-sub">学习路线、器件与手册、工具与站点、课业传承，沉淀在这里。交流与成员项目在社区探索；资料仅做索引，不编造条目。</p>
+          <p class="wiki-line" id="wiki-line">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M12 11v5"/></svg>
+            <span>路线是作者个人经验，不是官方统一教程 · 以下内容为界面演示数据 · 请自行判断</span>
+            <button type="button" class="help-btn" id="wiki-help" aria-label="查看完整知识库说明" title="知识库说明">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.4 2.4 0 0 1 4.8 0c0 1.6-2.4 2.1-2.4 3.4M12 16.6h.01"/></svg>
+            </button>
+          </p>
+        </header>
+
+        <div class="wiki-tabs" role="tablist" aria-label="知识库分类" id="wiki-tabs">
+          <button class="wiki-tab" role="tab" id="wiki-tab-routes" data-tab="routes" aria-selected="true" aria-controls="wiki-panel-routes" type="button">学习路线</button>
+          <button class="wiki-tab" role="tab" id="wiki-tab-docs" data-tab="docs" aria-selected="false" aria-controls="wiki-panel-docs" tabindex="-1" type="button">器件与手册</button>
+          <button class="wiki-tab" role="tab" id="wiki-tab-sites" data-tab="sites" aria-selected="false" aria-controls="wiki-panel-sites" tabindex="-1" type="button">工具与站点</button>
+          <button class="wiki-tab" role="tab" id="wiki-tab-heritage" data-tab="heritage" aria-selected="false" aria-controls="wiki-panel-heritage" tabindex="-1" type="button">课业传承</button>
+        </div>
+
+        <div class="wiki-panel" id="wiki-panel-routes" role="tabpanel" aria-labelledby="wiki-tab-routes">
+          <div class="search-box" role="search">
+            <svg class="search-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="wiki-search" type="search" placeholder="搜索路线标题、简介、适合人群、作者…" aria-label="搜索成员学习路线" autocomplete="off">
+            <button id="wiki-search-clear" type="button" aria-label="清除搜索" hidden>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+            <kbd class="search-kbd" id="wiki-search-kbd" aria-hidden="true">/</kbd>
+          </div>
+          <p class="search-status" id="wiki-status" aria-live="polite"></p>
+
+          <div class="filter-bar">
+            <div class="filter-row">
+              <span class="filter-label" id="dir-label">方向</span>
+              <div class="filter-group" role="group" aria-labelledby="dir-label" id="dir-filters"></div>
+            </div>
+            <div class="filter-row">
+              <span class="filter-label" id="diff-label">难度</span>
+              <div class="filter-group" role="group" aria-labelledby="diff-label" id="diff-filters"></div>
+            </div>
+            <div class="filter-row">
+              <span class="filter-label" id="author-label">作者</span>
+              <div class="filter-group" role="group" aria-labelledby="author-label" id="author-filters"></div>
+            </div>
+          </div>
+
+          <div class="route-grid" id="route-grid" aria-label="成员学习路线"></div>
+          <div class="empty-block" id="route-empty" hidden></div>
+          <p class="wiki-foot-note">路线在作者自己的主页维护，这里只是路线聚合索引；交流与成员项目在社区探索。</p>
+        </div>
+
+        <div class="wiki-panel" id="wiki-panel-docs" role="tabpanel" aria-labelledby="wiki-tab-docs" hidden>
+          <p class="about-note">器件与外购工具的手册、厂家资料；条目来自协会仓库快照。</p>
+          <div class="site-list" id="resource-list-docs" aria-label="器件与手册资料"></div>
+          <div class="empty-block" id="resource-empty-docs" hidden></div>
+          <p class="wiki-foot-note">资料详情与真实下载在知识库内页；没有内容时不编造条目。</p>
+        </div>
+
+        <div class="wiki-panel" id="wiki-panel-sites" role="tabpanel" aria-labelledby="wiki-tab-sites" hidden>
+          <p class="about-note">协会在线工具与成员分享的站点；成员站点为演示占位，不伪造外链。</p>
+          <div class="site-list" id="resource-list-sites" aria-label="工具与站点"></div>
+          <div class="empty-block" id="resource-empty-sites" hidden></div>
+          <p class="wiki-foot-note">工具与站点在知识库沉淀；社区只做交流，不重复维护资源正文。</p>
+        </div>
+
+        <div class="wiki-panel" id="wiki-panel-heritage" role="tabpanel" aria-labelledby="wiki-tab-heritage" hidden>
+          <p class="about-note">学长学姐整理并传下来的上课资料；条目来自协会仓库快照。</p>
+          <div class="site-list" id="resource-list-heritage" aria-label="课业传承资料"></div>
+          <div class="empty-block" id="resource-empty-heritage" hidden></div>
+          <p class="wiki-foot-note">合集按资料包提供真实下载；没有内容时不编造条目。</p>
+        </div>
+       </div>
+      </div>
+    </section>
+
+    <!-- ══ 视图二：成员个人主页（knowledge.js 渲染） ══ -->
+    <section class="view" id="view-profile" aria-labelledby="profile-title" hidden></section>
+
+    <!-- ══ 视图三：学习路线详情（knowledge.js 渲染） ══ -->
+    <section class="view" id="view-route" aria-labelledby="route-title" hidden></section>
+
+    <!-- ══ 视图四：资料详情（canonical，#/k/<id>；knowledge.js 渲染） ══ -->
+    <section class="view" id="view-resource" aria-labelledby="resource-title" hidden></section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <span class="footer-brand"><a href="../06-product-landing/index.html" aria-label="电创导航 · 返回首页"><img src="../../assets/logo.png" alt="" width="20" height="20"></a>电创导航 · 大学生电子创新协会</span>
+      <span class="footer-note">知识库与成员主页原型 · 路线与成员站点为界面演示 · 未连接后端</span>
+    </div>
+  </footer>
+
+  <!-- ══ 原型说明对话框（登录/知识库说明/新建·编辑路线；未接后端） ══ -->
+  <div class="dialog-backdrop" id="dialog-backdrop" hidden>
+    <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+      <div class="dialog-head">
+        <h3 id="dialog-title"></h3>
+        <button class="dialog-close" id="dialog-close" aria-label="关闭">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <span class="demo-badge">原型演示 · 未连接后端</span>
+      <div class="dialog-body" id="dialog-body"></div>
+      <div class="dialog-foot"><button class="btn btn-primary btn-sm" id="dialog-ok">知道了</button></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="links-data.js"></script>
+  <script src="member-data.js"></script>
+  <script src="routes-data.js"></script>
+  <script src="knowledge.js"></script>
+</body>
+</html>
