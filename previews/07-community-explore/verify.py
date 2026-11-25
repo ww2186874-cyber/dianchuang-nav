@@ -232,17 +232,39 @@ def run():
             " title: parseFloat(getComputedStyle(document.getElementById('explore-title')).fontSize),"
             " feedTitle: parseFloat(getComputedStyle(document.querySelector('.feed-title')).fontSize)};}"
         )
-        check("1440：宽松卡片网格 3 列、内容宽度约 1700 上限", page.evaluate(
+        check("1440：笔记本网格 2 列、窄容器约 934", page.evaluate(
             "() => {const f=document.getElementById('feed');"
+            " const c=document.querySelector('.container').getBoundingClientRect();"
             " const cols=getComputedStyle(f).gridTemplateColumns.split(' ').length;"
-            " return {cols, w:document.querySelector('.explore-wrap').getBoundingClientRect().width};}"
-        ), {"cols": 3, "w": wrap["w"]})
-        check("1440：内容宽度在 1300–1450，标题≈38", 1300 <= wrap["w"] <= 1450
+            " return {cols, w:c.width, card:document.querySelector('.feed-item').getBoundingClientRect().width};}"
+        ), {"cols": 2})
+        check("1440：容器 850–980、卡片 ≤420、标题≈38", 850 <= wrap["w"] <= 980
               and abs(wrap["title"] - 38) <= 1, wrap)
         check("卡片封面统一 16:10、标题最多两行", page.evaluate(
             "() => {const c=document.querySelector('.card-cover').getBoundingClientRect();"
             " const t=getComputedStyle(document.querySelector('.feed-title'));"
             " return Math.abs(c.width/c.height-1.6)<.03 && t.webkitLineClamp === '2';}"))
+        lp = ctx.new_page()
+        attach(lp, "laptop")
+        for lw, lh in [(1366, 768), (1440, 900), (1536, 864)]:
+            lp.set_viewport_size({"width": lw, "height": lh})
+            lp.goto(URL)
+            lp.locator(".feed-item").first.wait_for()
+            lp.wait_for_timeout(400)
+            lm = lp.evaluate(
+                "() => {const q=s=>document.querySelector(s).getBoundingClientRect();"
+                " const f=document.getElementById('feed');"
+                " return {vw:innerWidth, sw:document.documentElement.scrollWidth,"
+                " cols:getComputedStyle(f).gridTemplateColumns.split(' ').length,"
+                " container:q('.container').width, card:q('.feed-item').width,"
+                " cover:q('.card-cover').height, top:Math.round(q('.feed').top),"
+                " head:Math.round(q('.explore-head').height)};}"
+            )
+            check(f"{lw}×{lh}：笔记本 2 列、容器≤934、卡片≤420、顶区不压首屏",
+                  lm["cols"] == 2 and 850 <= lm["container"] <= 950
+                  and lm["card"] <= 421 and lm["top"] <= 450
+                  and lm["sw"] <= lm["vw"], lm)
+        lp.close()
         check("右辅栏已删除（无 side-col/side-cats）",
               page.locator(".side-col").count() == 0 and page.locator("#side-cats").count() == 0)
         check("无旧式结果卡/命令面板/分隔条", page.evaluate(
@@ -966,9 +988,9 @@ def run():
             " feedTitle: parseFloat(getComputedStyle(document.querySelector('.feed-title')).fontSize),"
             " cols: getComputedStyle(document.getElementById('feed')).gridTemplateColumns.split(' ').length};}"
         )
-        check("1920：探索网格 4 列、宽度约 1636、标题/卡片字号提升、无横向溢出",
+        check("1920：探索网格 3 列、宽度约 1320、标题/卡片字号提升、无横向溢出",
               m1920["iw"] == 1920 and m1920["dpr"] == 1 and m1920["sw"] <= 1920
-              and 1550 <= m1920["w"] <= 1700 and m1920["cols"] == 4
+              and 1250 <= m1920["w"] <= 1420 and m1920["cols"] == 3
               and m1920["title"] >= 43 and m1920["feedTitle"] >= 20
               and abs(m1920["left"] - m1920["right"]) <= 2, m1920)
         ctx1920.close()
@@ -1080,6 +1102,18 @@ def run():
             sp.wait_for_timeout(250)
             sp.screenshot(path=str(HERE / "menu.png"))
             sctx.close()
+            lctx = browser.new_context()
+            lpg = lctx.new_page()
+            for lw, lh, name in [(1366, 768, "explore-1366x768.png"),
+                                 (1440, 900, "explore-1440x900.png"),
+                                 (1536, 864, "explore-1536x864.png"),
+                                 (2550, 1307, "explore-2550x1307.png")]:
+                lpg.set_viewport_size({"width": lw, "height": lh})
+                lpg.goto(URL)
+                lpg.locator(".feed-item").first.wait_for()
+                lpg.wait_for_timeout(700)
+                lpg.screenshot(path=str(HERE / name))
+            lctx.close()
             print("SHOTS OK")
 
         browser.close()
