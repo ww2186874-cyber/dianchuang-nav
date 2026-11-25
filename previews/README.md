@@ -32,4 +32,4 @@ python "previews\08-knowledge-profiles\verify.py" --shots
 
 ## 旧原型
 
-`01-master-detail`、`02-command-palette`、`03-section-catalog`、`04-fused-workbench`、`05-unified-workbench` 已按用户决定清理。01–04 仍可从 Git 历史追溯；05 未跟踪，只保留仓库外备份。当前三原型不再引用旧目录或旧入口。
+`01-master-detail`、`02-command-palette`、`03-section-catalog`、`04-fused-workbench`、`05-unified-workbench` 已按用户决定清理。01–04 仍可从 Git 历史追溯；05 未跟踪，清理后不再保留额外副本。当前三原型不再引用旧目录或旧入口。
