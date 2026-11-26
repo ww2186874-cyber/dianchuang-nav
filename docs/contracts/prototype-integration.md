@@ -3,14 +3,14 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档路径 | `docs/contracts/prototype-integration.md` |
-| 版本 | v1.0.5（2026-11-26；P1/P2/P2.1/P4/P5 已接入；P2.2 桌面匿名视觉复核通过） |
+| 版本 | v1.0.6（2026-11-27；P1/P2/P2.1/P2.2/P4/P5 已接入；P3 列表评论数已接入并以匿名真实只读验证） |
 | 文档 owner | 唯一社区集成子代理；后续变更同样只由该角色修改，并在第 9 节登记 |
 | 适用范围 | 把 `previews/06`、`07`、`08` 的**信息架构与视觉语言**接入已有真实实现的 `community/` 与 `supabase/` |
 | 不适用范围 | `community/` 之外的正式首页三件套 + `data/links.js`；`previews/**`；`tools/**`；`assets/**`；任何云资源创建/部署 |
 | 上位契约 | [`docs/contracts/member-community.md`](member-community.md)（v1.2.0）。本文只解决「原型 → 真实实现」的映射与排期，**不重新定义**表结构、枚举、RLS、端点与错误码 |
 | 编码约定 | UTF-8 无 BOM；LF；中文全角标点；路径含全角括号时命令一律加引号 |
 
-> **状态声明**：本文是计划与契约，不是完成声明。v1.0.0 只建立 Git 基线并写本文档；v1.0.1 起 **P1（公开成员主页）已接入**（§8.4）；v1.0.2 起 **P2/P4/P5 与整体换版已接入**（首页/探索/知识库/资料详情/详情/公开主页/成员中心统一外壳，§8.5）；v1.0.3 起 **P2.1 按 06–08 最终 DOM/CSS 精确移植已接入**（§8.6，`?v=8`）；v1.0.4 起 **P2.2 修复独立评审发现的三项几何问题**（§8.7，`?v=9`）；v1.0.5 起 **P2.2 已通过桌面匿名独立视觉复核**（三项修复 PASS、首页/探索/知识库无回归）。仍未做的是 P3 的评论数聚合、登录态写操作与移动端观感验证，以及后续 OSS：**未改 SQL、未改 Edge 函数、未做任何云端写操作、未 push**。文中「已实现」均指仓库内确实存在的代码；「未实现」均指仓库内确实不存在的代码。
+> **状态声明**：本文是计划与契约，不是完成声明。v1.0.0 只建立 Git 基线并写本文档；v1.0.1 起 **P1（公开成员主页）已接入**（§8.4）；v1.0.2 起 **P2/P4/P5 与整体换版已接入**（首页/探索/知识库/资料详情/详情/公开主页/成员中心统一外壳，§8.5）；v1.0.3 起 **P2.1 按 06–08 最终 DOM/CSS 精确移植已接入**（§8.6，`?v=8`）；v1.0.4 起 **P2.2 修复独立评审发现的三项几何问题**（§8.7，`?v=9`）；v1.0.5 起 **P2.2 已通过桌面匿名独立视觉复核**（三项修复 PASS、首页/探索/知识库无回归）；v1.0.6 起 **P3 列表评论数已接入**（首页/探索/知识库/公开主页四处，`?v=10`，精确查询形状见 §3.2，匿名真实只读验证见 §8.8）。仍未做的是 P3 的登录态评论提交/管理真实写操作、≤900px 移动端观感，以及后续 OSS：**未改 SQL、未改 Edge 函数、未改权限、未做任何云端写操作、未 push**。文中「已实现」均指仓库内确实存在的代码；「未实现」均指仓库内确实不存在的代码；stub、匿名真实只读、登录态、用户人工视觉四类证据在 §8.8 分别标注，不互相替代。
 
 ---
 
@@ -121,7 +121,7 @@
 | 3 | 卡片代码封面 | `cover:{kind:"code",lang,lines[]}` | 无对应字段 | 🟢 | 由 `type=driver` + `details.language` 推导，用等宽文本块渲染，不编造代码内容 |
 | 4 | 卡片文字封面 | `cover:{kind:"text",kicker,label,note}` | 无对应字段 | 🟢 | 由 `type` + `title` + `details.tags` 生成；不写死文案 |
 | 5 | 推荐 seed / 换一批 | 前端 FNV 哈希 seed，存 `sessionStorage`；「推荐/最新」切换 | 只有 `order=published_at.desc` | 🟢（有数据量上限） | 前端对已加载集合排序；数据量增大后需服务端支持（§7.5） |
-| 6 | 评论数 | 列表卡片显示「N 条评论」（来自演示 threads） | 列表不返回评论数；详情页单独统计 | 🟡 | 采用 `comments(count)` 嵌入（anon 已有 `comments` select 授权，RLS 只计可见行）；须在契约 §12.3 登记查询形状；**不建**聚合表/触发器 |
+| 6 | 评论数 | 列表卡片显示「N 条评论」（来自演示 threads） | 列表不返回评论数；详情页单独统计 | 🟡 | **已落地（P3，2026-11-27）**：改用 `comments(id)` 嵌入 + `comments.status=eq.published`，前端按嵌入行数计数；`comments(count)` 实测不可用（顶层 400 PGRST123、嵌入 401/42501，见 §3.2）。精确形状登记在 §3.2；**不建**聚合表/触发器，不改 SQL/Edge/权限 |
 | 7 | 精选标记 | 推荐流里精选与普通交替穿插 | `posts.is_featured` 存在；仅 `published` 可精选 | 🟢 | 前端排序实现；`featured` 是事后标记，不是审核 |
 | 8 | 类型在 07 的分布 | 07 只展示 `board`/`driver`/`devlog`/`discussion`；`route`/`site` 归 08 | 4 类都在同一张表 | 🟡 | 前端决定入口归属：`route` 归知识库视图，`site` 归网站推荐分组，`#/explore` 只列 `board`/`driver`（或全部并列，需用户确认） |
 | 9 | 草稿/已发布过滤 | 成员中心内分「内容/草稿」 | 公开查询 `status=eq.published`；本人查询含 `draft` | 🟡 | 公开面只用 `published`；本人面按 `author_id=eq.self` 读显式列，草稿仅在成员中心出现 |
@@ -140,6 +140,19 @@
 ### 3.1 不得现场发明的东西
 
 以下字段在原型/任务口头描述里出现过，但**后端明确不接受**，加入会被 `VALIDATION_FAILED`：`version`、`test_status`、`chip`、`env`、`refs`（见 `community/README.md` §5b）。要新增必须先改契约 + `0014` + `validate.ts` 并重新部署。
+
+### 3.2 P3 查询形状登记：列表评论数（2026-11-27 实测定稿）
+
+| 项 | 内容 |
+| --- | --- |
+| 代码位置 | `community/assets/api.js`：`POST_LIST_COLS` 与 `listPublished()`；`community/assets/app.js`：`commentCountChip()` 与 6 个渲染点 |
+| 精确请求 | `GET /rest/v1/posts?select=id,type,title,summary,details,published_at,is_featured,author_id,author:profiles(id,nickname,avatar_attachment_id),comments(id)&status=eq.published&comments.status=eq.published&order=published_at.desc&offset=0&limit=20` |
+| 响应形状 | 每个 post 带 `comments: [{id}]`（只含 id 列，形状经真实 dev 实测确认） |
+| 归一化 | `withCommentCount()` 取 `comments` 数组长度写入 `comment_count` 并 `delete row.comments`；缺失/非数组一律按 0；`app.js` 的 `commentCountChip()` 只读 `comment_count`，输出 `N 条评论`（0 也显示），不渲染任何嵌入原始对象 |
+| 计数语义 | 只统计公开评论：RLS（`comments_select_published`）之外，请求里再显式带 `comments.status=eq.published`，避免「已登录作者可见自己的隐藏评论」被计入；匿名口径由真实 dev 实测确认（见 §8.8） |
+| 为什么不用 `comments(count)` | 真实 dev 实测两次失败：① 顶层聚合（`comments(id.count())`）→ **400 PGRST123 `Use of aggregate functions is not allowed`**（项目未开启 `db-aggregates`）；② 嵌入聚合（`comments(count)`）→ **401 / 42501 `permission denied for table comments`**（`anon` 只有列级 SELECT 授权）。因此不申请授权变更、不加 SQL/Edge、不建聚合表，改为嵌入行计数 |
+| 已知边界 | 列表会带回每条 post 的可见评论 id 行：评论极多时响应体线性变大（仅 id，无正文），且当前没有服务端聚合可替代；不做评论数分页。真实登录态下「自己的隐藏评论不计入」由嵌入筛选保证，但**未经真实登录验收** |
+| 上位契约同步 | `docs/contracts/member-community.md` §12.3「公开列表」行仍写旧 select 且未含 `comments(id)`；该文件属上位契约 owner，本轮**未改**，需其下次修订时补一行 |
 
 ---
 
@@ -231,15 +244,17 @@
 | 回退 | `git revert 809719a` |
 | commit | 「修复独立评审三项几何问题：匿名成员中心、短页 footer、公开主页头部」 |
 
-### P3（部分完成）· 内容详情与评论视觉接入
+### P3（评论数已完成；写入侧未真实验收）· 内容详情与评论视觉接入
 
 | 项 | 内容 |
 | --- | --- |
-| 目标 | `#/p/<id>` 采用 07 详情结构（作者行、类型详情、平铺评论）；评论数按 §3 第 6 项查询，评论提交沿用 `comment-create`；管理员操作区沿用 `admin-moderate` |
-| 当前状态 | 排版与中文状态（已发布/草稿/已隐藏）已随整体换版落地；**评论数聚合（`comments(count)`）未做**，列表不显示评论数；评论提交/管理沿用既有能力（stub 覆盖，真实登录待验收） |
-| 允许改动 | `community/assets/app.js`（`renderPost`/`commentRow` 等）、`community/assets/community.css`、`community/index.html`、`community/tests/**` |
+| 目标 | `#/p/<id>` 采用 07 详情结构（作者行、类型详情、平铺评论）；列表显示真实评论数，评论提交沿用 `comment-create`；管理员操作区沿用 `admin-moderate` |
+| 当前状态 | ① 排版与中文状态（已发布/草稿/已隐藏）已随整体换版落地；② **列表评论数已接入（2026-11-27，`?v=10`）**：首页作品卡、探索卡、知识库成员路线/成员站点目录行、公开主页三条列表，统一显示 `N 条评论`（0 也显示），查询形状见 §3.2；③ 评论提交/管理沿用既有能力，仍只有 stub 覆盖（真实登录写操作待用户验收） |
+| 允许改动 | `community/assets/app.js`（`renderPost`/`commentRow`/列表卡片等）、`community/assets/api.js`（公开列表查询形状）、`community/assets/community.css`、`community/index.html`、`community/tests/**` |
 | 依赖 | P2；真实评论需获批账号登录（密码由用户自行保管，本项目不保存） |
-| 验收命令 | 静态检查 + stub 探针；匿名读详情、`hidden`/草稿帖不可见；获批评论后平铺可见；`< >` 与超 2000 字被拒；管理 hide/feature 生效 |
+| 验收命令 | `python "community\tests\static_checks.py"`；`node "community\tests\browser_stub_probe.mjs"`；匿名真实只读：`node "community\tests\browser_probe.mjs" "community\index.html"` |
+| 验收结果 | 静态 **113/113**；stub **122 项全过**（console/exception 0，exit 0）；匿名真实只读 7 个 `/rest/v1/posts` 响应全部 200、四处列表显示真实计数（详见 §8.8） |
+| 未验证 | 登录态评论提交/删除与管理 hide/restore 的真实写操作（stub 覆盖）；评论数在登录态下对「自己的隐藏评论」不计入的真实表现；≤900px 移动端；其他浏览器/DPR；生产 HTTPS/Pages |
 | 回退 | `git revert <P3 commit>` |
 | commit | 「社区内容详情与评论视觉接入」 |
 
@@ -422,12 +437,32 @@
 | 复核结论 | 2026-11-26 桌面匿名独立视觉复核**通过**：三项修复均 PASS，首页/探索/知识库无回归；16 个复核用例 console / exception / HTTP≥400 / 横向溢出均为 0。复核证据由评审方自持，不入库 |
 | 未验证 | 登录态成员中心与写操作；≤900px 移动端观感（返回链在该断点恢复文档流）；其他浏览器与 DPR；生产 HTTPS/Pages；交互细节（hover、焦点归还、Esc、滚动）未逐项复核；长页 footer 与原型的数据高度差 |
 
+### 8.8 P3 列表评论数轮（2026-11-27，未提交；`?v=10`）
+
+只记录可公开复现的实施证据，不含昵称、邮箱、姓名、学号、UUID、标题原文、签名 URL 或密钥。
+
+| 项 | 结果 |
+| --- | --- |
+| 代码范围 | `community/assets/{api.js,app.js,community.css}`、`community/index.html`、`community/tests/{static_checks.py,browser_stub_probe.mjs}`（6 个文件）；文档另更新本文件与 `community/README.md` |
+| 资源版本 | `community` 资源 `?v=9`→`?v=10`（css / vendor / config / `../data/links.js` / api / app 六处同步）；根正式页 `?v=27` 未动；B13/K12/P10 断言同步 |
+| 查询形状 | 见 §3.2：`comments(id)` 嵌入 + `comments.status=eq.published`；前端归一为 `comment_count` |
+| 首次尝试与失败（真实 dev） | 原计划的 `comments(count)` 在真实项目不可用：顶层聚合 `comments(id.count())` → **400 PGRST123**（`db-aggregates` 未开启）；嵌入 `comments(count)` → **401 / 42501 permission denied for table comments**（anon 仅列级授权）。据此改查询形状，**未**申请权限/加 SQL/加 Edge/建聚合表 |
+| 静态检查 | `python "community\tests\static_checks.py"` → **113/113 通过**，exit 0（新增 C12–C15：嵌入 `comments(id)`、只计 published、归一化、四处渲染） |
+| stub 探针 | `node "community\tests\browser_stub_probe.mjs"` → **122 项全过**，console 0、exception 0，exit 0（新增 12 项：夹具 bootstrap/无预先错误、首页与探索真实计数、查询形状两条、隐藏评论不计、知识库路线/成员站点计数、公开主页路线/作品/站点计数；原 `explore_no_fake_counts` 被真实计数断言取代） |
+| stub 夹具修正（测试侧，非产品代码） | ① 探测前先把目标页切到 `about:blank` 再开始采集 console/network，避免残留真实页面（其定时器/重试）污染 `consoleErrors`；② 注入 stub 后先落到**同源静态文档**（`/assets/favicon.ico`，不执行应用脚本、不额外请求 favicon）清空 localStorage 并写入角色，再首次导航到应用页面，保证任何应用请求都在 stub 之下；③ headless Edge 使用**全新临时 profile**（`%TEMP%\dc-edge-profile-p3`，`--disable-sync --disable-extensions`）启动到 `about:blank`，避开旧登录态与 `edge://` 提示页；④ 目标页选择只取真实 page 目标。**未**删除/忽略 consoleErrors、**未**放行 401、**未**给产品代码加静默降级 |
+| 匿名真实只读验证 | `node "community\tests\browser_probe.mjs" "community\index.html"` → exit 0，`consoleErrors` 空、`exceptions` 空；1440/360 无横向溢出；`#/status`、`#/admin` 匿名 guard 正常；`file://` 闸门正常。另用只读 CDP 观测真实页面：7 个 `/rest/v1/posts` 响应**全部 200**（0 个非 200），`#/explore` 显示 `1 条评论`/`0 条评论`，`#/` 显示 `0 条评论`/`1 条评论`，`#/wiki` 路线与成员站点显示 `0 条评论`，页面无错误框 |
+| 真实 dev 数据口径 | 匿名可见 published 帖子 4 条、可见评论 1 条（published，位于 1 条 board 帖），故列表计数出现 `1` 与 `0` 两种真实值 |
+| 未验证 | 登录态评论提交/删除、管理 hide/restore 真实写操作（仅 stub 覆盖）；登录态下「自己的隐藏评论不计入」的真实表现；≤900px 移动端观感；其他浏览器与 DPR；生产 HTTPS/Pages；评论极多时的响应体体积与是否需要服务端聚合 |
+| 证据分级 | ① stub：证明前端请求形状与渲染口径（不证明云端行为）；② 匿名真实只读：证明该查询在真实 dev 返回 200 且计数来自真实评论；③ 登录态写操作：**未验收**；④ 用户人工视觉验收：**未做**，本轮通过 stub 与只读验证不等于审美或交互验收 |
+| 回退 | `git revert <P3 commit>`；回滚点 `133ca66` |
+
 ---
 
 ## 9. 变更记录
 
 | 版本 | 日期 | 作者 | 变更 |
 | --- | --- | --- | --- |
+| v1.0.6 | 2026-11-27 | 唯一社区集成子代理（本轮由 lead 指派执行代理实施） | P3 列表评论数落地：① §3 第 6 项改为「已落地」并注明 `comments(count)` 不可用；② 新增 §3.2 查询形状登记（精确请求、`comment_count` 归一化、只计 published、不用聚合的真实错误码、已知边界、上位契约待同步项）；③ P3 段更新为「评论数已完成；写入侧未真实验收」并补验收结果；④ 新增 §8.8 本轮证据（静态 113/113、stub 122 项、匿名真实只读 7 次 200、夹具修正说明、证据分级与未验证项）；⑤ 顶部版本号与状态声明同步。**未改 SQL/Edge/权限，未 push，未做登录态与人工视觉验收** |
 | v1.0.5 | 2026-11-26 | 唯一社区集成子代理 | 记录 P2.2 桌面匿名独立视觉复核通过：P2.2 标题与状态改为「桌面匿名独立视觉复核通过」，新增复核结论（三项修复 PASS、首页/探索/知识库无回归、16 个复核用例 console/exception/HTTP≥400/横向溢出均为 0），未验证项补齐登录态写操作、移动端观感、其他浏览器/DPR、生产 HTTPS、交互细节；顶部版本号与状态声明同步。复核证据由评审方自持，不入库；不表示用户人工审美验收 |
 | v1.0.4 | 2026-11-26 | 唯一社区集成子代理 | 独立评审三项几何修复落地（代码已提交、待复核）：① 新增 P2.2 段（commit `809719a`、`?v=9`、三项修复、实测前后值、验收/未验证、回退）；② 新增 §8.7 证据（静态 109/109、stub 110 项、真实匿名冒烟、stub 匿名角色与重载卫生）；③ §5 `?v` 同步更新为 `?v=9`；④ 顶部版本号与状态声明同步。只记录实测证据，**不宣称独立评审复核通过** |
 | v1.0.3 | 2026-11-26 | 唯一社区集成子代理 | 精确移植落地：① 新增 P2.1 段（commit `d2e8c05`、`?v=8`、实际范围、数据边界、验收/未验证、回退）；② 新增 §8.6 精确移植轮证据（静态 106/106、stub 99 项、匿名冒烟与无溢出/无 4xx 结果、测试卫生修正）；③ §5 通用规则的 `?v` 规则修正为**六处**同步并更新为 `?v=8`；④ 顶部版本号与状态声明同步。只记录实测证据，不宣称独立视觉评审已通过 |

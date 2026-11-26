@@ -628,6 +628,7 @@
     cardEl.appendChild(el("span", { class: "work-foot" }, [
       el("span", { class: "work-avatar", "aria-hidden": "true" }, initial),
       el("span", { class: "work-author" }, nick),
+      commentCountChip(row),
       go
     ]));
     var wrap = el("div", { "data-reveal": "" }, cardEl);
@@ -1388,6 +1389,13 @@
   function typeBadge(type) {
     return el("span", { class: "badge badge-type" }, TYPE_LABEL[type] || type);
   }
+  /* 列表评论数：只读 Api 归一后的 comment_count（缺失/异常按 0），零评论也显示，
+   * 四处列表（首页/探索/知识库/公开主页）共用同一口径，不渲染聚合原始对象。 */
+  function commentCountChip(row) {
+    var n = row && row.comment_count;
+    var c = (typeof n === "number" && isFinite(n) && n > 0) ? Math.floor(n) : 0;
+    return el("span", { class: "comment-count" }, c + " 条评论");
+  }
   function avatarPh(nickname) {
     var ch = (nickname || "?").trim().charAt(0).toUpperCase() || "?";
     return el("span", { class: "avatar-ph", "aria-hidden": "true" }, ch);
@@ -1817,6 +1825,7 @@
       foot.appendChild(el("span", { class: "author-chip" }, [miniAvatar(nick), el("span", null, nick)]));
     }
     foot.appendChild(el("time", { class: "card-time", datetime: row.published_at || "" }, fmtDate(row.published_at)));
+    foot.appendChild(commentCountChip(row));
     li.appendChild(foot);
     return li;
   }
@@ -2176,6 +2185,7 @@
     if (stages) meta.appendChild(el("span", null, stages + " 个阶段"));
     if (d.difficulty) meta.appendChild(el("span", null, "难度 · " + (DIFF_LABEL[d.difficulty] || d.difficulty)));
     if (d.weeks) meta.appendChild(el("span", null, d.weeks + " 周"));
+    meta.appendChild(commentCountChip(r));
     side.appendChild(meta);
     var author = r.author || {};
     if (author.id) {
@@ -2246,6 +2256,7 @@
     var host = hostNote(d.site_url);
     var side = el("div", { class: "tool-meta directory-side" }, [
       el("span", { class: "tool-type" }, host ? "外部站点 · " + host : "外部站点 · 成员分享"),
+      commentCountChip(r),
       el("span", { class: "tool-open" }, "查看详情")
     ]);
     row.appendChild(side);
@@ -3140,6 +3151,7 @@
         if (d.difficulty) meta.appendChild(el("span", null, "难度 · " + (DIFF_LABEL[d.difficulty] || d.difficulty)));
         if (d.weeks) meta.appendChild(el("span", null, d.weeks + " 周"));
         if (r.published_at) meta.appendChild(el("span", null, "发布 · " + fmtDate(r.published_at)));
+        meta.appendChild(commentCountChip(r));
         main.appendChild(meta);
         row.appendChild(main);
         var edit = ownerEdit("#/me/edit/" + encodeURIComponent(r.id));
@@ -3162,7 +3174,9 @@
         if (w.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
         a.appendChild(svgIcon("arrow-right", 13));
         main.appendChild(a);
-        main.appendChild(el("div", { class: "p-work-meta" }, (TYPE_LABEL[w.type] || "作品") + (w.published_at ? " · 发布 " + fmtDate(w.published_at) : "")));
+        var meta = el("div", { class: "p-work-meta" }, (TYPE_LABEL[w.type] || "作品") + (w.published_at ? " · 发布 " + fmtDate(w.published_at) : ""));
+        meta.appendChild(commentCountChip(w));
+        main.appendChild(meta);
         if (w.summary) main.appendChild(el("p", { class: "p-work-why" }, w.summary));
         row.appendChild(main);
         var edit = ownerEdit("#/me/edit/" + encodeURIComponent(w.id));
@@ -3184,7 +3198,9 @@
         var a = el("a", { class: "p-work-title", href: "#/p/" + encodeURIComponent(s.id) }, s.title);
         a.appendChild(svgIcon("arrow-right", 13));
         main.appendChild(a);
-        main.appendChild(el("div", { class: "p-work-meta" }, [d.site_name || "", hostNote(d.site_url), "站内详情"].filter(Boolean).join(" · ")));
+        var meta = el("div", { class: "p-work-meta" }, [d.site_name || "", hostNote(d.site_url), "站内详情"].filter(Boolean).join(" · "));
+        meta.appendChild(commentCountChip(s));
+        main.appendChild(meta);
         if (d.why) main.appendChild(el("p", { class: "p-work-why" }, d.why));
         row.appendChild(main);
         var edit = ownerEdit("#/me/edit/" + encodeURIComponent(s.id));

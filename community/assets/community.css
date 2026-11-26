@@ -1085,6 +1085,14 @@ mark {
   padding: 2px 10px;
   border-radius: 999px;
 }
+/* 列表评论数（首页作品卡 / 探索卡 / 知识库目录行 / 公开主页作品行共用；
+   复用各卡片既有 meta 行，不新增卡片组件） */
+.comment-count {
+  font-size: 12px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+.p-work-meta .comment-count::before { content: " · "; }
 .comment { display: flex; gap: 12px; padding: 20px 0; border-bottom: 1px solid var(--rule); }
 .comment:last-of-type { border-bottom: 0; }
 .comment .avatar {

@@ -2,12 +2,12 @@
 
 > **状态：方案已确认；安装器/001、002、0013/003（manual/003）、0014/004（manual/004）均已在 `dianchuang-community-dev` 真实执行成功（E-01/E-03/E-04/E-07）；7 个 Edge 函数已部署且 `verify_jwt=true`；A/B/C 真实注册/审批已由用户完成（E-05）；完整 RLS/上传/权限矩阵与并发仍未验证。**
 >
-> 本文档只整理已经拍板的方案，作为后续实施的单一依据，**不代表任何功能已部署或在线上可用**。0013/003、0014/004 SQL 已执行（E-04/E-07），7 个 Edge 已部署；A/B/C 审批由用户完成，完整业务未验收。
+> 本文档只整理已经拍板的方案，作为后续实施的单一依据，**不代表任何功能已部署或在线上可用**。0013/003、0014/004 SQL 已执行（E-04/E-07），7 个 Edge 已部署；A/B/C 审批由用户完成，完整业务未验收。v1.2.1 起公开列表查询形状含 `comments(id)` 嵌入（P3 列表评论数，见 12.3）：**匿名真实只读已验 200**，登录态未验收。
 
 | 项目 | 内容 |
 | --- | --- |
 | 文档路径 | `docs/contracts/member-community.md` |
-| 版本 | v1.2.0（2026-11-25：无 OSS 内容发布纵向切片；0014 四事务 RPC；post-mutation / post-update-published / comment-create / admin-moderate） |
+| 版本 | v1.2.1（2026-11-27：P3 列表评论数定稿——公开列表查询形状改为嵌入 `comments(id)` + `comments.status=eq.published`，评论数由嵌入数组长度得出；v1.2.0：无 OSS 内容发布纵向切片；0014 四事务 RPC；post-mutation / post-update-published / comment-create / admin-moderate） |
 | 文档 owner | `community-contract`（本轮）；后续移交主会话指定的唯一社区集成子代理，见第 6 节 |
 | 适用范围 | 成员社区（`community/`）：账号审批、四种内容、评论、附件、管理后台能力 |
 | 不适用范围 | 正式静态首页的四个文件与 `data/links.js`，本轮及社区实施阶段均不改动 |
@@ -198,7 +198,7 @@
 
 | 路径 | 状态 | 说明 |
 | --- | --- | --- |
-| `docs/contracts/member-community.md` | 契约文件 | 本契约（v1.0 初版 → v1.1.1 复核小修 → v1.1.2 实现注记 → v1.1.3 实施证据 → v1.1.4 账号事务 RPC） |
+| `docs/contracts/member-community.md` | 契约文件 | 本契约（v1.0 初版 → v1.1.1 复核小修 → v1.1.2 实现注记 → v1.1.3 实施证据 → v1.1.4 账号事务 RPC → v1.2.0 内容工作流 → v1.2.1 列表评论数查询形状） |
 
 ### 5.2 实施文件路径（分批落盘；未落盘者仍需批准）
 
@@ -1140,7 +1140,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 
 | 用途 | 请求 |
 | --- | --- |
-| 公开列表 | `GET /rest/v1/posts?select=id,type,title,summary,published_at,is_featured,author:profiles(id,nickname,avatar_attachment_id)&status=eq.published&order=published_at.desc&limit=20&offset=0` |
+| 公开列表 | `GET /rest/v1/posts?select=id,type,title,summary,details,published_at,is_featured,author_id,author:profiles(id,nickname,avatar_attachment_id),comments(id)&status=eq.published&comments.status=eq.published&order=published_at.desc&limit=20&offset=0`（`comments(id)` 仅供列表评论数；响应形状与计数口径见下方「列表评论数」） |
 | 我的内容 | `GET /rest/v1/posts?select=id,type,title,summary,details,status,published_at,updated_at&author_id=eq.<self>&order=updated_at.desc`（显式列：前端据此区分草稿/已发布） |
 | 内容详情 | `GET /rest/v1/posts?id=eq.<id>&select=id,type,title,summary,details,status,published_at,created_at,attachments(id,kind,file_name,mime_type,size_bytes,status)`（附件策略过滤） |
 | 评论 | `GET /rest/v1/comments?post_id=eq.<id>&select=id,body,created_at,author:profiles(id,nickname)&order=created_at.asc` |
@@ -1155,6 +1155,16 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 - 统一使用显式列清单的理由：`profiles` 的配额列未授权、`attachments.object_key` 不得下发；即使某表当前全部列都可见，也按显式列书写，避免未来加列时默认泄露。
 - **PostgREST 双向 FK 必须显式 hint**：`profiles` 与 `attachments` 之间有两条外键（`attachments.owner_id`、`profiles.avatar_attachment_id`），自动推断会产生歧义。嵌入时必须写明约束/列 hint，例如 `attachments!attachments_owner_id_fkey(...)` 与 `avatar:attachments!profiles_avatar_attachment_id_fkey(...)`；所有 `select` 仍必须显式列，**禁止** `select=*`。
 - `posts` 与 `attachments` 只有 `attachments.post_id` 一条 FK，可从 posts 侧 `attachments(...)` 嵌入；但也必须显式列，且不含 `object_key`。
+
+**列表评论数（v1.2.1 定稿，P3）**：
+
+- **形状**：公开列表按上表带 `comments(id)` 嵌入，并固定带 `comments.status=eq.published`（嵌入筛选只作用于评论行，不影响父行，父行仍由 `status=eq.published` 决定）。
+- **计数口径**：评论数 = 响应中该帖 `comments` **数组长度**（归一化字段 `comment_count`，前端随后删除原始嵌入对象，不把嵌入结构交给渲染层）；无嵌入或非数组一律按 0，零评论也显示「0 条评论」。
+- **只计公开评论**：显式 `comments.status=eq.published` 叠加既有 RLS（`comments_select_published`），使作者本人可见的隐藏评论**不计入**公开计数；该口径的登录态真实表现**尚未验收**。
+- **不得启用的替代方案**：真实 dev 实测 ① 顶层聚合 `comments(id.count())` → `400 PGRST123 Use of aggregate functions is not allowed`（项目未开启 `db-aggregates`）；② 嵌入聚合 `comments(count)` → `401 / 42501 permission denied for table comments`（`anon` 仅列级 SELECT 授权）。因此本契约**不要求也不允许**为此启用 `db-aggregates`、放宽表级授权、建聚合表或触发器，或新增 SQL/Edge 读端点；如将来启用聚合或改授权，必须先变更本行并重新验收。
+- **已知限制（不承诺扩展性）**：列表响应会带回每条帖子的可见评论行（每行仅 `id`），响应体随可见评论行数**线性增长**；评论量很大时需另行评估（分页、聚合开关、缓存），当前实现未做上限，也不宣称可支撑大评论量。
+- **与详情的关系**：详情页评论仍走既有 `listComments`（显式列 `id,body,created_at,author_id,author:profiles(id,nickname)`）；列表计数不替代详情真实评论列表，两者数据源不同但都来自 `comments` 的 published 行。
+- **验收状态**：匿名真实只读已验（列表请求 200、页面出现真实计数）；登录态下评论提交/删除、管理隐藏与「本人隐藏评论不计入」均**未做真实登录验收**（仅 stub 覆盖），不得据此宣称评论功能整体通过。
 
 ### 12.4 状态冲突与幂等约定
 
@@ -1653,6 +1663,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | v1.1.5 | 2026-11-25 | 唯一社区集成子代理 | 追加 §20.1 E-05：用户完成 A 批准/B 拒绝/C 批准；A/C 有公开 profiles status=approved 证据，B 仅用户确认 rejected；v3 Alt+Tab 状态保持经用户人工验收；普通首次云端加载耗时未宣称解决。同时记录 §10.2/10.3/10.5 的前端本地更新、private 失败不提交、同用户会话事件不重置页面约束 | 仅契约/证据记录；未改业务代码、Edge、数据库或 OSS |
 | v1.1.6 | 2026-11-25 | 唯一社区集成子代理 | P3 前端性能与安全边界：① 管理页在 app_metadata 管理员前置后并行 profile+admin-read list；非 admin 不发管理请求，profile/后端失败仍 guard；② application_detail 按 user_id 当前页/会话内存缓存，审批/刷新/退出/换用户/离开路由清空；③ 手动刷新保留旧列表并局部提示，失败不清空；④ 状态页首次登录并行 profile/private，pending/rejected 失败禁止提交，approved 忽略 private 结果；⑤ community 资源 ?v=4，根 v=27 不动 | 仅社区前端/测试/README/契约；未改 Edge、RPC、数据库、OSS，未提交 |
 | v1.2.0 | 2026-11-25 | 唯一社区集成子代理 | 无 OSS 内容工作流：① 新增 0014_content_workflows.sql：post_mutation（publish/withdraw）、post_update_published（附件关联变化 STATE_CONFLICT）、comment_create、admin_moderate（hide/restore/feature/unfeature；post/comment）；② 四 RPC 均 security definer、固定 search_path、service_role only、事务锁与 admin_actions 同事务；③ 新增 tests/004 与 manual/004 单事务安装；④ 四 Edge 函数与单文件 bundle；⑤ cleanup 顺延 0015，不实现 post-delete/附件/OSS；⑥ E-07 记录后续真实 SQL 安装、目录检查、部署与 CORS；未调用真实发布/评论/审批业务 | 真实 SQL/目录/部署/CORS 证据见 E-07；未调用业务；未提交 |
+| v1.2.1 | 2026-11-27 | 唯一社区集成子代理（本轮由 lead 指派执行代理实施） | P3 列表评论数定稿（仅契约同步）：① 12.3「公开列表」查询形状改为嵌入 `comments(id)` + 固定 `comments.status=eq.published`（显式列补 `details`/`is_featured`/`author_id`，与已实现一致）；② 12.3 新增「列表评论数」规范：计数=嵌入数组长度、`comment_count` 归一化、只计 published、不得启用 `db-aggregates`/放宽授权/建聚合表或触发器/新增 SQL 或 Edge，并写明响应体随可见评论行线性增长的扩展性限制；③ 版本号与顶部状态声明同步，注明匿名真实只读已验 200、登录态未验收；④ 未改任何 SQL/Edge/权限/产品代码，未提交、未 push | 仅本文档；第 12.3 节受影响；无代码、迁移、云资源或制品变更 |
 
 ### 20.1 实施证据日志（2026-11-24）
 

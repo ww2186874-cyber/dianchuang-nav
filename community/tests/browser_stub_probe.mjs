@@ -10,6 +10,9 @@ import path from "node:path";
 
 const DEBUG = "http://127.0.0.1:9222";
 const LOCAL = "http://127.0.0.1:8123/community/index.html";
+/* 夹具用的同源 origin：角色/会话状态直接经 CDP DOMStorage 写入该 origin 的 localStorage，
+   不加载任何中间页面（避免中间页触发 favicon 或应用脚本请求，污染 consoleErrors）。 */
+const ORIGIN = "http://127.0.0.1:8123";
 const SHOTS = path.join(os.tmpdir(), "dc-community-shots");
 mkdirSync(SHOTS, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -78,9 +81,11 @@ const STUB = `(function(){
   ];
   var comments=[
     {id:'cccccccc-cccc-cccc-cccc-cccccccc0001',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UAU,author:author(UAU),body:'很好的板子',status:'published',created_at:'2026-02-02T00:00:00Z'},
-    {id:'cccccccc-cccc-cccc-cccc-cccccccc0002',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UM,author:author(UM),body:'学习到了',status:'published',created_at:'2026-02-03T00:00:00Z'}
+    {id:'cccccccc-cccc-cccc-cccc-cccccccc0002',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UM,author:author(UM),body:'学习到了',status:'published',created_at:'2026-02-03T00:00:00Z'},
+    {id:'cccccccc-cccc-cccc-cccc-cccccccc0003',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UAU,author:author(UAU),body:'隐藏评论',status:'hidden',created_at:'2026-02-04T00:00:00Z'}
   ];
-  var hiddenComment={id:'cccccccc-cccc-cccc-cccc-cccccccc0003',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UAU,body:'隐藏评论',status:'hidden',created_at:'2026-02-04T00:00:00Z'};
+  var hiddenComment=comments[2];
+  window.__stubComments=comments;
   var seq=100; function nid(){seq++;return 'dddddddd-dddd-dddd-dddd-dddddddd'+String(seq).padStart(4,'0');}
   function iso(){return new Date().toISOString();}
   function findPost(id){for(var i=0;i<posts.length;i++)if(posts[i].id===id)return posts[i];return null;}
@@ -98,7 +103,7 @@ const STUB = `(function(){
         else if(b.action==='feature'){p3.is_featured=true;}
         else if(b.action==='unfeature'){p3.is_featured=false;}
         return {ok:true,data:{status:p3.status},request_id:'r'};}
-      else{var hc=hiddenComment; if(b.action==='restore'){hc.status='published';comments.push(hc);} else {hc.status='hidden';}
+      else{var hc=hiddenComment; hc.status = b.action==='restore' ? 'published' : 'hidden';
         return {ok:true,data:{status:hc.status},request_id:'r'};}
     }
     if(name==='admin-read'){
@@ -136,6 +141,17 @@ const STUB = `(function(){
       var lim=parseInt(sp.get('limit')||'0',10);var off=0;var range=(init.headers&&(init.headers.Range||init.headers.range))||'';
       if(range){var mm=String(range).match(/(\\d+)-(\\d+)/);if(mm){off=parseInt(mm[1],10);lim=parseInt(mm[2],10)-off+1;}}
       if(lim>0)rows=rows.slice(off,off+lim);
+      /* P3：列表请求带 comments(id) 嵌入时，按父帖附加评论行（只含 id，形状与真实 PostgREST 一致）；
+         只计 published（与前端 comments.status=eq.published 口径一致，隐藏评论不计入）。 */
+      var sel=sp.get('select')||'';
+      if(sel.indexOf('comments(id)')>=0){
+        rows=rows.map(function(p){
+          var copy=Object.assign({},p); var cs=[];
+          for(var ci=0;ci<comments.length;ci++){ if(comments[ci].post_id===p.id && comments[ci].status==='published') cs.push({id:comments[ci].id}); }
+          copy.comments=cs;
+          return copy;
+        });
+      }
       window.__stubLog.push({q:u.search,n:rows.length});
       return json(rows);
     }
@@ -158,12 +174,32 @@ function rec(name, ok, detail) { R[name] = { ok: !!ok, detail: detail === undefi
 
 async function main() {
   const targets = await (await fetch(DEBUG + "/json/list")).json();
-  const page = targets.find((t) => t.type === "page");
+  /* 只取真正的页面目标：优先 about:blank / 本地夹具 origin 的空白页，
+     避开 Edge 首次启动可能出现的 edge:// 提示页与扩展后台页。 */
+  const pages = targets.filter((t) => t.type === "page");
+  const page = pages.find((t) => t.url === "about:blank")
+    || pages.find((t) => t.url.indexOf("127.0.0.1:8123") === 0)
+    || pages.find((t) => t.url.indexOf("edge://") !== 0);
+  if (!page) { console.error("PROBE_ERROR no page target"); process.exit(1); }
   const ws = await connect(page.webSocketDebuggerUrl);
-  await send(ws, "Page.enable"); await send(ws, "Runtime.enable"); await send(ws, "Log.enable"); await send(ws, "Network.enable");
+  await send(ws, "Page.enable");
+  /* 先把目标页切到 about:blank，丢弃可能残留的真实页面（其定时器/重试会向真实 Supabase 发请求，
+     从而污染 consoleErrors）。之后才开始采集 console/network 事件。 */
+  await send(ws, "Page.navigate", { url: "about:blank" });
+  await sleep(300);
+  await send(ws, "Runtime.enable"); await send(ws, "Log.enable"); await send(ws, "Network.enable");
   await send(ws, "Network.setCacheDisabled", { cacheDisabled: true });
+  /* 注入必须先于任何应用页面导航；STUB 会拦截所有 supabase.co 请求。 */
   await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: STUB });
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+
+  /* 夹具卫生：清掉该 origin 的旧会话（真实登录态/stub 假会话）。
+     角色必须在「首次应用加载之前」写入，而 localStorage 只能在该 origin 的文档里写：
+     因此先用 stub 覆盖下的首次应用加载建立 storage（此时默认角色，仍只有 stub 响应），
+     确认没有任何 console/异常后写入 anon 角色，再整页重载进入匿名阶段。 */
+  await send(ws, "DOMStorage.enable");
+  try { await send(ws, "Storage.clearDataForOrigin", { origin: ORIGIN, storageTypes: "local_storage,session_storage" }); } catch (_) {}
+  const setStubRole = (role) => ev(ws, `(() => { localStorage.setItem('dc-stub-role', ${JSON.stringify(role)}); return localStorage.getItem('dc-stub-role'); })()`);
 
   let currentBase = LOCAL + "?stub=" + Date.now();
   const nav = async (hash) => { await send(ws, "Page.navigate", { url: currentBase + hash }); await sleep(900); };
@@ -181,9 +217,18 @@ async function main() {
   const css = (sel, props) => ev(ws, `(() => { const n = document.querySelector(${JSON.stringify(sel)}); if (!n) return null; const c = getComputedStyle(n); const o = {}; for (const p of ${JSON.stringify(props)}) o[p] = c.getPropertyValue(p); return o; })()`);
 
   // ── 匿名阶段：成员中心 gate / 短页 footer 几何（独立评审三项修复的回归） ──
-  await ev(ws, `localStorage.setItem('dc-stub-role','anon')`);
+  /* 首次应用加载：stub 已生效（默认角色），用于建立同源 storage 并验证无真实请求。 */
+  await send(ws, "Page.navigate", { url: currentBase + "#/" });
+  await sleep(1600);
+  rec("harness_first_app_load_clean", consoleErrors.length === 0 && exceptions.length === 0, JSON.stringify({ consoleErrors, exceptions }));
+  await setStubRole("anon");
+  currentBase = LOCAL + "?stub=" + Date.now() + "anon";
   await send(ws, "Page.navigate", { url: currentBase + "#/me" });
   await sleep(1600);
+  /* 夹具断言：角色在首次应用加载前已生效，且首次应用加载没有产生任何 console/异常
+     （若 stub 未生效，这里会捕获真实 Supabase 的请求错误）。 */
+  rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role')`)) === "anon");
+  rec("harness_first_app_load_clean", consoleErrors.length === 0 && exceptions.length === 0, JSON.stringify({ consoleErrors, exceptions }));
   const gateGeo = await ev(ws, `(() => {
     const g = document.querySelector('.me-gate');
     const ft = document.querySelector('footer');
@@ -218,6 +263,16 @@ async function main() {
   rec("home_four_entries", (await count(".entry")) === 4);
   rec("home_works_real_cards", await waitFor(`document.querySelectorAll('.work-card').length === 3`));
   rec("home_works_no_images", (await count(".work-card img")) === 0);
+  /* P3：首页作品卡的评论数来自列表嵌入聚合（0001 有 2 条公开评论；另两篇 0 条） */
+  const homeCounts = await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('.work-card .comment-count')).map(n => n.textContent.trim()))`);
+  rec("home_comment_counts", homeCounts === '["2 条评论","0 条评论","0 条评论"]', homeCounts);
+  /* 查询形状：列表请求必须嵌入 comments(id) 且限定 comments.status=eq.published */
+  const listShape = await ev(ws, `(() => {
+    const all = (window.__stubLog || []).map(x => x.q).filter(s => s.indexOf('select=') >= 0).join('&');
+    return { agg: all.indexOf('comments%28id%29') >= 0 || all.indexOf('comments(id)') >= 0, status: all.indexOf('comments.status=eq.published') >= 0 };
+  })()`);
+  rec("list_query_comment_embed", !!(listShape && listShape.agg), JSON.stringify(listShape));
+  rec("list_query_comment_status_filter", !!(listShape && listShape.status), JSON.stringify(listShape));
   rec("home_no_demo_text", ((await txt("#view")) || "").indexOf("演示") < 0);
   rec("home_1440_style", await ev(ws, `(() => {
     const hero = getComputedStyle(document.querySelector('.hero'));
@@ -238,7 +293,18 @@ async function main() {
   rec("explore_excludes_route_site", exTxt.indexOf("入门路线") < 0 && exTxt.indexOf("示例好站") < 0);
   rec("explore_three_chips", (await count("#cat-filters .chip")) === 3);
   rec("explore_covers_text_code", (await count(".card-cover.is-text")) >= 1 && (await count(".card-cover.is-code")) >= 1 && (await count(".feed-item img")) === 0);
-  rec("explore_no_fake_counts", exTxt.indexOf("条评论") < 0 && exTxt.indexOf("点赞") < 0);
+  rec("explore_comment_counts", await (async () => {
+    const v = await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('.feed-item .comment-count')).map(n => n.textContent.trim()))`);
+    return v === '["2 条评论","0 条评论","0 条评论"]';
+  })());
+  rec("explore_no_fake_social", ((await txt("#view")) || "").indexOf("点赞") < 0 && ((await txt("#view")) || "").indexOf("收藏") < 0);
+  /* 隐藏评论不计入公开计数：stub 里 0001 共 3 行评论（2 公开 + 1 隐藏），页面只应显示 2 */
+  rec("comment_count_excludes_hidden", await ev(ws, `(() => {
+    const rows = (window.__stubComments || []).filter(c => c.post_id === 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001');
+    const shown = document.querySelector('.feed-item .comment-count');
+    return rows.length === 3 && rows.filter(c => c.status === 'published').length === 2
+      && !!shown && shown.textContent.trim() === '2 条评论';
+  })()`));
   rec("explore_status_count", ((await txt("#search-status")) || "").indexOf("3 条成员作品") >= 0);
   rec("explore_style_1440", await ev(ws, `(() => {
     const feed = getComputedStyle(document.querySelector('.feed'));
@@ -294,6 +360,7 @@ async function main() {
   rec("wiki_four_dir_items", (await count(".wiki-dir-item")) === 4);
   rec("wiki_short_page_footer_760", await ev(ws, `(() => { const f = document.querySelector('footer'); return !!f && Math.abs(f.getBoundingClientRect().top + scrollY - 760) <= 2; })()`), await ev(ws, `(() => { const f = document.querySelector('footer'); return f ? +(f.getBoundingClientRect().top + scrollY).toFixed(2) : null; })()`));
   rec("wiki_route_member_row", await waitFor(`document.querySelectorAll('.route-card.directory-row').length === 1`));
+  rec("wiki_route_comment_count", ((await txt(".rc-meta .comment-count")) || "") === "0 条评论");
   rec("wiki_route_links_post", ((await ev(ws, `document.querySelector('.rc-title').getAttribute('href')`)) || "").indexOf("#/p/") === 0);
   rec("wiki_style_1440", await ev(ws, `(() => {
     const layout = getComputedStyle(document.querySelector('.wiki-layout'));
@@ -318,6 +385,7 @@ async function main() {
   const docHref = await ev(ws, `document.querySelector('.site-name').getAttribute('href')`);
   await nav("#/wiki?tab=sites");
   rec("wiki_sites_official_plus_member", (await count(".tool-card.directory-row")) >= 3 && (await count(".tool-card.is-member")) === 1);
+  rec("wiki_site_comment_count", ((await txt(".tool-card.is-member .comment-count")) || "") === "0 条评论");
   rec("wiki_sites_kind_filters", (await count("#site-filters .chip")) === 3);
   await clickText("#site-filters", "在线工具"); await sleep(500);
   rec("wiki_kind_tool_only", (await count(".tool-card.directory-row")) >= 2 && (await count(".tool-card.is-member")) === 0);
@@ -367,10 +435,13 @@ async function main() {
   rec("user_homepage_link", await ev(ws, `!!Array.from(document.querySelectorAll('#view a[target=_blank]')).find(x => x.href === 'https://example.com/')`));
   rec("user_four_tabs", (await count(".profile-tab")) === 4);
   rec("user_routes_one", (await count(".p-route")) === 1);
+  rec("user_route_comment_count", ((await txt(".p-route .comment-count")) || "") === "0 条评论");
   await clickText(".profile-tabs", "板子与驱动"); await sleep(400);
   rec("user_works_two", (await count(".p-work")) === 2);
+  rec("user_work_comment_count", ((await txt(".p-work .comment-count")) || "") === "2 条评论");
   await clickText(".profile-tabs", "网站推荐"); await sleep(400);
   rec("user_sites_one", (await count(".p-work")) === 1);
+  rec("user_site_comment_count", ((await txt(".p-work .comment-count")) || "") === "0 条评论");
   await clickText(".profile-tabs", "关于"); await sleep(400);
   rec("user_about_public", ((await txt(".about-meta")) || "").indexOf("已获批") >= 0 && ((await txt(".about-meta")) || "").indexOf("4 条") >= 0);
   await clickText(".profile-tabs", "板子与驱动"); await sleep(400);

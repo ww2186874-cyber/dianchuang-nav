@@ -109,9 +109,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=9（根正式 v=27 不动）",
-          html.count("?v=9") >= 6 and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=9")
+    check("B13 community 静态资源 ?v=10（根正式 v=27 不动）",
+          html.count("?v=10") >= 6 and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=10")
 
     # C. JS 安全
     for rel in ["assets/api.js", "assets/app.js"]:
@@ -143,6 +143,17 @@ def main():
              "RATE_LIMITED", "INTERNAL", "UPSTREAM_ERROR"]
     missing_codes = [c for c in codes if c not in api]
     check("C11 api.js 覆盖 16 错误码", not missing_codes, str(missing_codes))
+
+    # C12–C15. 列表评论数（P3）：嵌入评论行取数、只计公开评论、归一化、四处渲染共用口径
+    check("C12 api.js 列表嵌入 comments(id)（PostgREST 聚合关闭，不得用 comments(count)）",
+          "comments(id)" in strip_js_comments(api) and "comments(count)" not in strip_js_comments(api))
+    check("C13 api.js 评论数只统计 published", 'eq("comments.status", "published")' in api)
+    check("C14 api.js 嵌入行归一为 comment_count（不泄露原始嵌入对象）",
+          "function commentCountOf" in api and "comment_count" in api and "delete row.comments" in api)
+    app_js_c = read("assets/app.js") if exists("assets/app.js") else ""
+    chip_sites = app_js_c.count("commentCountChip(")
+    check("C15 app.js 四处列表渲染评论数（首页/探索/知识库/公开主页）",
+          chip_sites >= 6 and '" 条评论"' in app_js_c, f"commentCountChip 调用 {chip_sites} 处")
 
     # I. P0/P1：审批成功本地更新、状态页私密读取并行/失败安全
     app_js = read("assets/app.js") if exists("assets/app.js") else ""
@@ -200,7 +211,7 @@ def main():
     check("K10 精选与根 data/links.js 隔离说明", "data/links.js" in app_js)
     check("K11 附件后续开放说明（无假上传按钮）", "OSS 阶段开放" in app_js and 'type="file"' not in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=9", idx.count("?v=9") >= 6 and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=10", idx.count("?v=10") >= 6 and "?v=8" not in idx and "?v=7" not in idx)
     check("K13 公开列表显式列含 details（真实文字/代码封面；契约 §12.3 登记项）",
           'POST_LIST_COLS = "id,type,title,summary,details,published_at,is_featured,author_id,author:profiles' in api)
 
@@ -296,8 +307,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=9 且根正式页 v=27 不在 community 内出现",
-          html.count("?v=9") >= 6 and "?v=27" not in html)
+    check("P10 资源版本 ?v=10 且根正式页 v=27 不在 community 内出现",
+          html.count("?v=10") >= 6 and "?v=27" not in html)
     # P11–P13：独立视觉评审三项几何修复的结构回归（浏览器数值见 browser_stub_probe）
     me_branch = ""
     if "async function renderMe()" in app_js:

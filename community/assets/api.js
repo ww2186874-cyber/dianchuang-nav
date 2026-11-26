@@ -332,7 +332,13 @@
   // ── 公开读 / 成员写 / 评论 / 管理（v1.2.0 内容切片） ──
   // 全部显式列；posts→profiles 仅一条 FK（author_id），无需 hint；
   // 不嵌入 attachments（本阶段无 OSS），避免双向 FK 歧义与 N+1。
-  var POST_LIST_COLS = "id,type,title,summary,details,published_at,is_featured,author_id,author:profiles(id,nickname,avatar_attachment_id)";
+  /* 列表附带评论数：嵌入 comments(id) + 显式限定 comments.status=eq.published，
+   * 前端按嵌入行数得出评论数（契约 prototype-integration §12.3）。
+   * 为什么不用 comments(count)：真实 dev 实测 —— PostgREST 顶层聚合返回
+   * 400 PGRST123（项目未开启 db-aggregates），嵌入 count() 返回
+   * 401/42501 permission denied for table comments（anon 只有列级 SELECT 授权）。
+   * 本方案只读既有表与既有列授权，不建聚合表、不加 SQL/Edge、不改权限。 */
+  var POST_LIST_COLS = "id,type,title,summary,details,published_at,is_featured,author_id,author:profiles(id,nickname,avatar_attachment_id),comments(id)";
   var POST_DETAIL_COLS = "id,type,title,summary,details,status,published_at,created_at,updated_at,is_featured,author_id,author:profiles(id,nickname,avatar_attachment_id,bio,direction,homepage_url,status)";
   var MY_POST_COLS = "id,type,title,summary,details,status,published_at,updated_at,is_featured,author_id";
   var COMMENT_COLS = "id,body,created_at,author_id,author:profiles(id,nickname)";
@@ -348,7 +354,30 @@
     return { ok: true, data: r.data };
   }
 
-  // 公开列表：类型/标签/标题筛选 + 分页（range）；featured 仅社区精选
+  // 嵌入的评论行可能是 [{id}]（本项目实际形状）、[{count}] 或缺失；
+  // 一律归一为 >=0 的整数，绝不把 undefined / [object Object] 交给渲染层。
+  function commentCountOf(row) {
+    var agg = row && row.comments;
+    var n = null;
+    if (Array.isArray(agg)) {
+      n = agg.length;
+    } else if (agg && typeof agg === "object" && typeof agg.count === "number") {
+      n = agg.count;
+    }
+    return (typeof n === "number" && isFinite(n) && n > 0) ? Math.floor(n) : 0;
+  }
+
+  function withCommentCount(rows) {
+    if (!Array.isArray(rows)) return rows;
+    rows.forEach(function (row) {
+      if (!row || typeof row !== "object") return;
+      row.comment_count = commentCountOf(row);
+      delete row.comments; // 嵌入行不外泄，渲染层只认 comment_count
+    });
+    return rows;
+  }
+
+  // 公开列表：类型/标签/标题筛选 + 分页（range）；featured 仅社区精选；含评论数
   async function listPublished(opts) {
     opts = opts || {};
     if (!client) return { ok: false, error: notConfigured() };
@@ -362,8 +391,11 @@
       if (opts.title) q = q.ilike("title", "%" + opts.title + "%");
       // jsonb 包含需 JSON 字面量 cs.["tag"]；传数组会被 supabase 转成 Postgres 数组字面量 cs.{tag}（错误）
       if (opts.tag) q = q.contains("details->tags", JSON.stringify([opts.tag]));
+      q = q.eq("comments.status", "published"); // 嵌入筛选只作用于评论行，不影响父行
       q = q.order("published_at", { ascending: false }).range(offset, offset + limit - 1);
-      return dbResult(await q);
+      var r = await q;
+      if (r.error) return { ok: false, error: mapDbError(r.error) };
+      return { ok: true, data: withCommentCount(r.data) };
     } catch (_) { return { ok: false, error: makeError("NETWORK", "") }; }
   }
 
