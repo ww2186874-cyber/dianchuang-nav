@@ -278,7 +278,7 @@
     if (!session) return { ok: false, error: makeError("UNAUTHENTICATED", "") };
     try {
       var r = await client.from("profiles")
-        .select("id,status,nickname,created_at")
+        .select("id,status,nickname,avatar_attachment_id,created_at")
         .eq("id", session.user.id)
         .maybeSingle();
       if (r.error) return { ok: false, error: mapDbError(r.error) };
@@ -339,8 +339,12 @@
    * 401/42501 permission denied for table comments（anon 只有列级 SELECT 授权）。
    * 本方案只读既有表与既有列授权，不建聚合表、不加 SQL/Edge、不改权限。 */
   var POST_LIST_COLS = "id,type,title,summary,details,published_at,is_featured,author_id,author:profiles(id,nickname,avatar_attachment_id),comments(id)";
-  var POST_DETAIL_COLS = "id,type,title,summary,details,status,published_at,created_at,updated_at,is_featured,author_id,author:profiles(id,nickname,avatar_attachment_id,bio,direction,homepage_url,status)";
+  /* 详情/编辑页显式嵌入附件元数据：只从 posts 侧嵌入（唯一 FK post_id），
+   * 显式列不含 object_key（0011 也不授权该列）；列表查询保持不嵌，避免 N+1。 */
+  var ATTACHMENT_COLS = "id,kind,file_name,mime_type,size_bytes,status";
+  var POST_DETAIL_COLS = "id,type,title,summary,details,status,published_at,created_at,updated_at,is_featured,author_id,author:profiles(id,nickname,avatar_attachment_id,bio,direction,homepage_url,status),attachments(" + ATTACHMENT_COLS + ")";
   var MY_POST_COLS = "id,type,title,summary,details,status,published_at,updated_at,is_featured,author_id";
+  var MY_POST_DETAIL_COLS = MY_POST_COLS + ",attachments(" + ATTACHMENT_COLS + ")";
   var COMMENT_COLS = "id,body,created_at,author_id,author:profiles(id,nickname)";
   var PUBLIC_PROFILE_COLS = "id,nickname,avatar_attachment_id,bio,direction,homepage_url,status";
 
@@ -441,7 +445,7 @@
     var uid = await requireUid();
     if (!uid) return { ok: false, error: makeError("UNAUTHENTICATED", "") };
     try {
-      var r = await client.from("posts").select(MY_POST_COLS).eq("id", id).eq("author_id", uid).maybeSingle();
+      var r = await client.from("posts").select(MY_POST_DETAIL_COLS).eq("id", id).eq("author_id", uid).maybeSingle();
       return dbResult(r);
     } catch (_) { return { ok: false, error: makeError("NETWORK", "") }; }
   }
@@ -508,9 +512,12 @@
     return callFunction("post-mutation", { post_id: postId, action: action });
   }
   function postUpdatePublished(postId, fields) {
+    /* 必须回传当前未删除的附件 id：RPC 在“已有附件但 id 集合不同”时返回
+     * STATE_CONFLICT（0014 §post_update_published）。本阶段发布后附件只读，
+     * 因此传当前列表即保持不变，避免编辑正文被 409 卡住。 */
     return callFunction("post-update-published", {
       post_id: postId, title: fields.title, summary: fields.summary || null,
-      details: fields.details, attachment_ids: []
+      details: fields.details, attachment_ids: fields.attachmentIds || []
     });
   }
   function commentCreate(postId, body) {
@@ -519,6 +526,85 @@
   function adminModerate(targetType, targetId, action, reason) {
     return callFunction("admin-moderate", {
       target_type: targetType, target_id: targetId, action: action, reason: reason
+    });
+  }
+
+  // ── 阶段 3：附件上传 / 下载 / 配额（契约 §11/§12/§13） ──
+  function uploadInit(body) { return callFunction("upload-init", body); }
+  function uploadComplete(attachmentId) {
+    return callFunction("upload-complete", { attachment_id: attachmentId });
+  }
+  function uploadCancel(attachmentId) {
+    return callFunction("upload-cancel", { attachment_id: attachmentId });
+  }
+  function downloadUrl(attachmentId) {
+    return callFunction("attachment-download-url", { attachment_id: attachmentId });
+  }
+
+  async function getMyQuota() {
+    if (!client) return { ok: false, error: notConfigured() };
+    try {
+      var r = await client.rpc("get_my_quota");
+      if (r.error) return { ok: false, error: mapDbError(r.error) };
+      var rows = Array.isArray(r.data) ? r.data : (r.data ? [r.data] : []);
+      return { ok: true, data: rows[0] || null };
+    } catch (_) {
+      return { ok: false, error: makeError("NETWORK", "") };
+    }
+  }
+
+  /* OSS PostObject 直传（浏览器）：multipart/form-data 简单请求。
+   * 安全 / CORS 约定（契约 §14.2、§14.4）：
+   *   * 绝不设置自定义请求头（桶 CORS AllowedHeader 只有 content-type；设自定义头会触发预检被拒）；
+   *   * Content-Type 作为**表单字段**提交（policy 已锁定），不手改请求头；
+   *   * 进度用 xhr.upload.onprogress（fetch 没有上传进度）；aborted 表示用户主动取消。 */
+  function uploadToOss(upload, file, opts) {
+    opts = opts || {};
+    return new Promise(function (resolve) {
+      if (!upload || !upload.host || !upload.key || !upload.policy ||
+          !upload.OSSAccessKeyId || !upload.signature) {
+        resolve({ ok: false, error: makeError("INTERNAL", "", { message: "上传签名信息不完整" }) });
+        return;
+      }
+      var xhr = new XMLHttpRequest();
+      var settled = false;
+      function finish(value) { if (settled) return; settled = true; resolve(value); }
+      var fd = new FormData();
+      fd.append("key", upload.key);
+      fd.append("policy", upload.policy);
+      fd.append("OSSAccessKeyId", upload.OSSAccessKeyId);
+      fd.append("signature", upload.signature);
+      fd.append("success_action_status", upload.success_action_status || "201");
+      fd.append("Content-Type", opts.contentType || file.type || "application/octet-stream");
+      /* OSS 的 policy 条件 $Content-Type 取的是**文件分片**的 Content-Type；
+       * 浏览器对 .zip 常报 application/x-zip-compressed，必须把分片类型
+       * 归一化为服务端声明的 MIME（否则 policy 条件失败 403）。 */
+      var uploadFile = file;
+      if (opts.contentType && String(file.type || "").toLowerCase() !== opts.contentType) {
+        try { uploadFile = file.slice(0, file.size, opts.contentType); } catch (_) { uploadFile = file; }
+      }
+      fd.append("file", uploadFile, file.name);
+      if (opts.onProgress) {
+        xhr.upload.addEventListener("progress", function (ev) {
+          var total = ev.total || file.size || 1;
+          opts.onProgress(ev.loaded || 0, total);
+        });
+      }
+      xhr.addEventListener("load", function () {
+        var status = xhr.status;
+        if (status === 201 || status === 200 || status === 204) {
+          finish({ ok: true, status: status });
+        } else {
+          finish({ ok: false, status: status, error: makeError("UPSTREAM_ERROR", "", { httpStatus: status }) });
+        }
+      });
+      xhr.addEventListener("error", function () { finish({ ok: false, error: makeError("NETWORK", "") }); });
+      xhr.addEventListener("abort", function () { finish({ ok: false, aborted: true }); });
+      try { xhr.open("POST", upload.host, true); } catch (_) { finish({ ok: false, error: makeError("INTERNAL", "") }); return; }
+      if (opts.registerAbort) {
+        opts.registerAbort(function () { try { xhr.abort(); } catch (_) { /* ignore */ } });
+      }
+      try { xhr.send(fd); } catch (_) { finish({ ok: false, error: makeError("NETWORK", "") }); }
     });
   }
 
@@ -552,6 +638,12 @@
     postMutation: postMutation,
     postUpdatePublished: postUpdatePublished,
     commentCreate: commentCreate,
-    adminModerate: adminModerate
+    adminModerate: adminModerate,
+    uploadInit: uploadInit,
+    uploadComplete: uploadComplete,
+    uploadCancel: uploadCancel,
+    downloadUrl: downloadUrl,
+    uploadToOss: uploadToOss,
+    getMyQuota: getMyQuota
   };
 })();
