@@ -1,0 +1,142 @@
+# 电创导航 · 维护约定与债务台账
+
+> 本文件是「怎么安全地继续维护这个项目」的操作约定 + 一份诚实的债务清单。
+> 目标：任何人（或任何代理）接手时，能在不改坏东西的前提下继续干活。
+> 约定：每轮收尾必须更新本文的债务台账（新增/关闭项），并在 commit message 中说明。
+> 事实来源：本文件只写已被仓库或 dev 实测证实的内容；未验证的推断不写入。
+
+---
+
+## A. 维护角色与协作
+
+| 角色 | 职责 |
+| --- | --- |
+| 主协调（lead） | 理解用户意图、拆任务、验收、汇总；不直接替执行者写实现 |
+| 执行代理（单写者） | 在**精确写范围**内实现与自测；同 cwd/同写范围不并行 |
+| 独立评审 | 需要时另起新上下文，不与自己评审自己 |
+
+硬规则：
+
+1. **单写者**：同一时间只有一个代理写同一批文件。
+2. **精确写范围**：任务必须点名文件/目录；未点名的文件一律不碰（尤其 `previews/`、`tools/`、`data/links.js`、品牌资产、根配置）。
+3. **小步中文 commit**：一个可独立验证的小步骤一次提交；message 写清做了什么、证据在哪。
+4. **不顺手改无关文件**：看到范围外的问题，写进债务台账/报告，不现场顺手修。
+5. **不 push**：任何子代理不得 push；只有用户明确要求才由指定集成者 push。
+6. **不 commit 前先看 `git status`**：确认只有预期文件、无临时产物、无敏感文件。
+
+---
+
+## B. 部署纪律（本次踩坑固化）
+
+**事实**：Supabase Edge Functions 部署时会把 `_shared/*` **内联**进每个函数产物。
+
+因此：
+
+1. 改 `supabase/functions/_shared/**` 任一文件后，**必须逐个重部署所有依赖它的函数**，否则线上仍是旧内联代码——只部署「改动那个函数」不生效。
+2. 默认口径：**改共享代码 = 全量重部署 + 重验**（至少重跑一次真实链路或对应冒烟）。
+3. 部署前确认 `supabase/config.toml` 的逐函数 `verify_jwt` 与预期一致；例外只有 `attachment-download-url` 与 `cleanup-uploads`（`false`），其余 `true`。
+4. 部署命令：`supabase functions deploy <fn> --project-ref <ref> --yes`；secrets 用 `supabase secrets set --yes`。
+5. 任何部署轮结束都要记录：部署了哪些函数、secrets 是否变更（只记名字不记值）、冒烟结果。
+
+---
+
+## C. 测试纪律
+
+**新功能必须带测试**：至少静态检查 + 纯逻辑用例各一处，否则不视为完成。
+
+现有测试入口（本地，无需网络/云）：
+
+| 入口 | 覆盖 | 运行 |
+| --- | --- | --- |
+| `supabase/functions/tests/static_checks.py` | Edge 源码静态契约（错误码/头/无外部 import/无 `select=*`/config 一致性） | `python supabase/functions/tests/static_checks.py` |
+| `supabase/functions/tests/run_pure_cases.ts` | 纯逻辑（校验/映射/CORS/状态机镜像） | `node --experimental-strip-types supabase/functions/tests/run_pure_cases.ts` |
+| `supabase/manual/edge/node_load_check.mjs` | 生成物可加载性 + CORS 预检 | `node --experimental-strip-types supabase/manual/edge/node_load_check.mjs` |
+| `community/tests/static_checks.py` | 前端静态契约（CSP/无 inline/敏感模式/vendor 校验等 113 项） | `python community/tests/static_checks.py` |
+| `supabase/tests/001–004` | 数据库目录级断言与事务内行为断言（只读 DO 脚本，需连 dev） | `supabase db query --remote=<ref> --yes -f <file>` |
+
+补充：
+
+- 真实浏览器/真实云验证另算，不能用静态检查替代（见 AGENTS §8）。
+- **待办**：评估轻量 CI（push 自动跑「两组静态 + 纯逻辑 + node_load」），不引入 npm/构建步骤。
+
+---
+
+## D. 缓存版本号
+
+| 资源 | 当前值 | 规则 |
+| --- | --- | --- |
+| 正式四文件（`index.html` 引用的 `style.css` / `links.js` / `app.js`） | `?v=27`（三处同值） | CSS/JS/数据任一变更 → **三处整体 +1** 并强刷验证 |
+| 社区 `community/` 资源 | `?v=10` | 与正式页独立，按自身变更整体 +1 |
+| `og-image.png` | `?v=26` | 仅图片本身变化时升级，不与上面的 N 同步 |
+
+注意：改站点名/副标题需同步重生成 `og-image.png`（1200×630）。
+
+---
+
+## E. 契约文档分层（待办）
+
+`docs/contracts/member-community.md` 已 **1700+ 行**，同时承担「规格 / 验收矩阵 / 执行日志（E-01…E-13）/ 变更记录」四种用途，继续追加会让检索与评审变慢。
+
+建议（本轮不做，记为债务）：
+
+1. 长期拆为三份：`member-community.md`（规格+矩阵）、`member-community-evidence.md`（E-xx 执行日志）、`member-community-changelog.md`（变更记录）。
+2. 拆分时保持「只搬不改」：内容原文迁移，链接互指，版本号连续。
+3. 拆分前先冻结一轮：只允许追加 E-xx，不允许改规格正文。
+
+---
+
+## F. 敏感信息与环境事实（脱敏）
+
+- **密钥只存在两处**：Supabase Edge secrets（OSS AK、`CLEANUP_TOKEN`、`RATE_LIMIT_SALT` 等）与阿里云 RAM（AK 本体）。**绝不进 Git、聊天、报告、截图。**
+- 临时凭据只放仓库外（如 `D:\资料\` 或 `%TEMP%`），用完即删；报告只写「已建/已删/已挂/已撤」。
+- Supabase CLI：`C:\Users\12187\AppData\Local\SupabaseCLI\supabase.exe`（**不在 PATH**），已登录；默认 `db query` 连只读角色，写性会话需 `--yes`。
+- dev 项目：ref `dlveuxllnuydzlpmzcqn`（`dianchuang-community-dev`）。**只碰 dev**，不碰生产。
+- 对象存储：阿里云 OSS，桶 `dianchuang-nav-files`，地域 `oss-cn-hangzhou`，私有桶 + 签名 GET（TTL 120s）。
+- RAM：用户 `dc-nav-oss`，最小权限策略 `dc-nav-oss-minimal`（Get/Delete/Put 限 `u/*`，ListObjects 限 `u/` 前缀）。
+- 真实数据（`profiles=15`、`posts=4`、`comments=1` 及既有管理员）**只读**；写入只允许落在临时 `dc-test-*` 数据上，结束删除并核对基线。
+- 进程清理：**只按本轮启动的精确 PID**；禁止按进程名批量杀（会误关用户浏览器）。8123 端口前序 `python -m http.server` 保留不动。
+
+---
+
+## G. 债务台账
+
+### G.1 已知边界（设计如此，不修）
+
+| # | 边界 | 影响 | 位置 |
+| --- | --- | --- | --- |
+| K1 | `account-delete` 对「管理员目标」保守拒绝 | 管理员注销需人工处理，缺 §7.9 事务级全局锁 RPC | `supabase/functions/account-delete/` |
+| K2 | 附件 `object_key` 第二段为独立 UUID | 与 attachment id 不同源（0012 签名限制） | `supabase/migrations/0012_quota_functions.sql` |
+| K3 | 签名下载 URL 不覆盖 `response-content-type` | 浏览器可能按 OSS 默认类型处理 | `supabase/functions/attachment-download-url/` |
+| K4 | `admin-password-reset` 的 `expires_at` 按 3600s 展示 | 真实有效期由 Auth OTP 控制 | `supabase/functions/admin-password-reset/` |
+
+### G.2 待办（按优先级）
+
+| # | 待办 | 说明 |
+| --- | --- | --- |
+| T1 | 上传相关 37 项矩阵系统逐项验收 | 目前只有 happy-path + 部分越权实测（C1–C18、B11/B12/B15/B16、A13–A15/A21/A24/A25/A34、H4/H5/H10/H11 仍未验证） |
+| T2 | 浏览器轮：E 组可访问性 + HTTPS F1/F6/F8 | 需真实浏览器 1440/360 与部署环境 |
+| T3 | 移动端 ≤900px 设计验收 | 当前仅桌面设计口径 |
+| T4 | P6 正式首页换版 | 需用户先确认风格，单独立项 |
+| T5 | 契约文档分层 | 见 §E |
+| T6 | 轻量 CI | 见 §C |
+| T7 | `assets/app.js` 62KB 单文件膨胀风险评估 | 只评估不改写；若超阈值再讨论拆分 |
+| T8 | 旧 AccessKey 善后 | 已由用户删除，见 G.3；如再发现遗留副本需立即作废 |
+
+### G.3 已解决
+
+| # | 事项 | 结论 |
+| --- | --- | --- |
+| S1 | 旧 AccessKey（曾进聊天那把） | **已由用户在 RAM 控制台删除**（截图为证，活跃仅剩新钥匙）；此前多轮报告的「未删」以本条为准 |
+| S2 | `upload-init` PostObject 动作地址 404 | 根因：`OSS_ENDPOINT` 地域 endpoint 未补 bucket 子域、action 未固定桶根；已修复并重部署 8 函数 |
+| S3 | `0015` 是否执行 | 已由部署轮执行并经 dev 实测核实（扩展/cron/Vault/purge 函数齐全）；E-13 表述已对账更正 |
+| S4 | Supabase CLI「找不到」 | 实际位于 `%LOCALAPPDATA%\SupabaseCLI`，不在 PATH |
+
+---
+
+## H. 每轮收尾动作（强制）
+
+1. 跑与该轮相关的测试入口（§C），记录命令与真实输出/exit code。
+2. `git status` 确认只有预期文件、无临时产物、无敏感值。
+3. 更新本台账：新增债务写进 G.2、关闭项移到 G.3、新边界写进 G.1。
+4. 在 commit message 与报告里写清：改了什么、验证到哪、还缺什么（不把未验证写成已通过）。
+5. 需要部署时，遵守 §B（共享代码改动 → 全量重部署 + 重验）。
