@@ -2,12 +2,12 @@
 
 > **状态：方案已确认；安装器/001、002、0013/003（manual/003）、0014/004（manual/004）均已在 `dianchuang-community-dev` 真实执行成功（E-01/E-03/E-04/E-07）；7 个 Edge 函数已部署且 `verify_jwt=true`；A/B/C 真实注册/审批已由用户完成（E-05）；完整 RLS/上传/权限矩阵与并发仍未验证。**
 >
-> 本文档只整理已经拍板的方案，作为后续实施的单一依据，**不代表任何功能已部署或在线上可用**。0013/003、0014/004 SQL 已执行（E-04/E-07），7 个 Edge 已部署；A/B/C 审批由用户完成，完整业务未验收。v1.2.1 起公开列表查询形状含 `comments(id)` 嵌入（P3 列表评论数，见 12.3）：**匿名真实只读已验 200**，登录态未验收。v1.2.2 起记录 2026-11-28 的只读核验轮（E-08）：第 18 节 98 项中 **11 通过 / 8 部分 / 79 未验证**；未验证主因是无测试账号凭据、无 service_role/写权限（E-09 起已有只读 DB 会话可用于目录级核对，但 001/003/004 这类 DO 脚本受 CLI `--read-only` 白名单限制无法执行），以及上传/OSS 链路（upload-init、upload-complete、attachment-download-url、post-delete、account-delete、cleanup 与 `0015_cleanup_cron.sql`）尚未实现——相关项按「未实现」记录，不按「待复测」处理。该轮零写操作。v1.2.3 起记录 2026-11-28 的 CLI 与只读 DB 核验（E-09）：Supabase CLI v3.4.0 位于 `%LOCALAPPDATA%\SupabaseCLI\supabase.exe`（不在 PATH）且已登录，唯一项目即 dev；只读目录级核对与 `tests/001` 的策略名/命令/数量、6 个 RPC 的 SECURITY DEFINER 与 EXECUTE 矩阵、敏感列授权一致，但**仍不等于第 18 节行为验收通过**。v1.2.4 起记录 2026-11-28 的全授权行为级核验（E-10）：dev 内 4 个检查脚本全部通过，临时 7 账号覆盖 7 种状态，**43 项行为断言通过**；第 18 节矩阵更正为 **99 项：通过 43 / 未验证 19 / 未实现 37**（上传/OSS 链路未落地，相关项仍按「未实现」记录）。
+> 本文档只整理已经拍板的方案，作为后续实施的单一依据，**不代表任何功能已部署或在线上可用**。0013/003、0014/004 SQL 已执行（E-04/E-07），7 个 Edge 已部署；A/B/C 审批由用户完成，完整业务未验收。v1.2.1 起公开列表查询形状含 `comments(id)` 嵌入（P3 列表评论数，见 12.3）：**匿名真实只读已验 200**，登录态未验收。v1.2.2 起记录 2026-11-28 的只读核验轮（E-08）：第 18 节 98 项中 **11 通过 / 8 部分 / 79 未验证**；未验证主因是无测试账号凭据、无 service_role/写权限（E-09 起已有只读 DB 会话可用于目录级核对，但 001/003/004 这类 DO 脚本受 CLI `--read-only` 白名单限制无法执行），以及上传/OSS 链路（upload-init、upload-complete、attachment-download-url、post-delete、account-delete、cleanup 与 `0015_cleanup_cron.sql`）尚未实现——相关项按「未实现」记录，不按「待复测」处理。该轮零写操作。v1.2.3 起记录 2026-11-28 的 CLI 与只读 DB 核验（E-09）：Supabase CLI v3.4.0 位于 `%LOCALAPPDATA%\SupabaseCLI\supabase.exe`（不在 PATH）且已登录，唯一项目即 dev；只读目录级核对与 `tests/001` 的策略名/命令/数量、6 个 RPC 的 SECURITY DEFINER 与 EXECUTE 矩阵、敏感列授权一致，但**仍不等于第 18 节行为验收通过**。v1.2.4 起记录 2026-11-28 的全授权行为级核验（E-10）：dev 内 4 个检查脚本全部通过，临时 7 账号覆盖 7 种状态，**43 项行为断言通过**；第 18 节矩阵更正为 **99 项：通过 43 / 未验证 19 / 未实现 37**（上传/OSS 链路未落地，相关项仍按「未实现」记录）。v1.2.5 起记录 2026-11-28 的收尾轮（E-11）：B14、B9、H9、A30、A31 五项取得通过证据，矩阵更新为 **48 通过 / 14 未验证 / 37 未实现**；A22 因需动真实管理员仍保持未验证，H3 过期 JWT 仍无法合法构造。
 
 | 项目 | 内容 |
 | --- | --- |
 | 文档路径 | `docs/contracts/member-community.md` |
-| 版本 | v1.2.4（2026-11-28：追加 20.1 E-10 全授权行为级核验——4 个检查脚本在 dev 执行通过，7 个临时测试账号覆盖 7 种状态，43 项行为断言通过；第 18 节矩阵更正为 99 项：通过 43 / 未验证 19 / 未实现 37；新增 §18.7 汇总；v1.2.3：追加 20.1 E-09 CLI/只读 DB 核验——CLI v3.4.0 已定位并登录，README 所述「本机无 DB 访问方式」按实测更正；只读目录核对与 001 的策略/EXECUTE/列授权断言一致，DO 脚本因 CLI 只读白名单未执行；v1.2.2：追加 20.1 E-08 只读核验证据——6 组可跑脚本全通过，第 18 节 98 项中 11 通过/8 部分/79 未验证，上传/OSS 相关项按「未实现」记录；v1.2.1：P3 列表评论数定稿——公开列表查询形状改为嵌入 `comments(id)` + `comments.status=eq.published`，评论数由嵌入数组长度得出；v1.2.0：无 OSS 内容发布纵向切片；0014 四事务 RPC；post-mutation / post-update-published / comment-create / admin-moderate） |
+| 版本 | v1.2.5（2026-11-28：追加 20.1 E-11 收尾轮——B14/B9/H9/A30/A31 共 5 项取得通过证据，矩阵更新为 **48 通过 / 14 未验证 / 37 未实现**；v1.2.4（2026-11-28：追加 20.1 E-10 全授权行为级核验——4 个检查脚本在 dev 执行通过，7 个临时测试账号覆盖 7 种状态，43 项行为断言通过；第 18 节矩阵更正为 99 项：通过 43 / 未验证 19 / 未实现 37；新增 §18.7 汇总；v1.2.3：追加 20.1 E-09 CLI/只读 DB 核验——CLI v3.4.0 已定位并登录，README 所述「本机无 DB 访问方式」按实测更正；只读目录核对与 001 的策略/EXECUTE/列授权断言一致，DO 脚本因 CLI 只读白名单未执行；v1.2.2：追加 20.1 E-08 只读核验证据——6 组可跑脚本全通过，第 18 节 98 项中 11 通过/8 部分/79 未验证，上传/OSS 相关项按「未实现」记录；v1.2.1：P3 列表评论数定稿——公开列表查询形状改为嵌入 `comments(id)` + `comments.status=eq.published`，评论数由嵌入数组长度得出；v1.2.0：无 OSS 内容发布纵向切片；0014 四事务 RPC；post-mutation / post-update-published / comment-create / admin-moderate） |
 | 文档 owner | `community-contract`（本轮）；后续移交主会话指定的唯一社区集成子代理，见第 6 节 |
 | 适用范围 | 成员社区（`community/`）：账号审批、四种内容、评论、附件、管理后台能力 |
 | 不适用范围 | 正式静态首页的四个文件与 `data/links.js`，本轮及社区实施阶段均不改动 |
@@ -1492,8 +1492,8 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | A27 | `admin-read` 白名单与缓存头 | admin | 5 个 action 各调一次 | 返回字段与 12.2.1 完全一致；含 `Cache-Control: no-store`；无 `object_key`/邮箱 | 通过（E-10） |
 | A28 | approve/reject 状态规则 | admin | 对 `approved` 成员 `reject`；唯一管理员 `reject` 自己 | 前者 `STATE_CONFLICT`（改走 disable）；后者 `FORBIDDEN` | 通过（E-10） |
 | A29 | 作者停用后的已发布内容 | 匿名（构造 `posts.status='published'` 且作者 `disabled`） | 公开列表/详情 | 空结果（作者 `approved` 过滤生效，即使状态未及时改 `hidden`） | 通过（E-10） |
-| A30 | 防误删兜底（帖子） | 数据库 owner/service_role | 帖子仍有 `status<>'deleted'` 附件时 `DELETE FROM posts` | 触发器拒绝（`STATE_CONFLICT`），`object_key` 不丢；全部 `deleted` 后才允许 | 未验证（E-10） |
-| A31 | 防误删兜底（成员） | 数据库 owner/service_role | 成员仍有非 `deleted` 附件时 `DELETE FROM profiles` / 删 auth 用户 | 触发器拒绝；正常 account-delete 全部 `deleted` 后允许 | 未验证（E-10） |
+| A30 | 防误删兜底（帖子） | 数据库 owner/service_role | 帖子仍有 `status<>'deleted'` 附件时 `DELETE FROM posts` | 触发器拒绝（`STATE_CONFLICT`），`object_key` 不丢；全部 `deleted` 后才允许 | 通过（E-11） |
+| A31 | 防误删兜底（成员） | 数据库 owner/service_role | 成员仍有非 `deleted` 附件时 `DELETE FROM profiles` / 删 auth 用户 | 触发器拒绝；正常 account-delete 全部 `deleted` 后允许 | 通过（E-11） |
 | A32 | service_role 显式权限与审计 append-only | service_role | 六业务表 DML；`admin_actions` update/delete | 六表 DML 可用；审计 update/delete 被拒（仅 select/insert） | 通过（E-10） |
 | A33 | 对象键 owner 校验 | service_role | 插入 `object_key` 第二段≠owner_id 的附件 | CHECK 拒绝（`VALIDATION_FAILED` / 23514） | 通过（E-10） |
 | A34 | 停用账号完成上传/换头像 | disabled/deleting owner + service_role | 调 `commit_upload` | `FORBIDDEN`；`release_upload` 仍可清理 | 未实现（E-10） |
@@ -1510,12 +1510,12 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | B6 | 已发布内容编辑 | 经函数生效；非法字段/未知 details 键被拒 | 通过（E-10） |
 | B7 | 非法迁移（撤回隐藏内容） | `STATE_CONFLICT` | 通过（E-10） |
 | B8 | 评论发布即公开、本人删除、管理员隐藏/恢复 | 全部符合；无「审核中」状态出现 | 通过（E-10） |
-| B9 | 停用成员后其内容 | 内容转 `hidden`、匿名不可见；其草稿也不可见；公开评论因作者状态自动不可见 | 未验证（E-10） |
+| B9 | 停用成员后其内容 | 内容转 `hidden`、匿名不可见；其草稿也不可见；公开评论因作者状态自动不可见 | 通过（E-11） |
 | B10 | 昵称重复 | 唯一索引拒绝（映射为 `VALIDATION_FAILED`） | 通过（E-10） |
 | B11 | 删除含附件的草稿 | `post-delete` 先置 `deleting` → OSS 对象删除 → 配额回退 → 删行；重试不重复扣减；无级联丢对象键 | 未实现（E-10） |
 | B12 | 已发布编辑挂他人附件 | `post-update-published` 返回 `VALIDATION_FAILED`，内容不变 | 未实现（E-10） |
 | B13 | `rejected` 重新申请 | 状态回 `pending`，可再次审批 | 通过（E-10） |
-| B14 | `approved` 再次提交申请 | 状态保持 `approved`，绝不降回 `pending` | 未验证（E-10） |
+| B14 | `approved` 再次提交申请 | 状态保持 `approved`，绝不降回 `pending` | 通过（E-11） |
 | B15 | 删除含 `ready` + `failed` + `deleting` 混合附件的草稿 | 全部处理后为 `deleted`；对象均删除；仅 `quota_settled=true` 的行各扣一次 `used`，`failed` 行不扣；最后才删帖 | 未实现（E-10） |
 | B16 | 删除过程中 OSS 失败后重试 | 失败保留 `deleting`/`failed` 与对象键；重试成功后 `used` 仍只扣一次（`quota_settled` 置 false 后不再扣），帖子被删、无级联丢键 | 未实现（E-10） |
 
@@ -1555,7 +1555,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | H6 | 错误与响应不泄露对象键/签名/私密字段 | 人工检查响应体与日志 | 未验证（E-10） |
 | H7 | 管理端点重复操作 | 幂等 200；审计只应记一次或按实现记录（实施时定稿） | 通过（E-10） |
 | H8 | 限流 off-by-one 边界 | 第 `limit` 次允许，第 `limit+1` 次 `RATE_LIMITED`（首次计数从 1 开始） | 通过（E-10） |
-| H9 | 两并发请求同时到达限流窗口 | 计数恰好等于上限，不超发 | 未验证（E-10） |
+| H9 | 两并发请求同时到达限流窗口 | 计数恰好等于上限，不超发 | 通过（E-11） |
 | H10 | 清理任务鉴权 | 无 `x-cleanup-token` 且非管理员 → 401；正确令牌 → 执行并写 `cleanup_run` | 未实现（E-10） |
 | H11 | 匿名下载端点身份可选 | 无 JWT 可下公开附件（200）；带 pending JWT 读草稿附件 → `NOT_FOUND` | 未实现（E-10） |
 
@@ -1590,12 +1590,12 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 
 ### 18.7 2026-11-28 行为级核验（E-10）
 
-矩阵共 **99 项**（此前按 98 统计漏了 C13a/C13b 两行，本轮更正）：**通过 43 / 未验证 19 / 未实现 37**。逐项证据见 §20.1 E-10，明细如下：
+矩阵共 **99 项**（此前按 98 统计漏了 C13a/C13b 两行，本轮更正）：**通过 48 / 未验证 14 / 未实现 37**（E-11 收尾后）。逐项证据见 §20.1 E-10/E-11，明细如下：
 
 | 结论 | 覆盖项 | 说明 |
 | --- | --- | --- |
-| 通过（43） | A1–A12、A16–A20、A23、A26–A29、A32、A33、B1–B8、B10、B13、H1、H2、H7、H8、E7、F2–F5 | E-08 只读轮 + E-10 行为轮，全部在 dev 实测 |
-| 未验证（19） | A22、A30、A31、B9、B14、H3、H6、H9、E1–E5、E8–E10、F1、F6、F8 | A22 无「最后一名管理员」场景；A30/A31 无附件 fixture；B14 触发 `RATE_LIMITED`；H3 无法合法构造过期 JWT；H9 未做并发；E 类未开浏览器；F1 未部署 HTTPS |
+| 通过（48） | A1–A12、A16–A20、A23、A26–A33、B1–B10、B13、B14、H1、H2、H7、H8、H9、E7、F2–F5 | E-08 只读轮 + E-10 行为轮 + E-11 收尾轮，全部在 dev 实测 |
+| 未验证（14） | A22、H3、H6、E1–E5、E8–E10、F1、F6、F8 | A22 需动真实管理员，本轮明确不做；H3 无法合法构造过期 JWT；H6 缺真实下载样本；E 类未开浏览器；F1 未部署 HTTPS；F6 未做全量抓包；F8 未验人工重置 |
 | 未实现（37） | A13–A15、A21、A24、A25、A34、B11、B12、B15、B16、C1–C18、H4、H5、H10、H11、E6、F7、F9 | 上传/OSS 链路未落地，标「未实现」不标「待复测」 |
 
 > 视觉美观与交互手感由用户人工验收；上述表格只覆盖可判定行为，不代替审美判断。
@@ -1677,6 +1677,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | v1.2.2 | 2026-11-28 | 唯一社区集成子代理（本轮由 lead 指派执行代理实施） | 追加 §20.1 E-08 只读核验证据：① 6 组可跑脚本全部通过（前端静态 113/113、stub 探针 122/122、5 个 DOM 探针 5/5、Edge bundle 加载 7/7、Edge 静态与纯逻辑各 PASS）；② 第 18 节 98 项结论为 11 通过 / 8 部分 / 79 未验证，逐项依据与未验证主因（无测试账号凭据、无 DB 访问方式、上传/OSS 链路未实现）记入 E-08；③ 上传/OSS 相关用例统一按「未实现」记录，不写「待复测」；④ 顶部版本号与状态声明同步。**未改需求、验收标准与 D1–D10 决策本身，未改 SQL/Edge/产品代码，未执行写操作，未 push** | 本文档第 20.1 节与顶部状态声明；第 18 节用例状态沿用既有口径，不改验收标准 |
 | v1.2.3 | 2026-11-28 | 唯一社区集成子代理（本轮由 lead 指派执行代理实施） | 追加 §20.1 E-09 CLI/只读 DB 核验：① 定位 Supabase CLI v3.4.0（`%LOCALAPPDATA%\SupabaseCLI\supabase.exe`，不在 PATH）并确认已登录、唯一项目为 `dianchuang-community-dev`、仓库未 link；② `supabase db query --read-only --remote` 可用（会话用户 `supabase_read_only_user`），据此完成目录级核对：public 7 表全 RLS、13 条策略与 `tests/001` §3 期望逐条一致、每表条数一致、6 个 RPC 均 SECURITY DEFINER 且固定 `search_path`、EXECUTE 仅 service_role、敏感列授权均为 false；③ 更正 E-08 中「无 DB 访问方式」的表述，并记录 `tests/001/003/004`（DO 块被 `--read-only` 白名单拒绝）与 `tests/002`（含写语句）本轮未执行；④ 顶部版本号与状态声明同步。**未改需求、验收标准、D1–D10 与第 18 节状态；未 link、未写库、未 push** | 本文档第 20.1 节与顶部状态声明；无代码、迁移、云资源或制品变更 |
 | v1.2.4 | 2026-11-28 | 唯一社区集成子代理（本轮由 lead 指派执行代理实施） | 追加 §20.1 E-10 全授权行为级核验：① 4 个检查脚本全部在 dev 执行通过（001/003/004 目录断言、002 事务内限流断言）；② 临时建 7 个测试账号覆盖 pending/rejected/disabled/deleting/approved×2/admin，跑通 A5–A12、A16–A20、A23、A26–A29、A32、A33、B1–B8、B10、B13、H1、H2、H7、H8（共 43 项）；③ 新增 §18.7 汇总并更新第 18 节状态列（矩阵更正为 99 项：通过 43 / 未验证 19 / 未实现 37）；④ 记录清理与残留（测试用户与内容已删、admin_actions 增 4 条审计、`%TEMP%` 凭据删除）；⑤ `.gitignore` 增加 `supabase/.temp/`。**未改需求、验收标准、D1–D10、产品代码、迁移、函数与 RLS；未 push** | 本文档第 18/18.7/20.1 节与顶部状态声明；`.gitignore`；无产品代码/迁移/云资源变更 |
+| v1.2.5 | 2026-11-28 | 唯一社区集成子代理（本轮由 lead 指派执行代理实施） | 追加 §20.1 E-11 收尾轮：① B14 approved 再申请回 200 且状态未降级；② B9 `admin-review disable` 真实链路：内容转 hidden、匿名不可见，`enable` 可恢复；③ H9 并发限流不超发（一成功一 NULL、计数 1 行）；④ A30/A31 防误删触发器在 `BEGIN…ROLLBACK` 事务内拒绝删除；⑤ A22 按约束不做、H3 保持未验证；⑥ 矩阵 99 项更新为 **通过 48 / 未验证 14 / 未实现 37**，§18.7 同步。清理：测试账号与 `%TEMP%` 凭据删除、基线核对通过、`admin_actions` +2 审计保留。**未改需求、验收标准、D1–D10、产品代码、迁移、函数与 RLS；未 push** | 本文档第 18/18.7/20.1 节与顶部状态声明；无代码、迁移、云资源或制品变更 |
 
 ### 20.1 实施证据日志（2026-11-24）
 
@@ -1694,6 +1695,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | E-08 | 2026-11-28 由 lead 指派执行代理做只读核验：① 6 组可跑脚本全通过——`community/tests/static_checks.py` 113/113、`community/tests/browser_stub_probe.mjs` 122/122（`FAILED=[]`，consoleErrors 与 exceptions 均空）、5 个 DOM 探针 5/5 `ok:true`、`supabase/manual/edge/node_load_check.mjs` 7/7 bundle、`supabase/functions/tests/static_checks.py` 与 `run_pure_cases.ts` 各 PASS，全部 exit 0；② 匿名真实只读——`posts?status=eq.draft` 与 `status=eq.hidden` 均 200 且返回空数组、`profile_private`/`admin_actions`/`rate_counters` 与匿名 `profiles?select=*` 均 401、7 个 Edge 函数无 JWT 全部 401、`community/index.html` 在 1440/360 无横向溢出、`file://` 走 HTTPS 闸门、consoleErrors 与 exceptions 为空；③ 第 18 节 98 项矩阵结论为 11 通过 / 8 部分 / 79 未验证 | 6 组脚本真实执行、exit 0；**未验证主因**：无 pending/rejected/disabled/deleting/approved/admin 测试账号凭据（且不得自行注册），本机无 psql/CLI/DB 密码无法复跑 `supabase/tests/001–004`，上传/OSS 链路（upload-init、upload-complete、attachment-download-url、post-delete、account-delete、cleanup 与 `0015_cleanup_cron.sql`）未实现，故 C1–C18 等按「未实现」记录、不按「待复测」处理；环境仅 `dianchuang-community-dev`（仓库内仅 1 个 Supabase 主机），零写操作，工作区与提交 `ddefe11` 一致；未输出任何 key/token/账号值 |
 | E-09 | 2026-11-28 CLI 定位与只读 DB 核验（更正 E-08 的「无 DB 访问方式」表述）：① CLI 不在 PATH，实际位于 `%LOCALAPPDATA%\SupabaseCLI\supabase.exe`，`supabase --version` = `3.4.0`；② `supabase projects list` 可用（已登录，无需环境变量），唯一项目为 `dianchuang-community-dev`（ref `dlveuxllnuydzlpmzcqn`，Southeast Asia (Singapore)，2026-11-24 创建）；仓库未 link（`supabase\.temp` 仅含 `cli-latest`，无 `supabase/config.toml`、无 `.supabase/`）；③ `supabase db query --read-only --remote=<ref>` 可用，会话用户 `supabase_read_only_user`、PostgreSQL 17.12；④ `tests/001`、`tests/003`、`tests/004` 均为 DO 块脚本，CLI `--read-only` 只允许 SELECT/WITH/VALUES/TABLE/SHOW/EXPLAIN，**明确拒绝 DO**，故三者未执行；`tests/002` 含 1 处 INSERT、1 处 DELETE、4 处 SET ROLE，按本轮约束不执行；⑤ 补充只读目录核对：public 7 表全部启用 RLS，13 条策略的名称与命令同 `tests/001` §3 的期望集合逐条一致，每表条数 3/1/4/2/3/0/0 与期望一致，public 函数 30 个、索引 25 个、非内部触发器 7 个；6 个 RPC（`account_apply`/`admin_review`/`post_mutation`/`post_update_published`/`comment_create`/`admin_moderate`）均 SECURITY DEFINER 且 `search_path=public, pg_temp`，EXECUTE 矩阵 anon=false、authenticated=false、service_role=true；`profiles.quota_bytes_used`（anon/authenticated）、`attachments.object_key`（anon）、`posts.status` 与 `profiles.status` 的 authenticated UPDATE 列权限均为 false | 只读会话下取得的目录级一致，**属结构核对，不替代第 18 节行为验收**（A/B/C/H 仍需真实账号与写路径）；`supabase_migrations.schema_migrations` 不存在，与「安装走 manual SQL、非 CLI migration 记录」一致；CLI 对托管目标统一显示 `production` 标签，是该命令的默认标注，实际目标是 dev 项目；未执行任何写操作、未 link、未 push，未输出任何 token/密码/密钥 |
 | E-10 | 2026-11-28 全授权行为级核验（仅 dev `dlveuxllnuydzlpmzcqn`）：① 阶段 A：`tests/001`/`003`/`004` 以 `db query --remote` 执行 → exit 0、无异常输出；`002` 确认 `begin;`…`rollback;` 且无 COMMIT 后执行 → exit 0，随后只读核对 posts=4、comments=1 与执行前一致。② 阶段 B：经 `projects api-keys` 取到 service_role（值仅入 `%TEMP%`、用后删除，未出现在任何输出/文件）。③ 阶段 C：Auth Admin API 建 7 个 `dc-test-<state>@example.com` 账号（`email_confirm=true`，随机密码仅存 `%TEMP%`），按 0002/0003 约束写 profiles（昵称「测试-勿用-*」、approved 带 `approved_at`）与 profile_private；admin 账号按 manual/002 同款方式置 `app_metadata.role=admin`（未执行 manual/002 脚本本身）。④ 阶段 D：43 项通过（§18.7），关键证据——A5/A6 未获批状态读公开列表 200 且 0 行；A11 伪造 author_id 403/42501；A9/A10 列权限 403/42501；A16 admin-read 200、字段仅 `created_at,nickname,status,user_id`、`cache-control: no-store`；A17 伪 `is_admin` 403 FORBIDDEN；A20 停用账号建草稿 403、评论被拒；A28 对 approved 执行 reject → 409 `STATE_CONFLICT`；A29 作者置 disabled 后匿名返回 `[]`、恢复后可见；B1–B8、B10、B13 发布/撤回/再发布/隐藏/恢复/精选/编辑/评论/昵称唯一/再申请全链路符合预期；A32 service_role 六表 DML 可用、`admin_actions` update/delete 均 `insufficient_privilege`；A33 跨 owner 前缀 `object_key` 被 CHECK 拒绝。⑤ 未验证：B14 触发 `RATE_LIMITED` 429、A22 无「最后一名管理员」场景、A30/A31 无附件 fixture、H3 无法合法构造过期 JWT、H9 未做并发、E 类浏览器项未开浏览器。⑥ 清理：删除 7 个测试 Auth 用户（级联清空其 profiles/posts/comments/private），残留核对 profiles=15、posts=4、comments=1、profile_private=15、attachments=0、测试用户=0；`admin_actions` 20→24（4 条审批审计，append-only 不可删，如实保留）；`%TEMP%` 凭据与 runner 已删；`supabase/.temp` 已清 | 真实 HTTP/DB 调用；**未改任何产品代码/迁移/函数/RLS**；CLI 对托管目标显示的 `· production` 是命令默认标注，实际目标始终为 dev 项目；未对其他项目执行、未 `supabase link`、未 push；密钥/JWT/密码零输出 |
+| E-11 | 2026-11-28 收尾轮（dev `dlveuxllnuydzlpmzcqn`，仅新建 `dc-test-*` 数据，真实数据全程只读）：① B14 approved 再申请：以与库内 `profile_private` 一致的 real_name/student_id 调用 → HTTP 200 `{status:"approved"}`，状态未降级；首次 400 `VALIDATION_FAILED` 系夹具 student_id 与库内不一致触发「真名/学号不可篡改」保护（`0013_account_workflows.sql` approved 分支），非产品缺陷；② B9：测试 admin 对测试 approved 账号执行 `admin-review disable` → 200，profile=disabled、其已发布内容 status=hidden、匿名列表与评论均 0 行；`enable` 恢复 → 200；③ H9：两个并发 CLI 会话对同一 key、`p_limit=1` 调用 `consume_rate_limit` → 一个返回 1、另一个 `NULL`，`rate_counters` 仅 1 行且 `count=1`（不超发），测试 key 已删；④ A30：`BEGIN` 事务内造 post + `ready` 附件后 `delete from posts` 被防误删触发器拒绝；A31：同事务造 `avatar` 附件后 `delete from profiles` 同样被拒（RAISE 后整体回滚，跑后核对 `attachments=0`）；⑤ A22 按本轮约束不做（需动真实管理员，保持未验证）；H3 仍无法合法构造过期 JWT | 清理：3 个测试账号全部删除；基线核对 profiles=15、posts=4、comments=1、profile_private=15、attachments=0、`dc-test-*` 用户=0、H9 计数行=0；`admin_actions` 24→26（+2 条 disable/enable 审计，append-only 保留）；`%TEMP%` 凭据/runner 与 `supabase/.temp` 已删；未改产品代码/迁移/函数/RLS，未 push |
 
 - 上述 E-01/E-02/E-03 为 2026-11-24 的真实执行事实，E-04/E-05/E-06/E-07 为 2026-11-25 的事实/人工反馈；第 18 节其余用例（含真实发布/评论/审批 HTTP）仍为“未执行”。
 - 001 成功说明安装器/目录检查路径可用，不等于完整 RLS、上传、签名下载、权限矩阵或并发验收通过。
