@@ -2,12 +2,12 @@
 
 > **状态：方案已确认；安装器/001、002、0013/003（manual/003）、0014/004（manual/004）均已在 `dianchuang-community-dev` 真实执行成功（E-01/E-03/E-04/E-07）；7 个 Edge 函数已部署且 `verify_jwt=true`；A/B/C 真实注册/审批已由用户完成（E-05）；完整 RLS/上传/权限矩阵与并发仍未验证。**
 >
-> 本文档只整理已经拍板的方案，作为后续实施的单一依据，**不代表任何功能已部署或在线上可用**。0013/003、0014/004 SQL 已执行（E-04/E-07），7 个 Edge 已部署；A/B/C 审批由用户完成，完整业务未验收。v1.2.1 起公开列表查询形状含 `comments(id)` 嵌入（P3 列表评论数，见 12.3）：**匿名真实只读已验 200**，登录态未验收。
+> 本文档只整理已经拍板的方案，作为后续实施的单一依据，**不代表任何功能已部署或在线上可用**。0013/003、0014/004 SQL 已执行（E-04/E-07），7 个 Edge 已部署；A/B/C 审批由用户完成，完整业务未验收。v1.2.1 起公开列表查询形状含 `comments(id)` 嵌入（P3 列表评论数，见 12.3）：**匿名真实只读已验 200**，登录态未验收。v1.2.2 起记录 2026-11-28 的只读核验轮（E-08）：第 18 节 98 项中 **11 通过 / 8 部分 / 79 未验证**；未验证主因是无测试账号凭据、无 DB 访问方式，以及上传/OSS 链路（upload-init、upload-complete、attachment-download-url、post-delete、account-delete、cleanup 与 `0015_cleanup_cron.sql`）尚未实现——相关项按「未实现」记录，不按「待复测」处理。该轮零写操作。
 
 | 项目 | 内容 |
 | --- | --- |
 | 文档路径 | `docs/contracts/member-community.md` |
-| 版本 | v1.2.1（2026-11-27：P3 列表评论数定稿——公开列表查询形状改为嵌入 `comments(id)` + `comments.status=eq.published`，评论数由嵌入数组长度得出；v1.2.0：无 OSS 内容发布纵向切片；0014 四事务 RPC；post-mutation / post-update-published / comment-create / admin-moderate） |
+| 版本 | v1.2.2（2026-11-28：追加 20.1 E-08 只读核验证据——6 组可跑脚本全通过，第 18 节 98 项中 11 通过/8 部分/79 未验证，上传/OSS 相关项按「未实现」记录；v1.2.1：P3 列表评论数定稿——公开列表查询形状改为嵌入 `comments(id)` + `comments.status=eq.published`，评论数由嵌入数组长度得出；v1.2.0：无 OSS 内容发布纵向切片；0014 四事务 RPC；post-mutation / post-update-published / comment-create / admin-moderate） |
 | 文档 owner | `community-contract`（本轮）；后续移交主会话指定的唯一社区集成子代理，见第 6 节 |
 | 适用范围 | 成员社区（`community/`）：账号审批、四种内容、评论、附件、管理后台能力 |
 | 不适用范围 | 正式静态首页的四个文件与 `data/links.js`，本轮及社区实施阶段均不改动 |
@@ -1664,10 +1664,11 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | v1.1.6 | 2026-11-25 | 唯一社区集成子代理 | P3 前端性能与安全边界：① 管理页在 app_metadata 管理员前置后并行 profile+admin-read list；非 admin 不发管理请求，profile/后端失败仍 guard；② application_detail 按 user_id 当前页/会话内存缓存，审批/刷新/退出/换用户/离开路由清空；③ 手动刷新保留旧列表并局部提示，失败不清空；④ 状态页首次登录并行 profile/private，pending/rejected 失败禁止提交，approved 忽略 private 结果；⑤ community 资源 ?v=4，根 v=27 不动 | 仅社区前端/测试/README/契约；未改 Edge、RPC、数据库、OSS，未提交 |
 | v1.2.0 | 2026-11-25 | 唯一社区集成子代理 | 无 OSS 内容工作流：① 新增 0014_content_workflows.sql：post_mutation（publish/withdraw）、post_update_published（附件关联变化 STATE_CONFLICT）、comment_create、admin_moderate（hide/restore/feature/unfeature；post/comment）；② 四 RPC 均 security definer、固定 search_path、service_role only、事务锁与 admin_actions 同事务；③ 新增 tests/004 与 manual/004 单事务安装；④ 四 Edge 函数与单文件 bundle；⑤ cleanup 顺延 0015，不实现 post-delete/附件/OSS；⑥ E-07 记录后续真实 SQL 安装、目录检查、部署与 CORS；未调用真实发布/评论/审批业务 | 真实 SQL/目录/部署/CORS 证据见 E-07；未调用业务；未提交 |
 | v1.2.1 | 2026-11-27 | 唯一社区集成子代理（本轮由 lead 指派执行代理实施） | P3 列表评论数定稿（仅契约同步）：① 12.3「公开列表」查询形状改为嵌入 `comments(id)` + 固定 `comments.status=eq.published`（显式列补 `details`/`is_featured`/`author_id`，与已实现一致）；② 12.3 新增「列表评论数」规范：计数=嵌入数组长度、`comment_count` 归一化、只计 published、不得启用 `db-aggregates`/放宽授权/建聚合表或触发器/新增 SQL 或 Edge，并写明响应体随可见评论行线性增长的扩展性限制；③ 版本号与顶部状态声明同步，注明匿名真实只读已验 200、登录态未验收；④ 未改任何 SQL/Edge/权限/产品代码，未提交、未 push | 仅本文档；第 12.3 节受影响；无代码、迁移、云资源或制品变更 |
+| v1.2.2 | 2026-11-28 | 唯一社区集成子代理（本轮由 lead 指派执行代理实施） | 追加 §20.1 E-08 只读核验证据：① 6 组可跑脚本全部通过（前端静态 113/113、stub 探针 122/122、5 个 DOM 探针 5/5、Edge bundle 加载 7/7、Edge 静态与纯逻辑各 PASS）；② 第 18 节 98 项结论为 11 通过 / 8 部分 / 79 未验证，逐项依据与未验证主因（无测试账号凭据、无 DB 访问方式、上传/OSS 链路未实现）记入 E-08；③ 上传/OSS 相关用例统一按「未实现」记录，不写「待复测」；④ 顶部版本号与状态声明同步。**未改需求、验收标准与 D1–D10 决策本身，未改 SQL/Edge/产品代码，未执行写操作，未 push** | 本文档第 20.1 节与顶部状态声明；第 18 节用例状态沿用既有口径，不改验收标准 |
 
 ### 20.1 实施证据日志（2026-11-24）
 
-仅记录以下四项在真实 dev 项目 `dianchuang-community-dev` 的 Supabase SQL Editor 执行结果；**不把完整 RLS、附件上传/下载、管理员权限矩阵或并发行为标为通过**。
+仅记录以下各条在真实 dev 项目 `dianchuang-community-dev` 的执行或只读核验结果；**不把完整 RLS、附件上传/下载、管理员权限矩阵或并发行为标为通过**。
 
 | # | 实际执行 | 结果 |
 | --- | --- | --- |
@@ -1678,11 +1679,13 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | E-05 | 2026-11-25 用户确认完成 A 批准、B 拒绝、C 批准；本次只读公开 profiles 查询见 A/C status=approved；B 未出现在公开 profiles（rejected 不在公开表），**仅来自用户确认，未独立证明**；v3 的 Alt+Tab 状态保持经用户人工验收通过 | A/C 有公开 profile 证据；B 仅用户确认；未读取任何测试邮箱/密码/私密字段；普通首次云端加载耗时**未宣称解决** |
 | E-06 | 2026-11-25 用户人工反馈：P3 后首次加载体验有所改善，但仍约一秒多，**未精确计时**；仍受单次跨境 RTT 影响。注册/管理员审批切片用户当前接受；C 已批准、D 保持 pending 无需处理 | 人工体感口径，非仪器计时；**不宣称低于 1 秒或精确提速比例**；不含测试邮箱/密码/私密字段 |
 | E-07 | 2026-11-25 使用官方 CLI v3.4.0 db query --remote 对唯一 dev 执行 manual/004_content_workflows.sql（单事务）成功；只读 SELECT 核对 4 个 0014 函数存在、SECURITY DEFINER、固定 search_path、仅 service_role EXECUTE；`tests/004` DO 检查通过；部署 post-mutation/post-update-published/comment-create/admin-moderate 后 7 函数 ACTIVE/verify_jwt=true；CORS 允许 Pages/127/localhost:8123、其他 403 | 真实 SQL 安装/目录/部署/CORS 证据；**未调用真实发布/评论/审批业务**；未输出任何 PAT/DB 密码/service_role/Authorization；不含测试邮箱/密码/私密字段 |
+| E-08 | 2026-11-28 由 lead 指派执行代理做只读核验：① 6 组可跑脚本全通过——`community/tests/static_checks.py` 113/113、`community/tests/browser_stub_probe.mjs` 122/122（`FAILED=[]`，consoleErrors 与 exceptions 均空）、5 个 DOM 探针 5/5 `ok:true`、`supabase/manual/edge/node_load_check.mjs` 7/7 bundle、`supabase/functions/tests/static_checks.py` 与 `run_pure_cases.ts` 各 PASS，全部 exit 0；② 匿名真实只读——`posts?status=eq.draft` 与 `status=eq.hidden` 均 200 且返回空数组、`profile_private`/`admin_actions`/`rate_counters` 与匿名 `profiles?select=*` 均 401、7 个 Edge 函数无 JWT 全部 401、`community/index.html` 在 1440/360 无横向溢出、`file://` 走 HTTPS 闸门、consoleErrors 与 exceptions 为空；③ 第 18 节 98 项矩阵结论为 11 通过 / 8 部分 / 79 未验证 | 6 组脚本真实执行、exit 0；**未验证主因**：无 pending/rejected/disabled/deleting/approved/admin 测试账号凭据（且不得自行注册），本机无 psql/CLI/DB 密码无法复跑 `supabase/tests/001–004`，上传/OSS 链路（upload-init、upload-complete、attachment-download-url、post-delete、account-delete、cleanup 与 `0015_cleanup_cron.sql`）未实现，故 C1–C18 等按「未实现」记录、不按「待复测」处理；环境仅 `dianchuang-community-dev`（仓库内仅 1 个 Supabase 主机），零写操作，工作区与提交 `ddefe11` 一致；未输出任何 key/token/账号值 |
 
 - 上述 E-01/E-02/E-03 为 2026-11-24 的真实执行事实，E-04/E-05/E-06/E-07 为 2026-11-25 的事实/人工反馈；第 18 节其余用例（含真实发布/评论/审批 HTTP）仍为“未执行”。
 - 001 成功说明安装器/目录检查路径可用，不等于完整 RLS、上传、签名下载、权限矩阵或并发验收通过。
 - 002 成功仅覆盖其脚本内的 anon/authenticated 权限拒绝、`get_my_quota` 空结果、限流 off-by-one/行数/窗口断言；不覆盖真实 approved/disabled 用户 fixture。
 - E-03 仅覆盖首管理员一次性初始化；admin-review、完整权限矩阵与其他第 18 节用例仍未验证。
 - E-04 仅证明 0013 SQL 安装与 003 目录断言通过；E-05 覆盖用户完成的 A/B/C 审批与 v3 Alt+Tab 人工验收。E-06 仅为用户人工体验反馈（改善、仍约一秒多、未精确计时、受单次跨境 RTT 影响），不证明低于 1 秒或精确提速比例；不得把 A/C 的公开 profile 证据外推为 B 的独立证明。
+- E-08 为 2026-11-28 的只读核验轮：只运行既有脚本与匿名只读请求，未做任何写入、未注册账号、未触碰生产；其中 11 通过 / 8 部分 / 79 未验证的逐项口径见第 18 节，不把「脚本通过」外推为 RLS、写路径或并发验收通过。
 
 **后续变更规则**：只有唯一社区集成子代理（或经 lead 明确指派的代理）可以修改本文档；每次修改必须新增一行变更记录，并在改动处标注所影响的章节编号。
