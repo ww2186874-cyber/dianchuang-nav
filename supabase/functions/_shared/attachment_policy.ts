@@ -47,6 +47,26 @@ export function extensionForMime(mimeType: UploadMimeType): string {
   return MIME_EXTENSIONS[mimeType];
 }
 
+/** 文件名的最后一段后缀（小写、不含点）；无后缀返回 null。 */
+export function extensionForFileName(fileName: string): string | null {
+  const dot = fileName.lastIndexOf(".");
+  if (dot < 0 || dot === fileName.length - 1) return null;
+  return fileName.slice(dot + 1).toLowerCase();
+}
+
+/** JPEG 允许 jpg/jpeg；其余 MIME 只接受 object_key 使用的唯一扩展名。 */
+export function fileNameMatchesMime(
+  fileName: string,
+  mimeType: UploadMimeType,
+): boolean {
+  const extension = extensionForFileName(fileName);
+  if (!extension) return false;
+  if (mimeType === "image/jpeg") {
+    return extension === "jpg" || extension === "jpeg";
+  }
+  return extension === MIME_EXTENSIONS[mimeType];
+}
+
 export function isUuidText(value: unknown): value is string {
   return typeof value === "string" && UUID_PATTERN.test(value);
 }
@@ -88,6 +108,9 @@ export function validateUploadInitInput(
     throw new AppError("FILE_TYPE_UNSUPPORTED");
   }
   const mimeType = body.mime_type;
+  if (!fileNameMatchesMime(fileName, mimeType)) {
+    throw new AppError("VALIDATION_FAILED");
+  }
 
   const sizeBytes = body.size_bytes;
   if (

@@ -502,6 +502,44 @@ export function runStage3UploadValidationCases(): void {
     "FILE_TYPE_UNSUPPORTED",
   );
   assertCode(
+    () => validateUploadInitInput({ ...base, file_name: "资料.pdf" }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () =>
+      validateUploadInitInput({
+        ...base,
+        file_name: ".pdf",
+        mime_type: "image/png",
+      }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () =>
+      validateUploadInitInput({
+        ...base,
+        file_name: "无后缀",
+        mime_type: "application/zip",
+      }),
+    "VALIDATION_FAILED",
+  );
+  assert(
+    validateUploadInitInput({
+      ...base,
+      file_name: "资料.PDF",
+      mime_type: "application/pdf",
+    }).mimeType === "application/pdf",
+    "case-insensitive PDF suffix",
+  );
+  assert(
+    validateUploadInitInput({
+      ...base,
+      file_name: "照片.JPEG",
+      mime_type: "image/jpeg",
+    }).mimeType === "image/jpeg",
+    "JPEG alias suffix",
+  );
+  assertCode(
     () => validateUploadInitInput({ ...base, file_name: "x".repeat(201) }),
     "VALIDATION_FAILED",
   );
