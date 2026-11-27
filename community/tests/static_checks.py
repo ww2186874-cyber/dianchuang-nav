@@ -109,9 +109,14 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=10（根正式 v=27 不动）",
-          html.count("?v=10") >= 6 and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=10")
+    check("B13 community 静态资源 ?v=11（根正式 v=27 不动）",
+          html.count("?v=11") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=11")
+    img_m = re.search(r"img-src\s+([^;]+)", csp_val)
+    img_src = img_m.group(1).split() if img_m else []
+    check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
+          "blob:" in img_src and "https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com" in img_src,
+          "img-src 未放行 OSS 桶或 blob:")
 
     # C. JS 安全
     for rel in ["assets/api.js", "assets/app.js"]:
@@ -132,7 +137,7 @@ def main():
 
     # api.js 显式列
     api = read("assets/api.js") if exists("assets/api.js") else ""
-    check("C7 api.js profiles 显式列", 'select("id,status,nickname,created_at")' in api)
+    check("C7 api.js profiles 显式列（含 avatar_attachment_id）", 'select("id,status,nickname,avatar_attachment_id,created_at")' in api)
     check("C8 api.js profile_private 显式列", 'select("user_id,real_name,student_id,apply_note,contact")' in api)
     check("C9 api.js 使用 functions.invoke", "functions.invoke" in api)
     check("C10 api.js detectSessionInUrl=false", "detectSessionInUrl: false" in api)
@@ -198,8 +203,10 @@ def main():
         "postUpdatePublished", "commentCreate", "adminModerate"]))
     check("K2 jsonb 标签包含用 JSON 字面量（非 Postgres 数组字面量）",
           'contains("details->tags", JSON.stringify(' in api)
-    check("K3 公开读显式列 + author FK 嵌入、不嵌 attachments（避双向 FK/N+1）",
-          "author:profiles(" in api and "attachments!" not in api and "select(\"*\")" not in api)
+    api_code = strip_js_comments(api)
+    check("K3 公开读显式列 + 详情嵌入附件元数据（不含 object_key；列表不嵌避 N+1）",
+          "author:profiles(" in api_code and "attachments(" in api_code and "MY_POST_DETAIL_COLS" in api_code
+          and "object_key" not in api_code and "select(\"*\")" not in api_code)
     check("K4 app.js 新版公开/成员路由齐全", all(r in app_js for r in [
         '"/explore"', '"/wiki"', '"/k"', '"/p"', '"/u"', '"/me/new"', '"/me/edit"', '"/me/profile"']))
     check("K5 评论拒绝 < > 且 1–2000", 'indexOf("<")' in app_js and "2000" in app_js)
@@ -209,11 +216,34 @@ def main():
     check("K8 撤回本地取消精选", "is_featured = false" in app_js)
     check("K9 管理 moderate reason 必填", "openModerateDialog" in app_js and "必须填写原因" in app_js)
     check("K10 精选与根 data/links.js 隔离说明", "data/links.js" in app_js)
-    check("K11 附件后续开放说明（无假上传按钮）", "OSS 阶段开放" in app_js and 'type="file"' not in app_js)
+    check("K11 附件上传 UI 真实接线（file input + upload 端点，无假上传）",
+          'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
+          and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=10", idx.count("?v=10") >= 6 and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=11", idx.count("?v=11") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K13 公开列表显式列含 details（真实文字/代码封面；契约 §12.3 登记项）",
           'POST_LIST_COLS = "id,type,title,summary,details,published_at,is_featured,author_id,author:profiles' in api)
+
+    # K14–K18：阶段 3 附件/头像前端接线
+    oss_block = api[api.find("function uploadToOss"):api.find("window.CommunityApi")]
+    check("K14 api.js 上传/下载/配额封装齐全",
+          all(f in api for f in ["function uploadInit", "function uploadComplete", "function uploadCancel",
+                                 "function downloadUrl", "function uploadToOss", "function getMyQuota"])
+          and all(f in api for f in ["uploadInit:", "uploadComplete:", "uploadCancel:", "downloadUrl:",
+                                     "uploadToOss:", "getMyQuota:"]))
+    check("K15 OSS 直传仅 multipart 简单请求，不设自定义头",
+          bool(oss_block) and "FormData" in oss_block and "setRequestHeader" not in oss_block
+          and "x-oss" not in oss_block.lower() and "X-Request-Id" not in oss_block)
+    check("K16 上传进度走 XHR，Content-Type 作为表单字段",
+          "XMLHttpRequest" in api and 'xhr.upload.addEventListener("progress"' in api
+          and 'fd.append("Content-Type"' in api)
+    check("K17 附件组件含进度/取消/重试/上传中禁保存/已发布只读",
+          all(s in app_js for s in ["attach-progress", "uploadCancel", "retryItem",
+                                    "附件仍在上传", "attachmentReadonlyList", "readonly: !isDraft",
+                                    "attachmentIds: attachments.readyIds()"]))
+    check("K18 头像与配额：真实头像列 + 静默回退 + 已用空间",
+          "avatar_attachment_id" in app_js and "resolveAvatarUrl" in app_js and "avatarEditor" in app_js
+          and "quotaLineNode" in app_js and "getMyQuota" in api)
 
     # L. 公开成员主页（契约 prototype-integration P1；08 最终视觉）
     user_start = app_js.find("视图：成员公开主页")
@@ -307,8 +337,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=10 且根正式页 v=27 不在 community 内出现",
-          html.count("?v=10") >= 6 and "?v=27" not in html)
+    check("P10 资源版本 ?v=11 且根正式页 v=27 不在 community 内出现",
+          html.count("?v=11") >= 6 and "?v=10" not in html and "?v=27" not in html)
     # P11–P13：独立视觉评审三项几何修复的结构回归（浏览器数值见 browser_stub_probe）
     me_branch = ""
     if "async function renderMe()" in app_js:
@@ -353,10 +383,10 @@ def main():
           "service_role" not in cfg_key)
     check("D5 config.example.js 仍为占位符",
           "YOUR-PROJECT-REF" in cfg_example and "YOUR-PUBLISHABLE-KEY" in cfg_example)
-    check("D6 CSP connect-src 仅 self + 公开项目",
-          bool(re.search(r"connect-src\s+([^;]+)", csp_val)) and
-          re.search(r"connect-src\s+([^;]+)", csp_val).group(1).split() == ["'self'", cfg_url],
-          "connect-src 未精确收紧到公开项目 URL")
+    conn_m = re.search(r"connect-src\s+([^;]+)", csp_val)
+    check("D6 CSP connect-src 为 self + 公开项目 + OSS 桶（精确列表）",
+          bool(conn_m) and set(conn_m.group(1).split()) == {"'self'", cfg_url, "https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com"},
+          "connect-src 不是 self+公开项目+OSS 桶的精确列表")
 
     # E. CSS
     css = read("assets/community.css") if exists("assets/community.css") else ""

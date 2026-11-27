@@ -8,18 +8,19 @@
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#faf7f1">
   <!--
-    CSP 基线（契约 §4.6）。说明：
+    CSP 基线（契约 §4.6、§14.2）。说明：
     * 不含 frame-ancestors：meta 中该指令被规范忽略，GitHub Pages 也无法自定义响应头，
       故不承诺点击劫持防护（残余风险见契约 §19.1 L15）。
-    * connect-src 已收紧为唯一社区 Supabase 项目：https://dlveuxllnuydzlpmzcqn.supabase.co。
-    * 本切片无 OSS 上传/下载，故未加 OSS 桶源；启用附件功能时再按实际桶域名补 img/connect/form-action。
+    * connect-src / img-src 放行唯一社区 Supabase 项目与私有 OSS 桶（上传直传 + 头像/预览）；
+      img-src 另放行 blob:（选文件后的本地预览）。
+    * 上传是 XHR 简单请求（不设自定义头），故 form-action 仍只需 'self'。
     * 不使用 inline script / inline style；样式一律走 class 与外部 CSS。
   -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://dlveuxllnuydzlpmzcqn.supabase.co; form-action 'self'; base-uri 'none'; object-src 'none'">
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com; font-src 'self'; connect-src 'self' https://dlveuxllnuydzlpmzcqn.supabase.co https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com; form-action 'self'; base-uri 'none'; object-src 'none'">
   <link rel="icon" href="../assets/favicon.ico" sizes="32x32">
   <link rel="icon" type="image/png" href="../assets/favicon.png" sizes="48x48">
-  <link rel="stylesheet" href="assets/community.css?v=10">
+  <link rel="stylesheet" href="assets/community.css?v=11">
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要内容</a>
@@ -186,10 +187,10 @@
     </section>
   </template>
 
-  <script src="vendor/supabase-js-2.119.2.min.js?v=10"></script>
-  <script src="config.js?v=10"></script>
-  <script src="../data/links.js?v=10"></script>
-  <script src="assets/api.js?v=10"></script>
-  <script src="assets/app.js?v=10"></script>
+  <script src="vendor/supabase-js-2.119.2.min.js?v=11"></script>
+  <script src="config.js?v=11"></script>
+  <script src="../data/links.js?v=11"></script>
+  <script src="assets/api.js?v=11"></script>
+  <script src="assets/app.js?v=11"></script>
 </body>
 </html>

@@ -64,11 +64,12 @@ const STUB = `(function(){
   profiles[UAU]={id:UAU,nickname:'硬件学长',avatar_attachment_id:null,bio:'爱画板子',direction:'电源 / PCB',homepage_url:'https://example.com',status:'approved',created_at:'2026-01-01T00:00:00Z'};
   profiles[UM]={id:UM,nickname:nick,avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'approved',created_at:'2026-01-01T00:00:00Z'};
   profiles[UA]={id:UA,nickname:'管理员',avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'approved',created_at:'2026-01-01T00:00:00Z'};
+  profiles[UAU].avatar_attachment_id='eeeeeeee-eeee-eeee-eeee-eeeeeeeeaaaa';
   var UL='44444444-4444-4444-4444-444444444444';
   profiles[UL]={id:UL,nickname:'超长昵称LONGNICKNAME0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ',avatar_attachment_id:null,
     bio:'这是一段用于验证换行与溢出的超长简介：'.repeat(6)+'LONGBIO0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
     direction:'嵌入式硬件 / 电源完整性与信号完整性联合方向测试',homepage_url:'https://example.com/very/long/path?with=query&and=more',status:'approved',created_at:'2026-01-01T00:00:00Z'};
-  function author(id){var p=profiles[id];return p?{id:p.id,nickname:p.nickname,avatar_attachment_id:null}:null;}
+  function author(id){var p=profiles[id];return p?{id:p.id,nickname:p.nickname,avatar_attachment_id:p.avatar_attachment_id||null}:null;}
   function P(id,type,title,status,feat,details,aid){return {id:id,type:type,title:title,summary:title+'摘要',details:details,status:status,is_featured:!!feat,author_id:aid,author:author(aid),published_at:status==='published'?'2026-02-01T00:00:00Z':null,created_at:'2026-01-01T00:00:00Z',updated_at:'2026-02-01T00:00:00Z'};}
   var posts=[
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001','board','STM32 最小系统板','published',true,{function_desc:'最小系统板',main_chip:'STM32F103C8T6',board_size:'50x30',design_notes:'note',repo_url:'https://github.com/x/y',tags:['电源','STM32']},UAU),
@@ -84,12 +85,32 @@ const STUB = `(function(){
     {id:'cccccccc-cccc-cccc-cccc-cccccccc0002',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UM,author:author(UM),body:'学习到了',status:'published',created_at:'2026-02-03T00:00:00Z'},
     {id:'cccccccc-cccc-cccc-cccc-cccccccc0003',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UAU,author:author(UAU),body:'隐藏评论',status:'hidden',created_at:'2026-02-04T00:00:00Z'}
   ];
+  var attachments=[
+    {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0001',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',owner_id:UAU,kind:'post_file',file_name:'原理图.pdf',mime_type:'application/pdf',size_bytes:2048,status:'ready',created_at:'2026-02-01T00:00:00Z'}
+  ];
+  window.__stubUploads=[]; window.__stubFunctions=[]; window.__stubOss=[]; window.__stubOpens=[];
+  function findUpload(id){for(var i=0;i<window.__stubUploads.length;i++)if(window.__stubUploads[i].id===id)return window.__stubUploads[i];return null;}
   var hiddenComment=comments[2];
   window.__stubComments=comments;
   var seq=100; function nid(){seq++;return 'dddddddd-dddd-dddd-dddd-dddddddd'+String(seq).padStart(4,'0');}
   function iso(){return new Date().toISOString();}
   function findPost(id){for(var i=0;i<posts.length;i++)if(posts[i].id===id)return posts[i];return null;}
   function handleFunction(name,b){
+    window.__stubFunctions.push(name);
+    if(name==='upload-init'){
+      var aid='eeeeeeee-eeee-eeee-eeee-eeeeeeee'+String(1000+window.__stubUploads.length).slice(-4);
+      var kind=b.kind==='avatar'?'avatar':'post_file';
+      var key='u/stub/'+aid+(kind==='avatar'?'.png':'.pdf');
+      window.__stubUploads.push({id:aid,kind:kind,post_id:b.post_id||null,status:'uploading',file_name:b.file_name,size_bytes:b.size_bytes,mime_type:b.mime_type});
+      return {ok:true,data:{attachment_id:aid,object_key:key,upload:{host:'https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com/',policy:'stub-policy',OSSAccessKeyId:'stub-key',signature:'stub-sign',key:key,success_action_status:'201'},expires_at:new Date(Date.now()+300000).toISOString()},request_id:'r'};
+    }
+    if(name==='upload-complete'){var ua=findUpload(b.attachment_id);if(ua)ua.status='ready';
+      return {ok:true,data:{status:'ready',size_bytes:ua?ua.size_bytes:1,mime_type:ua?ua.mime_type:'image/png'},request_id:'r'};}
+    if(name==='upload-cancel'){var uc=findUpload(b.attachment_id);if(uc)uc.status='deleted';
+      return {ok:true,data:{status:'deleted'},request_id:'r'};}
+    if(name==='attachment-download-url'){
+      return {ok:true,data:{url:'https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com/u/stub/obj?sign=stub',expires_at:new Date(Date.now()+120000).toISOString(),filename:'原理图.pdf',content_type:'application/pdf',disposition:'attachment'},request_id:'r'};
+    }
     if(name==='post-mutation'){var p=findPost(b.post_id);if(!p)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
       if(b.action==='publish'){p.status='published';p.published_at=iso();}else{p.status='draft';p.is_featured=false;}
       return {ok:true,data:{status:p.status,published_at:p.published_at},request_id:'r'};}
@@ -113,6 +134,20 @@ const STUB = `(function(){
     }
     return {ok:true,data:{},request_id:'r'};
   }
+  function StubXHR(){var self=this;this.upload={_l:{},addEventListener:function(t,f){this._l[t]=f;}};this._l={};this.status=0;this.readyState=0;}
+  StubXHR.prototype.addEventListener=function(t,f){this._l[t]=f;};
+  StubXHR.prototype.open=function(m,u){this.url=u;this.method=m;window.__stubOss.push({url:String(u),method:m,headers:[],fields:[],sent:false});};
+  StubXHR.prototype.setRequestHeader=function(k){var r=window.__stubOss[window.__stubOss.length-1];if(r)r.headers.push(String(k));};
+  StubXHR.prototype.send=function(fd){var self=this;var rec=window.__stubOss[window.__stubOss.length-1];rec.sent=true;
+    try{fd.forEach(function(v,k){rec.fields.push(String(k));});}catch(e){}
+    setTimeout(function(){self.status=201;self.readyState=4;
+      try{if(self.upload._l.progress)self.upload._l.progress({loaded:1024,total:1024});}catch(e){}
+      try{if(self._l.load)self._l.load({});}catch(e){}
+    },600);};
+  StubXHR.prototype.abort=function(){try{if(this._l.abort)this._l.abort({});}catch(e){}};
+  window.XMLHttpRequest=StubXHR;
+  window.open=function(u){window.__stubOpens.push(String(u||''));var loc={};try{Object.defineProperty(loc,'href',{set:function(v){window.__stubOpens.push(String(v));},get:function(){return '';},configurable:true});}catch(e){}
+    return {closed:false,location:loc,close:function(){}};};
   var origFetch=window.fetch;
   window.fetch=function(input,init){
     var url=typeof input==='string'?input:(input&&input.url)||'';
@@ -120,6 +155,7 @@ const STUB = `(function(){
     init=init||{}; var method=(init.method||'GET').toUpperCase();
     var u=new URL(url); var path=u.pathname; var sp=u.searchParams;
     function json(body,status){return Promise.resolve(new Response(JSON.stringify(body),{status:status||200,headers:{'Content-Type':'application/json'}}));}
+    if(path.indexOf('/rest/v1/rpc/get_my_quota')===0){return json([{used:1048576,reserved:0,limit:524288000}]);}
     var fm=path.match(/\\/functions\\/v1\\/([a-z-]+)$/);
     if(fm){var b={};try{b=JSON.parse(init.body||'{}');}catch(e){} return json(handleFunction(fm[1],b));}
     if(path.indexOf('/rest/v1/posts')===0){
@@ -129,7 +165,8 @@ const STUB = `(function(){
         if(pp&&pp.status==='draft'){var ub={};try{ub=JSON.parse(init.body||'{}');}catch(e){}pp.title=ub.title;pp.summary=ub.summary;pp.details=ub.details;pp.updated_at=iso();return json([{id:pp.id,status:pp.status}]);}
         return json([]);}
       var id=sp.get('id');
-      if(id){var one=findPost(id.replace('eq.',''));return json(one||null);}
+      if(id){var one=findPost(id.replace('eq.',''));
+        return json(one?Object.assign({},one,{attachments:attachments.filter(function(a){return a.post_id===one.id;})}):null);}
       var rows=posts.slice();
       var st=sp.get('status'); var aid=sp.get('author_id');
       if(st)rows=rows.filter(function(p){return p.status===st.replace('eq.','');});
@@ -151,6 +188,9 @@ const STUB = `(function(){
           copy.comments=cs;
           return copy;
         });
+      }
+      if(sel.indexOf('attachments(')>=0){
+        rows=rows.map(function(p){var copy=Object.assign({},p);copy.attachments=attachments.filter(function(a){return a.post_id===p.id;});return copy;});
       }
       window.__stubLog.push({q:u.search,n:rows.length});
       return json(rows);
@@ -499,6 +539,70 @@ async function main() {
   rec("member_admin_guard", ((await txt("#view")) || "").indexOf("不是管理员") >= 0);
   await nav("#/p/ffffffff-ffff-ffff-ffff-ffffffffffff");
   rec("post_notfound_empty", ((await txt("#view")) || "").indexOf("没有找到这条内容") >= 0);
+
+  // ── 阶段 3 附件 / 头像（stub：XHR 直传 + 函数假响应） ──
+  const setFile = (sel, name, type, size) => ev(ws, `(() => {
+    const input = document.querySelector(${JSON.stringify(sel)});
+    if (!input) return false;
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array(${size})], ${JSON.stringify(name)}, { type: ${JSON.stringify(type)} }));
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  const clickIn = (scope, text) => ev(ws, `(() => {
+    const root = document.querySelector(${JSON.stringify(scope)});
+    if (!root) return false;
+    const b = Array.from(root.querySelectorAll('button')).find(x => x.textContent.trim() === ${JSON.stringify(text)});
+    if (b) { b.click(); return true; } return false;
+  })()`);
+
+  await nav("#/me");
+  rec("stub_quota_line", ((await txt(".profile-quota")) || "").indexOf("已用空间") >= 0
+      && ((await txt(".profile-quota")) || "").indexOf("500.0 MB") >= 0, await txt(".profile-quota"));
+
+  await nav("#/me/new/board");
+  rec("stub_attach_block", await waitFor(`!!document.querySelector('.attach-block')`));
+  await setVal("cf-title", "_stub_附件板"); await setVal("cf-function_desc", "功能描述");
+  rec("stub_attach_file_input", await setFile(".attach-block input[type=file]", "原理图.pdf", "application/pdf", 2048));
+  rec("stub_upload_progress_ui", await waitFor(`!!document.querySelector('.attach-row .attach-progress')`, 3000));
+  rec("stub_upload_ready", await waitFor(`document.querySelectorAll('.attach-row[data-status="ready"]').length === 1`, 8000));
+  const ossInfo = await ev(ws, `(() => { const o=(window.__stubOss||[])[0]||{}; return JSON.stringify({n:(window.__stubOss||[]).length, headers:o.headers||[], fields:o.fields||[]}); })()`);
+  const ossObj = JSON.parse(ossInfo || "{}");
+  rec("stub_oss_no_custom_headers", ossObj.n >= 1 && (ossObj.headers || []).length === 0, ossInfo);
+  rec("stub_oss_form_fields", ["key", "policy", "OSSAccessKeyId", "signature", "success_action_status", "Content-Type", "file"]
+      .every((k) => (ossObj.fields || []).indexOf(k) >= 0), ossInfo);
+  rec("stub_draft_auto_created", await ev(ws, `(() => { const u=(window.__stubUploads||[]).find(x=>x.kind==='post_file'); return !!(u && u.post_id); })()`));
+  await setFile(".attach-block input[type=file]", "源码.zip", "application/x-zip-compressed", 1024);
+  rec("stub_upload_cancel_btn", await waitFor(`document.querySelectorAll('.attach-row[data-status="uploading"]').length === 1`, 3000));
+  rec("stub_upload_cancel_click", await clickIn(".attach-block", "取消")); await sleep(600);
+  rec("stub_upload_cancel_removed", (await count(".attach-row")) === 1, await count(".attach-row"));
+  rec("stub_upload_cancel_api", await ev(ws, `(window.__stubFunctions||[]).indexOf('upload-cancel')>=0`));
+  await setFile(".attach-block input[type=file]", "bad.exe", "application/x-msdownload", 100);
+  rec("stub_upload_reject_type", ((await txt("#toast")) || "").indexOf("不支持的文件类型") >= 0, await txt("#toast"));
+  await setFile(".attach-block input[type=file]", "其实是图片.pdf", "image/png", 100);
+  rec("stub_upload_reject_suffix", ((await txt("#toast")) || "").indexOf("后缀与类型不一致") >= 0, await txt("#toast"));
+
+  await nav("#/me/profile");
+  rec("stub_avatar_input", await setFile(".avatar-edit input[type=file]", "头像.png", "image/png", 70));
+  rec("stub_avatar_ready", await waitFor(`(window.__stubUploads||[]).some(u=>u.kind==='avatar'&&u.status==='ready')`, 8000));
+  rec("stub_avatar_nav_img", await waitFor(`(() => { const i=document.querySelector('.avatar-btn-img'); return !!i && (i.src||'').indexOf('aliyuncs.com')>=0; })()`, 5000));
+
+  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
+  rec("stub_detail_attach_section", await waitFor(`!!document.querySelector('#attachments') && document.querySelectorAll('#attachments .attach-row').length === 1`, 5000));
+  rec("stub_detail_attach_name", ((await txt("#attachments")) || "").indexOf("原理图.pdf") >= 0);
+  rec("stub_detail_attach_size", ((await txt("#attachments")) || "").indexOf("2.0 KB") >= 0, await txt("#attachments"));
+  rec("stub_detail_author_avatar", await waitFor(`!!document.querySelector('.author-row .avatar-img')`, 5000));
+  rec("stub_detail_download_click", await clickIn("#attachments", "下载")); await sleep(500);
+  rec("stub_detail_signed_url", await ev(ws, `(window.__stubOpens||[]).some(u=>u.indexOf('aliyuncs.com')>=0)`));
+
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 780, deviceScaleFactor: 1, mobile: true });
+  await sleep(400);
+  rec("stub_detail_360_no_overflow", !(await overflow()).over, JSON.stringify(await overflow()));
+  await nav("#/me/new/board"); await sleep(700);
+  rec("stub_new_360_no_overflow", !(await overflow()).over, JSON.stringify(await overflow()));
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await sleep(300);
 
   // reduced-motion + 键盘
   await send(ws, "Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
