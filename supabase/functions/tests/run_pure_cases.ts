@@ -6,4 +6,6 @@
 import { runPureCases } from "./pure_cases.ts";
 
 runPureCases();
-console.log("PASS: pure policy/validation/errors/CORS cases");
+console.log(
+  "PASS: pure policy/validation/errors/CORS plus stage-3 upload/download/cleanup/account cases",
+);

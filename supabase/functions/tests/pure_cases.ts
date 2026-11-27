@@ -18,6 +18,34 @@ import {
   isOriginAllowed,
   normalizeAllowedOrigins,
 } from "../_shared/cors.ts";
+import {
+  buildDownloadDisposition,
+  buildObjectKey,
+  isAttachmentDownloadAllowed,
+  isMagicBytesValid,
+  MAX_AVATAR_BYTES,
+  MAX_UPLOAD_BYTES,
+  validateUploadInitInput,
+} from "../_shared/attachment_policy.ts";
+import {
+  buildPostPolicy,
+  hmacSha1Base64,
+  signDownloadUrl,
+  type OssConfig,
+} from "../_shared/oss.ts";
+import { constantTimeEqual } from "../_shared/security.ts";
+import {
+  ACCOUNT_DELETE_CONFIRM,
+  accountStatusError,
+  buildPasswordResetResponse,
+  DOWNLOAD_URL_TTL_SECONDS,
+  PASSWORD_RESET_LINK_TTL_SECONDS,
+  validateAccountDeleteInput,
+  validateAdminPasswordResetInput,
+  validateAttachmentIdInput,
+  validateCleanupInput,
+  validatePostDeleteInput,
+} from "../_shared/stage3_validate.ts";
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -405,9 +433,482 @@ export function runCorsCases(): void {
   );
 }
 
+function bytes(values: readonly number[]): Uint8Array {
+  return new Uint8Array(values);
+}
+
+const TEST_OWNER = "00000000-0000-0000-0000-000000000001";
+const TEST_OBJECT = "00000000-0000-0000-0000-000000000001";
+
+export function runStage3UploadValidationCases(): void {
+  const base = {
+    kind: "post_file",
+    post_id: TEST_OBJECT,
+    file_name: " 板卡资料.zip ",
+    mime_type: "application/zip",
+    size_bytes: 1024,
+  };
+  const parsed = validateUploadInitInput(base);
+  assert(parsed.fileName === "板卡资料.zip", "file name trim");
+  assert(parsed.postId === TEST_OBJECT, "post id retained");
+  assert(parsed.attachmentId === null, "new upload has no attachment id");
+
+  const avatar = validateUploadInitInput({
+    kind: "avatar",
+    file_name: "头像.png",
+    mime_type: "image/png",
+    size_bytes: MAX_AVATAR_BYTES,
+  });
+  assert(avatar.postId === null, "avatar has no post");
+  assert(
+    validateUploadInitInput({ ...base, size_bytes: MAX_UPLOAD_BYTES }).sizeBytes ===
+      MAX_UPLOAD_BYTES,
+    "50 MiB boundary accepted",
+  );
+
+  const sanitized = validateUploadInitInput({
+    ...base,
+    file_name: "../../目录/资料.zip",
+  });
+  assert(!sanitized.fileName.includes("/"), "slash removed");
+  assert(!sanitized.fileName.includes("\\"), "backslash removed");
+
+  assertCode(
+    () => validateUploadInitInput({ ...base, size_bytes: MAX_UPLOAD_BYTES + 1 }),
+    "FILE_TOO_LARGE",
+  );
+  assertCode(
+    () =>
+      validateUploadInitInput({
+        kind: "avatar",
+        file_name: "头像.png",
+        mime_type: "image/png",
+        size_bytes: MAX_AVATAR_BYTES + 1,
+      }),
+    "FILE_TOO_LARGE",
+  );
+  assertCode(
+    () => validateUploadInitInput({ ...base, size_bytes: 0 }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validateUploadInitInput({ ...base, size_bytes: 1.5 }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validateUploadInitInput({ ...base, mime_type: "image/gif" }),
+    "FILE_TYPE_UNSUPPORTED",
+  );
+  assertCode(
+    () => validateUploadInitInput({ ...base, file_name: "x".repeat(201) }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validateUploadInitInput({ ...base, file_name: "   " }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () =>
+      validateUploadInitInput({
+        kind: "avatar",
+        post_id: TEST_OBJECT,
+        file_name: "头像.png",
+        mime_type: "image/png",
+        size_bytes: 10,
+      }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validateUploadInitInput({ ...base, post_id: null }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validateUploadInitInput({ ...base, kind: "other" }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validateUploadInitInput({ ...base, attachment_id: "not-a-uuid" }),
+    "VALIDATION_FAILED",
+  );
+
+  assertCode(() => validateAttachmentIdInput({}), "VALIDATION_FAILED");
+  assert(
+    validateAttachmentIdInput({ attachment_id: TEST_OBJECT }).attachmentId ===
+      TEST_OBJECT,
+    "attachment id",
+  );
+  assertCode(() => validatePostDeleteInput({ post_id: "x" }), "VALIDATION_FAILED");
+  assertCode(
+    () => validateAdminPasswordResetInput({ target_user_id: "x" }),
+    "VALIDATION_FAILED",
+  );
+}
+
+export function runStage3ObjectKeyCases(): void {
+  const expectations: Array<[string, string]> = [
+    ["image/jpeg", "jpg"],
+    ["image/png", "png"],
+    ["image/webp", "webp"],
+    ["application/pdf", "pdf"],
+    ["application/zip", "zip"],
+  ];
+  for (const [mime, extension] of expectations) {
+    const key = buildObjectKey(
+      TEST_OWNER,
+      TEST_OBJECT,
+      mime as Parameters<typeof buildObjectKey>[2],
+    );
+    assert(
+      key === `u/${TEST_OWNER}/${TEST_OBJECT}.${extension}`,
+      `object key for ${mime}`,
+    );
+    assert(
+      /^u\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp|pdf|zip)$/.test(key),
+      "object key format",
+    );
+  }
+  assertCode(
+    () => buildObjectKey("not-a-uuid", TEST_OBJECT, "image/png"),
+    "INTERNAL",
+  );
+}
+
+export function runStage3MagicCases(): void {
+  assert(
+    isMagicBytesValid(
+      "image/jpeg",
+      bytes([0xff, 0xd8, 0xff, 0xe0, 0x00]),
+    ),
+    "jpeg magic",
+  );
+  assert(
+    isMagicBytesValid(
+      "image/png",
+      bytes([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]),
+    ),
+    "png magic",
+  );
+  assert(
+    isMagicBytesValid(
+      "image/webp",
+      new TextEncoder().encode("RIFFxxxxWEBP"),
+    ),
+    "webp magic",
+  );
+  assert(
+    isMagicBytesValid(
+      "application/pdf",
+      new TextEncoder().encode("\uFEFF  \n%PDF-1.7\n"),
+    ),
+    "pdf with BOM and leading whitespace",
+  );
+  assert(
+    !isMagicBytesValid(
+      "application/pdf",
+      new TextEncoder().encode("not a pdf"),
+    ),
+    "pdf invalid",
+  );
+
+  const zipHead = bytes([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]);
+  const eocd = bytes([0x50, 0x4b, 0x05, 0x06]);
+  const tailWithComment = new Uint8Array(65_558);
+  tailWithComment.set(eocd, 12);
+  tailWithComment.set(new TextEncoder().encode("comment"), 34);
+  assert(
+    isMagicBytesValid("application/zip", zipHead, tailWithComment),
+    "zip with 64 KiB window comment",
+  );
+  assert(
+    isMagicBytesValid(
+      "application/zip",
+      bytes([0x50, 0x4b, 0x05, 0x06]),
+      bytes([0x50, 0x4b, 0x05, 0x06, 0x00, 0x00]),
+    ),
+    "empty zip",
+  );
+  assert(
+    isMagicBytesValid(
+      "application/zip",
+      zipHead,
+      bytes([0x50, 0x4b, 0x06, 0x06, 0x00]),
+    ),
+    "zip64 eocd accepted",
+  );
+  assert(
+    !isMagicBytesValid("application/zip", zipHead, new TextEncoder().encode("nope")),
+    "zip missing eocd",
+  );
+  assert(
+    !isMagicBytesValid(
+      "application/zip",
+      new TextEncoder().encode("PK\u0001\u0002"),
+      bytes([0x50, 0x4b, 0x05, 0x06]),
+    ),
+    "zip bad head",
+  );
+}
+
+const visibilityBase = {
+  kind: "post_file" as const,
+  status: "ready",
+  ownerId: TEST_OWNER,
+  ownerStatus: "approved",
+  postStatus: "published",
+  postAuthorStatus: "approved",
+  viewerId: null,
+  viewerIsApprovedAdmin: false,
+};
+
+export function runStage3VisibilityCases(): void {
+  assert(
+    isAttachmentDownloadAllowed(visibilityBase),
+    "anonymous can download public post file",
+  );
+  assert(
+    !isAttachmentDownloadAllowed({ ...visibilityBase, status: "uploading" }),
+    "non-ready attachment hidden",
+  );
+  assert(
+    !isAttachmentDownloadAllowed({ ...visibilityBase, postStatus: "draft" }),
+    "draft post hidden from anonymous",
+  );
+  assert(
+    isAttachmentDownloadAllowed({
+      ...visibilityBase,
+      postStatus: "draft",
+      viewerId: TEST_OWNER,
+    }),
+    "owner can download own approved draft file",
+  );
+  assert(
+    !isAttachmentDownloadAllowed({
+      ...visibilityBase,
+      postStatus: "draft",
+      viewerId: TEST_OWNER,
+      ownerStatus: "pending",
+    }),
+    "pending owner cannot sign draft file",
+  );
+  assert(
+    !isAttachmentDownloadAllowed({ ...visibilityBase, postAuthorStatus: "disabled" }),
+    "disabled author hides public file",
+  );
+  assert(
+    isAttachmentDownloadAllowed({
+      ...visibilityBase,
+      postStatus: "hidden",
+      viewerIsApprovedAdmin: true,
+    }),
+    "approved admin can review hidden post file",
+  );
+  assert(
+    isAttachmentDownloadAllowed({
+      ...visibilityBase,
+      kind: "avatar",
+      postStatus: null,
+      postAuthorStatus: null,
+    }),
+    "approved owner avatar public",
+  );
+  assert(
+    !isAttachmentDownloadAllowed({
+      ...visibilityBase,
+      kind: "avatar",
+      ownerStatus: "deleting",
+      postStatus: null,
+      postAuthorStatus: null,
+    }),
+    "deleting owner avatar hidden",
+  );
+  assert(
+    !isAttachmentDownloadAllowed({
+      ...visibilityBase,
+      kind: "avatar",
+      ownerStatus: "pending",
+      postStatus: null,
+      postAuthorStatus: null,
+      viewerIsApprovedAdmin: true,
+    }),
+    "avatar remains hidden even for admin when owner not approved",
+  );
+
+  assert(
+    buildDownloadDisposition("application/pdf", "资料 1.pdf").startsWith(
+      "attachment; filename*=UTF-8''",
+    ),
+    "pdf attachment disposition",
+  );
+  assert(
+    buildDownloadDisposition("image/png", "头像.png").startsWith("inline;"),
+    "image inline disposition",
+  );
+}
+
+export function runStage3OssPolicyCases(): void {
+  assert(
+    hmacSha1Base64(
+      "\u000b".repeat(20),
+      "Hi There",
+    ) === "thcxhlUFcmTii8C2+zeMjvFGvgA=",
+    "RFC 2202 HMAC-SHA1 vector",
+  );
+
+  const expiry = new Date("2026-01-01T00:00:00.000Z");
+  const policy = buildPostPolicy({
+    bucket: "demo-bucket",
+    key: `u/${TEST_OWNER}/${TEST_OBJECT}.zip`,
+    mimeType: "application/zip",
+    sizeBytes: MAX_UPLOAD_BYTES,
+    accessKeyId: "test-access-key-id",
+    accessKeySecret: "test-access-key-secret",
+    expiresAt: expiry,
+  });
+  assert(policy.expiration === expiry.toISOString(), "policy expiration");
+  const document = JSON.parse(atob(policy.policy)) as {
+    expiration: string;
+    conditions: unknown[];
+  };
+  assert(document.expiration === expiry.toISOString(), "encoded expiration");
+  assert(Array.isArray(document.conditions), "policy conditions array");
+  assert(
+    (document.conditions[0] as { bucket?: string }).bucket === "demo-bucket",
+    "policy locks bucket",
+  );
+  assert(
+    (document.conditions[1] as { key?: string }).key ===
+      `u/${TEST_OWNER}/${TEST_OBJECT}.zip`,
+    "policy locks key",
+  );
+  assert(
+    (document.conditions[2] as Record<string, string>)["Content-Type"] ===
+      "application/zip",
+    "policy locks Content-Type",
+  );
+  const lengthRange = document.conditions[3] as unknown[];
+  assert(
+    lengthRange[0] === "content-length-range" &&
+      lengthRange[1] === MAX_UPLOAD_BYTES &&
+      lengthRange[2] === MAX_UPLOAD_BYTES,
+    "policy exact content-length-range",
+  );
+  assert(policy.signature.length === 28, "base64 HMAC-SHA1 signature length");
+
+  const config: OssConfig = {
+    bucket: "demo-bucket",
+    accessKeyId: "test-access-key-id",
+    accessKeySecret: "test-access-key-secret",
+    host: "demo-bucket.oss-cn-hangzhou.aliyuncs.com",
+    origin: "https://demo-bucket.oss-cn-hangzhou.aliyuncs.com",
+  };
+  const now = new Date("2026-01-01T00:00:00.000Z");
+  const signed = signDownloadUrl(config, {
+    key: `u/${TEST_OWNER}/${TEST_OBJECT}.pdf`,
+    ttlSeconds: DOWNLOAD_URL_TTL_SECONDS,
+    disposition: buildDownloadDisposition("application/pdf", "资料.pdf"),
+    now,
+  });
+  const expectedExpires = Math.floor(now.getTime() / 1000) +
+    DOWNLOAD_URL_TTL_SECONDS;
+  assert(
+    signed.expires_at === new Date(expectedExpires * 1000).toISOString(),
+    "download expires in 120 seconds",
+  );
+  assert(
+    signed.url.includes(`Expires=${expectedExpires}`),
+    "signed URL expiry parameter",
+  );
+  assert(
+    signed.url.includes("response-content-disposition="),
+    "signed URL response disposition",
+  );
+  assert(
+    signed.url.includes("OSSAccessKeyId=test-access-key-id"),
+    "signed URL carries only public access key id",
+  );
+  assert(
+    !signed.url.includes(config.accessKeySecret),
+    "signed URL excludes access key secret",
+  );
+}
+
+export function runStage3AccountSecurityCases(): void {
+  assert(
+    constantTimeEqual("token-value", "token-value"),
+    "constant time equal strings",
+  );
+  assert(
+    !constantTimeEqual("token-value", "token-valuf"),
+    "constant time detects difference",
+  );
+  assert(
+    !constantTimeEqual("short", "a-longer-token"),
+    "constant time detects length difference",
+  );
+
+  const selfDelete = validateAccountDeleteInput({
+    confirm: ACCOUNT_DELETE_CONFIRM,
+  });
+  assert(selfDelete.targetUserId === null, "self delete target");
+  const adminDelete = validateAccountDeleteInput({
+    target_user_id: TEST_OBJECT,
+    confirm: ACCOUNT_DELETE_CONFIRM,
+  });
+  assert(adminDelete.targetUserId === TEST_OBJECT, "admin delete target");
+  assertCode(
+    () => validateAccountDeleteInput({ confirm: "delete" }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validateAccountDeleteInput({
+      target_user_id: "not-a-uuid",
+      confirm: ACCOUNT_DELETE_CONFIRM,
+    }),
+    "VALIDATION_FAILED",
+  );
+
+  assert(validateCleanupInput({ mode: "expired" }).mode === "expired", "cleanup mode");
+  assertCode(() => validateCleanupInput({ mode: "everything" }), "VALIDATION_FAILED");
+
+  assert(accountStatusError("pending") === "ACCOUNT_PENDING", "pending mapping");
+  assert(accountStatusError("rejected") === "ACCOUNT_REJECTED", "rejected mapping");
+  assert(accountStatusError("disabled") === "ACCOUNT_DISABLED", "disabled mapping");
+  assert(accountStatusError("deleting") === "ACCOUNT_DELETING", "deleting mapping");
+  assert(accountStatusError("approved") === null, "approved mapping");
+  assert(accountStatusError(null) === "FORBIDDEN", "missing profile mapping");
+  assert(DOWNLOAD_URL_TTL_SECONDS === 120, "download TTL is exactly 120 seconds");
+
+  const now = new Date("2026-01-01T00:00:00.000Z");
+  const reset = buildPasswordResetResponse("https://example.test/recovery?token=x", now);
+  assert(
+    Object.keys(reset).sort().join(",") === "expires_at,link",
+    "password reset response has no metadata/write fields",
+  );
+  assert(
+    reset.expires_at ===
+      new Date(now.getTime() + PASSWORD_RESET_LINK_TTL_SECONDS * 1000).toISOString(),
+    "password reset expiry is display-only",
+  );
+  assert(
+    buildPasswordResetResponse("https://example.test/recovery?token=x", now).link ===
+      reset.link,
+    "password reset link returned only in response",
+  );
+  assertCode(
+    () => buildPasswordResetResponse("", now),
+    "UPSTREAM_ERROR",
+  );
+}
+
 export function runPureCases(): void {
   runPolicyCases();
   runValidationCases();
   runErrorCases();
   runCorsCases();
+  runStage3UploadValidationCases();
+  runStage3ObjectKeyCases();
+  runStage3MagicCases();
+  runStage3VisibilityCases();
+  runStage3OssPolicyCases();
+  runStage3AccountSecurityCases();
 }

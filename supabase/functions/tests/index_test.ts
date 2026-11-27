@@ -7,6 +7,12 @@ import {
   runCorsCases,
   runErrorCases,
   runPolicyCases,
+  runStage3AccountSecurityCases,
+  runStage3MagicCases,
+  runStage3ObjectKeyCases,
+  runStage3OssPolicyCases,
+  runStage3UploadValidationCases,
+  runStage3VisibilityCases,
   runValidationCases,
 } from "./pure_cases.ts";
 
@@ -24,4 +30,25 @@ Deno.test("16 个错误码与未知异常收敛", () => {
 
 Deno.test("CORS 白名单只接受精确 https origin", () => {
   runCorsCases();
+});
+
+Deno.test("阶段 3：上传类型/大小、对象键与文件名", () => {
+  runStage3UploadValidationCases();
+  runStage3ObjectKeyCases();
+});
+
+Deno.test("阶段 3：magic bytes（含 ZIP 注释与 PDF 前导空白）", () => {
+  runStage3MagicCases();
+});
+
+Deno.test("阶段 3：下载可见性表与 disposition", () => {
+  runStage3VisibilityCases();
+});
+
+Deno.test("阶段 3：PostPolicy 条件、HMAC-SHA1 与 120 秒签名 URL", () => {
+  runStage3OssPolicyCases();
+});
+
+Deno.test("阶段 3：清理鉴权常量时间与密码重置纯响应", () => {
+  runStage3AccountSecurityCases();
 });

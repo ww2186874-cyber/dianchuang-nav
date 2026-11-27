@@ -9,12 +9,60 @@ from __future__ import annotations
 
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]  # supabase/functions
 SUPABASE = ROOT.parent
 PROJECT = SUPABASE.parent
-ALLOWED_DIRS = {"_shared", "account-apply", "admin-review", "admin-read", "post-mutation", "post-update-published", "comment-create", "admin-moderate", "tests"}
+ALLOWED_DIRS = {
+    "_shared",
+    "account-apply",
+    "admin-review",
+    "admin-read",
+    "post-mutation",
+    "post-update-published",
+    "comment-create",
+    "admin-moderate",
+    "upload-init",
+    "upload-complete",
+    "upload-cancel",
+    "attachment-download-url",
+    "post-delete",
+    "account-delete",
+    "cleanup-uploads",
+    "admin-password-reset",
+    "tests",
+}
+STAGE3_FUNCTIONS = [
+    "upload-init",
+    "upload-complete",
+    "upload-cancel",
+    "attachment-download-url",
+    "post-delete",
+    "account-delete",
+    "cleanup-uploads",
+    "admin-password-reset",
+]
+VERIFY_JWT_FALSE = {"attachment-download-url", "cleanup-uploads"}
+STAGE3_WRITE_FILES = {
+    "_shared/store.ts",
+    "upload-complete/index.ts",
+    "post-delete/index.ts",
+    "account-delete/index.ts",
+    "cleanup-uploads/index.ts",
+    "admin-password-reset/index.ts",
+}
+EXPECTED_FUNCTIONS = {
+    "account-apply",
+    "admin-review",
+    "admin-read",
+    "post-mutation",
+    "post-update-published",
+    "comment-create",
+    "admin-moderate",
+    *STAGE3_FUNCTIONS,
+}
 REQUIRED = [
     "_shared/errors.ts",
     "_shared/cors.ts",
@@ -24,6 +72,15 @@ REQUIRED = [
     "_shared/auth.ts",
     "_shared/validate.ts",
     "_shared/ratelimit.ts",
+    "_shared/store.ts",
+    "_shared/read_all.ts",
+    "_shared/anon_ratelimit.ts",
+    "_shared/oss.ts",
+    "_shared/attachment_policy.ts",
+    "_shared/stage3_validate.ts",
+    "_shared/security.ts",
+    "_shared/optional_auth.ts",
+    "_shared/admin_auth.ts",
     "account-apply/index.ts",
     "admin-review/index.ts",
     "admin-read/index.ts",
@@ -33,6 +90,7 @@ REQUIRED = [
     "tests/run_pure_cases.ts",
     "tests/http_smoke.example.ts",
     "tests/README.md",
+    *[f"{name}/index.ts" for name in STAGE3_FUNCTIONS],
 ]
 ERROR_CODES = [
     "VALIDATION_FAILED", "UNAUTHENTICATED", "ACCOUNT_PENDING",
@@ -86,6 +144,9 @@ def main() -> int:
 
         if re.search(r'from\s+["\'](?:npm:|jsr:|https?://)', t):
             fail(f"external module import: {rel}")
+        for imported in re.findall(r'from\s+["\']([^"\']+)["\']', t):
+            if not imported.startswith("."):
+                fail(f"non-relative import in {rel}: {imported}")
         if "console." in t:
             fail(f"console logging in production file: {rel}")
         if re.search(r'select\s*:\s*["\']\*["\']', t):
@@ -94,12 +155,30 @@ def main() -> int:
             fail(f"wildcard CORS: {rel}")
         if re.search(r"\bdelete\s+from\b", t, re.I):
             fail(f"direct SQL delete text: {rel}")
+        # 阶段 2 的本地 INSERT/PATCH 便捷封装仍然禁止；阶段 3 的统一写路径
+        # 只允许通过 _shared/store.ts 的显式函数。
         if "dbInsert(" in t or "dbPatch(" in t:
-            fail(f"Edge must not write DB outside RPC: {rel}")
+            fail(f"legacy local DB write helper: {rel}")
+        if "/rest/v1/" in t and rel not in ("_shared/db.ts", "_shared/store.ts"):
+            fail(f"direct PostgREST access outside db/store: {rel}")
+        if re.search(r"\bdb(?:InsertRow|UpdateRows|DeleteRows)\b", t) and \
+                rel not in STAGE3_WRITE_FILES:
+            fail(f"Stage-3 DB write helper used outside allowlist: {rel}")
 
-    for index in ("account-apply/index.ts", "admin-review/index.ts", "admin-read/index.ts", "post-mutation/index.ts", "post-update-published/index.ts", "comment-create/index.ts", "admin-moderate/index.ts"):
-        if "Deno.serve(" not in text(index):
+    for name in EXPECTED_FUNCTIONS:
+        index = f"{name}/index.ts"
+        index_text = text(index)
+        if "Deno.serve(" not in index_text:
             fail(f"{index} does not call Deno.serve")
+        for helper in ("jsonSuccess", "jsonError", "handlePreflight"):
+            if helper not in index_text:
+                fail(f"{index} missing unified HTTP helper {helper}")
+
+    for name in STAGE3_FUNCTIONS:
+        index_text = text(f"{name}/index.ts")
+        for code in re.findall(r'AppError\("([A-Z_]+)"\)', index_text):
+            if code not in ERROR_CODES:
+                fail(f"{name}/index.ts uses unknown error code {code}")
 
     errors = text("_shared/errors.ts")
     for code in ERROR_CODES:
@@ -261,14 +340,135 @@ def main() -> int:
             fail("manual 004 missing idempotent precheck")
         if "001_initial_install" in m4:
             fail("manual 004 must not include initial installer")
-    # cleanup cron 顺延 0015；本任务不得创建 cleanup 文件。
+    # 旧命名的 cleanup 文件不得存在；阶段 3 只允许 0015_cleanup_cron.sql。
     for forbidden_file in (
         SUPABASE / "migrations" / "0014_cleanup_cron.sql",
         SUPABASE / "migrations" / "0013_cleanup_cron.sql",
         SUPABASE / "manual" / "0014_cleanup_cron.sql",
     ):
         if forbidden_file.exists():
-            fail(f"cleanup cron must not be created in this task: {forbidden_file.name}")
+            fail(f"legacy cleanup file must not exist: {forbidden_file.name}")
+
+    # -----------------------------------------------------------------------
+    # 阶段 3：8 个 Edge 函数、config.toml verify_jwt、0015 cleanup cron
+    # -----------------------------------------------------------------------
+    download = text("attachment-download-url/index.ts")
+    download_code = code_only(download)
+    if "DOWNLOAD_URL_TTL_SECONDS" not in download:
+        fail("attachment-download-url missing DOWNLOAD_URL_TTL_SECONDS")
+    for field in ("expires_at", "filename", "content_type", "disposition"):
+        if field not in download_code:
+            fail(f"attachment-download-url missing response field {field}")
+    download_response = download_code.split("return jsonSuccess(", 1)[-1].split(
+        "}, requestId",
+        1,
+    )[0]
+    if "object_key" in download_response:
+        fail("attachment-download-url returns object_key")
+    if "OSSAccessKeyId" in download_response or \
+            "access_key_secret" in download_response:
+        fail("attachment-download-url exposes OSS AK fields")
+
+    stage3_validate = text("_shared/stage3_validate.ts")
+    if "DOWNLOAD_URL_TTL_SECONDS = 120" not in stage3_validate:
+        fail("download URL TTL must be exactly 120 seconds")
+
+    cleanup = text("cleanup-uploads/index.ts")
+    if "constantTimeEqual" not in cleanup:
+        fail("cleanup-uploads must use constant-time token comparison")
+    if "x-cleanup-token" not in cleanup and "CLEANUP_TOKEN_HEADER" not in cleanup:
+        fail("cleanup-uploads missing x-cleanup-token header")
+    if "requireAdmin" not in cleanup:
+        fail("cleanup-uploads missing admin JWT fallback")
+
+    reset = text("admin-password-reset/index.ts")
+    reset_code = code_only(reset)
+    if 'action: "password_reset_link"' not in reset_code:
+        fail("admin-password-reset missing audit action")
+    insert_match = re.search(
+        r'dbInsertRow\(\s*"admin_actions",\s*\{(.*?)\}\s*,\s*"id"\)',
+        reset_code,
+        re.S,
+    )
+    if not insert_match:
+        fail("admin-password-reset audit insert shape not recognized")
+    else:
+        db_body = insert_match.group(1).lower()
+        if re.search(r"(?:^|[\s,{])link\s*:", db_body) or \
+                re.search(r"(?:^|[\s,{])metadata\s*:", db_body):
+            fail("admin-password-reset persists link/metadata")
+    if "action_link" in reset_code:
+        fail("admin-password-reset should reference actionLink, not raw action_link")
+
+    config_path = SUPABASE / "config.toml"
+    if not config_path.is_file():
+        fail("missing supabase/config.toml")
+    else:
+        config_text = read(config_path)
+        try:
+            config = tomllib.loads(config_text)
+        except tomllib.TOMLDecodeError as error:
+            fail(f"invalid supabase/config.toml: {error}")
+            config = {}
+        functions_cfg = config.get("functions", {})
+        configured = set(functions_cfg)
+        if configured != EXPECTED_FUNCTIONS:
+            fail(
+                "config.toml functions mismatch: "
+                f"missing={sorted(EXPECTED_FUNCTIONS - configured)} "
+                f"extra={sorted(configured - EXPECTED_FUNCTIONS)}",
+            )
+        for name in EXPECTED_FUNCTIONS:
+            entry = functions_cfg.get(name, {})
+            expected = name not in VERIFY_JWT_FALSE
+            if entry.get("verify_jwt") is not expected:
+                fail(f"config.toml verify_jwt mismatch for {name}")
+        auth_cfg = config.get("auth", {})
+        site_url = auth_cfg.get("site_url")
+        if site_url not in ("http://127.0.0.1:8123", "http://localhost:8123"):
+            fail("config.toml auth.site_url must be a loopback 8123 origin")
+        redirects = set(auth_cfg.get("additional_redirect_urls", []))
+        for origin in ("http://127.0.0.1:8123", "http://localhost:8123"):
+            if origin not in redirects:
+                fail(f"config.toml missing loopback redirect {origin}")
+        if re.search(r"eyJ[A-Za-z0-9_-]{10,}", config_text):
+            fail("config.toml contains JWT-like literal")
+        if re.search(r"(?:AKIA|LTAI)[A-Za-z0-9]{12,}", config_text):
+            fail("config.toml contains cloud AK literal")
+
+    cleanup_sql_path = SUPABASE / "migrations" / "0015_cleanup_cron.sql"
+    if not cleanup_sql_path.is_file():
+        fail("missing migration 0015_cleanup_cron.sql")
+    else:
+        cleanup_sql = read(cleanup_sql_path)
+        for token in (
+            "create extension if not exists pg_cron;",
+            "create extension if not exists pg_net;",
+            "create or replace function public.purge_rate_counters()",
+            "security definer",
+            "set search_path = public, pg_temp",
+            "revoke all",
+            "grant execute",
+            "service_role",
+            "cron.schedule",
+            "vault.decrypted_secrets",
+            "cleanup-uploads",
+            "'0 * * * *'",
+            "mode', 'all'",
+        ):
+            if token not in cleanup_sql:
+                fail(f"0015 migration missing {token}")
+        if re.search(r"eyJ[A-Za-z0-9_-]{10,}", cleanup_sql):
+            fail("0015 migration contains JWT-like literal")
+        if re.search(r"(?:AKIA|LTAI)[A-Za-z0-9]{12,}", cleanup_sql):
+            fail("0015 migration contains cloud AK literal")
+        if re.search(r"\b[0-9a-fA-F]{40,}\b", cleanup_sql):
+            fail("0015 migration contains secret-like hex literal")
+        for match in re.finditer(r"vault\.create_secret\((.*?)\)", cleanup_sql, re.S):
+            if "<" not in match.group(1):
+                fail("0015 vault.create_secret must use placeholders, not real values")
+        if "cleanup-uploads" not in cleanup_sql:
+            fail("0015 migration does not schedule cleanup-uploads")
 
     contract_path = PROJECT / "docs" / "contracts" / "member-community.md"
     if not contract_path.is_file():

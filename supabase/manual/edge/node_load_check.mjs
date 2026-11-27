@@ -9,6 +9,16 @@ const files = [
   "post-update-published.index.ts",
   "comment-create.index.ts",
   "admin-moderate.index.ts",
+  // 阶段 3：直接加载生产源（尚未生成 Dashboard 单文件 bundle），
+  // 覆盖相对 _shared 依赖与 Deno.serve 注册。
+  "../../functions/upload-init/index.ts",
+  "../../functions/upload-complete/index.ts",
+  "../../functions/upload-cancel/index.ts",
+  "../../functions/attachment-download-url/index.ts",
+  "../../functions/post-delete/index.ts",
+  "../../functions/account-delete/index.ts",
+  "../../functions/cleanup-uploads/index.ts",
+  "../../functions/admin-password-reset/index.ts",
 ];
 const handlers = [];
 const allowedOrigin = "https://example.test";
@@ -81,4 +91,6 @@ for (const file of files) {
     throw new Error(`${file}: disallowed CORS response leaked allow-origin`);
   }
 }
-console.log("PASS: 7 generated bundles load and pass CORS preflight checks under Node");
+console.log(
+  `PASS: ${files.length} Edge functions/bundles load and pass CORS preflight checks under Node`,
+);

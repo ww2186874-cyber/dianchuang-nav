@@ -4,14 +4,10 @@
 
 ## 部署前顺序
 
-`account-apply` / `admin-review` 已改为单次调用 0013 的事务 RPC，**必须先安装数据库函数，再部署函数**：
-
-1. 在已成功安装 0001–0012 的 dev/测试项目运行
-   [`supabase/manual/003_account_workflows.sql`](../../manual/003_account_workflows.sql)
-   （整段单事务执行；只有 0013 + 003 目录检查成功才会 COMMIT）。
-2. 确认 `public.account_apply` / `public.admin_review` 存在、EXECUTE 仅 service_role。
-3. 再部署 `account-apply` / `admin-review` / `admin-read` 三个 Edge Functions（`verify_jwt=true`）。
-4. 不要运行或重跑初始安装器；不要在本任务中创建 cleanup cron。
+1. 阶段 2 的数据库迁移（0001–0014）已按契约安装；0015 清理迁移**只写不执行**，需在确认 `pg_cron`/`pg_net` 可用、Vault 与 Edge secrets 就绪后另行执行。
+2. `account-apply` / `admin-review` 等函数依赖对应事务 RPC；先安装 SQL，再部署函数。
+3. 阶段 3 的 8 个函数（upload-init / upload-complete / upload-cancel / attachment-download-url / post-delete / account-delete / cleanup-uploads / admin-password-reset）需要真实 OSS、Auth Admin API 与 Edge secrets 才能做端到端验收；本目录测试不覆盖这些云端调用。
+4. 不要运行或重跑初始安装器；不要提交真实密钥、令牌、恢复链接或带签名的 URL。
 
 ## 纯逻辑测试
 
@@ -27,7 +23,15 @@ deno test supabase/functions/tests/index_test.ts
 node --experimental-strip-types supabase/functions/tests/run_pure_cases.ts
 ```
 
-覆盖：`policy_spec.ts` 的账号状态机镜像（仅测试，运行时权威在 0013）、输入长度/格式、`apply_note`/`contact` provided 标志、reject/disable/enable 的 trim 后非空 reason、16 个错误码映射、CORS 白名单。
+覆盖：
+
+- 账号状态机镜像（仅测试，运行时权威在 0013）；
+- 输入长度/格式、`apply_note`/`contact` provided 标志、审批 reason；
+- 16 个错误码映射与 CORS 白名单；
+- 阶段 3：上传类型/大小（50 MiB / 2 MiB）、文件名去路径分隔符、object_key 后缀-MIME 一致；
+- JPEG/PNG/WebP/PDF/ZIP magic bytes（含 ZIP 注释窗口、PDF 前导空白/BOM）；
+- 下载可见性表与 120 秒签名 URL、PostPolicy conditions、HMAC-SHA1 已知向量；
+- 清理令牌常量时间比较、账号注销确认词、密码重置纯响应不携带审计/写入字段。
 
 ## 静态检查
 
@@ -35,7 +39,7 @@ node --experimental-strip-types supabase/functions/tests/run_pure_cases.ts
 python supabase/functions/tests/static_checks.py
 ```
 
-检查：必需文件、无外部模块导入、无 `console` 生产日志、无 `select=*`、无通配 CORS、错误码齐全、`no-store`/`Vary`/`Retry-After`、admin-read 字段白名单/无 `object_key`、Edge 不再本地写 DB、0013/003/manual 一致、无 JWT/AK/真实邮箱/UUID/密码字面量。
+检查：必需文件、无外部/非相对 import、无 `console` 生产日志、无 `select=*`、无通配 CORS、错误码齐全、`no-store`/`Vary`/`Retry-After`、下载端点不返回 `object_key`/AK、TTL=120、`config.toml` 的 verify_jwt 逐函数一致、0015 无真实 token/密码字面量、0013/0014 安装物一致、无 JWT/AK/真实邮箱/UUID/密码字面量。
 
 ## 可选 HTTP 模板
 
