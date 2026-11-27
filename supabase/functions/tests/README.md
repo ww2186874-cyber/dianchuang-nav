@@ -30,7 +30,7 @@ node --experimental-strip-types supabase/functions/tests/run_pure_cases.ts
 - 16 个错误码映射与 CORS 白名单；
 - 阶段 3：上传类型/大小（50 MiB / 2 MiB）、文件名去路径分隔符、object_key 后缀-MIME 一致；
 - JPEG/PNG/WebP/PDF/ZIP magic bytes（含 ZIP 注释窗口、PDF 前导空白/BOM）；
-- 下载可见性表与 120 秒签名 URL、PostPolicy conditions、HMAC-SHA1 已知向量；
+- 下载可见性表与 120 秒签名 URL、PostPolicy 条件与约 5 分钟有效期、HMAC-SHA1 已知向量；
 - 清理令牌常量时间比较、账号注销确认词、密码重置纯响应不携带审计/写入字段。
 
 ## 静态检查
@@ -39,7 +39,7 @@ node --experimental-strip-types supabase/functions/tests/run_pure_cases.ts
 python supabase/functions/tests/static_checks.py
 ```
 
-检查：必需文件、无外部/非相对 import、无 `console` 生产日志、无 `select=*`、无通配 CORS、错误码齐全、`no-store`/`Vary`/`Retry-After`、下载端点不返回 `object_key`/AK、TTL=120、`config.toml` 的 verify_jwt 逐函数一致、0015 无真实 token/密码字面量、0013/0014 安装物一致、无 JWT/AK/真实邮箱/UUID/密码字面量。
+检查：必需文件、无外部/非相对 import、无 `console` 生产日志、无 `select=*`、无通配 CORS、错误码齐全、`no-store`/`Vary`/`Retry-After`、下载端点不返回 `object_key`/AK、TTL=120、各函数限流档与 RPC 调用、`config.toml` 的 verify_jwt 逐函数一致、0015 无真实 token/密码字面量、0013/0014 安装物一致、无 JWT/AK/真实邮箱/UUID/密码字面量。
 
 ## 可选 HTTP 模板
 

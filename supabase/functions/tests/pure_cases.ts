@@ -29,6 +29,7 @@ import {
 } from "../_shared/attachment_policy.ts";
 import {
   buildPostPolicy,
+  createPostPolicy,
   hmacSha1Base64,
   signDownloadUrl,
   type OssConfig,
@@ -801,6 +802,26 @@ export function runStage3OssPolicyCases(): void {
     host: "demo-bucket.oss-cn-hangzhou.aliyuncs.com",
     origin: "https://demo-bucket.oss-cn-hangzhou.aliyuncs.com",
   };
+  const created = createPostPolicy(
+    config,
+    `u/${TEST_OWNER}/${TEST_OBJECT}.zip`,
+    "application/zip",
+    1024,
+    expiry,
+  );
+  assert(
+    created.expires_at ===
+      new Date(expiry.getTime() + 300_000).toISOString(),
+    "upload PostPolicy expires in about 5 minutes",
+  );
+  assert(created.host === config.origin, "upload host");
+  assert(created.key.endsWith(".zip"), "upload policy key");
+  assert(
+    created.success_action_status === "204",
+    "upload success status",
+  );
+  assert(created.OSSAccessKeyId === config.accessKeyId, "upload AK id");
+
   const now = new Date("2026-01-01T00:00:00.000Z");
   const signed = signDownloadUrl(config, {
     key: `u/${TEST_OWNER}/${TEST_OBJECT}.pdf`,

@@ -381,6 +381,53 @@ def main() -> int:
     if "requireAdmin" not in cleanup:
         fail("cleanup-uploads missing admin JWT fallback")
 
+    stage3_rate_limits = {
+        "upload-init/index.ts": [
+            r'enforceUserRateLimit\(\s*"upload-init",\s*user\.id,\s*30,\s*3_600',
+            r'enforceUserRateLimit\(\s*"upload-init-daily",\s*user\.id,\s*200,\s*86_400',
+        ],
+        "upload-complete/index.ts": [
+            r'enforceUserRateLimit\(\s*"upload-complete",\s*user\.id,\s*60,\s*3_600',
+        ],
+        "attachment-download-url/index.ts": [
+            r'enforceUserRateLimit\(\s*"attachment-download",\s*viewer\.id,\s*60,\s*3_600',
+            r'enforceAnonymousRateLimit\(\s*"attachment-download-anon",\s*getClientIp\(req\),\s*20,\s*3_600',
+        ],
+        "post-delete/index.ts": [
+            r'enforceUserRateLimit\(\s*"post-delete",\s*user\.id,\s*30,\s*3_600',
+            r'enforceUserRateLimit\(\s*"post-delete-daily",\s*user\.id,\s*200,\s*86_400',
+        ],
+        "account-delete/index.ts": [
+            r'enforceUserRateLimit\(\s*"account-delete",\s*user\.id,\s*3,\s*86_400',
+            r'enforceUserRateLimit\(\s*"account-delete-admin",\s*user\.id,\s*120,\s*3_600',
+        ],
+        "admin-password-reset/index.ts": [
+            r'enforceUserRateLimit\(\s*"admin-password-reset",\s*admin\.user\.id,\s*120,\s*3_600',
+        ],
+    }
+    for rel, patterns in stage3_rate_limits.items():
+        body = text(rel)
+        for pattern in patterns:
+            if not re.search(pattern, body):
+                fail(f"{rel} missing rate-limit pattern {pattern}")
+
+    stage3_required_rpcs = {
+        "upload-init/index.ts": ("reserve_upload",),
+        "upload-complete/index.ts": ("commit_upload",),
+        "upload-cancel/index.ts": ("release_upload",),
+        "post-delete/index.ts": ("release_upload",),
+        "account-delete/index.ts": ("release_upload",),
+        "cleanup-uploads/index.ts": ("release_upload",),
+    }
+    for rel, rpc_names in stage3_required_rpcs.items():
+        body = text(rel)
+        for rpc_name in rpc_names:
+            if f'"{rpc_name}"' not in body:
+                fail(f"{rel} missing RPC {rpc_name}")
+
+    if 'status: "deleting"' not in text("account-delete/index.ts"):
+        fail("account-delete missing deleting intermediate state")
+
     reset = text("admin-password-reset/index.ts")
     reset_code = code_only(reset)
     if 'action: "password_reset_link"' not in reset_code:
