@@ -108,10 +108,10 @@ export async function handleAccountDelete(req: Request): Promise<Response> {
         attachment.status === "uploading" ||
         attachment.status === "verifying"
       ) {
-        await dbRpc("release_upload", {
-          p_attachment_id: attachment.id,
-          p_owner_id: targetUserId,
-          p_target_status: "failed",
+        await releaseUploadOrUpstream({
+          attachmentId: attachment.id,
+          ownerId: targetUserId,
+          targetStatus: "failed",
         });
       }
     }
@@ -179,6 +179,31 @@ export async function handleAccountDelete(req: Request): Promise<Response> {
     }, requestId, req);
   } catch (error) {
     return jsonError(error, requestId, req);
+  }
+}
+
+/**
+ * 删除闭环中的配额/预留释放失败属于上游清理失败（§11.6），
+ * 不把 DB 的 INTERNAL 直接回吐成 500；状态守卫冲突仍保留 409。
+ */
+async function releaseUploadOrUpstream(
+  input: {
+    attachmentId: string;
+    ownerId: string;
+    targetStatus: "failed" | "deleting" | "deleted";
+  },
+): Promise<void> {
+  try {
+    await dbRpc("release_upload", {
+      p_attachment_id: input.attachmentId,
+      p_owner_id: input.ownerId,
+      p_target_status: input.targetStatus,
+    });
+  } catch (error) {
+    if (error instanceof AppError && error.code === "INTERNAL") {
+      throw new AppError("UPSTREAM_ERROR");
+    }
+    throw error;
   }
 }
 
