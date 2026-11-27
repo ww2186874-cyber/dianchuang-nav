@@ -5,7 +5,8 @@
 -- 阶段 3 的定时清理基线：
 --   * pg_cron + pg_net 扩展；
 --   * purge_rate_counters()：清理 30 天前的限流窗口；
---   * cleanup-uploads 的 cron.schedule 模板（每小时，mode=all）；
+--   * cleanup-uploads 的 cron.schedule 模板：每小时 :05 mode=expired、:35 mode=orphans，
+--     两次均带 timeout_milliseconds := 30000；
 --   * 令牌只存 Vault，模板本身不写任何真实 token/password。
 --
 -- 本文件不执行、不自动创建 Vault 条目；部署时先确认扩展可用，再按注释
@@ -64,10 +65,10 @@ comment on function public.purge_rate_counters() is '清理 30 天前的 rate_co
 -- 定时任务模板（未执行；确认 Vault secret 与函数部署后再取消注释）
 -- ---------------------------------------------------------------------------
 --
--- 每小时清理：超时 reservation、failed/deleting 重试、孤儿对象对账。
+-- 每小时 :05 清理超时 reservation、failed/deleting（单轮预算，函数内部限流）。
 -- select cron.schedule(
---   'cleanup-uploads-hourly',
---   '0 * * * *',
+--   'cleanup-uploads-expired',
+--   '5 * * * *',
 --   $$
 --   select net.http_post(
 --     url := (
@@ -83,7 +84,32 @@ comment on function public.purge_rate_counters() is '清理 30 天前的 rate_co
 --         where name = 'cleanup_uploads_token'
 --       )
 --     ),
---     body := jsonb_build_object('mode', 'all'),
+--     body := jsonb_build_object('mode', 'expired'),
+--     timeout_milliseconds := 30000
+--   );
+--   $$
+-- );
+--
+-- 每小时 :35 做 u/ 前缀孤儿对象对账（单轮最多 1,000 个 key / 50 次删除）。
+-- select cron.schedule(
+--   'cleanup-uploads-orphans',
+--   '35 * * * *',
+--   $$
+--   select net.http_post(
+--     url := (
+--       select decrypted_secret
+--       from vault.decrypted_secrets
+--       where name = 'community_project_url'
+--     ) || '/functions/v1/cleanup-uploads',
+--     headers := jsonb_build_object(
+--       'Content-Type', 'application/json',
+--       'x-cleanup-token', (
+--         select decrypted_secret
+--         from vault.decrypted_secrets
+--         where name = 'cleanup_uploads_token'
+--       )
+--     ),
+--     body := jsonb_build_object('mode', 'orphans'),
 --     timeout_milliseconds := 30000
 --   );
 --   $$

@@ -380,6 +380,10 @@ def main() -> int:
         fail("cleanup-uploads missing x-cleanup-token header")
     if "requireAdmin" not in cleanup:
         fail("cleanup-uploads missing admin JWT fallback")
+    if "MAX_ORPHAN_SCAN_KEYS" not in cleanup or "MAX_ORPHAN_DELETES_PER_RUN" not in cleanup:
+        fail("cleanup-uploads missing per-run listing/deletion budget")
+    if "dbSelect<AttachmentRow>" not in cleanup:
+        fail("cleanup-uploads should use bounded dbSelect for stale rows")
 
     stage3_rate_limits = {
         "upload-init/index.ts": [
@@ -425,8 +429,11 @@ def main() -> int:
             if f'"{rpc_name}"' not in body:
                 fail(f"{rel} missing RPC {rpc_name}")
 
-    if 'status: "deleting"' not in text("account-delete/index.ts"):
+    account_delete = text("account-delete/index.ts")
+    if 'status: "deleting"' not in account_delete:
         fail("account-delete missing deleting intermediate state")
+    if "releaseUploadOrUpstream" not in account_delete:
+        fail("account-delete missing release_upload → UPSTREAM_ERROR mapping")
 
     reset = text("admin-password-reset/index.ts")
     reset_code = code_only(reset)
@@ -500,8 +507,11 @@ def main() -> int:
             "cron.schedule",
             "vault.decrypted_secrets",
             "cleanup-uploads",
-            "'0 * * * *'",
-            "mode', 'all'",
+            "'5 * * * *'",
+            "'35 * * * *'",
+            "mode', 'expired'",
+            "mode', 'orphans'",
+            "timeout_milliseconds := 30000",
         ):
             if token not in cleanup_sql:
                 fail(f"0015 migration missing {token}")

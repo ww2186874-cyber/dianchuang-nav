@@ -14,7 +14,7 @@ import {
   requirePost,
 } from "../_shared/http.ts";
 import { requireAdmin } from "../_shared/auth.ts";
-import { dbRpc } from "../_shared/db.ts";
+import { dbRpc, dbSelect } from "../_shared/db.ts";
 import { dbSelectAll } from "../_shared/read_all.ts";
 import { dbInsertRow } from "../_shared/store.ts";
 import {
@@ -41,6 +41,12 @@ interface Counts {
   deleted: number;
   failed: number;
 }
+
+// 单轮预算：cron 使用 30 秒超时，但函数自身限制在数秒内完成，
+// 剩余项留给下一轮（状态与时间窗收敛，幂等）。
+const MAX_STALE_ROWS_PER_RUN = 50;
+const MAX_ORPHAN_SCAN_KEYS = 1_000;
+const MAX_ORPHAN_DELETES_PER_RUN = 50;
 
 export async function handleCleanupUploads(req: Request): Promise<Response> {
   const requestId = getRequestId(req);
@@ -69,8 +75,7 @@ export async function handleCleanupUploads(req: Request): Promise<Response> {
     const newlyFailed = new Set<string>();
     if (input.mode === "expired" || input.mode === "all") {
       await cleanExpired(oss, counts, newlyFailed);
-    }
-    if (input.mode === "all") {
+      // expired 轮也清扫历史 failed/deleting；cron 不再运行 mode=all。
       await retryFailedAndDeleting(oss, counts, newlyFailed);
     }
     if (input.mode === "orphans" || input.mode === "all") {
@@ -107,21 +112,23 @@ async function cleanExpired(
   const stuckBefore = new Date(now - 30 * 60_000).toISOString();
 
   const [expired, stuckVerifying] = await Promise.all([
-    dbSelectAll<AttachmentRow>("attachments", {
+    dbSelect<AttachmentRow>("attachments", {
       select: "id,owner_id,object_key,status",
       filters: {
         status: "in.(reserved,uploading,verifying)",
         upload_expires_at: `lt.${expiredBefore}`,
       },
       order: "id.asc",
+      limit: MAX_STALE_ROWS_PER_RUN,
     }),
-    dbSelectAll<AttachmentRow>("attachments", {
+    dbSelect<AttachmentRow>("attachments", {
       select: "id,owner_id,object_key,status",
       filters: {
         status: "eq.verifying",
         updated_at: `lt.${stuckBefore}`,
       },
       order: "id.asc",
+      limit: MAX_STALE_ROWS_PER_RUN,
     }),
   ]);
 
@@ -150,10 +157,11 @@ async function retryFailedAndDeleting(
   counts: Counts,
   skipIds: Set<string>,
 ): Promise<void> {
-  const rows = await dbSelectAll<AttachmentRow>("attachments", {
+  const rows = await dbSelect<AttachmentRow>("attachments", {
     select: "id,owner_id,object_key,status",
     filters: { status: "in.(failed,deleting)" },
     order: "id.asc",
+    limit: MAX_STALE_ROWS_PER_RUN,
   });
 
   for (const row of rows) {
@@ -178,15 +186,22 @@ async function cleanOrphans(
   counts: Counts,
 ): Promise<void> {
   const knownBefore = await loadKnownObjectKeys();
-  const objectKeys = await listAllObjectKeys(oss, "u/");
+  const objectKeys = await listAllObjectKeys(
+    oss,
+    "u/",
+    MAX_ORPHAN_SCAN_KEYS,
+  );
   const knownAfter = await loadKnownObjectKeys();
   const known = new Set([...knownBefore, ...knownAfter]);
 
+  let orphanDeletes = 0;
   for (const key of objectKeys) {
     counts.scanned += 1;
     if (known.has(key)) continue;
+    if (orphanDeletes >= MAX_ORPHAN_DELETES_PER_RUN) break;
     try {
       await deleteObject(oss, key);
+      orphanDeletes += 1;
       counts.deleted += 1;
     } catch {
       counts.failed += 1;

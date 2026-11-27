@@ -430,11 +430,18 @@ export async function listObjectKeysPage(
   return { keys, nextToken };
 }
 
-/** 列出 u/ 前缀全部对象；分页直到 IsTruncated=false。 */
+/**
+ * 列出 u/ 前缀对象；默认最多 5,000 个，供清理单轮预算使用。
+ * 分页直到 IsTruncated=false 或达到 maxKeys；不用于完整导出。
+ */
 export async function listAllObjectKeys(
   config: OssConfig,
   prefix = "u/",
+  maxKeys = 5_000,
 ): Promise<string[]> {
+  if (!Number.isInteger(maxKeys) || maxKeys < 1) {
+    throw new AppError("INTERNAL");
+  }
   const result: string[] = [];
   let token: string | null = null;
   let pageCount = 0;
@@ -443,6 +450,10 @@ export async function listAllObjectKeys(
     result.push(...page.keys);
     token = page.nextToken;
     pageCount += 1;
+    if (result.length >= maxKeys) {
+      result.length = maxKeys;
+      break;
+    }
     if (pageCount > 10_000) throw new AppError("UPSTREAM_ERROR");
   } while (token);
   return result;
