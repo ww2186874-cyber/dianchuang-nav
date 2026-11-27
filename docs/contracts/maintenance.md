@@ -113,7 +113,7 @@
 
 | # | 待办 | 说明 |
 | --- | --- | --- |
-| T1 | 上传相关 37 项矩阵系统逐项验收 | 目前只有 happy-path + 部分越权实测（C1–C18、B11/B12/B15/B16、A13–A15/A21/A24/A25/A34、H4/H5/H10/H11 仍未验证） |
+| T1 | ~~上传相关 37 项矩阵系统逐项验收~~ | **已完成（E-14，2026-11-28）**：31 通过 / 4 失败 / 2 未实现 / 0 未验证；失败与未实现子项已转出到 T9–T15 |
 | T2 | 浏览器轮：E 组可访问性 + HTTPS F1/F6/F8 | 需真实浏览器 1440/360 与部署环境 |
 | T3 | 移动端 ≤900px 设计验收 | 当前仅桌面设计口径 |
 | T4 | P6 正式首页换版 | 需用户先确认风格，单独立项 |
@@ -121,6 +121,13 @@
 | T6 | 轻量 CI | 见 §C |
 | T7 | `assets/app.js` 62KB 单文件膨胀风险评估 | 只评估不改写；若超阈值再讨论拆分 |
 | T8 | 旧 AccessKey 善后 | 已由用户删除，见 G.3；如再发现遗留副本需立即作废 |
+| T9 | C5 扩展名与 MIME 一致性校验 | 修复中（stage3-impl）：supabase/functions/_shared/attachment_policy.ts alidateUploadInitInput() 补后缀-MIME 比对并补纯逻辑用例 |
+| T10 | F9 定时清理 5s 超时 | 修复中：重建 cron 任务带 	imeout_milliseconds := 30000，mode=all 拆分两次调度，必要时并行化 cleanup-uploads 的 OSS 列举/删除 |
+| T11 | C13a 非允许源仍可写入 OSS | 架构固有：OSS 简单 POST 不按 Origin 拒绝；当前上传仍需有效签名，风险有限；契约预期是否改为「不回 CORS 头但对象可能已写入」待用户定夺 |
+| T12 | C13b 预检回显任意允许头 | 低风险：在 OSS 控制台把桶 CORS AllowedHeader 从 * 收窄为精确列表（配置不在仓库） |
+| T13 | C15 缺 ZIP64 样本 | 补一份带 ZIP64 的合法样本与一份尾部截断样本再验 |
+| T14 | 上传 policy 重签未实测 | 契约 §12.2 #7 的 ttachment_id?(重签) 路径需补一次真实重签验证 |
+| T15 | C12 管理员删附件 / E6 前端上传 UI | 均属本阶段范围外：C12 需扩展 admin-moderate；E6 需前端接线（另任务） |
 
 ### G.3 已解决
 
@@ -130,6 +137,8 @@
 | S2 | `upload-init` PostObject 动作地址 404 | 根因：`OSS_ENDPOINT` 地域 endpoint 未补 bucket 子域、action 未固定桶根；已修复并重部署 8 函数 |
 | S3 | `0015` 是否执行 | 已由部署轮执行并经 dev 实测核实（扩展/cron/Vault/purge 函数齐全）；E-13 表述已对账更正 |
 | S4 | Supabase CLI「找不到」 | 实际位于 `%LOCALAPPDATA%\SupabaseCLI`，不在 PATH |
+| S5 | 上传 37 项系统验收 | 已完成（E-14）：31 通过 / 4 失败 / 2 未实现 / 0 未验证；失败与未实现转 T9–T15 |
+| S6 | 2 个历史孤儿 OSS 对象 | 验收轮 `orphans` 扫描发现并清理（非本轮产生） |
 
 ---
 

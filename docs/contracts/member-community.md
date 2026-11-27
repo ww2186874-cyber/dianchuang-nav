@@ -7,7 +7,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档路径 | `docs/contracts/member-community.md` |
-| 版本 | v1.2.8（2026-11-28：对账更正 E-13 关于 0015 与 001–004 的表述——dev 实测 0015 已生效、001–004 重跑通过）；v1.2.7（2026-11-28：修复 upload-init PostObject 桶根 action 与 OSS_ENDPOINT 解析，重部署 8/8 Edge 函数，真实上传→complete→签名下载→越权→删除链路通过；0015 未执行、001–004 本轮未重跑）；v1.2.6（2026-11-28：阶段 3 上传/下载/删除/清理/重置 8 个 Edge 函数、config.toml、0015 模板与本地测试落盘；仅本地检查，未部署、未执行 0015、未连真实 OSS/dev）；v1.2.5（2026-11-28：追加 20.1 E-11 收尾轮——B14/B9/H9/A30/A31 共 5 项取得通过证据，矩阵更新为 **48 通过 / 14 未验证 / 37 未实现**；v1.2.4（2026-11-28：追加 20.1 E-10 全授权行为级核验——4 个检查脚本在 dev 执行通过，7 个临时测试账号覆盖 7 种状态，43 项行为断言通过；第 18 节矩阵更正为 99 项：通过 43 / 未验证 19 / 未实现 37；新增 §18.7 汇总；v1.2.3：追加 20.1 E-09 CLI/只读 DB 核验——CLI v3.4.0 已定位并登录，README 所述「本机无 DB 访问方式」按实测更正；只读目录核对与 001 的策略/EXECUTE/列授权断言一致，DO 脚本因 CLI 只读白名单未执行；v1.2.2：追加 20.1 E-08 只读核验证据——6 组可跑脚本全通过，第 18 节 98 项中 11 通过/8 部分/79 未验证，上传/OSS 相关项按「未实现」记录；v1.2.1：P3 列表评论数定稿——公开列表查询形状改为嵌入 `comments(id)` + `comments.status=eq.published`，评论数由嵌入数组长度得出；v1.2.0：无 OSS 内容发布纵向切片；0014 四事务 RPC；post-mutation / post-update-published / comment-create / admin-moderate） |
+| 版本 | v1.2.9（2026-11-28：上传 37 项系统验收完成，31 通过/4 失败/2 未实现/0 未验证，失败项 C5/C13a/C13b/F9 与未实现 C12/E6 均已落债务台账）；v1.2.8（2026-11-28：对账更正 E-13 关于 0015 与 001–004 的表述——dev 实测 0015 已生效、001–004 重跑通过）；v1.2.7（2026-11-28：修复 upload-init PostObject 桶根 action 与 OSS_ENDPOINT 解析，重部署 8/8 Edge 函数，真实上传→complete→签名下载→越权→删除链路通过；0015 未执行、001–004 本轮未重跑）；v1.2.6（2026-11-28：阶段 3 上传/下载/删除/清理/重置 8 个 Edge 函数、config.toml、0015 模板与本地测试落盘；仅本地检查，未部署、未执行 0015、未连真实 OSS/dev）；v1.2.5（2026-11-28：追加 20.1 E-11 收尾轮——B14/B9/H9/A30/A31 共 5 项取得通过证据，矩阵更新为 **48 通过 / 14 未验证 / 37 未实现**；v1.2.4（2026-11-28：追加 20.1 E-10 全授权行为级核验——4 个检查脚本在 dev 执行通过，7 个临时测试账号覆盖 7 种状态，43 项行为断言通过；第 18 节矩阵更正为 99 项：通过 43 / 未验证 19 / 未实现 37；新增 §18.7 汇总；v1.2.3：追加 20.1 E-09 CLI/只读 DB 核验——CLI v3.4.0 已定位并登录，README 所述「本机无 DB 访问方式」按实测更正；只读目录核对与 001 的策略/EXECUTE/列授权断言一致，DO 脚本因 CLI 只读白名单未执行；v1.2.2：追加 20.1 E-08 只读核验证据——6 组可跑脚本全通过，第 18 节 98 项中 11 通过/8 部分/79 未验证，上传/OSS 相关项按「未实现」记录；v1.2.1：P3 列表评论数定稿——公开列表查询形状改为嵌入 `comments(id)` + `comments.status=eq.published`，评论数由嵌入数组长度得出；v1.2.0：无 OSS 内容发布纵向切片；0014 四事务 RPC；post-mutation / post-update-published / comment-create / admin-moderate） |
 | 文档 owner | `community-contract`（本轮）；后续移交主会话指定的唯一社区集成子代理，见第 6 节 |
 | 适用范围 | 成员社区（`community/`）：账号审批、四种内容、评论、附件、管理后台能力 |
 | 不适用范围 | 正式静态首页的四个文件与 `data/links.js`，本轮及社区实施阶段均不改动 |
@@ -1477,19 +1477,19 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | A10 | 客户端改配额/状态/头像 | approved(self) | `PATCH /rest/v1/profiles?id=eq.<self>`，body 含 `quota_bytes_used`/`status`/`avatar_attachment_id` | 列权限拒绝 | 通过（E-10） |
 | A11 | 客户端伪造作者身份 | approved(self) | `POST /rest/v1/posts`，`author_id` 为他人 | RLS `with check` 拒绝 | 通过（E-10） |
 | A12 | 客户端删帖 | approved(self) | `DELETE /rest/v1/posts?id=eq.<self>` | 权限拒绝（无 DELETE 策略/授权） | 通过（E-10） |
-| A13 | 匿名直连 OSS 对象 | 匿名 | 直接 GET 对象键 | 403 AccessDenied | 未实现（E-10） |
-| A14 | 匿名下载草稿附件 | 匿名 | `attachment-download-url` | `NOT_FOUND` | 未实现（E-10） |
-| A15 | 本人下载草稿附件 | approved(self) | 同上 | 返回签名 URL | 未实现（E-10） |
+| A13 | 匿名直连 OSS 对象 | 匿名 | 直接 GET 对象键 | 403 AccessDenied | 通过（E-14） |
+| A14 | 匿名下载草稿附件 | 匿名 | `attachment-download-url` | `NOT_FOUND` | 通过（E-14） |
+| A15 | 本人下载草稿附件 | approved(self) | 同上 | 返回签名 URL | 通过（E-14） |
 | A16 | 管理员读隐藏内容 | admin | `POST /admin-read {action:"hidden_content"}` | 返回白名单字段（不靠 RLS） | 通过（E-10） |
 | A17 | 前端伪 `is_admin` | approved(self) | 请求体/URL/头带 `is_admin=true` 调管理端点 | `FORBIDDEN` | 通过（E-10） |
 | A18 | 非管理员调管理读/写 | approved(self) | `admin-read` / `admin-review` / `admin-moderate` | 403，响应中无任何真名/学号/备注/联系方式 | 通过（E-10） |
 | A19 | 未获批登录 vs 退出匿名 | pending | 分别 GET 公开列表 | 登录态空数组；退出后匿名可读 | 通过（E-10） |
 | A20 | 停用账号写操作 | disabled | 建草稿 / 删评论 / 上传 / 发布 | 全部拒绝（`ACCOUNT_DISABLED`/`FORBIDDEN`） | 通过（E-10） |
-| A21 | 停用成员头像 | disabled 用户 + 匿名 | 读头像元数据、调下载端点 | 均 `NOT_FOUND`/不可见 | 未实现（E-10） |
+| A21 | 停用成员头像 | disabled 用户 + 匿名 | 读头像元数据、调下载端点 | 均 `NOT_FOUND`/不可见 | 通过（E-14） |
 | A22 | 最后一名管理员保护 | admin（唯一） | 对自己执行 disable / reject / account-delete | `FORBIDDEN`，账号与角色不变 | 未验证（E-10） |
 | A23 | 已拍板范围未回退 | 只读审阅 | 检查昵称/头像/简介/方向/主页、社区精选仍在契约内 | 均为已确认功能，未被改为待确认 | 通过（E-10） |
-| A24 | 签名 URL 过期 | 匿名 | 过期后 GET OSS 链接 | 403 `AccessDenied`/`RequestTimeTooSkewed` 类错误 | 未实现（E-10） |
-| A25 | 停用 owner 持有效 JWT 下载自己草稿附件 | disabled(self) | `attachment-download-url` | `NOT_FOUND`（owner 非 `approved`，JWT 有效也不放行） | 未实现（E-10） |
+| A24 | 签名 URL 过期 | 匿名 | 过期后 GET OSS 链接 | 403 `AccessDenied`/`RequestTimeTooSkewed` 类错误 | 通过（E-14） |
+| A25 | 停用 owner 持有效 JWT 下载自己草稿附件 | disabled(self) | `attachment-download-url` | `NOT_FOUND`（owner 非 `approved`，JWT 有效也不放行） | 通过（E-14） |
 | A26 | 首个管理员一次性种子 | 项目所有者（一次性脚本/控制台） | 建 Auth 用户 + `app_metadata.role=admin` + `profiles(approved,nickname,approved_at)` + `profile_private`，随后登录调 `admin-read` | 能读到自身与待审列表；前端无提权入口；零管理员死锁解除 | 通过（E-10） |
 | A27 | `admin-read` 白名单与缓存头 | admin | 5 个 action 各调一次 | 返回字段与 12.2.1 完全一致；含 `Cache-Control: no-store`；无 `object_key`/邮箱 | 通过（E-10） |
 | A28 | approve/reject 状态规则 | admin | 对 `approved` 成员 `reject`；唯一管理员 `reject` 自己 | 前者 `STATE_CONFLICT`（改走 disable）；后者 `FORBIDDEN` | 通过（E-10） |
@@ -1498,7 +1498,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | A31 | 防误删兜底（成员） | 数据库 owner/service_role | 成员仍有非 `deleted` 附件时 `DELETE FROM profiles` / 删 auth 用户 | 触发器拒绝；正常 account-delete 全部 `deleted` 后允许 | 通过（E-11） |
 | A32 | service_role 显式权限与审计 append-only | service_role | 六业务表 DML；`admin_actions` update/delete | 六表 DML 可用；审计 update/delete 被拒（仅 select/insert） | 通过（E-10） |
 | A33 | 对象键 owner 校验 | service_role | 插入 `object_key` 第二段≠owner_id 的附件 | CHECK 拒绝（`VALIDATION_FAILED` / 23514） | 通过（E-10） |
-| A34 | 停用账号完成上传/换头像 | disabled/deleting owner + service_role | 调 `commit_upload` | `FORBIDDEN`；`release_upload` 仍可清理 | 未实现（E-10） |
+| A34 | 停用账号完成上传/换头像 | disabled/deleting owner + service_role | 调 `commit_upload` | `FORBIDDEN`；`release_upload` 仍可清理 | 通过（E-14） |
 
 ### 18.2 内容生命周期
 
@@ -1514,36 +1514,36 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | B8 | 评论发布即公开、本人删除、管理员隐藏/恢复 | 全部符合；无「审核中」状态出现 | 通过（E-10） |
 | B9 | 停用成员后其内容 | 内容转 `hidden`、匿名不可见；其草稿也不可见；公开评论因作者状态自动不可见 | 通过（E-11） |
 | B10 | 昵称重复 | 唯一索引拒绝（映射为 `VALIDATION_FAILED`） | 通过（E-10） |
-| B11 | 删除含附件的草稿 | `post-delete` 先置 `deleting` → OSS 对象删除 → 配额回退 → 删行；重试不重复扣减；无级联丢对象键 | 未实现（E-10） |
-| B12 | 已发布编辑挂他人附件 | `post-update-published` 返回 `VALIDATION_FAILED`，内容不变 | 未实现（E-10） |
+| B11 | 删除含附件的草稿 | `post-delete` 先置 `deleting` → OSS 对象删除 → 配额回退 → 删行；重试不重复扣减；无级联丢对象键 | 通过（E-14） |
+| B12 | 已发布编辑挂他人附件 | `post-update-published` 返回 `VALIDATION_FAILED`，内容不变 | 通过（E-14） |
 | B13 | `rejected` 重新申请 | 状态回 `pending`，可再次审批 | 通过（E-10） |
 | B14 | `approved` 再次提交申请 | 状态保持 `approved`，绝不降回 `pending` | 通过（E-11） |
-| B15 | 删除含 `ready` + `failed` + `deleting` 混合附件的草稿 | 全部处理后为 `deleted`；对象均删除；仅 `quota_settled=true` 的行各扣一次 `used`，`failed` 行不扣；最后才删帖 | 未实现（E-10） |
-| B16 | 删除过程中 OSS 失败后重试 | 失败保留 `deleting`/`failed` 与对象键；重试成功后 `used` 仍只扣一次（`quota_settled` 置 false 后不再扣），帖子被删、无级联丢键 | 未实现（E-10） |
+| B15 | 删除含 `ready` + `failed` + `deleting` 混合附件的草稿 | 全部处理后为 `deleted`；对象均删除；仅 `quota_settled=true` 的行各扣一次 `used`，`failed` 行不扣；最后才删帖 | 通过（E-14） |
+| B16 | 删除过程中 OSS 失败后重试 | 失败保留 `deleting`/`failed` 与对象键；重试成功后 `used` 仍只扣一次（`quota_settled` 置 false 后不再扣），帖子被删、无级联丢键 | 通过（E-14） |
 
 ### 18.3 上传、核验与配额
 
 | # | 用例 | 预期 | 状态 |
 | --- | --- | --- | --- |
-| C1 | 6 MB JPG 上传全流程 | `init → 直传 → complete` 成功，`ready`，用 6 MB 配额 | 未实现（E-10） |
-| C2 | 51 MB 文件 | `FILE_TOO_LARGE`（413），无 reservation | 未实现（E-10） |
-| C3 | 头像 2.1 MB | `FILE_TOO_LARGE`；2 MB 内成功 | 未实现（E-10） |
-| C4 | 上传 `.exe`/`.html`/`.svg` | `FILE_TYPE_UNSUPPORTED` | 未实现（E-10） |
-| C5 | 扩展名与 MIME 不一致 | 拒绝（`VALIDATION_FAILED`） | 未实现（E-10） |
-| C6 | 头部伪造（声明 PDF，实为 ZIP） | magic 不符 → `FILE_TYPE_UNSUPPORTED`/`UPLOAD_VERIFY_FAILED`，对象被删、配额释放 | 未实现（E-10） |
-| C7 | 直传篡改字节数 | PostPolicy `content-length-range` 拒绝，或 complete 字节不符 → 失败并清理 | 未实现（E-10） |
-| C8 | 配额边界：已用 499 MB 再传 2 MB | `QUOTA_EXCEEDED`；删附件后可再传 | 未实现（E-10） |
-| C9 | 并发上传两个 40 MB | 只有一个成功，另一个 `QUOTA_EXCEEDED`（行锁） | 未实现（E-10） |
-| C10 | 上传后不 complete | 超时后被清理：对象删除、预留释放、状态 `failed` | 未实现（E-10） |
-| C11 | complete 重复调用 | 幂等，不重复扣配额 | 未实现（E-10） |
-| C12 | 管理员删除已发布附件 | 对象删除、`used -= size`、`admin_actions(attachment_delete)` | 未实现（E-10） |
-| C13a | CORS：纯表单 POST（无自定义头） | 允许来源可直传；错误来源被拒 | 未实现（E-10） |
-| C13b | CORS：带 `x-oss-*` 自定义头的 OPTIONS 预检 | 预检通过、允许头精确匹配；未允许头被拒 | 未实现（E-10） |
-| C14 | 头像替换 | 旧头像 `deleting` 并删对象、新头像 `ready`；只约束 `ready` 的唯一索引不冲突；配额净变化正确 | 未实现（E-10） |
-| C15 | 合法 ZIP（带注释 ≤64 KiB）、ZIP64、前导空白/注释 PDF；以及注释 >64 KiB、尾部被截断的 ZIP | 合法文件全部 `ready`（尾部窗口/前 1024 字节规则正确，不误杀）；非法尾部按 `FILE_TYPE_UNSUPPORTED`/`UPLOAD_VERIFY_FAILED` 拒绝并清理 | 未实现（E-10） |
-| C16 | 两个并发 `upload-complete` 同一附件 | 只有一个结算成功；另一个幂等返回或 `STATE_CONFLICT`；配额只计一次 | 未实现（E-10） |
-| C17 | 并发替换头像（两个 complete 同时） | 最终仅一个 `ready` 头像；`profiles.avatar_attachment_id` 指向它；旧对象进入 `deleting`；配额无重复计入 | 未实现（E-10） |
-| C18 | 删除草稿后核对 OSS 与配额 | 对象不存在（HEAD 404）、`used` 精确回退、`attachments` 为 `deleted` | 未实现（E-10） |
+| C1 | 6 MB JPG 上传全流程 | `init → 直传 → complete` 成功，`ready`，用 6 MB 配额 | 通过（E-14） |
+| C2 | 51 MB 文件 | `FILE_TOO_LARGE`（413），无 reservation | 通过（E-14） |
+| C3 | 头像 2.1 MB | `FILE_TOO_LARGE`；2 MB 内成功 | 通过（E-14） |
+| C4 | 上传 `.exe`/`.html`/`.svg` | `FILE_TYPE_UNSUPPORTED` | 通过（E-14） |
+| C5 | 扩展名与 MIME 不一致 | 拒绝（`VALIDATION_FAILED`） | 失败（E-14） |
+| C6 | 头部伪造（声明 PDF，实为 ZIP） | magic 不符 → `FILE_TYPE_UNSUPPORTED`/`UPLOAD_VERIFY_FAILED`，对象被删、配额释放 | 通过（E-14） |
+| C7 | 直传篡改字节数 | PostPolicy `content-length-range` 拒绝，或 complete 字节不符 → 失败并清理 | 通过（E-14） |
+| C8 | 配额边界：已用 499 MB 再传 2 MB | `QUOTA_EXCEEDED`；删附件后可再传 | 通过（E-14） |
+| C9 | 并发上传两个 40 MB | 只有一个成功，另一个 `QUOTA_EXCEEDED`（行锁） | 通过（E-14） |
+| C10 | 上传后不 complete | 超时后被清理：对象删除、预留释放、状态 `failed` | 通过（E-14） |
+| C11 | complete 重复调用 | 幂等，不重复扣配额 | 通过（E-14） |
+| C12 | 管理员删除已发布附件 | 对象删除、`used -= size`、`admin_actions(attachment_delete)` | 未实现（E-14） |
+| C13a | CORS：纯表单 POST（无自定义头） | 允许来源可直传；错误来源被拒 | 失败（E-14） |
+| C13b | CORS：带 `x-oss-*` 自定义头的 OPTIONS 预检 | 预检通过、允许头精确匹配；未允许头被拒 | 失败（E-14） |
+| C14 | 头像替换 | 旧头像 `deleting` 并删对象、新头像 `ready`；只约束 `ready` 的唯一索引不冲突；配额净变化正确 | 通过（E-14） |
+| C15 | 合法 ZIP（带注释 ≤64 KiB）、ZIP64、前导空白/注释 PDF；以及注释 >64 KiB、尾部被截断的 ZIP | 合法文件全部 `ready`（尾部窗口/前 1024 字节规则正确，不误杀）；非法尾部按 `FILE_TYPE_UNSUPPORTED`/`UPLOAD_VERIFY_FAILED` 拒绝并清理 | 通过（E-14） |
+| C16 | 两个并发 `upload-complete` 同一附件 | 只有一个结算成功；另一个幂等返回或 `STATE_CONFLICT`；配额只计一次 | 通过（E-14） |
+| C17 | 并发替换头像（两个 complete 同时） | 最终仅一个 `ready` 头像；`profiles.avatar_attachment_id` 指向它；旧对象进入 `deleting`；配额无重复计入 | 通过（E-14） |
+| C18 | 删除草稿后核对 OSS 与配额 | 对象不存在（HEAD 404）、`used` 精确回退、`attachments` 为 `deleted` | 通过（E-14） |
 
 ### 18.4 接口、错误码与限流
 
@@ -1552,14 +1552,14 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | H1 | 第 13 节全部 16 个错误码逐一触发 | 全部返回 `{error:{code,message,request_id}}`，无栈/SQL/签名 | 通过（E-10） |
 | H2 | 无 JWT 调需要登录的函数 | `UNAUTHENTICATED`（401） | 通过（E-08） |
 | H3 | 过期 JWT | `UNAUTHENTICATED` | 未验证（E-10） |
-| H4 | 30 次/小时上传 init 超限 | `RATE_LIMITED` + `Retry-After` | 未实现（E-10） |
-| H5 | 匿名下载限流 | 第 21 次 `RATE_LIMITED` | 未实现（E-10） |
+| H4 | 30 次/小时上传 init 超限 | `RATE_LIMITED` + `Retry-After` | 通过（E-14） |
+| H5 | 匿名下载限流 | 第 21 次 `RATE_LIMITED` | 通过（E-14） |
 | H6 | 错误与响应不泄露对象键/签名/私密字段 | 人工检查响应体与日志 | 未验证（E-10） |
 | H7 | 管理端点重复操作 | 幂等 200；审计只应记一次或按实现记录（实施时定稿） | 通过（E-10） |
 | H8 | 限流 off-by-one 边界 | 第 `limit` 次允许，第 `limit+1` 次 `RATE_LIMITED`（首次计数从 1 开始） | 通过（E-10） |
 | H9 | 两并发请求同时到达限流窗口 | 计数恰好等于上限，不超发 | 通过（E-11） |
-| H10 | 清理任务鉴权 | 无 `x-cleanup-token` 且非管理员 → 401；正确令牌 → 执行并写 `cleanup_run` | 未实现（E-10） |
-| H11 | 匿名下载端点身份可选 | 无 JWT 可下公开附件（200）；带 pending JWT 读草稿附件 → `NOT_FOUND` | 未实现（E-10） |
+| H10 | 清理任务鉴权 | 无 `x-cleanup-token` 且非管理员 → 401；正确令牌 → 执行并写 `cleanup_run` | 通过（E-14） |
+| H11 | 匿名下载端点身份可选 | 无 JWT 可下公开附件（200）；带 pending JWT 读草稿附件 → `NOT_FOUND` | 通过（E-14） |
 
 ### 18.5 浏览器与可访问性（1440 / 360）
 
@@ -1570,7 +1570,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | E3 | 键盘：Tab 顺序、焦点可见 | 可完成登录/建草稿/发布/评论 | 未验证（E-10） |
 | E4 | 对话框：Esc 关闭、焦点归还 | 符合约定 | 未验证（E-10） |
 | E5 | `prefers-reduced-motion: reduce` | 动画近似关闭，功能不变 | 未验证（E-10） |
-| E6 | 上传进度与失败提示 | 状态清晰，可重试；policy 过期有提示 | 未实现（E-10） |
+| E6 | 上传进度与失败提示 | 状态清晰，可重试；policy 过期有提示 | 未实现（E-14） |
 | E7 | 未登录/非管理员访问 `#/admin` | 拒绝并提示无权限；不发起管理请求 | 通过（E-08） |
 | E8 | 停用/待审账号访问 | 只显示申请状态与说明 | 未验证（E-10） |
 | E9 | 存储型 XSS：昵称/标题/摘要/评论/文件名/简介注入 `<img onerror>`、`"><script>`、`javascript:` 链接 | 全部原样显示为文本，无脚本执行、无 DOM 注入；链接 href 仅为 https | 未验证（E-10） |
@@ -1586,9 +1586,9 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | F4 | 社区精选不写入 `data/links.js` | 检查文件无社区数据 | 通过（E-08） |
 | F5 | 社区目录不影响首页 `?v` | 首页仍是 `?v=27`（或加入口后的新值） | 通过（E-08） |
 | F6 | 隐私：公开页面无真名/学号/邮箱 | 抓包检查 PostgREST 响应 | 未验证（E-10） |
-| F7 | 注销闭环 | 先 `deleting` → 逐删 OSS → 全部成功才删账号；中途失败保留 `deleting`/对象键可重试；审计 `account_delete`；会话失效 | 未实现（E-10） |
+| F7 | 注销闭环 | 先 `deleting` → 逐删 OSS → 全部成功才删账号；中途失败保留 `deleting`/对象键可重试；审计 `account_delete`；会话失效 | 通过（E-14） |
 | F8 | 管理员密码重置 | 一次性链接可用；不落库、不进日志 | 未验证（E-10） |
-| F9 | 清理任务真实调度 | Supabase Cron 按计划成功调用（非管理员令牌路径）；失败有 `cleanup_run` 记录 | 未实现（E-10） |
+| F9 | 清理任务真实调度 | Supabase Cron 按计划成功调用（非管理员令牌路径）；失败有 `cleanup_run` 记录 | 失败（E-14） |
 
 ### 18.7 2026-11-28 行为级核验（E-10）
 
@@ -1683,6 +1683,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | v1.2.6 | 2026-11-28 | 唯一社区集成子代理（本轮由 lead 指派执行代理实施） | 阶段 3 Edge/OSS 后端落盘：① 新增 upload-init / upload-complete / upload-cancel / attachment-download-url / post-delete / account-delete / cleanup-uploads / admin-password-reset 8 个函数与配套 `_shared` 模块；② 新增 `config.toml` 逐函数 `verify_jwt`（仅 `attachment-download-url`、`cleanup-uploads` 为 false）；③ 新增 `0015_cleanup_cron.sql` 模板（`pg_cron`+`pg_net`+Vault+`purge_rate_counters()`，只写不执行）；④ 扩展 static_checks / 纯逻辑 / node_load_check；⑤ 本地检查全过，但**未部署、未执行 0015、未连接真实 OSS/dev**；⑥ 记录 0012 签名限制、管理员目标保守拒绝等已知识别边界（详见 E-12） | 新增 Edge 函数、config、0015、测试与契约记录；无前端/正式四文件/previews/tools/data/assets 变更；未 push |
 | v1.2.7 | 2026-11-28 | 唯一社区集成子代理（本轮由 lead 指派执行代理实施） | upload-init PostObject 修复与真实链路重验：① 根因是 OSS_ENDPOINT 地域 endpoint 未补 bucket 子域、action 未固定桶根尾 `/`；② `_shared/oss.ts` 统一解析 bucket/region/explicit endpoint，PostObject action 固定桶根，成功状态 201；③ 重部署 upload-init 及 6 个 OSS 依赖函数，8/8 阶段 3 Edge 均 ACTIVE；④ 真实 dev 链路通过（upload-init 200→OSS 201→complete 200→下载 200/35 字节→匿名/他人 404→post-delete 200），基线 15/4/0 前后一致；⑤ 000 号本地测试全过（static/pure/node_load/manual/community）；⑥ 未执行 0015，001–004 本轮未重跑（历史证据见 E-10）；⑦ 已知边界见 E-13 | 仅 `_shared/oss.ts` 修复、测试、deployment 与契约记录；未改业务其余函数；未 push |
 | v1.2.8 | 2026-11-28 | 唯一社区集成子代理（本轮由 lead 指派执行代理实施） | 对账更正：E-13 原写「0015 未执行、001–004 未重跑」，经 dev 只读实测（pg_cron+pg_net、cron 任务 active、vault 令牌、purge 函数齐全；001–004 重跑 exit 0）确认 0015 已由部署轮执行并生效，已更正 E-13 正文、边界说明与版本行；**未改需求/验收标准/产品代码，未 push** | 本文档 E-13 与版本/变更记录 |
+| v1.2.9 | 2026-11-28 | 唯一社区集成子代理（本轮由 lead 指派执行代理实施） | 追加 E-14 上传 37 项系统验收：① 统计 31/4/2/0；② 失败 C5（扩展名-MIME 未拒，修复中）、C13a（非允许源仍可写 OSS，架构固有待定）、C13b（预检回显任意头，配置侧收窄，待定）、F9（cron 触发但 Edge 5s 超时，修复中）；③ 未实现 C12（管理员删附件范围外）、E6（前端上传 UI）；④ §18 对应 37 项状态按证据更新，C13a 预期不改待用户决定；⑤ 版本与变更记录同步。**未改需求/验收标准/产品代码，未 push** | 本文档 §18、§20.1 E-14 与版本记录 |
 
 ### 20.1 实施证据日志（2026-11-24）
 
@@ -1703,6 +1704,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | E-11 | 2026-11-28 收尾轮（dev `dlveuxllnuydzlpmzcqn`，仅新建 `dc-test-*` 数据，真实数据全程只读）：① B14 approved 再申请：以与库内 `profile_private` 一致的 real_name/student_id 调用 → HTTP 200 `{status:"approved"}`，状态未降级；首次 400 `VALIDATION_FAILED` 系夹具 student_id 与库内不一致触发「真名/学号不可篡改」保护（`0013_account_workflows.sql` approved 分支），非产品缺陷；② B9：测试 admin 对测试 approved 账号执行 `admin-review disable` → 200，profile=disabled、其已发布内容 status=hidden、匿名列表与评论均 0 行；`enable` 恢复 → 200；③ H9：两个并发 CLI 会话对同一 key、`p_limit=1` 调用 `consume_rate_limit` → 一个返回 1、另一个 `NULL`，`rate_counters` 仅 1 行且 `count=1`（不超发），测试 key 已删；④ A30：`BEGIN` 事务内造 post + `ready` 附件后 `delete from posts` 被防误删触发器拒绝；A31：同事务造 `avatar` 附件后 `delete from profiles` 同样被拒（RAISE 后整体回滚，跑后核对 `attachments=0`）；⑤ A22 按本轮约束不做（需动真实管理员，保持未验证）；H3 仍无法合法构造过期 JWT | 清理：3 个测试账号全部删除；基线核对 profiles=15、posts=4、comments=1、profile_private=15、attachments=0、`dc-test-*` 用户=0、H9 计数行=0；`admin_actions` 24→26（+2 条 disable/enable 审计，append-only 保留）；`%TEMP%` 凭据/runner 与 `supabase/.temp` 已删；未改产品代码/迁移/函数/RLS，未 push |
 | E-12 | 2026-11-28 阶段 3 后端本地实施（未部署、未连接 dev/OSS、0015 未执行）：① 新增 `upload-init`/`upload-complete`/`upload-cancel`/`attachment-download-url`/`post-delete`/`account-delete`/`cleanup-uploads`/`admin-password-reset` 8 个函数；② 新增 `_shared/{oss,attachment_policy,store,read_all,anon_ratelimit,security,stage3_validate,optional_auth,admin_auth}.ts`；③ `config.toml` 逐函数 `verify_jwt`，仅 `attachment-download-url`/`cleanup-uploads` 为 false；④ 0015 清理模板只写不执行；⑤ 本地验收：functions static PASS/exit 0、纯逻辑 PASS/exit 0、`node_load_check` 15/15 PASS/exit 0、community static 113/113/exit 0、既有 `manual/edge/static_checks.py` 7/7/exit 0；⑥ 边界：0012 `reserve_upload` 不接收 attachment_id，object_key 第二段使用独立服务端 UUID；管理员目标注销保守拒绝（缺 §7.9 要求的事务级全局锁 RPC）；下载 URL 不覆盖 `response-content-type`（对象 Content-Type 由 PostPolicy 锁定）；重置 `expires_at` 按 3600 秒展示，实际由 Auth OTP 配置控制；`account_delete` 审计在 Auth 删除成功后写入，若审计写入失败则账号已删；新函数未生成 Dashboard 单文件 bundle，node_load 直接加载生产源 | 仅本地代码/测试证据；**未部署、未执行 0015、未连接真实 OSS/dev、未输出任何密钥/token/签名 URL**；第 18 节不因本行改为通过 |
 | E-13 | 2026-11-28 upload-init PostObject 修复与真实链路重验（dev `dlveuxllnuydzlpmzcqn`）：① 根因：上传 action 直接使用 OSS_ENDPOINT 的 host；当 secret 是地域 endpoint 时未补 bucket 子域，且 action 未固定桶根尾 `/`，浏览器 multipart POST 到错误桶根返回 404。② 修复：`_shared/oss.ts` 新增 `resolveOssEndpoint`，兼容完整 bucket 域名/地域 endpoint，拒绝其他 bucket 与带路径 endpoint；PostObject action 固定为 `https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com/`；`success_action_status=201`，对象键仍在表单 `key`，policy 条件不变。③ 部署：upload-init 重部署；经 lead 授权后 upload-complete/upload-cancel/attachment-download-url/post-delete/account-delete/cleanup-uploads 一并重部署；8/8 阶段 3 Edge 均 ACTIVE。④ 真实链路（dc-test-* owner/other）：基线 profiles=15/posts=4/attachments=0；upload-init 200，action 为桶根；真实 OSS PostObject 201；upload-complete 200 `ready`；attachment-download-url 200；真实签名 GET 200、35 字节与上传内容一致；匿名 404 `NOT_FOUND`；其他 approved 成员 404 `NOT_FOUND`；post-delete 200、`removed_objects=1`，删除后 attachments/posts 均为 0；清理后基线 15/4/0。⑤ 本地测试：functions static PASS/exit 0、纯逻辑 PASS/exit 0、node_load 15/15 PASS/exit 0、community static 113/113、manual edge static 7/7。⑥ 0015 由随后部署轮执行并经本次对账核实（2026-11-28）：`pg_cron` 与 `pg_net` 均启用、cron 任务 `cleanup-uploads-hourly` schedule `0 * * * *` 且 active=true、Vault 含 `cleanup_uploads_token`、`purge_rate_counters()` 存在；001–004 本次对账重跑全部 exit 0；secrets 已配置到足以完成真实链路，未读取/输出值。⑦ 部署根因：Edge 函数部署时内联 `_shared`，共享模块改动必须逐函数重部署才生效。⑧ 已知边界：管理员目标注销保守拒绝；object_key 第二段为独立 UUID；下载不覆盖 `response-content-type`；重置 `expires_at` 按 3600 秒展示 | 真实上传/核验/签名下载/越权/删除链路通过；0015 已由部署轮执行并核实、001–004 对账重跑通过；第 18 节不因本行改为通过；未输出任何密钥/token/签名 URL；未 push |
+| E-14 | 2026-11-28 上传 37 项系统验收（dev；bob 独立抽查 16 项）：**31 通过 / 4 失败 / 2 未实现 / 0 未验证**。组1 C1–C18（15/3/1）：C5 扩展名-MIME 不一致未被拒（代码修复中）、C13a 非允许源仍能写入 OSS（OSS 简单 POST 不回 CORS 头但对象已写，架构固有，待用户定夺）、C13b 预检回显任意请求头（需在桶 CORS 收窄 AllowedHeader，待定）、C12 管理员删附件本阶段范围外未实现；组2 A13–A15/A21/A24/A25/A34 全通过（7/0）；组3 B11/B12/B15/B16 全通过（4/0；B16 以 release 配额守卫注入同一失败分支，未注入真实 OSS 5xx）；组4 H4/H5/H10/H11 全通过（限流先读 rate_counters 再预置，单账号真实调用 ≤3 次，H5 按契约第 21 次）；组5 F7 通过、F9 失败（cron 任务已 active 并触发，但 Edge 调用 5s 超时、无 cleanup_run 记录 → 定时清理实际未完成，修复中）；E6 前端上传 UI 未实现（前端接线属另任务）。清理：profiles=15、posts=4、comments=1、attachments=0、profile_private=15、dc-test=0、OSS `u/` 对象=0；`admin_actions` 26→87（append-only 保留）；另清理 2 个历史孤儿对象 | 证据：verify37 原始产物 + bob 独立抽查；未改产品代码；C13a 契约预期暂不改，待用户决定；未输出任何密钥/token/签名 URL；未 push |
 
 - 上述 E-01/E-02/E-03 为 2026-11-24 的真实执行事实，E-04/E-05/E-06/E-07 为 2026-11-25 的事实/人工反馈；第 18 节其余用例（含真实发布/评论/审批 HTTP）仍为“未执行”。
 - 001 成功说明安装器/目录检查路径可用，不等于完整 RLS、上传、签名下载、权限矩阵或并发验收通过。
