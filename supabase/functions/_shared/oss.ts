@@ -18,15 +18,18 @@ export interface OssConfig {
   accessKeySecret: string;
   host: string;
   origin: string;
+  /** PostObject 的 action：桶根、以 / 结尾、不含对象路径。 */
+  actionUrl: string;
 }
 
 export interface PostPolicyResult {
+  /** PostObject 的 action：桶根、以 / 结尾、不含对象路径。 */
   host: string;
   policy: string;
   OSSAccessKeyId: string;
   signature: string;
   key: string;
-  success_action_status: "204";
+  success_action_status: "201";
   expires_at: string;
 }
 
@@ -45,27 +48,65 @@ export function getOssConfig(): OssConfig {
   }
   const accessKeyId = requireEnv("OSS_ACCESS_KEY_ID");
   const accessKeySecret = requireEnv("OSS_ACCESS_KEY_SECRET");
-
-  const explicit = Deno.env.get("OSS_ENDPOINT")?.trim();
-  let host: string;
-  if (explicit) {
-    host = explicit.replace(/^https?:\/\//i, "").replace(/\/+$/, "");
-    if (!host || host.includes("/") || host.includes("?") || host.includes("#")) {
-      throw new AppError("INTERNAL");
-    }
-  } else {
-    const regionRaw = requireEnv("OSS_REGION").toLowerCase();
-    const region = regionRaw.startsWith("oss-") ? regionRaw : `oss-${regionRaw}`;
-    host = `${bucket}.${region}.aliyuncs.com`;
-  }
+  const region = requireEnv("OSS_REGION");
+  const endpoint = resolveOssEndpoint(
+    bucket,
+    region,
+    Deno.env.get("OSS_ENDPOINT")?.trim(),
+  );
 
   return {
     bucket,
     accessKeyId,
     accessKeySecret,
-    host,
-    origin: `https://${host}`,
+    host: endpoint.host,
+    origin: endpoint.origin,
+    actionUrl: endpoint.actionUrl,
   };
+}
+
+/**
+ * 解析 OSS_ENDPOINT，兼容两种常见配置：
+ *   * 完整 bucket 域名：bucket.oss-cn-hangzhou.aliyuncs.com
+ *   * 地域 endpoint：oss-cn-hangzhou.aliyuncs.com（自动补 bucket 子域）
+ * 若显式给了别的 bucket 的 aliyuncs 域名则拒绝，避免把对象传到错误桶。
+ * 自定义 CNAME 原样保留。PostObject action 始终是桶根 + 结尾 /。
+ */
+export function resolveOssEndpoint(
+  bucket: string,
+  regionRaw: string,
+  explicit: string | undefined,
+): { host: string; origin: string; actionUrl: string } {
+  const normalizedRegion = regionRaw.trim().toLowerCase()
+    .replace(/^oss-/, "")
+    .replace(/\.aliyuncs\.com$/, "");
+  if (!normalizedRegion) throw new AppError("INTERNAL");
+  const regionalHost = `oss-${normalizedRegion}.aliyuncs.com`;
+
+  let host: string;
+  if (explicit) {
+    host = explicit.replace(/^https?:\/\//i, "").replace(/\/+$/, "")
+      .toLowerCase();
+    if (!host || host.includes("/") || host.includes("?") || host.includes("#")) {
+      throw new AppError("INTERNAL");
+    }
+    const bucketPrefix = `${bucket.toLowerCase()}.`;
+    if (host.startsWith(bucketPrefix)) {
+      // 已是本桶的虚拟主机地址。
+    } else if (host === regionalHost || /^oss-[a-z0-9-]+\.aliyuncs\.com$/.test(host)) {
+      // 地域 endpoint（可能不是当前地域，但由部署者显式配置）。
+      host = `${bucket}.${host}`;
+    } else if (host.endsWith(".aliyuncs.com")) {
+      // 其他 bucket 的域名：拒绝，防止跨桶写入。
+      throw new AppError("INTERNAL");
+    }
+    // 非 aliyuncs 域名按自定义 CNAME 原样使用。
+  } else {
+    host = `${bucket}.${regionalHost}`;
+  }
+
+  const origin = `https://${host}`;
+  return { host, origin, actionUrl: `${origin}/` };
 }
 
 function requireEnv(name: string): string {
@@ -250,12 +291,12 @@ export function createPostPolicy(
     expiresAt,
   });
   return {
-    host: config.origin,
+    host: config.actionUrl,
     policy: built.policy,
     OSSAccessKeyId: config.accessKeyId,
     signature: built.signature,
     key,
-    success_action_status: "204",
+    success_action_status: "201",
     expires_at: built.expiration,
   };
 }

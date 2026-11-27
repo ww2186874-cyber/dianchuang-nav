@@ -31,6 +31,7 @@ import {
   buildPostPolicy,
   createPostPolicy,
   hmacSha1Base64,
+  resolveOssEndpoint,
   signDownloadUrl,
   type OssConfig,
 } from "../_shared/oss.ts";
@@ -801,7 +802,67 @@ export function runStage3OssPolicyCases(): void {
     accessKeySecret: "test-access-key-secret",
     host: "demo-bucket.oss-cn-hangzhou.aliyuncs.com",
     origin: "https://demo-bucket.oss-cn-hangzhou.aliyuncs.com",
+    actionUrl: "https://demo-bucket.oss-cn-hangzhou.aliyuncs.com/",
   };
+
+  const fullEndpoint = resolveOssEndpoint(
+    "demo-bucket",
+    "cn-hangzhou",
+    "https://demo-bucket.oss-cn-hangzhou.aliyuncs.com/",
+  );
+  assert(
+    fullEndpoint.host === "demo-bucket.oss-cn-hangzhou.aliyuncs.com",
+    "full bucket endpoint host",
+  );
+  assert(
+    fullEndpoint.actionUrl ===
+      "https://demo-bucket.oss-cn-hangzhou.aliyuncs.com/",
+    "full bucket endpoint action has trailing slash",
+  );
+
+  const regional = resolveOssEndpoint(
+    "demo-bucket",
+    "oss-cn-hangzhou",
+    "https://oss-cn-hangzhou.aliyuncs.com",
+  );
+  assert(
+    regional.host === "demo-bucket.oss-cn-hangzhou.aliyuncs.com",
+    "regional endpoint gets bucket subdomain",
+  );
+  assert(
+    regional.actionUrl === "https://demo-bucket.oss-cn-hangzhou.aliyuncs.com/",
+    "regional endpoint action is bucket root",
+  );
+  assert(
+    !regional.actionUrl.includes("demo-bucket/"),
+    "action must not contain object path",
+  );
+
+  const custom = resolveOssEndpoint(
+    "demo-bucket",
+    "cn-hangzhou",
+    "cdn.example.test",
+  );
+  assert(custom.actionUrl === "https://cdn.example.test/", "custom CNAME action");
+  assertCode(
+    () =>
+      resolveOssEndpoint(
+        "demo-bucket",
+        "cn-hangzhou",
+        "other-bucket.oss-cn-hangzhou.aliyuncs.com",
+      ),
+    "INTERNAL",
+  );
+  assertCode(
+    () =>
+      resolveOssEndpoint(
+        "demo-bucket",
+        "cn-hangzhou",
+        "https://demo-bucket.oss-cn-hangzhou.aliyuncs.com/object/path",
+      ),
+    "INTERNAL",
+  );
+
   const created = createPostPolicy(
     config,
     `u/${TEST_OWNER}/${TEST_OBJECT}.zip`,
@@ -814,10 +875,14 @@ export function runStage3OssPolicyCases(): void {
       new Date(expiry.getTime() + 300_000).toISOString(),
     "upload PostPolicy expires in about 5 minutes",
   );
-  assert(created.host === config.origin, "upload host");
+  assert(
+    created.host === "https://demo-bucket.oss-cn-hangzhou.aliyuncs.com/",
+    "upload action is bucket root with trailing slash",
+  );
+  assert(!created.host.includes("u/"), "upload action excludes object path");
   assert(created.key.endsWith(".zip"), "upload policy key");
   assert(
-    created.success_action_status === "204",
+    created.success_action_status === "201",
     "upload success status",
   );
   assert(created.OSSAccessKeyId === config.accessKeyId, "upload AK id");
