@@ -403,6 +403,7 @@ export async function listObjectKeysPage(
   prefix: string,
   marker: string | null,
   maxKeys = 1000,
+  timeoutMs = 15_000,
 ): Promise<OssObjectPage> {
   const params = new URLSearchParams();
   params.set("prefix", prefix);
@@ -415,6 +416,7 @@ export async function listObjectKeysPage(
     "",
     undefined,
     `?${params.toString()}`,
+    timeoutMs,
   );
   if (!res.ok) throw new AppError("UPSTREAM_ERROR");
   const xml = await res.text();
@@ -438,25 +440,42 @@ export async function listAllObjectKeys(
   config: OssConfig,
   prefix = "u/",
   maxKeys = 5_000,
+  timeoutMs = 2_500,
 ): Promise<string[]> {
   if (!Number.isInteger(maxKeys) || maxKeys < 1) {
     throw new AppError("INTERNAL");
   }
-  const result: string[] = [];
-  let token: string | null = null;
-  let pageCount = 0;
-  do {
-    const page = await listObjectKeysPage(config, prefix, token);
-    result.push(...page.keys);
-    token = page.nextToken;
-    pageCount += 1;
-    if (result.length >= maxKeys) {
-      result.length = maxKeys;
-      break;
+
+  // 清理单轮最多尝试两次；首连偶发挂起时 2.5s 中止并重试，
+  // 把 cold-start/DNS/HTTP 异常限制在 5s 预算内。
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const result: string[] = [];
+    let token: string | null = null;
+    let pageCount = 0;
+    try {
+      do {
+        const page = await listObjectKeysPage(
+          config,
+          prefix,
+          token,
+          1000,
+          timeoutMs,
+        );
+        result.push(...page.keys);
+        token = page.nextToken;
+        pageCount += 1;
+        if (result.length >= maxKeys) {
+          result.length = maxKeys;
+          break;
+        }
+        if (pageCount > 10_000) throw new AppError("UPSTREAM_ERROR");
+      } while (token);
+      return result;
+    } catch (error) {
+      if (attempt === 1) throw error;
     }
-    if (pageCount > 10_000) throw new AppError("UPSTREAM_ERROR");
-  } while (token);
-  return result;
+  }
+  return [];
 }
 
 async function signedFetch(
@@ -465,6 +484,7 @@ async function signedFetch(
   key: string,
   extraHeaders: Record<string, string> = {},
   query = "",
+  timeoutMs = 15_000,
 ): Promise<Response> {
   const date = new Date().toUTCString();
   const canonicalResource = key
@@ -480,6 +500,7 @@ async function signedFetch(
       "Date": date,
       ...extraHeaders,
     },
+    signal: AbortSignal.timeout(timeoutMs),
   });
 }
 

@@ -73,28 +73,43 @@ export async function handleCleanupUploads(req: Request): Promise<Response> {
     const counts: Counts = { scanned: 0, deleted: 0, failed: 0 };
 
     const newlyFailed = new Set<string>();
-    if (input.mode === "expired" || input.mode === "all") {
-      await cleanExpired(oss, counts, newlyFailed);
-      // expired 轮也清扫历史 failed/deleting；cron 不再运行 mode=all。
-      await retryFailedAndDeleting(oss, counts, newlyFailed);
-    }
-    if (input.mode === "orphans" || input.mode === "all") {
-      await cleanOrphans(oss, counts);
+    let operationError: unknown = null;
+    try {
+      if (input.mode === "expired" || input.mode === "all") {
+        await cleanExpired(oss, counts, newlyFailed);
+        // expired 轮也清扫历史 failed/deleting；cron 不再运行 mode=all。
+        await retryFailedAndDeleting(oss, counts, newlyFailed);
+      }
+      if (input.mode === "orphans" || input.mode === "all") {
+        await cleanOrphans(oss, counts);
+      }
+    } catch (error) {
+      operationError = error;
     }
 
-    await dbInsertRow("admin_actions", {
-      actor_user_id: actorUserId,
-      action: "cleanup_run",
-      target_type: "system",
-      target_id: crypto.randomUUID(),
-      request_id: requestId,
-      metadata: {
-        mode: input.mode,
-        scanned: counts.scanned,
-        deleted: counts.deleted,
-        failed: counts.failed,
-      },
-    }, "id");
+    // 即使列举/删除失败也落审计，避免 cron 超时后完全没有 cleanup_run。
+    try {
+      await dbInsertRow("admin_actions", {
+        actor_user_id: actorUserId,
+        action: "cleanup_run",
+        target_type: "system",
+        target_id: crypto.randomUUID(),
+        request_id: requestId,
+        metadata: {
+          mode: input.mode,
+          scanned: counts.scanned,
+          deleted: counts.deleted,
+          failed: counts.failed,
+        },
+      }, "id");
+    } catch (auditError) {
+      if (!operationError) operationError = auditError;
+    }
+
+    if (operationError) {
+      if (operationError instanceof AppError) throw operationError;
+      throw new AppError("UPSTREAM_ERROR");
+    }
 
     return jsonSuccess(counts, requestId, req);
   } catch (error) {
