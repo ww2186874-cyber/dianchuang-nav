@@ -121,12 +121,12 @@
 | T6 | 轻量 CI | 见 §C |
 | T7 | `assets/app.js` 62KB 单文件膨胀风险评估 | 只评估不改写；若超阈值再讨论拆分 |
 | T8 | 旧 AccessKey 善后 | 已由用户删除，见 G.3；如再发现遗留副本需立即作废 |
-| T9 | C5 扩展名与 MIME 一致性校验 | 修复中（stage3-impl）：supabase/functions/_shared/attachment_policy.ts alidateUploadInitInput() 补后缀-MIME 比对并补纯逻辑用例 |
-| T10 | F9 定时清理 5s 超时 | 修复中：重建 cron 任务带 	imeout_milliseconds := 30000，mode=all 拆分两次调度，必要时并行化 cleanup-uploads 的 OSS 列举/删除 |
+| T9 | ~~C5 扩展名与 MIME 一致性校验~~ | **已完成（E-16，2026-11-28）**：`899c7d6` 在 `supabase/functions/_shared/attachment_policy.ts` 的 `validateUploadInitInput()` 增加后缀-MIME 比对；stage3-impl 真实重验 mismatch → 400 `VALIDATION_FAILED`、reservations=0，一致 → 200；纯逻辑用例已补 |
+| T10 | F9 定时清理 5s 超时 | **部分完成（E-16，仍开放）**：dev 已拆 `cleanup-uploads-expired`（`:05`）/`cleanup-uploads-orphans`（`:35`）双 cron（jobid 2/3，ACTIVE，均含 `timeout_milliseconds := 30000`，`e43548c`/`be07448`）；手动 expired/all/热态 orphans 200 且写 `cleanup_run`。**冷态 orphans 仍 502 `UPSTREAM_ERROR`**（OSS ListObjects 2.5s×2 超时，有审计、下轮重试），需冷启动加固（预热/延长预算/拆分列举）后再关闭 |
 | T11 | C13a 非允许源仍可写入 OSS | **已接受（E-15，2026-11-28 经用户同意）**：预期已按直传架构实际修正（非允许源不回 CORS 头、对象可能已写入；签名门槛限制写入者身份），残余风险见 §18 C13a |
-| T12 | C13b 预检回显任意允许头 | **待用户控制台收窄（名单已给）**：OSS 控制台把桶 CORS `AllowedHeader` 由 `*` 改为 `content-type`（前瞻可 `content-type,range`）；配置不在仓库 |
+| T12 | ~~C13b 预检回显任意允许头~~ | **已完成（E-16，2026-11-28）**：用户已在阿里云控制台把桶 `dianchuang-nav-files` 的 CORS `AllowedHeader` 由 `*` 收窄为 `content-type`；复验：允许源 `content-type` 预检 200+`ACAO`，`x-probe-not-allowed` 预检 403 且不回显，非允许源 403；当前直传流程只用 `Content-Type`，不发送自定义头 |
 | T13 | C15 缺 ZIP64 样本 | 补一份带 ZIP64 的合法样本与一份尾部截断样本再验 |
-| T14 | 上传 policy 重签未实测 | 契约 §12.2 #7 的 ttachment_id?(重签) 路径需补一次真实重签验证 |
+| T14 | 上传 policy 重签未实测 | 契约 §12.2 #7 的 `attachment_id`（重签）路径需补一次真实重签验证 |
 | T15 | C12 管理员删附件 / E6 前端上传 UI | 均属本阶段范围外：C12 需扩展 admin-moderate；E6 需前端接线（另任务） |
 
 ### G.3 已解决
@@ -139,6 +139,8 @@
 | S4 | Supabase CLI「找不到」 | 实际位于 `%LOCALAPPDATA%\SupabaseCLI`，不在 PATH |
 | S5 | 上传 37 项系统验收 | 已完成（E-14）：31 通过 / 4 失败 / 2 未实现 / 0 未验证；失败与未实现转 T9–T15 |
 | S6 | 2 个历史孤儿 OSS 对象 | 验收轮 `orphans` 扫描发现并清理（非本轮产生） |
+| S7 | C5 扩展名/MIME 校验 | 已完成（E-16）：`899c7d6` 修复并真实重验通过，§18 C5 改「通过」 |
+| S8 | C13b CORS AllowedHeader | 已完成（E-16）：控制台收窄为 `content-type` 并复验通过，§18 C13b 改「通过」 |
 
 ---
 
