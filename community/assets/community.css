@@ -1686,6 +1686,56 @@ mark {
 .form-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
 .form-foot { font-size: 13px; color: var(--muted); margin: 0; }
 .form-foot a { color: var(--red-deep); }
+
+/* ── 附件上传（阶段 3：OSS 直传） ─────────────────────────── */
+.attach-block { display: flex; flex-direction: column; gap: 10px; }
+.attach-hint { font-size: 12.5px; color: var(--muted); margin: 0; line-height: 1.65; }
+.attach-list { display: flex; flex-direction: column; gap: 8px; }
+.attach-empty { font-size: 13px; color: var(--faint); margin: 0; }
+.attach-row {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 12px 14px; border: 1px solid var(--rule); border-radius: 12px; background: var(--card);
+}
+.attach-ico {
+  flex: none; width: 40px; height: 40px; border-radius: 9px;
+  background: var(--amber-wash); color: var(--amber);
+  font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: .04em;
+  display: grid; place-items: center;
+}
+.attach-row[data-status="ready"] .attach-ico { background: var(--olive-wash); color: var(--olive); }
+.attach-row[data-status="failed"] .attach-ico { background: var(--red-wash); color: var(--red-deep); }
+.attach-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.attach-name { font-size: 14px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attach-meta { font-size: 12.5px; color: var(--faint); }
+.attach-error { font-size: 12.5px; color: var(--red-deep); margin: 2px 0 0; }
+.attach-progress-line { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.attach-progress { flex: 1; height: 4px; border-radius: 999px; background: var(--rule); overflow: hidden; }
+.attach-bar { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--red); transition: width .18s linear; }
+.attach-pct { flex: none; min-width: 38px; text-align: right; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.attach-actions { flex: none; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.attach-btn {
+  padding: 4px 10px; border-radius: 999px; border: 1px solid var(--rule-2);
+  background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.attach-btn:hover { color: var(--ink); border-color: rgba(27, 24, 19, .3); }
+.attach-btn:disabled { opacity: .5; cursor: not-allowed; }
+.attach-add { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* ── 头像上传与展示 ─────────────────────────────────────── */
+.avatar-edit {
+  display: flex; gap: 18px; align-items: flex-start;
+  padding: 16px; border: 1px solid var(--rule); border-radius: 14px; background: var(--card);
+}
+.avatar-edit-preview { flex: none; }
+.avatar-edit-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.avatar-lg {
+  width: 72px; height: 72px; border-radius: 50%; overflow: hidden; flex: none;
+  background: var(--red-wash); color: var(--red); font-size: 28px; font-weight: 700;
+  display: grid; place-items: center;
+}
+.avatar-img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+.avatar-btn-img { width: 26px; height: 26px; }
+.profile-quota { display: block; margin-top: 8px; font-size: 12.5px; color: var(--faint); }
 .error-box { background: var(--red-wash); border: 1px solid rgba(176, 42, 34, .45); border-radius: 12px; padding: 14px 16px; color: var(--red-deep); }
 .error-box p { margin: 0; }
 .error-box .err-meta { margin-top: 6px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); word-break: break-all; }

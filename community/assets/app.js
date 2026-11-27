@@ -195,6 +195,581 @@
     return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
   }
 
+  /* ══════════ 附件上传 / 头像（阶段 3：OSS 直传 + Edge 核验） ══════════
+   * 依据契约 §11/§12/§13/§14：浏览器只做本地预检与友好提示，权限/核验/配额全在后端。
+   * OSS 直传用 XHR multipart 简单请求，绝不设置自定义头（桶 CORS AllowedHeader 仅 content-type）。 */
+  var MAX_UPLOAD_BYTES = 52428800;   /* 50 MiB */
+  var MAX_AVATAR_BYTES = 2097152;    /* 2 MiB */
+  var UPLOAD_MIME = ["image/jpeg", "image/png", "image/webp", "application/pdf", "application/zip"];
+  var IMAGE_MIME = ["image/jpeg", "image/png", "image/webp"];
+  var EXT_MIME = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf", zip: "application/zip" };
+  var MIME_SUFFIX = {
+    "image/jpeg": ["jpg", "jpeg"], "image/png": ["png"], "image/webp": ["webp"],
+    "application/pdf": ["pdf"], "application/zip": ["zip"]
+  };
+  var MIME_LABEL = { "image/jpeg": "JPG", "image/png": "PNG", "image/webp": "WEBP", "application/pdf": "PDF", "application/zip": "ZIP" };
+  var activeUploads = [];            /* 在途上传的 abort 句柄；离开路由/关页时中止 */
+  var avatarUrlCache = {};           /* avatar attachment_id -> {url, expiresAt}（签名 120s，过期前复用） */
+
+  function fmtBytes(n) {
+    n = Number(n);
+    if (!isFinite(n) || n < 0) return "—";
+    if (n < 1024) return n + " B";
+    if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+    if (n < 1073741824) return (n / 1048576).toFixed(1) + " MB";
+    return (n / 1073741824).toFixed(1) + " GB";
+  }
+
+  function fileExtOf(name) {
+    var m = /\.([A-Za-z0-9]+)$/.exec(String(name || ""));
+    return m ? m[1].toLowerCase() : "";
+  }
+
+  /* 浏览器给的 File.type 不总规范：Windows ZIP 常见 application/x-zip-compressed；
+   * 空 type 时按后缀推断。最终以服务端白名单 + 后缀-MIME 一致性为准（C5）。 */
+  function normalizeUploadMime(file) {
+    var t = String((file && file.type) || "").toLowerCase();
+    if (t === "application/x-zip-compressed" || t === "application/zip-compressed" || t === "application/x-zip") t = "application/zip";
+    if (t === "image/jpg" || t === "image/pjpeg") t = "image/jpeg";
+    if (!t) t = EXT_MIME[fileExtOf(file && file.name)] || "";
+    return t;
+  }
+
+  function mimeSuffixOk(name, mime) {
+    var ext = fileExtOf(name);
+    if (!ext) return false;
+    var list = MIME_SUFFIX[mime];
+    return !!(list && list.indexOf(ext) >= 0);
+  }
+
+  function validateUploadFile(file, isAvatar) {
+    if (!file) return { ok: false, msg: "没有选择文件。" };
+    var mime = normalizeUploadMime(file);
+    if (isAvatar) {
+      if (IMAGE_MIME.indexOf(mime) < 0) return { ok: false, msg: "头像只支持 JPG / PNG / WebP 图片。" };
+    } else if (UPLOAD_MIME.indexOf(mime) < 0) {
+      return { ok: false, msg: "不支持的文件类型：仅支持 JPG / PNG / WebP / PDF / ZIP。" };
+    }
+    if (!mimeSuffixOk(file.name, mime)) return { ok: false, msg: "文件后缀与类型不一致（例如把 PDF 改名成 .zip），请换文件或改成正确后缀。" };
+    var limit = isAvatar ? MAX_AVATAR_BYTES : MAX_UPLOAD_BYTES;
+    if (file.size > limit) return { ok: false, msg: "文件超过上限：" + (isAvatar ? "头像 ≤2 MB" : "单个附件 ≤50 MB") + "。" };
+    if (file.size < 1) return { ok: false, msg: "文件为空，无法上传。" };
+    return { ok: true, mime: mime };
+  }
+
+  function trackUploadAbort(fn) {
+    activeUploads.push(fn);
+    return function () {
+      var i = activeUploads.indexOf(fn);
+      if (i >= 0) activeUploads.splice(i, 1);
+    };
+  }
+  function abortActiveUploads() {
+    var list = activeUploads.slice();
+    activeUploads.length = 0;
+    list.forEach(function (fn) { try { fn(); } catch (_) { /* ignore */ } });
+  }
+
+  /* 头像签名 URL：内存缓存到过期前 5 秒；任何失败静默回退首字母，不打扰页面。 */
+  function resolveAvatarUrl(attachmentId, cb) {
+    if (!attachmentId) return;
+    var hit = avatarUrlCache[attachmentId];
+    if (hit && hit.expiresAt - Date.now() > 5000) { cb(hit.url); return; }
+    Api.downloadUrl(attachmentId).then(function (r) {
+      if (!r.ok || !r.data || !r.data.url) return;
+      var exp = r.data.expires_at ? Date.parse(r.data.expires_at) : NaN;
+      avatarUrlCache[attachmentId] = { url: r.data.url, expiresAt: isFinite(exp) ? exp : Date.now() + 90000 };
+      cb(r.data.url);
+    });
+  }
+
+  function avatarNode(attachmentId, cls, fallbackText) {
+    var host = el("span", { class: cls || "avatar", "aria-hidden": "true" });
+    var initial = (fallbackText || "·").trim().charAt(0).toUpperCase() || "·";
+    host.appendChild(document.createTextNode(initial));
+    if (attachmentId) {
+      resolveAvatarUrl(attachmentId, function (url) {
+        /* 缓存命中时回调是同步的，此时节点可能尚未插入文档；不检查 isConnected，
+           直接替换为图片（节点随后插入即可正常显示）。 */
+        clear(host);
+        host.appendChild(el("img", { class: "avatar-img", src: url, alt: "" }));
+      });
+    }
+    return host;
+  }
+
+  /* 单文件上传：init → OSS 直传 → complete；OSS 403（policy 过期）时带同一 attachment_id 重签一次。 */
+  function uploadOneFile(o) {
+    var reSigned = false;
+    function attempt(attachmentId) {
+      return Api.uploadInit({
+        kind: o.kind,
+        post_id: o.kind === "post_file" ? (o.postId || null) : null,
+        file_name: o.file.name,
+        mime_type: o.mime,
+        size_bytes: o.file.size,
+        attachment_id: attachmentId || null
+      }).then(function (init) {
+        if (!init.ok) return { ok: false, error: init.error };
+        var id = init.data.attachment_id;
+        if (o.onAttachment) o.onAttachment(id);
+        return Api.uploadToOss(init.data.upload, o.file, {
+          contentType: o.mime,
+          onProgress: o.onProgress,
+          registerAbort: o.registerAbort
+        }).then(function (res) {
+          if (res.aborted) return { ok: false, aborted: true, attachmentId: id };
+          if (!res.ok) {
+            if (res.status === 403 && !reSigned) { reSigned = true; return attempt(id); }
+            /* OSS 直传失败也要取消预留行，避免留下 uploading 卡在库中。 */
+            return Api.uploadCancel(id).then(function () {
+              return { ok: false, error: res.error, attachmentId: null };
+            }, function () {
+              return { ok: false, error: res.error, attachmentId: null };
+            });
+          }
+          return Api.uploadComplete(id).then(function (done) {
+            if (done.ok) return { ok: true, attachmentId: id, data: done.data };
+            /* 核验失败（含上游 502 把行停在 verifying）：先取消清理该行，
+               避免留下未完成预留/卡死状态；重试会重新 init 一个新附件。 */
+            return Api.uploadCancel(id).then(function () {
+              return { ok: false, error: done.error, attachmentId: null };
+            }, function () {
+              return { ok: false, error: done.error, attachmentId: null };
+            });
+          });
+        });
+      });
+    }
+    return attempt(null);
+  }
+
+  function uploadErrorText(err) {
+    if (!err) return "上传失败，请稍后重试。";
+    return Api.friendly(err);
+  }
+
+  /* 附件区（发布/编辑页）：本地预检 → 逐文件上传 → 进度 → 取消/重试/移除。 */
+  function attachmentSection(o) {
+    var items = [];
+    (o.existing || []).forEach(function (a) {
+      items.push({
+        attachmentId: a.id, file_name: a.file_name, mime: a.mime_type,
+        size_bytes: a.size_bytes, status: a.status === "ready" ? "ready" : "pending",
+        remote: true, progress: 0
+      });
+    });
+    var listHost = el("div", { class: "attach-list" });
+    var empty = el("p", { class: "attach-empty" }, "还没有附件。");
+    var addBtn = el("button", { class: "btn btn-quiet btn-sm", type: "button" }, "添加文件");
+    var input = el("input", { type: "file", accept: ".jpg,.jpeg,.png,.webp,.pdf,.zip", multiple: true, hidden: true, tabindex: "-1" });
+    var note = el("p", { class: "attach-hint" }, "支持 JPG / PNG / WebP / PDF / ZIP，单个 ≤50 MB；保存/发布后附件区才随帖子生效。");
+    if (o.readonly) {
+      addBtn.disabled = true;
+      note.textContent = "内容已发布，附件只读（如需更换请撤回草稿后再处理）。";
+    }
+
+    function statusText(item) {
+      if (item.status === "ready") return "已就绪";
+      if (item.status === "uploading") return "上传中";
+      if (item.status === "failed") return "上传失败";
+      return "未完成";
+    }
+
+    function rowFor(item) {
+      var row = el("div", { class: "attach-row", "data-status": item.status });
+      var ico = el("span", { class: "attach-ico" }, MIME_LABEL[item.mime] || "FILE");
+      var main = el("div", { class: "attach-main" });
+      var name = el("div", { class: "attach-name", title: item.file_name }, item.file_name);
+      var meta = el("div", { class: "attach-meta" }, fmtBytes(item.size_bytes) + " · " + statusText(item));
+      var barWrap = el("div", { class: "attach-progress" }, el("span", { class: "attach-bar" }));
+      var pct = el("span", { class: "attach-pct" });
+      item.refs = { meta: meta, bar: barWrap.firstChild, pct: pct };
+      main.appendChild(name);
+      main.appendChild(meta);
+      if (item.status === "uploading") {
+        pct.textContent = (item.progress || 0) + "%";
+        barWrap.firstChild.style.width = (item.progress || 0) + "%";
+        main.appendChild(el("div", { class: "attach-progress-line" }, [barWrap, pct]));
+      }
+      if (item.error) {
+        var err = el("p", { class: "attach-error" }, uploadErrorText(item.error));
+        main.appendChild(err);
+      }
+      var actions = el("div", { class: "attach-actions" });
+      if (!o.readonly) {
+        if (item.status === "uploading") {
+          var c = el("button", { class: "btn-quiet attach-btn", type: "button" }, "取消");
+          c.addEventListener("click", function () { cancelItem(item); });
+          actions.appendChild(c);
+        } else if (item.status === "failed" && item.file) {
+          var retry = el("button", { class: "btn-quiet attach-btn", type: "button" }, "重试");
+          retry.addEventListener("click", function () { retryItem(item); });
+          var rm = el("button", { class: "btn-quiet attach-btn", type: "button" }, "移除");
+          rm.addEventListener("click", function () { removeItem(item); });
+          actions.appendChild(retry);
+          actions.appendChild(rm);
+        } else if (item.attachmentId) {
+          var rm2 = el("button", { class: "btn-quiet attach-btn", type: "button" }, "移除");
+          rm2.addEventListener("click", function () { removeItem(item); });
+          actions.appendChild(rm2);
+        }
+      }
+      row.appendChild(ico);
+      row.appendChild(main);
+      row.appendChild(actions);
+      return row;
+    }
+
+    function paint() {
+      clear(listHost);
+      items.forEach(function (it) { listHost.appendChild(rowFor(it)); });
+      empty.hidden = items.length > 0;
+      if (o.onChange) o.onChange();
+    }
+
+    function updateProgress(item) {
+      if (!item.refs) return;
+      item.refs.pct.textContent = (item.progress || 0) + "%";
+      item.refs.bar.style.width = (item.progress || 0) + "%";
+      item.refs.meta.textContent = fmtBytes(item.size_bytes) + " · 上传中 " + (item.progress || 0) + "%";
+    }
+
+    function dropItem(item) {
+      var i = items.indexOf(item);
+      if (i >= 0) items.splice(i, 1);
+      paint();
+    }
+
+    function ensurePostId() {
+      if (o.ensurePost) return Promise.resolve(o.ensurePost());
+      return Promise.resolve(o.postId || null);
+    }
+
+    function runItem(item, postId) {
+      item.status = "uploading";
+      item.progress = 0;
+      item.error = null;
+      item.canceled = false;
+      paint();
+      return uploadOneFile({
+        kind: "post_file",
+        postId: postId,
+        file: item.file,
+        mime: item.mime,
+        onProgress: function (loaded, total) {
+          item.progress = total ? Math.min(100, Math.round(loaded / total * 100)) : 0;
+          updateProgress(item);
+        },
+        onAttachment: function (id) {
+          item.attachmentId = id;
+          /* 用户在 init 返回前就点了取消：现在补一次取消清理，避免库中留 uploading 行。 */
+          if (item.canceled) {
+            Api.uploadCancel(id).then(function () { /* best effort */ }, function () { /* best effort */ });
+          }
+        },
+        registerAbort: function (fn) {
+          item.abort = fn;
+          item.untrackAbort = trackUploadAbort(fn);
+        }
+      }).then(function (res) {
+        if (item.untrackAbort) { item.untrackAbort(); item.untrackAbort = null; }
+        item.abort = null;
+        if (item.canceled) return;
+        if (res.aborted) { cancelItem(item); return; }
+        if (res.ok) {
+          item.status = "ready";
+          item.remote = true;
+          item.progress = 100;
+          if (res.data && res.data.size_bytes) item.size_bytes = res.data.size_bytes;
+          if (res.data && res.data.mime_type) item.mime = res.data.mime_type;
+          paint();
+          if (o.onReady) o.onReady(item);
+        } else {
+          item.status = "failed";
+          item.error = res.error;
+          paint();
+          if (!maybeHandleAuthError(res.error) && (res.error.code === "RATE_LIMITED" || res.error.code === "QUOTA_EXCEEDED")) {
+            toast(uploadErrorText(res.error));
+          }
+        }
+      });
+    }
+
+    /* 上传队列：同一时间只传一个文件，避免并发 OSS 核验在冷启动时互相拖慢；
+       仍逐文件显示进度，失败可单独重试。 */
+    var queue = [];
+    var pumping = false;
+    function enqueue(item) {
+      queue.push(item);
+      pumpQueue();
+    }
+    function pumpQueue() {
+      if (pumping) return;
+      var item = queue.shift();
+      if (!item) return;
+      if (item.status !== "uploading") { pumpQueue(); return; }
+      pumping = true;
+      ensurePostId().then(function (postId) {
+        if (!postId) {
+          item.status = "failed";
+          item.error = Api.makeError("VALIDATION_FAILED", "");
+          paint();
+          pumping = false;
+          pumpQueue();
+          return;
+        }
+        runItem(item, postId).then(function () {
+          pumping = false;
+          pumpQueue();
+        }, function () {
+          pumping = false;
+          pumpQueue();
+        });
+      });
+    }
+
+    function retryItem(item) {
+      if (!item.file) return;
+      /* 失败后重新开始：旧 attachment 已在失败路径取消；这里清空 id 重新 init。 */
+      item.attachmentId = null;
+      item.reSigned = false;
+      item.status = "uploading";
+      item.progress = 0;
+      item.error = null;
+      item.canceled = false;
+      paint();
+      enqueue(item);
+    }
+
+    function cancelItem(item) {
+      item.canceled = true;
+      var qi = queue.indexOf(item);
+      if (qi >= 0) queue.splice(qi, 1);
+      if (item.abort) { try { item.abort(); } catch (_) { /* ignore */ } }
+      if (item.untrackAbort) { item.untrackAbort(); item.untrackAbort = null; }
+      if (item.attachmentId) {
+        var id = item.attachmentId;
+        Api.uploadCancel(id).then(function (r) {
+          if (!r.ok && !maybeHandleAuthError(r.error)) toast(uploadErrorText(r.error));
+        });
+      }
+      dropItem(item);
+    }
+
+    function removeItem(item) {
+      if (!item.attachmentId) { dropItem(item); return; }
+      openConfirmDialog({
+        title: "移除附件", okLabel: "移除", okClass: "btn-danger",
+        body: [el("p", null, "确定移除「" + item.file_name + "」？文件会从云端删除，占用空间退回。")],
+        onRun: function () { return Api.uploadCancel(item.attachmentId); },
+        onSuccess: function () { dropItem(item); toast("附件已移除"); },
+        onConflict: function () { onRoute(); }
+      });
+    }
+
+    function addFiles(fileList) {
+      var files = Array.prototype.slice.call(fileList || []);
+      if (!files.length || o.readonly) return;
+      var added = [];
+      files.forEach(function (file) {
+        var v = validateUploadFile(file, false);
+        if (!v.ok) { toast(v.msg); return; }
+        var item = {
+          file: file, mime: v.mime, file_name: file.name, size_bytes: file.size,
+          status: "uploading", progress: 0, remote: false
+        };
+        items.push(item);
+        added.push(item);
+      });
+      if (!added.length) return;
+      paint();
+      added.forEach(enqueue);
+    }
+
+    addBtn.addEventListener("click", function () { input.click(); });
+    input.addEventListener("change", function () {
+      addFiles(input.files);
+      input.value = "";
+    });
+
+    paint();
+    return {
+      root: el("div", { class: "attach-block" }, [note, listHost, empty, el("div", { class: "attach-add" }, [addBtn, input])]),
+      items: items,
+      hasUploading: function () {
+        return items.some(function (it) { return it.status === "uploading"; });
+      },
+      readyIds: function () {
+        return items.filter(function (it) { return it.status === "ready" && it.attachmentId; })
+          .map(function (it) { return it.attachmentId; });
+      },
+      dispose: function () {
+        items.forEach(function (it) {
+          if (it.abort) { try { it.abort(); } catch (_) { /* ignore */ } }
+          if (it.untrackAbort) it.untrackAbort();
+        });
+      }
+    };
+  }
+
+  /* 详情页只读附件列表 + 下载（匿名可下公开帖附件；点击时才换 120 秒签名 URL）。 */
+  function attachmentReadonlyList(list) {
+    var host = el("div", { class: "attach-list" });
+    list.forEach(function (a) {
+      var row = el("div", { class: "attach-row", "data-status": "ready" });
+      row.appendChild(el("span", { class: "attach-ico" }, MIME_LABEL[a.mime_type] || "FILE"));
+      var main = el("div", { class: "attach-main" });
+      main.appendChild(el("div", { class: "attach-name", title: a.file_name }, a.file_name));
+      main.appendChild(el("div", { class: "attach-meta" }, fmtBytes(a.size_bytes) + " · 点击下载（链接 2 分钟内有效）"));
+      row.appendChild(main);
+      var actions = el("div", { class: "attach-actions" });
+      var dl = el("button", { class: "btn btn-primary btn-sm", type: "button" }, "下载");
+      dl.addEventListener("click", function () { downloadAttachment(a, dl); });
+      actions.appendChild(dl);
+      row.appendChild(actions);
+      host.appendChild(row);
+    });
+    return host;
+  }
+
+  function downloadAttachment(a, btn) {
+    var w = null;
+    try { w = window.open("about:blank", "_blank"); } catch (_) { w = null; }
+    var old = btn ? btn.textContent : "";
+    if (btn) { btn.disabled = true; btn.textContent = "准备中…"; }
+    Api.downloadUrl(a.id).then(function (r) {
+      if (btn) { btn.disabled = false; btn.textContent = old; }
+      if (!r.ok) {
+        if (w) { try { w.close(); } catch (_) { /* ignore */ } }
+        toast(r.error && r.error.code === "RATE_LIMITED" ? "下载过于频繁，请稍后再试。" : Api.friendly(r.error));
+        return;
+      }
+      if (w && !w.closed) { try { w.location.href = r.data.url; return; } catch (_) { /* fallthrough */ } }
+      window.open(r.data.url, "_blank", "noopener");
+    });
+  }
+
+  function quotaLineNode() {
+    var node = el("span", { class: "profile-quota" }, "已用空间：读取中…");
+    Api.getMyQuota().then(function (r) {
+      if (r.ok && r.data) node.textContent = "已用空间：" + fmtBytes(r.data.used) + " / " + fmtBytes(r.data.limit);
+      else node.textContent = "已用空间：暂不可用";
+    });
+    return node;
+  }
+
+  function avatarEditor(profile) {
+    var nick = (profile && profile.nickname) ? String(profile.nickname).trim() : "";
+    var initial = nick ? nick.charAt(0).toUpperCase() : "我";
+    var preview = el("span", { class: "avatar avatar-lg", "aria-hidden": "true" }, initial);
+    var status = el("p", { class: "attach-meta" }, "支持 JPG / PNG / WebP，≤2 MB；保存后自动替换旧头像。");
+    var barWrap = el("div", { class: "attach-progress", hidden: true }, el("span", { class: "attach-bar" }));
+    var input = el("input", { type: "file", accept: ".jpg,.jpeg,.png,.webp", hidden: true, tabindex: "-1" });
+    var btn = el("button", { class: "btn btn-quiet btn-sm", type: "button" }, "更换头像");
+    var cancelBtn = el("button", { class: "btn-quiet attach-btn", type: "button", hidden: true }, "取消");
+    var errSlot = el("div");
+    var attachmentId = profile && profile.avatar_attachment_id ? profile.avatar_attachment_id : null;
+    var abortFn = null, untrack = null;
+
+    function paintPreview(url) {
+      clear(preview);
+      preview.appendChild(el("img", { class: "avatar-img", src: url, alt: "" }));
+    }
+    if (attachmentId) {
+      resolveAvatarUrl(attachmentId, paintPreview);
+    }
+
+    function finishProgress() {
+      barWrap.hidden = true;
+      barWrap.firstChild.style.width = "0%";
+      btn.disabled = false;
+      cancelBtn.hidden = true;
+      status.textContent = "支持 JPG / PNG / WebP，≤2 MB；保存后自动替换旧头像。";
+      if (untrack) { untrack(); untrack = null; }
+      abortFn = null;
+    }
+
+    input.addEventListener("change", function () {
+      var file = input.files && input.files[0];
+      input.value = "";
+      if (!file) return;
+      clear(errSlot);
+      var v = validateUploadFile(file, true);
+      if (!v.ok) { toast(v.msg); return; }
+      /* 本地预览（blob: 已由 CSP img-src 放行） */
+      try { paintPreview(URL.createObjectURL(file)); } catch (_) { /* ignore */ }
+      var item = { attachmentId: null, canceled: false };
+      btn.disabled = true;
+      cancelBtn.hidden = false;
+      barWrap.hidden = false;
+      status.textContent = "上传中 0%…";
+      uploadOneFile({
+        kind: "avatar",
+        postId: null,
+        file: file,
+        mime: v.mime,
+        onProgress: function (loaded, total) {
+          var pct = total ? Math.min(100, Math.round(loaded / total * 100)) : 0;
+          barWrap.firstChild.style.width = pct + "%";
+          status.textContent = "上传中 " + pct + "%…";
+        },
+        onAttachment: function (id) { item.attachmentId = id; },
+        registerAbort: function (fn) { abortFn = fn; untrack = trackUploadAbort(fn); }
+      }).then(function (res) {
+        finishProgress();
+        if (item.canceled) return;
+        if (res.aborted) { cancelAvatar(item.attachmentId); return; }
+        if (!res.ok) {
+          if (!maybeHandleAuthError(res.error)) {
+            if (res.error.code === "RATE_LIMITED" || res.error.code === "QUOTA_EXCEEDED") toast(uploadErrorText(res.error));
+            errSlot.appendChild(errorBox(res.error));
+          }
+          return;
+        }
+        var newId = res.attachmentId;
+        if (profile) profile.avatar_attachment_id = newId;
+        if (state.profile) state.profile.avatar_attachment_id = newId;
+        delete avatarUrlCache[newId];
+        resolveAvatarUrl(newId, paintPreview);
+        renderNav();
+        toast("头像已更新");
+      });
+    });
+
+    function cancelAvatar(id) {
+      if (id) Api.uploadCancel(id).then(function () { /* 尽力清理 */ });
+      if (profile) profile.avatar_attachment_id = attachmentId;
+      if (state.profile) state.profile.avatar_attachment_id = attachmentId;
+      if (attachmentId) resolveAvatarUrl(attachmentId, paintPreview);
+      else { clear(preview); preview.appendChild(document.createTextNode(initial)); }
+      toast("已取消上传");
+    }
+
+    btn.addEventListener("click", function () { input.click(); });
+    cancelBtn.addEventListener("click", function () {
+      if (abortFn) { try { abortFn(); } catch (_) { /* ignore */ } }
+      if (untrack) { untrack(); untrack = null; }
+      abortFn = null;
+      btn.disabled = false;
+      cancelBtn.hidden = true;
+      barWrap.hidden = true;
+      status.textContent = "已取消上传。";
+    });
+
+    var host = el("div", { class: "avatar-edit" }, [
+      el("div", { class: "avatar-edit-preview" }, preview),
+      el("div", { class: "avatar-edit-main" }, [status, barWrap, errSlot, el("div", { class: "btn-row" }, [btn, cancelBtn]), input])
+    ]);
+    return {
+      root: host,
+      refresh: function () {
+        var id = profile && profile.avatar_attachment_id ? profile.avatar_attachment_id : null;
+        if (id) resolveAvatarUrl(id, paintPreview);
+      }
+    };
+  }
+
   function badge(status) {
     var label = STATUS_LABEL[status] || status || "未知";
     return el("span", { class: "badge badge-" + (status || "unknown") }, label);
@@ -349,8 +924,15 @@
       "aria-expanded": "false", "aria-controls": "nav-account-menu", "aria-label": "个人中心",
       title: "个人中心 · " + label
     });
-    if (initial) btn.appendChild(el("span", { class: "avatar-initial" }, initial));
-    else btn.appendChild(svgIcon("user", 18));
+    if (state.session && state.profile && state.profile.avatar_attachment_id) {
+      var navImg = el("img", { class: "avatar-img avatar-btn-img", alt: "" });
+      btn.appendChild(navImg);
+      resolveAvatarUrl(state.profile.avatar_attachment_id, function (url) { navImg.src = url; });
+    } else if (initial) {
+      btn.appendChild(el("span", { class: "avatar-initial" }, initial));
+    } else {
+      btn.appendChild(svgIcon("user", 18));
+    }
     var menu = el("div", { class: "account-menu", id: "nav-account-menu", role: "menu", "aria-label": "个人中心", hidden: true });
     menu.appendChild(el("p", { class: "menu-head", role: "presentation" }, label));
 
@@ -555,6 +1137,8 @@
   };
 
   function onRoute() {
+    /* 离开当前页时中止在途上传（XHR abort）；服务端 reservation 由清理任务收敛。 */
+    abortActiveUploads();
     /* 离开探索页前记录滚动位置，返回时还原（只存内存） */
     if (explorePrevHash.indexOf("#/explore") === 0 && location.hash !== explorePrevHash) {
       exploreScroll = { hash: explorePrevHash, y: window.scrollY };
@@ -1502,7 +2086,7 @@
       listField("features", { label: "特性", required: true, placeholder: "每行一条，1–10 条，每条 ≤60 字" });
       tf("language", { label: "语言（可选）", maxlength: 20, placeholder: "如 C / Rust" });
       tf("build_note", { label: "环境 / 构建说明（可选）", textarea: true, rows: 3, maxlength: 300 });
-      tf("repo_url", { label: "仓库链接", required: true, type: "url", placeholder: "https://…", hint: "本阶段无 ZIP 附件，驱动以仓库链接分享，必填。" });
+      tf("repo_url", { label: "仓库链接", required: true, type: "url", placeholder: "https://…", hint: "源码可打包成 ZIP 附在下方；仓库链接仍按原规则必填。" });
       tagsField();
     } else if (type === "route") {
       F.difficulty = makeField({
@@ -1590,7 +2174,12 @@
       if (firstBad) firstBad.focus();
       return { ok: ok, values: { title: t, summary: sm, details: details } };
     }
-    return { nodes: nodes, validate: validate };
+    return {
+      nodes: nodes,
+      validate: validate,
+      getTitle: function () { return title.getValue(); },
+      getSummary: function () { return summary.getValue(); }
+    };
   }
 
   // 通用确认对话框（发布/撤回等）
@@ -2796,7 +3385,7 @@
     article.appendChild(head);
 
     var authorRow = el("div", { class: "author-row" });
-    authorRow.appendChild(el("span", { class: "avatar", "aria-hidden": "true" }, authorNick.trim().charAt(0).toUpperCase() || "·"));
+    authorRow.appendChild(avatarNode(author.avatar_attachment_id, "avatar", authorNick));
     var authorMain = el("div", { class: "author-main" });
     var authorName = el("div", { class: "author-name" });
     if (author.id) authorName.appendChild(el("a", { href: "#/u/" + encodeURIComponent(author.id) }, authorNick));
@@ -2813,6 +3402,19 @@
     article.appendChild(authorRow);
 
     renderTypeDetail(article, post);
+
+    /* 附件：只展示 ready 的 post_file；元数据来自 RLS 过滤后的显式列。
+     * 下载走点击时签名（匿名限流 20 次/小时/IP，因此不预加载）。 */
+    var readyAttachments = (Array.isArray(post.attachments) ? post.attachments : []).filter(function (a) {
+      return a && a.kind === "post_file" && a.status === "ready";
+    });
+    if (readyAttachments.length) {
+      article.appendChild(el("section", { class: "dc-section", id: "attachments" }, [
+        el("h3", null, "附件（" + readyAttachments.length + "）"),
+        attachmentReadonlyList(readyAttachments),
+        el("p", { class: "attach-hint" }, "附件由成员上传，请自行判断来源与安全性；下载链接 2 分钟内有效。")
+      ]));
+    }
 
     var risk = el("div", { class: "risk-note" });
     risk.appendChild(svgIcon("info", 16));
@@ -2932,8 +3534,10 @@
       var primary = el("a", { class: "btn btn-primary btn-block", id: "rail-primary", href: primaryUrl, target: "_blank", rel: "noopener noreferrer" }, detailPrimaryLabel(post));
       primary.appendChild(svgIcon("ext", 14));
       railCard.appendChild(primary);
+    } else if (readyAttachments.length) {
+      railCard.appendChild(el("p", { class: "rail-note" }, "附件 " + readyAttachments.length + " 个，见正文下方「附件」。"));
     } else {
-      railCard.appendChild(el("p", { class: "rail-note" }, "本阶段无附件下载能力，图片与文件附件将在后续 OSS 阶段开放。"));
+      railCard.appendChild(el("p", { class: "rail-note" }, "本条内容没有外部链接或附件。"));
     }
     var copy = el("button", { class: "copy-link", type: "button", id: "copy-link" }, "复制本页链接");
     copy.insertBefore(svgIcon("copy", 14), copy.firstChild);
@@ -2953,6 +3557,7 @@
     railMeta.appendChild(metaRowNode("状态", POST_STATUS_LABEL[post.status] || post.status));
     if (post.published_at) railMeta.appendChild(metaRowNode("发布", fmtDate(post.published_at)));
     if (post.is_featured) railMeta.appendChild(metaRowNode("推荐", "社区精选"));
+    if (readyAttachments.length) railMeta.appendChild(metaRowNode("附件", readyAttachments.length + " 个"));
     railCard.appendChild(railMeta);
 
     if (isAdmin && post.status === "published") {
@@ -3066,7 +3671,7 @@
     wrap.appendChild(top);
 
     var head = el("header", { class: "member-head" });
-    head.appendChild(memberAvatar(nick));
+    head.appendChild(avatarNode(p.avatar_attachment_id, "member-avatar", nick));
     var main = el("div", { class: "member-main" });
     var name = heading("h1", nick);
     name.className = "member-name";
@@ -3302,7 +3907,7 @@
     function profileCard() {
       var nick = state.profile.nickname || "成员";
       var cardEl = el("div", { class: "profile-card" });
-      cardEl.appendChild(el("span", { class: "avatar", "aria-hidden": "true" }, nick.trim().charAt(0).toUpperCase() || "·"));
+      cardEl.appendChild(avatarNode(state.profile.avatar_attachment_id, "avatar", nick));
       var main = el("div");
       var name = el("div", { class: "profile-name" }, [
         el("span", null, nick),
@@ -3311,6 +3916,7 @@
       main.appendChild(name);
       if (state.profile.direction) main.appendChild(el("div", { class: "profile-sub" }, String(state.profile.direction)));
       if (state.profile.bio) main.appendChild(el("p", { class: "profile-bio" }, String(state.profile.bio)));
+      main.appendChild(quotaLineNode());
       var links = el("p", { class: "me-note" }, [
         el("a", { class: "btn-quiet", href: "#/me/profile" }, "我的资料"),
         document.createTextNode(" 公开主页只显示昵称、方向、简介与公开内容；不显示真实姓名、学号、邮箱。")
@@ -3389,7 +3995,7 @@
       sec.appendChild(filters);
       panel.appendChild(sec);
       renderList();
-      panel.appendChild(el("p", { class: "me-note" }, "草稿仅自己可见；发布即公开，管理员可事后隐藏。图片与文件附件将在后续 OSS 阶段开放。"));
+      panel.appendChild(el("p", { class: "me-note" }, "草稿仅自己可见；发布即公开，管理员可事后隐藏。附件与头像已开放：草稿内可增删附件，发布后附件只读。"));
     }
 
     function confirmPublish(p) {
@@ -3425,19 +4031,48 @@
       var form = contentForm(type, {}, !Api.configState.configured);
       var errSlot = el("div", null);
       var submit = el("button", { class: "btn btn-primary", type: "submit", disabled: !Api.configState.configured }, "保存草稿");
+      var draftId = null;
+      var draftPromise = null;
+      /* 附件需要 post_id；第一次选文件时若还没有草稿，用当前标题静默建草稿。
+       * 标题是唯一前置校验（4–80 字），其余字段等最后一次保存再完整校验。 */
+      function ensureDraft() {
+        if (draftId) return Promise.resolve(draftId);
+        if (draftPromise) return draftPromise;
+        var t = form.getTitle().trim();
+        var s = form.getSummary().trim();
+        if (t.length < 4 || t.length > 80) {
+          toast("请先填写 4–80 字标题，再添加附件。");
+          return Promise.resolve(false);
+        }
+        draftPromise = Api.createDraft({
+          type: type, title: t, summary: s.length <= 300 ? s : null, details: {}
+        }).then(function (r) {
+          if (r.ok) { draftId = r.data.id; return draftId; }
+          draftPromise = null;
+          if (!maybeHandleAuthError(r.error)) toast(Api.friendly(r.error));
+          return false;
+        });
+        return draftPromise;
+      }
+      var attachments = attachmentSection({ ensurePost: ensureDraft });
       var f = el("form", { class: "form", novalidate: true }, [
         el("p", { class: "fieldset-note" }, "保存为草稿（仅自己可见）；之后在「我的内容」发布。发布即公开，管理员可事后隐藏。"),
-        type === "driver" ? el("p", { class: "fieldset-note" }, "本阶段无 ZIP 附件，驱动以仓库链接分享（必填）。图片与文件附件将在后续 OSS 阶段开放。") : el("p", { class: "fieldset-note" }, "图片与文件附件将在后续 OSS 阶段开放。"),
-        form.nodes, errSlot,
+        el("p", { class: "fieldset-note" }, type === "driver"
+          ? "源码可打包成 ZIP 附在下方；仓库链接仍按原规则填写。添加附件时会先自动保存草稿。"
+          : "可在下方添加附件；添加附件时会先自动保存草稿，发布前可自由增删。"),
+        form.nodes, attachments.root, errSlot,
         el("div", { class: "form-actions" }, submit)
       ]);
       f.addEventListener("submit", async function (ev) {
         ev.preventDefault(); clear(errSlot);
         var v = form.validate(); if (!v.ok) return;
+        if (attachments.hasUploading()) { toast("附件仍在上传，请等待完成或取消后再保存。"); return; }
         submit.disabled = true; submit.textContent = "保存中…";
-        var r = await Api.createDraft({ type: type, title: v.values.title, summary: v.values.summary, details: v.values.details });
+        var r = draftId
+          ? await Api.updateDraft(draftId, v.values)
+          : await Api.createDraft({ type: type, title: v.values.title, summary: v.values.summary, details: v.values.details });
         submit.disabled = false; submit.textContent = "保存草稿";
-        if (r.ok) { toast("草稿已保存"); navigate("/me"); }
+        if (r.ok) { toast("草稿已保存"); attachments.dispose(); navigate("/me"); }
         else if (!maybeHandleAuthError(r.error)) errSlot.appendChild(errorBox(r.error));
       });
       appendChildren(viewEl, [pageShell("COMMUNITY / 新建", "新建 · " + TYPE_LABEL[type], null, card(f))]);
@@ -3467,21 +4102,32 @@
       var form = contentForm(post.type, post, !Api.configState.configured);
       var errSlot = el("div", null);
       var submit = el("button", { class: "btn btn-primary", type: "submit", disabled: !Api.configState.configured }, isDraft ? "保存草稿" : "保存已发布修改");
+      var attachments = attachmentSection({
+        existing: Array.isArray(post.attachments) ? post.attachments : [],
+        readonly: !isDraft,
+        postId: post.id
+      });
       var f = el("form", { class: "form", novalidate: true }, [
         el("div", { class: "post-meta" }, [typeBadge(post.type), el("span", { class: "badge badge-type" }, POST_STATUS_LABEL[post.status] || post.status)]),
-        el("p", { class: "fieldset-note" }, isDraft ? "草稿仅自己可见。" : "已发布内容的修改立即公开；管理员可事后隐藏。"),
-        form.nodes, errSlot,
+        el("p", { class: "fieldset-note" }, isDraft ? "草稿仅自己可见；附件可随时增删。" : "已发布内容的修改立即公开；附件只读（如需更换，请撤回草稿后再处理）。"),
+        form.nodes, attachments.root, errSlot,
         el("div", { class: "form-actions" }, submit)
       ]);
       f.addEventListener("submit", async function (ev) {
         ev.preventDefault(); clear(errSlot);
         var v = form.validate(); if (!v.ok) return;
+        if (attachments.hasUploading()) { toast("附件仍在上传，请等待完成或取消后再保存。"); return; }
         submit.disabled = true; submit.textContent = "保存中…";
         var r = isDraft
           ? await Api.updateDraft(post.id, v.values)
-          : await Api.postUpdatePublished(post.id, v.values);
+          : await Api.postUpdatePublished(post.id, {
+            title: v.values.title,
+            summary: v.values.summary,
+            details: v.values.details,
+            attachmentIds: attachments.readyIds()
+          });
         submit.disabled = false; submit.textContent = isDraft ? "保存草稿" : "保存已发布修改";
-        if (r.ok) { toast(isDraft ? "草稿已保存" : "已发布修改已保存"); navigate("/me"); }
+        if (r.ok) { toast(isDraft ? "草稿已保存" : "已发布修改已保存"); attachments.dispose(); navigate("/me"); }
         else if (!maybeHandleAuthError(r.error)) errSlot.appendChild(errorBox(r.error));
       });
       clear(viewEl);
@@ -3544,8 +4190,9 @@
       var homepage = makeField({ id: "pf-homepage", label: "公开作品主页（可选）", type: "url", value: p.homepage_url || "", placeholder: "https://…" });
       var errSlot = el("div", null);
       var submit = el("button", { class: "btn btn-primary", type: "submit" }, "保存资料");
+      var avatarEdit = avatarEditor(p);
       var f = el("form", { class: "form", novalidate: true }, [
-        el("div", { class: "profile-head" }, [avatarPh(p.nickname), el("p", { class: "muted small" }, "头像将在后续 OSS 附件阶段开放，当前为占位。")]),
+        avatarEdit.root,
         nickname.root, bio.root, direction.root, homepage.root, errSlot,
         el("div", { class: "form-actions" }, submit),
         el("p", { class: "form-foot" }, "此表单仅更新公开资料列，不走 account-apply；不展示/不修改真实姓名、学号等私密字段。")
@@ -3740,6 +4387,15 @@
 
     var session = await Api.getSession();
     setSession(session);
+    if (session) {
+      /* 导航头像需要本人 avatar_attachment_id；只读本人公开列，不阻塞首屏。 */
+      Api.getMyProfile().then(function (pr) {
+        if (pr.ok && pr.data && state.session && state.user && pr.data.id === state.user.id) {
+          state.profile = pr.data;
+          renderNav();
+        }
+      });
+    }
     Api.onAuthChange(handleAuthEvent);
 
     renderNav();
@@ -3750,6 +4406,13 @@
   window.addEventListener("unhandledrejection", function (ev) {
     if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
     toast("发生未预期错误，请刷新重试。");
+  });
+
+  /* 有在途上传时离开页面先确认（刷新/关闭会中断传输；服务端预留由清理任务收敛）。 */
+  window.addEventListener("beforeunload", function (ev) {
+    if (!activeUploads.length) return;
+    ev.preventDefault();
+    ev.returnValue = "";
   });
 
   boot();
