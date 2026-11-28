@@ -382,6 +382,14 @@ def main() -> int:
         fail("cleanup-uploads missing admin JWT fallback")
     if "MAX_ORPHAN_SCAN_KEYS" not in cleanup or "MAX_ORPHAN_DELETES_PER_RUN" not in cleanup:
         fail("cleanup-uploads missing per-run listing/deletion budget")
+    if "ORPHAN_FIRST_PAGE_KEYS = 100" not in cleanup:
+        fail("cleanup-uploads must use a small first orphan page for cold start")
+    if "ORPHAN_LIST_TIMEOUT_MS = 8_000" not in cleanup or "ORPHAN_LIST_ATTEMPTS = 2" not in cleanup:
+        fail("cleanup-uploads must keep extended cold-start listing timeout/retry")
+    if "listObjectKeysPage" not in cleanup or "listAllObjectKeys" in cleanup:
+        fail("cleanup-uploads should page OSS list locally, not use the fixed 2.5s helper")
+    if "errorCode" not in cleanup or "error: errorCode" not in cleanup:
+        fail("cleanup_run should record failure reason")
     if "dbSelect<AttachmentRow>" not in cleanup:
         fail("cleanup-uploads should use bounded dbSelect for stale rows")
 
