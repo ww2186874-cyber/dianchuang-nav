@@ -538,13 +538,15 @@ async function main() {
 
   // ── 成员中心：内容 / 发布 / 撤回 ──
   await nav("#/me");
-  rec("me_layout_07", (await count(".me-head")) === 1 && (await count(".profile-card")) === 1 && (await count(".me-section.section-card")) >= 2 && (await count(".me-tabs")) === 0);
-  rec("me_section_card", (await count(".me-section.section-card")) >= 2 && (await ev(ws, `!!document.querySelector('.me-section.section-card .me-content-list')`)));
-  rec("me_inline_sections", (await count("#me-content")) === 1 && (await count("#me-account")) === 1 && ((await txt("#me-account")) || "").indexOf("账号与权限") >= 0);
+  rec("me_layout_07", (await count(".me-head")) === 1 && (await count(".profile-card")) === 1 && (await count(".me-section.section-card")) >= 1 && (await count(".me-tabs")) === 0);
+  rec("me_section_card", (await count(".me-section.section-card")) >= 1 && (await ev(ws, `!!document.querySelector('.me-section.section-card .me-content-list')`)));
+  rec("me_inline_sections", (await count("#me-content")) === 1 && (await count("#me-account")) === 0 && (await count("#me-apply")) === 0);
+  rec("me_no_account_block", ((await txt("#view")) || "").indexOf("账号与权限") < 0 && ((await txt("#view")) || "").indexOf("账号已获批") < 0);
+  rec("me_removed_copy", ((await txt("#view")) || "").indexOf("公开主页只显示") < 0 && ((await txt("#view")) || "").indexOf("草稿仅自己可见") < 0 && ((await txt("#view")) || "").indexOf("发布即公开") < 0);
+  rec("me_nickname_once", ((await txt("#view")) || "").split("测试成员").length - 1 === 1);
   rec("me_merged_title", ((await txt("#me-title")) || "") === "我的主页");
   rec("me_content_groups", (await count(".me-group-head")) >= 1 && ((await txt(".me-group-head")) || "").indexOf("板子与驱动") >= 0);
   rec("me_profile_actions", await ev(ws, `(() => { const card = document.querySelector('.profile-card'); if (!card) return false; const edit = Array.from(card.querySelectorAll('button')).find(b => b.textContent.trim() === '编辑资料'); const pub = Array.from(card.querySelectorAll('button')).find(b => b.textContent.trim() === '查看公开主页'); return !!edit && !!pub; })()`));
-  rec("me_account_inline", ((await txt("#me-account")) || "").indexOf("账号已获批") >= 0);
   const hashBeforeView = await ev(ws, `location.hash`);
   await clickText(".me-content-list", "查看"); await sleep(800);
   rec("me_view_inline", await waitFor(`!!document.querySelector('.content-preview') && document.querySelector('.content-preview').textContent.indexOf('就地预览') >= 0`, 5000)
