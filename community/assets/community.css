@@ -2088,6 +2088,25 @@ a.post-title:hover { color: var(--red-deep); }
 .me-group-head:first-child { margin-top: 0; }
 .me-group-head .sec-n { font-size: 12px; font-weight: 400; color: var(--faint); }
 
+
+/* E-24 我的主页单页内联：就地预览 / 公开主页预览 / 未获批内容区 */
+.me-gate-inline { padding: 18px 4px 8px; }
+.me-gate-inline h2 { font-size: 18px; font-weight: 650; margin-bottom: 8px; }
+.content-preview {
+  grid-column: 1 / -1;
+  margin-top: 10px;
+  padding: 14px 0 2px;
+  border-top: 1px solid var(--rule);
+}
+.content-preview-meta { font-size: 12.5px; color: var(--faint); margin: 0 0 8px; }
+.content-preview-title { font-size: 16px; font-weight: 650; margin: 0 0 8px; overflow-wrap: anywhere; }
+.content-preview-summary { font-size: 14.5px; color: var(--ink-2); line-height: 1.7; margin: 0 0 10px; }
+.content-preview-detail .detail-fields { margin-top: 4px; }
+.public-preview .member-head { margin-top: 0; padding-bottom: 0; border-bottom: 0; }
+.public-preview-list { margin-top: 14px; border-top: 1px solid var(--rule); }
+.public-preview-item { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.public-preview-title { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+
 /* ════════════════════════════════════════════════════════
    E-22 统一页面卡片底座（最小版：只加结构类，不新增颜色/字体）
    ════════════════════════════════════════════════════════ */

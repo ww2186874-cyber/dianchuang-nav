@@ -3952,101 +3952,109 @@
     var h1 = heading("h1", "我的主页");
     h1.id = "me-title";
     container.appendChild(el("header", { class: "me-head" }, h1));
-    /* 匿名视角与原型一致：不渲染无意义的工作台 tabs，gate 直接进入 .container（全宽）；
-     * 登录后才挂 .me-tabs 与 .me-panel。 */
-    var panel = null;
-    if (state.session) {
-      container.appendChild(meTabs("content"));
-      panel = el("div", { class: "me-panel", id: "me-body" });
-      container.appendChild(panel);
-    }
     viewEl.appendChild(container);
     focusHeading();
 
     if (!state.session) {
-      var gate = el("div", { class: "me-gate page-card" }, [
+      container.appendChild(el("div", { class: "me-gate page-card" }, [
         svgIcon("lock", 30),
-        el("h2", null, "登录后进入成员中心"),
-        el("p", null, "获批成员可查看内容与草稿、账号权限；未登录只显示公开内容。"),
+        el("h2", null, "登录后进入我的主页"),
+        el("p", null, "获批成员可查看资料、内容与草稿、账号权限；未登录只显示公开内容。"),
         el("button", { class: "btn btn-primary btn-sm", type: "button", onclick: function () { state.pendingRoute = "/me"; navigate("/login"); } }, "登录 / 注册")
-      ]);
-      container.appendChild(gate);
-      return;
-    }
-    panel.appendChild(el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取…"]));
-    var pr = await Api.getMyProfile();
-    if (state.route !== "/me") return;
-    if (!pr.ok) {
-      clear(panel);
-      if (maybeHandleAuthError(pr.error)) return;
-      panel.appendChild(errorBox(pr.error, function () { onRoute(); }));
-      return;
-    }
-    if (!pr.data || pr.data.status !== "approved") {
-      clear(panel);
-      panel.appendChild(el("div", { class: "me-gate page-card" }, [
-        svgIcon("lock", 30),
-        el("h2", null, "获批成员才能创作内容"),
-        el("p", null, "当前状态：" + (STATUS_LABEL[pr.data && pr.data.status] || "未申请") + "。"),
-        el("a", { class: "btn btn-ghost btn-sm", href: "#/status" }, "查看账号与权限")
       ]));
       return;
     }
-    state.profile = pr.data;
-    var mr = await Api.listMyPosts();
+
+    var profileSlot = el("div", { id: "me-profile" });
+    var contentSlot = el("div", { class: "me-section section-card", id: "me-content" });
+    var accountSlot = el("div", { class: "me-section section-card", id: "me-account" });
+    container.appendChild(profileSlot);
+    container.appendChild(contentSlot);
+    container.appendChild(accountSlot);
+    profileSlot.appendChild(el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取资料…"]));
+    contentSlot.appendChild(el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取内容…"]));
+    accountSlot.appendChild(el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取账号状态…"]));
+
+    /* 公开列（bio/direction/homepage）来自 getPublicProfile；未公开/未获批时回退本人私有状态。
+     * 一次渲染只走一条主查询；不会在保存/展开时重复拉整页。 */
+    async function loadSelfProfile() {
+      var pub = await Api.getPublicProfile(state.user.id);
+      if (pub.ok && pub.data) return pub;
+      return await Api.getMyProfile();
+    }
+
+    var pr = await loadSelfProfile();
     if (state.route !== "/me") return;
-    if (!mr.ok) {
-      clear(panel);
-      if (maybeHandleAuthError(mr.error)) return;
-      panel.appendChild(errorBox(mr.error, function () { onRoute(); }));
+    if (!pr.ok) {
+      clear(profileSlot);
+      if (maybeHandleAuthError(pr.error)) return;
+      profileSlot.appendChild(errorBox(pr.error, function () { onRoute(); }));
+      clear(contentSlot); clear(accountSlot);
       return;
     }
-    state.myPosts = Array.isArray(mr.data) ? mr.data : [];
-    clear(panel);
+    state.profile = pr.data;
+    state.profileStatusHint = pr.data ? pr.data.status : null;
+    var approved = !!(state.profile && state.profile.status === "approved");
+    clear(profileSlot);
+    profileSlot.appendChild(profileCard());
+
     var filter = "all";
-    paintMe();
+    var expanded = {};
+    var previewCache = {};
+
+    function profileCard() {
+      var p = state.profile;
+      if (!p) {
+        return el("div", { class: "me-gate page-card" }, [
+          svgIcon("info", 26),
+          el("h2", null, "还没有提交申请"),
+          el("p", null, "注册后需提交申请，管理员批准后才能发布内容。"),
+          el("a", { class: "btn btn-ghost btn-sm", href: "#/register" }, "去提交申请")
+        ]);
+      }
+      var nick = p.nickname || "成员";
+      var cardEl = el("div", { class: "profile-card" });
+      cardEl.appendChild(avatarNode(p.avatar_attachment_id, "avatar", nick));
+      var main = el("div");
+      var statusLabel = STATUS_LABEL[p.status] || p.status;
+      main.appendChild(el("div", { class: "profile-name" }, [
+        el("span", null, nick),
+        el("span", { class: "approved-chip" }, statusLabel)
+      ]));
+      if (p.direction) main.appendChild(el("div", { class: "profile-sub" }, String(p.direction)));
+      if (p.bio) main.appendChild(el("p", { class: "profile-bio" }, String(p.bio)));
+      if (approved) {
+        main.appendChild(quotaLineNode());
+        main.appendChild(el("div", { class: "btn-row profile-actions" }, [
+          el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: openProfileDialog }, "编辑资料"),
+          el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: openPublicPreview }, "查看公开主页")
+        ]));
+      }
+      main.appendChild(el("p", { class: "me-note" }, approved
+        ? "公开主页只显示昵称、方向、简介与公开内容；不显示真实姓名、学号、邮箱。"
+        : "账号尚未获批；获批后才能发布内容，下面是你的申请状态与修改入口。"));
+      cardEl.appendChild(main);
+      return cardEl;
+    }
 
     function countBy(status) {
       return state.myPosts.filter(function (p) { return p.status === status; }).length;
     }
-    function profileCard() {
-      var nick = state.profile.nickname || "成员";
-      var cardEl = el("div", { class: "profile-card" });
-      cardEl.appendChild(avatarNode(state.profile.avatar_attachment_id, "avatar", nick));
-      var main = el("div");
-      var name = el("div", { class: "profile-name" }, [
-        el("span", null, nick),
-        el("span", { class: "approved-chip" }, STATUS_LABEL[state.profile.status] || "已获批")
-      ]);
-      main.appendChild(name);
-      if (state.profile.direction) main.appendChild(el("div", { class: "profile-sub" }, String(state.profile.direction)));
-      if (state.profile.bio) main.appendChild(el("p", { class: "profile-bio" }, String(state.profile.bio)));
-      main.appendChild(quotaLineNode());
-      main.appendChild(el("div", { class: "btn-row profile-actions" }, [
-        el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: openProfileDialog }, "编辑资料"),
-        el("a", { class: "btn btn-ghost btn-sm", href: "#/u/" + encodeURIComponent(state.user.id) + "?public=1" }, "查看公开主页")
-      ]));
-      main.appendChild(el("p", { class: "me-note" }, "公开主页只显示昵称、方向、简介与公开内容；不显示真实姓名、学号、邮箱。"));
-      cardEl.appendChild(main);
-      return cardEl;
-    }
+
     function meRow(p) {
       var actions = [];
+      actions.push(el("button", { class: "btn-quiet", type: "button", onclick: function () { togglePreview(p); } }, expanded[p.id] ? "收起" : "查看"));
       if (p.status === "draft") {
-        actions.push(el("a", { class: "btn-quiet", href: "#/me/edit/" + p.id }, "编辑"));
+        actions.push(el("button", { class: "btn-quiet", type: "button", onclick: function () { openPostEditDialog(p); } }, "编辑"));
         actions.push(el("button", { class: "btn btn-primary btn-sm", type: "button", onclick: function () { confirmPublish(p); } }, "发布"));
+        actions.push(el("button", { class: "btn-quiet", type: "button", onclick: function () { confirmDeleteDraft(p); } }, "删除"));
       } else if (p.status === "published") {
-        actions.push(el("a", { class: "btn-quiet", href: "#/p/" + p.id }, "查看"));
-        actions.push(el("a", { class: "btn-quiet", href: "#/me/edit/" + p.id }, "编辑"));
+        actions.push(el("button", { class: "btn-quiet", type: "button", onclick: function () { openPostEditDialog(p); } }, "编辑"));
         actions.push(el("button", { class: "btn-quiet", type: "button", onclick: function () { confirmWithdraw(p); } }, "撤回"));
-      } else {
-        actions.push(el("span", { class: "muted small" }, "被管理员隐藏，暂不可编辑"));
       }
       var row = el("div", { class: "content-row" });
       var main = el("div", { class: "content-main" });
-      var title = p.status === "published"
-        ? el("a", { class: "content-title", href: "#/p/" + p.id }, p.title)
-        : el("span", { class: "content-title" }, p.title);
+      var title = el("span", { class: "content-title" }, p.title);
       title.appendChild(el("span", { class: "type-chip" }, TYPE_LABEL[p.type] || p.type));
       if (p.is_featured) title.appendChild(el("span", { class: "type-chip" }, "精选"));
       main.appendChild(title);
@@ -4057,15 +4065,180 @@
       ].filter(Boolean).join(" · ")));
       row.appendChild(main);
       row.appendChild(el("div", { class: "content-actions" }, actions));
+      if (expanded[p.id]) row.appendChild(previewNode(p));
       return row;
     }
-    function renderList(host) {
-      var target = host || panel;
-      var listHost = target.querySelector(".me-content-list");
-      if (listHost) listHost.parentNode.removeChild(listHost);
+
+    function togglePreview(p) {
+      if (expanded[p.id]) {
+        delete expanded[p.id];
+        paintContent();
+        return;
+      }
+      expanded[p.id] = true;
+      paintContent();
+      if (!previewCache[p.id] || !previewCache[p.id].loaded) loadPreview(p);
+    }
+
+    function loadPreview(p) {
+      if (previewCache[p.id] && previewCache[p.id].loading) return;
+      previewCache[p.id] = { loading: true };
+      paintContent();
+      var jobs = [Api.getMyPost(p.id)];
+      if (p.status === "published") jobs.push(Api.listComments(p.id));
+      Promise.all(jobs).then(function (res) {
+        if (state.route !== "/me") return;
+        var detail = res[0];
+        var comments = res[1];
+        previewCache[p.id] = {
+          loaded: true,
+          post: detail && detail.ok ? detail.data : null,
+          comments: comments && comments.ok && Array.isArray(comments.data) ? comments.data : null,
+          error: detail && !detail.ok ? detail.error : null
+        };
+        paintContent();
+      }, function () {
+        previewCache[p.id] = { loaded: true, post: null, comments: null, error: Api.makeError("NETWORK", "") };
+        paintContent();
+      });
+    }
+
+    function previewNode(p) {
+      var box = el("div", { class: "content-preview" });
+      var cache = previewCache[p.id];
+      box.appendChild(el("p", { class: "content-preview-meta" }, "就地预览 · " + (TYPE_LABEL[p.type] || p.type) + " · " + (POST_STATUS_LABEL[p.status] || p.status)));
+      if (!cache || cache.loading) {
+        box.appendChild(el("p", { class: "muted small" }, "正在读取预览…"));
+        return box;
+      }
+      if (cache.error || !cache.post) {
+        box.appendChild(el("p", { class: "muted small" }, "预览读取失败；可稍后重试。"));
+        return box;
+      }
+      var full = cache.post;
+      box.appendChild(el("p", { class: "content-preview-title" }, full.title || "（无标题）"));
+      if (full.summary) box.appendChild(el("p", { class: "content-preview-summary" }, full.summary));
+      var detail = el("div", { class: "content-preview-detail" });
+      renderTypeDetail(detail, full);
+      box.appendChild(detail);
+      var atts = (Array.isArray(full.attachments) ? full.attachments : []).filter(function (a) { return a && a.status === "ready" && a.kind === "post_file"; });
+      if (atts.length) {
+        box.appendChild(el("p", { class: "content-preview-meta" }, "附件（" + atts.length + "）"));
+        box.appendChild(attachmentReadonlyList(atts));
+      }
+      if (cache.comments) box.appendChild(el("p", { class: "content-preview-meta" }, "评论 " + cache.comments.length + " 条"));
+      return box;
+    }
+
+    function openPostEditDialog(p) {
+      Api.getMyPost(p.id).then(function (r) {
+        if (!r.ok) { toast("无法读取该内容，暂不能编辑。"); return; }
+        var full = r.data || {};
+        var fields = contentForm(p.type, full, !Api.configState.configured);
+        var errSlot = el("div");
+        var save = el("button", { class: "btn btn-primary", type: "button" }, "保存修改");
+        var cancel = el("button", { class: "btn btn-ghost", type: "button", onclick: function () { dlg.close(); } }, "取消");
+        var formEl = el("form", { class: "form", novalidate: true }, fields.nodes);
+        formEl.addEventListener("submit", function (ev) { ev.preventDefault(); save.click(); });
+        save.addEventListener("click", function () {
+          var v = fields.validate();
+          if (!v.ok) return;
+          save.disabled = true; save.textContent = "保存中…";
+          var req;
+          if (p.status === "draft") req = Api.updateDraft(p.id, v.values);
+          else {
+            var ids = (Array.isArray(full.attachments) ? full.attachments : []).filter(function (a) { return a && a.status === "ready"; }).map(function (a) { return a.id; });
+            req = Api.postUpdatePublished(p.id, { title: v.values.title, summary: v.values.summary, details: v.values.details, attachmentIds: ids });
+          }
+          req.then(function (res) {
+            save.disabled = false; save.textContent = "保存修改";
+            if (!res.ok) { clear(errSlot); errSlot.appendChild(errorBox(res.error)); return; }
+            try { dlg.close(); } catch (_) { /* ignore */ }
+            toast("已保存修改");
+            delete previewCache[p.id];
+            refreshList();
+          });
+        });
+        openDialog("编辑内容", [formEl, errSlot], [cancel, save]);
+        dlg.style.maxHeight = "80vh";
+        var first = dlg.querySelector("#cf-title");
+        if (first) { try { first.focus({ preventScroll: true }); } catch (_) { first.focus(); } }
+      });
+    }
+
+    function openPublicPreview() {
+      var p = state.profile;
+      if (!p) return;
+      var published = state.myPosts.filter(function (x) { return x.status === "published"; });
+      var body = el("div", { class: "public-preview" });
+      var head = el("div", { class: "member-head" });
+      head.appendChild(avatarNode(p.avatar_attachment_id, "member-avatar", p.nickname || "成员"));
+      var main = el("div", { class: "member-main" });
+      var name = el("h2", { class: "member-name" }, [el("span", null, p.nickname || "成员"), el("span", { class: "approved-chip" }, STATUS_LABEL[p.status] || p.status)]);
+      main.appendChild(name);
+      if (p.direction) main.appendChild(el("div", { class: "member-direction" }, String(p.direction)));
+      if (p.bio) main.appendChild(el("p", { class: "member-bio" }, String(p.bio)));
+      head.appendChild(main);
+      body.appendChild(head);
+      body.appendChild(el("p", { class: "me-note" }, "这是他人视角：只展示公开资料与已发布内容，不含草稿、账号与权限信息。"));
+      if (!published.length) body.appendChild(el("p", { class: "me-empty" }, "还没有已发布内容。"));
+      else {
+        var list = el("div", { class: "public-preview-list" });
+        published.forEach(function (row) {
+          list.appendChild(el("div", { class: "public-preview-item" }, [
+            el("span", { class: "type-chip" }, TYPE_LABEL[row.type] || row.type),
+            el("span", { class: "public-preview-title" }, row.title),
+            el("span", { class: "muted small" }, row.published_at ? "发布 · " + fmtDate(row.published_at) : "")
+          ]));
+        });
+        body.appendChild(list);
+      }
+      openDialog("公开主页预览", [body], [
+        el("button", { class: "btn btn-ghost", type: "button", onclick: function () { dlg.close(); } }, "关闭")
+      ]);
+      dlg.style.maxHeight = "80vh";
+    }
+
+    function refreshList() {
+      Api.listMyPosts().then(function (r) {
+        if (!r.ok) return;
+        state.myPosts = Array.isArray(r.data) ? r.data : [];
+        paintContent();
+      });
+    }
+
+    function paintContent() {
+      clear(contentSlot);
+      if (!approved) {
+        contentSlot.appendChild(el("div", { class: "me-gate-inline" }, [
+          el("h2", null, "内容与草稿"),
+          el("p", null, "获批成员才能发布内容。当前状态：" + (STATUS_LABEL[state.profile && state.profile.status] || "未申请") + "。"),
+          el("p", { class: "muted small" }, "获批后这里会显示全部/已发布/草稿/被隐藏筛选与类型分组。")
+        ]));
+        return;
+      }
+      contentSlot.appendChild(el("div", { class: "me-toolbar" }, [
+        el("h2", null, "内容与草稿"),
+        el("div", { class: "btn-row" }, [
+          el("button", { class: "btn btn-primary btn-sm", type: "button", onclick: openPublishEntry }, "发布内容")
+        ])
+      ]));
+      var filters = el("div", { class: "me-filter" });
+      [["all", "全部", state.myPosts.length], ["published", "已发布", countBy("published")], ["draft", "草稿", countBy("draft")], ["hidden", "被隐藏", countBy("hidden")]].forEach(function (f) {
+        var b = el("button", { class: "chip" + (filter === f[0] ? " is-active" : ""), type: "button", "aria-pressed": filter === f[0] ? "true" : "false" }, [
+          f[1], el("span", { class: "chip-n" }, String(f[2]))
+        ]);
+        b.addEventListener("click", function () { filter = f[0]; paintContent(); });
+        filters.appendChild(b);
+      });
+      contentSlot.appendChild(filters);
+      renderRows(contentSlot);
+      contentSlot.appendChild(el("p", { class: "me-note" }, "草稿仅自己可见；发布即公开，管理员可事后隐藏。附件与头像已开放：草稿内可增删附件，发布后附件只读。"));
+    }
+
+    function renderRows(target) {
       var rows = state.myPosts.filter(function (p) {
-        if (filter === "all") return true;
-        return p.status === filter;
+        return filter === "all" || p.status === filter;
       });
       if (!rows.length) {
         target.appendChild(el("p", { class: "me-empty" }, filter === "draft" ? "暂无草稿。" : (filter === "all" ? "暂无内容。" : "暂无" + (POST_STATUS_LABEL[filter] || "") + "内容。")));
@@ -4080,36 +4253,10 @@
       groups.forEach(function (g) {
         var subset = rows.filter(function (p) { return g.types.indexOf(p.type) >= 0; });
         if (!subset.length) return;
-        list.appendChild(el("h3", { class: "me-group-head" }, [
-          g.label, el("span", { class: "sec-n" }, subset.length + " 条")
-        ]));
+        list.appendChild(el("h3", { class: "me-group-head" }, [g.label, el("span", { class: "sec-n" }, subset.length + " 条")]));
         subset.forEach(function (p) { list.appendChild(meRow(p)); });
       });
       target.appendChild(list);
-    }
-    function paintMe() {
-      clear(panel);
-      panel.appendChild(profileCard());
-      var sec = el("section", { class: "me-section section-card" });
-      var toolbar = el("div", { class: "me-toolbar" }, [
-        el("h2", null, "内容与草稿"),
-        el("div", { class: "btn-row" }, [
-          el("button", { class: "btn btn-primary btn-sm", type: "button", onclick: openPublishEntry }, "发布内容")
-        ])
-      ]);
-      sec.appendChild(toolbar);
-      var filters = el("div", { class: "me-filter" });
-      [["all", "全部", state.myPosts.length], ["published", "已发布", countBy("published")], ["draft", "草稿", countBy("draft")], ["hidden", "被隐藏", countBy("hidden")]].forEach(function (f) {
-        var b = el("button", { class: "chip" + (filter === f[0] ? " is-active" : ""), type: "button", "aria-pressed": filter === f[0] ? "true" : "false" }, [
-          f[1], el("span", { class: "chip-n" }, String(f[2]))
-        ]);
-        b.addEventListener("click", function () { filter = f[0]; paintMe(); });
-        filters.appendChild(b);
-      });
-      sec.appendChild(filters);
-      panel.appendChild(sec);
-      renderList(sec);
-      sec.appendChild(el("p", { class: "me-note" }, "草稿仅自己可见；发布即公开，管理员可事后隐藏。附件与头像已开放：草稿内可增删附件，发布后附件只读。"));
     }
 
     function confirmPublish(p) {
@@ -4120,11 +4267,12 @@
         onSuccess: function (data) {
           p.status = "published"; p.published_at = data.published_at || p.published_at;
           invalidateExplore(); invalidateWiki();
-          paintMe(); toast("已发布，内容已公开");
+          paintContent(); toast("已发布，内容已公开");
         },
         onConflict: function () { onRoute(); }
       });
     }
+
     function confirmWithdraw(p) {
       openConfirmDialog({
         title: "撤回内容", okLabel: "确认撤回", okClass: "btn-danger",
@@ -4133,11 +4281,111 @@
         onSuccess: function () {
           p.status = "draft"; p.is_featured = false;
           invalidateExplore(); invalidateWiki();
-          paintMe(); toast("已撤回为草稿");
+          delete previewCache[p.id];
+          paintContent(); toast("已撤回为草稿");
         },
         onConflict: function () { onRoute(); }
       });
     }
+
+    function confirmDeleteDraft(p) {
+      openConfirmDialog({
+        title: "删除草稿", okLabel: "删除", okClass: "btn-danger",
+        body: [el("p", null, "确定删除草稿「" + p.title + "」？删除后不可恢复。")],
+        onRun: function () { return Api.callFunction("post-delete", { post_id: p.id }); },
+        onSuccess: function () {
+          state.myPosts = state.myPosts.filter(function (x) { return x.id !== p.id; });
+          delete previewCache[p.id];
+          paintContent(); toast("草稿已删除");
+        }
+      });
+    }
+
+    function renderAccountSection() {
+      clear(accountSlot);
+      accountSlot.appendChild(el("h2", null, "账号与权限"));
+      var p = state.profile;
+      if (!p) {
+        accountSlot.appendChild(card([
+          el("p", { class: "lead" }, "你还没有提交申请。"),
+          el("p", { class: "muted small" }, "注册账号后提交申请，管理员批准后即可发布内容。"),
+          el("a", { class: "btn btn-ghost btn-sm", href: "#/register" }, "去提交申请")
+        ]));
+        return;
+      }
+      var status = p.status;
+      var block = [el("div", { class: "status-head" }, [badge(status), el("span", { class: "muted small" }, "昵称：" + (p.nickname || "（未填写）"))])];
+      if (status === "approved") {
+        block.push(el("p", { class: "lead" }, "账号已获批，可发布内容、评论与编辑公开资料。"));
+        block.push(el("p", { class: "muted small" }, "发布即公开，无发布前审核；管理员可事后隐藏违规内容。"));
+      } else if (status === "pending") {
+        block.push(el("p", { class: "lead" }, "申请已提交，等待管理员审批。审批期间不会开放创作功能，也不承诺时长。"));
+        if (p.created_at) block.push(el("dl", { class: "kv" }, [el("dt", null, "申请时间"), el("dd", null, fmtDate(p.created_at))]));
+      } else if (status === "rejected") {
+        block.push(el("p", { class: "lead" }, "申请未通过。你可以修改资料后重新提交，或联系管理员了解原因。"));
+        if (p.created_at) block.push(el("dl", { class: "kv" }, [el("dt", null, "申请时间"), el("dd", null, fmtDate(p.created_at))]));
+      } else if (status === "disabled") {
+        block.push(el("p", { class: "lead" }, "账号已停用，请联系管理员。停用期间无法读写社区内容。"));
+      } else if (status === "deleting") {
+        block.push(el("p", { class: "lead" }, "账号正在删除，不可恢复。删除完成前无法使用社区功能。"));
+      } else {
+        block.push(el("p", { class: "lead" }, "当前账号状态：" + status + "。"));
+      }
+      accountSlot.appendChild(card(block));
+
+      if (status === "pending" || status === "rejected") {
+        var load = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取申请资料…"]);
+        accountSlot.appendChild(load);
+        Api.getMyPrivate().then(function (pv) {
+          if (state.route !== "/me") return;
+          clear(load);
+          if (!pv.ok) {
+            if (maybeHandleAuthError(pv.error)) return;
+            load.appendChild(card([
+              el("p", { class: "lead" }, "无法读取已保存的申请资料，本次不能提交。"),
+              el("div", { class: "btn-row" }, el("button", { class: "btn btn-ghost", type: "button", onclick: function () { renderAccountSection(); } }, "重试读取")),
+              errorBox(pv.error || Api.makeError("UPSTREAM_ERROR", ""))
+            ]));
+            return;
+          }
+          if (!pv.data || !pv.data.real_name || !pv.data.student_id) {
+            load.appendChild(card([el("p", { class: "lead" }, "无法读取申请资料（缺少真实姓名/学号），请稍后重试。")]));
+            return;
+          }
+          var prefill = {
+            nickname: p.nickname || "", real_name: pv.data.real_name || "", student_id: pv.data.student_id || "",
+            apply_note: pv.data.apply_note || "", contact: pv.data.contact || ""
+          };
+          load.appendChild(card([
+            el("h2", null, status === "pending" ? "更新申请" : "重新提交申请"),
+            el("p", { class: "muted small" }, "修改后重新提交将回到待审批状态。真实姓名/学号如需变更，approved 账号须由管理员处理。"),
+            buildApplyForm({
+              prefix: "status", prefill: prefill, disabled: !Api.configState.configured,
+              submitLabel: status === "pending" ? "更新申请" : "重新提交",
+              onSuccess: function () { state.profileStatusHint = "pending"; toast("已提交，等待管理员审批"); onRoute(); }
+            })
+          ]));
+        });
+      }
+    }
+
+    if (approved) {
+      var mr = await Api.listMyPosts();
+      if (state.route !== "/me") return;
+      if (!mr.ok) {
+        clear(contentSlot);
+        if (maybeHandleAuthError(mr.error)) return;
+        contentSlot.appendChild(errorBox(mr.error, function () { onRoute(); }));
+      } else {
+        state.myPosts = Array.isArray(mr.data) ? mr.data : [];
+        paintContent();
+      }
+    } else {
+      state.myPosts = [];
+      paintContent();
+    }
+    renderAccountSection();
+    renderNav();
   }
 
   /* ══════════ 视图：新建 / 编辑内容 ══════════ */
