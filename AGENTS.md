@@ -100,3 +100,4 @@
 
 - 长期维护规则、部署纪律（Edge _shared 内联 → 改共享代码必须逐函数全量重部署）、测试入口、缓存版本号、敏感/环境事实与债务台账，统一见 [docs/contracts/maintenance.md](docs/contracts/maintenance.md)。
 - **每轮收尾必须更新该文件的债务台账**（新增/关闭项），并在报告与 commit message 中说明；本文件不重复其内容。
+- 社区前端不写解释性小字/傻瓜式说明；界面只保留必要状态、操作与字段标签（详见 maintenance §C.1）。
