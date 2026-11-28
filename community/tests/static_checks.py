@@ -109,9 +109,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=15（根正式 v=27 不动）",
-          html.count("?v=15") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=15")
+    check("B13 community 静态资源 ?v=16（根正式 v=27 不动）",
+          html.count("?v=16") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=16")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -220,7 +220,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=15", idx.count("?v=15") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=16", idx.count("?v=16") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K13 公开列表显式列含 details（真实文字/代码封面；契约 §12.3 登记项）",
           'POST_LIST_COLS = "id,type,title,summary,details,published_at,is_featured,author_id,author:profiles' in api)
 
@@ -268,6 +268,13 @@ def main():
     check("K23 知识库成员缓存失效（发布/撤回/修改/管理后）",
           "function invalidateWiki" in app_js and "wikiCache.routes = null" in app_js
           and app_js.count("invalidateWiki();") >= 4)
+    check("K24 页面白卡底座：主页/成员中心/知识库/详情 + 空态在卡内",
+          ".page-card" in read("assets/community.css") and ".section-card" in read("assets/community.css")
+          and all(x in app_js for x in ["page-card profile-header-card",
+              "page-card profile-content-card", "me-section section-card",
+              "me-gate page-card", "wiki-dir page-card", "wiki-main page-card",
+              "detail-article page-card"])
+          and "profile-content-card .profile-panel" in read("assets/community.css"))
 
     # L. 公开成员主页（契约 prototype-integration P1；08 最终视觉）
     user_start = app_js.find("视图：成员公开主页")
@@ -361,8 +368,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=15 且根正式页 v=27 不在 community 内出现",
-          html.count("?v=15") >= 6 and "?v=10" not in html and "?v=27" not in html)
+    check("P10 资源版本 ?v=16 且根正式页 v=27 不在 community 内出现",
+          html.count("?v=16") >= 6 and "?v=10" not in html and "?v=27" not in html)
     # P11–P13：独立视觉评审三项几何修复的结构回归（浏览器数值见 browser_stub_probe）
     me_branch = ""
     if "async function renderMe()" in app_js:

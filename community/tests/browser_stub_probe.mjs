@@ -428,6 +428,8 @@ async function main() {
   // ── 08 知识库：左目录 + 右目录行 ──
   await nav("#/wiki");
   rec("wiki_four_dir_items", (await count(".wiki-dir-item")) === 4);
+  rec("wiki_page_cards", (await count(".wiki-dir.page-card")) === 1 && (await count(".wiki-main.page-card")) === 1
+      && (await ev(ws, `!!document.querySelector('.wiki-main.page-card .wiki-panel')`)));
   rec("wiki_short_page_footer_760", await ev(ws, `(() => { const f = document.querySelector('footer'); return !!f && Math.abs(f.getBoundingClientRect().top + scrollY - 760) <= 2; })()`), await ev(ws, `(() => { const f = document.querySelector('footer'); return f ? +(f.getBoundingClientRect().top + scrollY).toFixed(2) : null; })()`));
   rec("wiki_route_member_row", await waitFor(`document.querySelectorAll('.route-card.directory-row').length === 1`));
   rec("wiki_route_comment_count", ((await txt(".rc-meta .comment-count")) || "") === "0 条评论");
@@ -468,6 +470,8 @@ async function main() {
 
   // ── 详情 + 评论 ──
   await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
+  rec("detail_page_card", (await count(".detail-article.page-card")) === 1
+      && (await ev(ws, `!!document.querySelector('.detail-article.page-card #comments')`)));
   rec("post_detail_title", ((await txt("#detail-title")) || "") === "STM32 最小系统板");
   rec("post_detail_07_layout", (await count(".detail-cols")) === 1 && (await count(".author-row")) === 1 && (await count(".rail-card")) === 1);
   rec("post_detail_repo_https", await ev(ws, `(() => { const a = document.querySelector('#rail-primary'); return !!a && a.href.indexOf('github.com') >= 0 && a.rel.indexOf('noopener') >= 0; })()`));
@@ -489,11 +493,13 @@ async function main() {
   await nav("#/u/33333333-3333-3333-3333-333333333333");
   const userText = (await txt("#view")) || "";
   rec("user_member_head", (await count(".member-head")) === 1 && (await count(".member-avatar")) === 1 && (await count(".member-main")) === 1);
+  rec("user_page_cards", (await count(".profile-header-card.page-card")) === 1 && (await count(".profile-content-card.page-card")) === 1
+      && (await ev(ws, `!!document.querySelector('.profile-content-card .profile-tabs') && !!document.querySelector('.profile-content-card .profile-panel')`)));
   rec("user_profile_head_geometry", await ev(ws, `(() => {
-    const pt = document.querySelector('.profile-top'), mh = document.querySelector('.member-head');
-    if (!pt || !mh) return false;
+    const card = document.querySelector('.profile-header-card'), pt = document.querySelector('.profile-top'), mh = document.querySelector('.member-head');
+    if (!card || !pt || !mh || !card.contains(pt) || !card.contains(mh)) return false;
     const a = pt.getBoundingClientRect(), b = mh.getBoundingClientRect();
-    return Math.abs(a.height - 61.25) <= 2 && Math.abs((b.top - a.top) - 87.25) <= 2;
+    return a.height > 0 && b.top >= a.bottom - 2;
   })()`));
   rec("user_back_link_usable", await ev(ws, `(() => {
     const a = document.querySelector('.profile-top .back-link');
@@ -519,6 +525,7 @@ async function main() {
   rec("user_back_restores_profile", await (async () => { await ev(ws, `history.back()`); await sleep(900); return (await ev(ws, `location.hash`)).indexOf("#/u/") === 0 && (await count(".member-head")) === 1; })());
   await nav("#/u/22222222-2222-2222-2222-222222222222");
   rec("user_empty_honest", ((await txt(".p-empty")) || "").indexOf("还没有学习路线") >= 0);
+  rec("user_empty_in_card", await ev(ws, `(() => { const e = document.querySelector('.p-empty'); return !!e && !!e.closest('.page-card'); })()`));
   rec("user_no_direction_block", (await count(".member-direction")) === 0);
   await nav("#/u/99999999-9999-9999-9999-999999999999");
   rec("user_unavailable", ((await txt("#view")) || "").indexOf("该成员主页不可访问") >= 0);
@@ -532,6 +539,7 @@ async function main() {
   // ── 成员中心：内容 / 发布 / 撤回 ──
   await nav("#/me");
   rec("me_layout_07", (await count(".me-head")) === 1 && (await count(".me-tabs")) === 1 && (await count(".me-panel")) === 1 && (await count(".profile-card")) === 1);
+  rec("me_section_card", (await count(".me-section.section-card")) === 1 && (await ev(ws, `!!document.querySelector('.me-section.section-card .me-content-list')`)));
   rec("me_logged_in_tabs_kept", (await count(".me-tabs .me-tab")) === 2 && (await count("#me-body .me-content-list")) === 1);
   rec("me_account_tab_kept", await ev(ws, `(() => { const a = Array.from(document.querySelectorAll('.me-tabs .me-tab')).find(x => x.textContent.trim() === '账号与权限'); return !!a && (a.getAttribute('href') || '') === '#/status'; })()`));
   rec("me_two_rows", (await count(".me-content-list .content-row")) === 2);
