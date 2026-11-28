@@ -47,7 +47,8 @@
   var EXPLORE_TYPES = ["board", "driver"];
   var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动" };
   var EXPLORE_LIMIT = 50;              /* 契约公开列表上限 ≤50 */
-  var exploreCache = { rows: null, full: false, error: null, inflight: null };
+  var EXPLORE_CACHE_TTL = 60 * 1000;   /* 公开列表缓存 60s；发布/撤回/管理等写操作会立即失效 */
+  var exploreCache = { rows: null, full: false, error: null, inflight: null, loadedAt: 0 };
   var exploreSeed = 1;                 /* 「换一批」只在点击时 +1；只存内存，前端不写 storage */
   var exploreScroll = { hash: "", y: 0 };
   var explorePrevHash = "";
@@ -1146,7 +1147,11 @@
       exploreScroll = { hash: explorePrevHash, y: window.scrollY };
     }
     explorePrevHash = location.hash;
+    var prevRoute = state.route;
     state.route = parseRoute();
+    /* 从其他页面进入探索页时强制刷新公开列表：避免发布后返回探索仍看到旧缓存。
+     * 探索页内部的分类/搜索/视图切换仍复用缓存。 */
+    if (state.route === "/explore" && prevRoute !== "/explore") invalidateExplore();
     if (state.routeParams.legacy) {
       history.replaceState(null, "", state.routeParams.legacy);
       explorePrevHash = location.hash;
@@ -2220,7 +2225,7 @@
       reason.setError("");
       ok.disabled = true; cancel.disabled = true; ok.textContent = "处理中…";
       var r = await Api.adminModerate(targetType, targetId, action, text);
-      if (r.ok) { lastFocused = null; try { dlg.close(); } catch (_) { /* ignore */ } toast("操作成功"); if (onDone) onDone(r.data); return; }
+      if (r.ok) { lastFocused = null; try { dlg.close(); } catch (_) { /* ignore */ } toast("操作成功"); invalidateExplore(); if (onDone) onDone(r.data); return; }
       ok.disabled = false; cancel.disabled = false; ok.textContent = "确认";
       if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
       clear(errSlot); errSlot.appendChild(errorBox(r.error));
@@ -2250,11 +2255,15 @@
     exploreCache.rows = null;
     exploreCache.error = null;
     exploreCache.inflight = null;
+    exploreCache.loadedAt = 0;
   }
 
   /* 只读公开 published 列表（服务端已按 RLS 过滤）；只做类型边界过滤，不做任何权限补丁 */
   function loadExploreRows() {
-    if (exploreCache.rows) return Promise.resolve(exploreCache);
+    /* 缓存加 TTL：别人新发布的内容最多 60s 后可见；本人写操作会立即 invalidate。 */
+    if (exploreCache.rows && exploreCache.loadedAt && Date.now() - exploreCache.loadedAt < EXPLORE_CACHE_TTL) {
+      return Promise.resolve(exploreCache);
+    }
     if (exploreCache.inflight) return exploreCache.inflight;
     exploreCache.inflight = Api.listPublished({ limit: EXPLORE_LIMIT }).then(function (r) {
       exploreCache.inflight = null;
@@ -2262,6 +2271,7 @@
       var all = Array.isArray(r.data) ? r.data : [];
       exploreCache.full = all.length >= EXPLORE_LIMIT;
       exploreCache.rows = all.filter(function (row) { return EXPLORE_TYPES.indexOf(row.type) >= 0; });
+      exploreCache.loadedAt = Date.now();
       exploreCache.error = null;
       return exploreCache;
     });
@@ -3518,6 +3528,7 @@
         submit.disabled = false; submit.textContent = "发布评论";
         if (r.ok) {
           comments.push({ id: r.data.comment.id, body: text, created_at: r.data.comment.created_at, author_id: state.user.id, author: { id: state.user.id, nickname: myProfile.nickname } });
+          invalidateExplore();
           paintComments();
           ta.value = "";
           toast("评论已发布");
@@ -4013,6 +4024,7 @@
         onRun: function () { return Api.postMutation(p.id, "publish"); },
         onSuccess: function (data) {
           p.status = "published"; p.published_at = data.published_at || p.published_at;
+          invalidateExplore();
           paintMe(); toast("已发布，内容已公开");
         },
         onConflict: function () { onRoute(); }
@@ -4025,6 +4037,7 @@
         onRun: function () { return Api.postMutation(p.id, "withdraw"); },
         onSuccess: function () {
           p.status = "draft"; p.is_featured = false;
+          invalidateExplore();
           paintMe(); toast("已撤回为草稿");
         },
         onConflict: function () { onRoute(); }
@@ -4147,7 +4160,7 @@
             attachmentIds: attachments.readyIds()
           });
         submit.disabled = false; submit.textContent = isDraft ? "保存草稿" : "保存已发布修改";
-        if (r.ok) { toast(isDraft ? "草稿已保存" : "已发布修改已保存"); attachments.dispose(); navigate("/me"); }
+        if (r.ok) { if (!isDraft) invalidateExplore(); toast(isDraft ? "草稿已保存" : "已发布修改已保存"); attachments.dispose(); navigate("/me"); }
         else if (!maybeHandleAuthError(r.error)) errSlot.appendChild(errorBox(r.error));
       });
       clear(viewEl);
@@ -4229,7 +4242,7 @@
         submit.disabled = true; submit.textContent = "保存中…";
         var r = await Api.updateMyProfile({ nickname: nick, bio: bioV, direction: dirV, homepage_url: hpV });
         submit.disabled = false; submit.textContent = "保存资料";
-        if (r.ok) { if (state.profile) state.profile.nickname = nick; renderNav(); toast("资料已保存"); }
+        if (r.ok) { if (state.profile) state.profile.nickname = nick; invalidateExplore(); renderNav(); toast("资料已保存"); }
         else if (!maybeHandleAuthError(r.error)) errSlot.appendChild(errorBox(r.error));
       });
       clear(loadSlot);
