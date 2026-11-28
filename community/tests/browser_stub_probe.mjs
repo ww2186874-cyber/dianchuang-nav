@@ -538,14 +538,23 @@ async function main() {
 
   // ── 成员中心：内容 / 发布 / 撤回 ──
   await nav("#/me");
-  rec("me_layout_07", (await count(".me-head")) === 1 && (await count(".me-tabs")) === 1 && (await count(".me-panel")) === 1 && (await count(".profile-card")) === 1);
-  rec("me_section_card", (await count(".me-section.section-card")) === 1 && (await ev(ws, `!!document.querySelector('.me-section.section-card .me-content-list')`)));
-  rec("me_logged_in_tabs_kept", (await count(".me-tabs .me-tab")) === 2 && (await count("#me-body .me-content-list")) === 1);
+  rec("me_layout_07", (await count(".me-head")) === 1 && (await count(".profile-card")) === 1 && (await count(".me-section.section-card")) >= 2 && (await count(".me-tabs")) === 0);
+  rec("me_section_card", (await count(".me-section.section-card")) >= 2 && (await ev(ws, `!!document.querySelector('.me-section.section-card .me-content-list')`)));
+  rec("me_inline_sections", (await count("#me-content")) === 1 && (await count("#me-account")) === 1 && ((await txt("#me-account")) || "").indexOf("账号与权限") >= 0);
   rec("me_merged_title", ((await txt("#me-title")) || "") === "我的主页");
-  rec("me_tabs_no_admin", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('.me-tabs .me-tab')).map(a => a.textContent.trim()); return t.join('|') === '内容与草稿|账号与权限' && t.indexOf('管理台') < 0; })()`));
   rec("me_content_groups", (await count(".me-group-head")) >= 1 && ((await txt(".me-group-head")) || "").indexOf("板子与驱动") >= 0);
-  rec("me_profile_actions", await ev(ws, `(() => { const card = document.querySelector('.profile-card'); if (!card) return false; const edit = Array.from(card.querySelectorAll('button')).find(b => b.textContent.trim() === '编辑资料'); const pub = Array.from(card.querySelectorAll('a')).find(a => a.textContent.trim() === '查看公开主页'); return !!edit && !!pub && (pub.getAttribute('href') || '').indexOf('?public=1') >= 0; })()`));
-  rec("me_account_tab_kept", await ev(ws, `(() => { const a = Array.from(document.querySelectorAll('.me-tabs .me-tab')).find(x => x.textContent.trim() === '账号与权限'); return !!a && (a.getAttribute('href') || '') === '#/status'; })()`));
+  rec("me_profile_actions", await ev(ws, `(() => { const card = document.querySelector('.profile-card'); if (!card) return false; const edit = Array.from(card.querySelectorAll('button')).find(b => b.textContent.trim() === '编辑资料'); const pub = Array.from(card.querySelectorAll('button')).find(b => b.textContent.trim() === '查看公开主页'); return !!edit && !!pub; })()`));
+  rec("me_account_inline", ((await txt("#me-account")) || "").indexOf("账号已获批") >= 0);
+  const hashBeforeView = await ev(ws, `location.hash`);
+  await clickText(".me-content-list", "查看"); await sleep(800);
+  rec("me_view_inline", await waitFor(`!!document.querySelector('.content-preview') && document.querySelector('.content-preview').textContent.indexOf('就地预览') >= 0`, 5000)
+      && (await ev(ws, `location.hash`)) === hashBeforeView);
+  await clickText(".me-content-list", "编辑"); await waitFor(`!!document.querySelector('#dlg #cf-title')`, 5000);
+  rec("me_edit_dialog", (await ev(ws, `location.hash`)) === hashBeforeView && (await ev(ws, `document.getElementById('dlg').open`)) === true);
+  await clickText("#dlg .dlg-foot", "取消"); await sleep(300);
+  await ev(ws, `document.querySelector('.profile-card .profile-actions button:last-child').click()`); await sleep(600);
+  rec("me_public_preview", (await ev(ws, `location.hash`)) === hashBeforeView && (await ev(ws, `!!document.getElementById('dlg').open && document.getElementById('dlg').textContent.indexOf('公开主页预览')>=0`)));
+  await clickText("#dlg .dlg-foot", "关闭"); await sleep(300);
   await nav("#/u/11111111-1111-1111-1111-111111111111"); await sleep(900);
   rec("self_u_redirects_me", ((await ev(ws, `location.hash`)) || "") === "#/me" && ((await txt("#me-title")) || "") === "我的主页");
   await nav("#/u/11111111-1111-1111-1111-111111111111?public=1"); await sleep(1000);
@@ -559,10 +568,12 @@ async function main() {
   rec("publish_dialog", (await count("#dlg[open]")) === 1);
   await clickText("#dlg", "确认发布"); await sleep(700);
   rec("publish_local_update", ((await txt(".me-filter")) || "").indexOf("草稿0") >= 0 || ((await txt(".me-filter")) || "").indexOf("草稿 0") >= 0);
+  rec("publish_hash_stays", ((await ev(ws, `location.hash`)) || "") === "#/me");
   await clickText(".me-filter", "已发布"); await sleep(300);
   await clickText(".me-content-list", "撤回"); await sleep(400);
   await clickText("#dlg", "确认撤回"); await sleep(700);
   rec("withdraw_local_update", ((await txt(".me-filter")) || "").indexOf("草稿1") >= 0 || ((await txt(".me-filter")) || "").indexOf("草稿 1") >= 0);
+  rec("withdraw_hash_stays", ((await ev(ws, `location.hash`)) || "") === "#/me");
 
   await nav("#/me/new/site");
   await setVal("cf-title", "_stub_新好站"); await setVal("cf-site_name", "新站"); await setVal("cf-site_url", "https://new.example.com"); await setVal("cf-why", "推荐理由");

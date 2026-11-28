@@ -109,9 +109,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=17（根正式 v=27 不动）",
-          html.count("?v=17") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=17")
+    check("B13 community 静态资源 ?v=18（根正式 v=27 不动）",
+          html.count("?v=18") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=18")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -220,7 +220,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=17", idx.count("?v=17") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=18", idx.count("?v=18") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K13 公开列表显式列含 details（真实文字/代码封面；契约 §12.3 登记项）",
           'POST_LIST_COLS = "id,type,title,summary,details,published_at,is_featured,author_id,author:profiles' in api)
 
@@ -283,6 +283,16 @@ def main():
           and 'me-group-head' in app_js and '"板子与驱动"' in app_js
           and app_js.count('meTabs("admin")') == 0
           and 'items.push({ key: "admin"' not in app_js)
+    me_start = app_js.find("async function renderMe")
+    me_end = app_js.find("视图：新建 / 编辑内容", me_start if me_start >= 0 else 0)
+    me_inline = app_js[me_start:me_end] if me_start >= 0 and me_end > me_start else ""
+    me_inline_code = strip_js_comments(me_inline)
+    check("K26 我的主页单页内联：无跳转 + 预览/编辑/账号内联",
+          bool(me_inline)
+          and not any(x in me_inline_code for x in ['href: "#/status"', 'href: "#/p/', 'href: "#/me/edit/', 'href: "#/u/'])
+          and all(x in me_inline for x in ["openPublicPreview", "openPostEditDialog", "content-preview", "renderAccountSection", "buildApplyForm", "me-account", "me-content"])
+          and "Api.getMyPublic" not in me_inline)
+
     # L. 公开成员主页（契约 prototype-integration P1；08 最终视觉）
     user_start = app_js.find("视图：成员公开主页")
     user_end = app_js.find("视图：成员中心", user_start if user_start >= 0 else 0)
@@ -375,8 +385,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=17 且根正式页 v=27 不在 community 内出现",
-          html.count("?v=17") >= 6 and "?v=10" not in html and "?v=27" not in html)
+    check("P10 资源版本 ?v=18 且根正式页 v=27 不在 community 内出现",
+          html.count("?v=18") >= 6 and "?v=10" not in html and "?v=27" not in html)
     # P11–P13：独立视觉评审三项几何修复的结构回归（浏览器数值见 browser_stub_probe）
     me_branch = ""
     if "async function renderMe()" in app_js:
@@ -384,12 +394,12 @@ def main():
         me_rest = app_js[me_start + 10:]
         me_next = re.search(r"\n  async function ", me_rest)
         me_branch = app_js[me_start:me_start + 10 + (me_next.start() if me_next else len(me_rest))]
-    check("P11 匿名成员中心不渲染 tabs/panel，gate 直接挂 .container（原型全宽）",
+    check("P11 匿名我的主页不渲染内容/账号区，gate 直接挂 .container",
           bool(me_branch)
-          and bool(re.search(r"if \(state\.session\) \{\s*container\.appendChild\(meTabs\(", me_branch))
-          and "container.appendChild(gate)" in me_branch
+          and "meTabs(" not in me_branch
+          and 'class: "me-gate page-card"' in me_branch
           and "panel.appendChild(gate)" not in me_branch,
-          "renderMe 匿名分支仍把 gate 放进 .me-panel 或提前渲染 tabs")
+          "renderMe 匿名分支仍渲染 tabs/panel 或 gate 未直接挂 .container")
     check("P12 应用外壳与原型一致：main 直接流入 footer，不做 flex 拉伸",
           (lambda c: ".app { display: block; }" in c
           and re.search(r"\.main \{ padding-top: var\(--topbar-h\); min-height: calc\(100vh - 140px\); \}", c)
