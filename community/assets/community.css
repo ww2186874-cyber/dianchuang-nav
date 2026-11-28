@@ -2107,6 +2107,15 @@ a.post-title:hover { color: var(--red-deep); }
 .public-preview-item { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid var(--rule); }
 .public-preview-title { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 
+
+/* E-25 我的主页重排：资料卡操作靠右、内容工具行；不再有账号说明块 */
+.profile-card .profile-actions { margin: 0 0 0 auto; align-self: flex-start; flex: none; }
+.me-content-tools { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.me-content-tools .me-filter { margin: 0; }
+@media (max-width: 900px) {
+  .profile-card .profile-actions { margin-left: 0; width: 100%; }
+}
+
 /* ════════════════════════════════════════════════════════
    E-22 统一页面卡片底座（最小版：只加结构类，不新增颜色/字体）
    ════════════════════════════════════════════════════════ */
