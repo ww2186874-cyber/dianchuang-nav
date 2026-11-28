@@ -396,7 +396,7 @@ async function main() {
   await sleep(300);
   rec("nav_menu_esc_closes", await ev(ws, `document.getElementById('nav-account-menu').hidden === true && document.activeElement.classList.contains('avatar-btn')`));
   await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
-  rec("nav_menu_minimal_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.indexOf('我的资料') >= 0 && t.indexOf('账号与权限') >= 0 && t.indexOf('管理台') < 0 && t.indexOf('账号') < 0; })()`));
+  rec("nav_menu_minimal_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.join('|') === '我的主页|成员中心|我的资料|退出登录' && t.indexOf('管理台') < 0 && t.indexOf('账号') < 0; })()`));
   const hashBeforeMenu = await ev(ws, `location.hash`);
   await clickText("#nav-account-menu", "我的资料"); await sleep(700);
   rec("menu_profile_dialog", await waitFor(`!!document.querySelector('#dlg #pf-nickname')`) && (await ev(ws, `location.hash`)) === hashBeforeMenu);
@@ -533,6 +533,7 @@ async function main() {
   await nav("#/me");
   rec("me_layout_07", (await count(".me-head")) === 1 && (await count(".me-tabs")) === 1 && (await count(".me-panel")) === 1 && (await count(".profile-card")) === 1);
   rec("me_logged_in_tabs_kept", (await count(".me-tabs .me-tab")) === 2 && (await count("#me-body .me-content-list")) === 1);
+  rec("me_account_tab_kept", await ev(ws, `(() => { const a = Array.from(document.querySelectorAll('.me-tabs .me-tab')).find(x => x.textContent.trim() === '账号与权限'); return !!a && (a.getAttribute('href') || '') === '#/status'; })()`));
   rec("me_two_rows", (await count(".me-content-list .content-row")) === 2);
   rec("me_filter_counts", ((await txt(".me-filter")) || "").indexOf("全部2") >= 0 || ((await txt(".me-filter")) || "").indexOf("全部 2") >= 0);
   await clickText(".me-filter", "草稿"); await sleep(400);

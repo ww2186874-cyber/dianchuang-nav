@@ -109,9 +109,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=14（根正式 v=27 不动）",
-          html.count("?v=14") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=14")
+    check("B13 community 静态资源 ?v=15（根正式 v=27 不动）",
+          html.count("?v=15") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=15")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -220,7 +220,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=14", idx.count("?v=14") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=15", idx.count("?v=15") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K13 公开列表显式列含 details（真实文字/代码封面；契约 §12.3 登记项）",
           'POST_LIST_COLS = "id,type,title,summary,details,published_at,is_featured,author_id,author:profiles' in api)
 
@@ -261,7 +261,8 @@ def main():
     check("K22 头像菜单：我的资料弹窗 / 退出确认 / 管理台移除",
           'addButton("我的资料", openProfileDialog' in app_js
           and 'addButton("退出登录", openLogoutConfirm' in app_js
-          and 'addLink("账号与权限", "#/status")' in app_js
+          and 'addLink("账号与权限", "#/status")' not in app_js
+          and 'label: "账号与权限", href: "#/status"' in app_js
           and 'addLink("管理台"' not in app_js
           and "function openProfileDialog" in app_js and "function openLogoutConfirm" in app_js)
     check("K23 知识库成员缓存失效（发布/撤回/修改/管理后）",
@@ -360,8 +361,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=14 且根正式页 v=27 不在 community 内出现",
-          html.count("?v=14") >= 6 and "?v=10" not in html and "?v=27" not in html)
+    check("P10 资源版本 ?v=15 且根正式页 v=27 不在 community 内出现",
+          html.count("?v=15") >= 6 and "?v=10" not in html and "?v=27" not in html)
     # P11–P13：独立视觉评审三项几何修复的结构回归（浏览器数值见 browser_stub_probe）
     me_branch = ""
     if "async function renderMe()" in app_js:

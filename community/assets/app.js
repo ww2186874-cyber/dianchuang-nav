@@ -975,7 +975,6 @@
     menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));
     if (state.session) {
       menu.appendChild(addButton("我的资料", openProfileDialog, "menu-profile-edit"));
-      menu.appendChild(addLink("账号与权限", "#/status"));
       menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));
       menu.appendChild(addButton("退出登录", openLogoutConfirm, "menu-auth"));
     } else {
