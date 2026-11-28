@@ -2078,6 +2078,16 @@ a.post-title:hover { color: var(--red-deep); }
 }
 
 
+
+/* 合并后的「我的主页」：资料操作与内容类型分组（E-23） */
+.profile-card .profile-actions { margin-top: 14px; }
+.me-group-head {
+  display: flex; align-items: center; gap: 8px;
+  margin: 18px 0 0; font-size: 15px; font-weight: 650;
+}
+.me-group-head:first-child { margin-top: 0; }
+.me-group-head .sec-n { font-size: 12px; font-weight: 400; color: var(--faint); }
+
 /* ════════════════════════════════════════════════════════
    E-22 统一页面卡片底座（最小版：只加结构类，不新增颜色/字体）
    ════════════════════════════════════════════════════════ */

@@ -964,17 +964,17 @@
     }
 
     if (state.session) {
-      menu.appendChild(addLink("我的主页", "#/u/" + encodeURIComponent(state.user.id), "menu-profile"));
+      menu.appendChild(addLink("我的主页", "#/me", "menu-profile"));
     } else {
       menu.appendChild(addButton("我的主页", function () {
-        state.loginNotice = "登录后可查看自己的公开主页。";
+        state.loginNotice = "登录后可查看自己的主页、内容与账号。";
         navigate("/login");
       }, "menu-profile"));
     }
-    menu.appendChild(addLink("成员中心", "#/me", "menu-center"));
     menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));
     if (state.session) {
       menu.appendChild(addButton("我的资料", openProfileDialog, "menu-profile-edit"));
+      if (isAdminHint()) menu.appendChild(addLink("管理台", "#/admin", "menu-admin"));
       menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));
       menu.appendChild(addButton("退出登录", openLogoutConfirm, "menu-auth"));
     } else {
@@ -1056,13 +1056,12 @@
     avatarMenu();
   }
 
-  /* 成员中心分栏：内容与草稿 / 账号与权限 / 管理台（仅管理员）；深链仍是真实路由 */
+  /* 合并后的「我的主页」分栏：内容 / 账号与权限；管理台已拆成独立入口 */
   function meTabs(active) {
     var items = [
       { key: "content", label: "内容与草稿", href: "#/me" },
       { key: "account", label: "账号与权限", href: "#/status" }
     ];
-    if (isAdminHint()) items.push({ key: "admin", label: "管理台", href: "#/admin" });
     return el("nav", { class: "me-tabs", "aria-label": "成员中心" }, items.map(function (it) {
       var a = el("a", { class: "me-tab", href: it.href }, it.label);
       if (it.key === active) a.setAttribute("aria-current", "page");
@@ -1137,7 +1136,16 @@
       state.routeParams.q = wsp.get("q") || "";
       return "/wiki";
     }
-    if (seg[0] === "u" && seg[1]) { state.routeParams.id = seg[1]; return "/u"; }
+    if (seg[0] === "u" && seg[1]) {
+      state.routeParams.id = seg[1];
+      state.routeParams.public = new URLSearchParams(qs).get("public") === "1";
+      /* 本人旧链接 #/u/<自己id> 重定向到合并后的 #/me；显式 ?public=1 仍可预览公开主页。 */
+      if (state.user && state.routeParams.id === state.user.id && !state.routeParams.public) {
+        state.routeParams.redirect = "#/me";
+        return "/me";
+      }
+      return "/u";
+    }
     if (seg[0] === "me") {
       if (seg[1] === "new" && CONTENT_TYPES.indexOf(seg[2]) >= 0) { state.routeParams.type = seg[2]; return "/me/new"; }
       if (seg[1] === "edit" && seg[2]) { state.routeParams.id = seg[2]; return "/me/edit"; }
@@ -1159,7 +1167,7 @@
     "/status": "电创导航 · 账号与权限", "/admin": "电创导航 · 管理",
     "/explore": "电创导航 · 社区探索", "/wiki": "电创导航 · 知识库与成员主页", "/k": "电创导航 · 资料详情",
     "/p": "电创导航 · 内容详情", "/u": "电创导航 · 成员主页",
-    "/me": "电创导航 · 成员中心", "/me/new": "电创导航 · 新建内容", "/me/edit": "电创导航 · 编辑内容", "/me/profile": "电创导航 · 我的资料"
+    "/me": "电创导航 · 我的主页", "/me/new": "电创导航 · 新建内容", "/me/edit": "电创导航 · 编辑内容", "/me/profile": "电创导航 · 我的资料"
   };
 
   function onRoute() {
@@ -1172,6 +1180,10 @@
     explorePrevHash = location.hash;
     var prevRoute = state.route;
     state.route = parseRoute();
+    if (state.routeParams.redirect) {
+      history.replaceState(null, "", state.routeParams.redirect);
+      state.routeParams.redirect = "";
+    }
     /* 从其他页面进入探索页时强制刷新公开列表：避免发布后返回探索仍看到旧缓存。
      * 探索页内部的分类/搜索/视图切换仍复用缓存。 */
     if (state.route === "/explore" && prevRoute !== "/explore") invalidateExplore();
@@ -1647,7 +1659,6 @@
     var h1 = heading("h1", "管理台");
     h1.id = "admin-title";
     container.appendChild(el("header", { class: "me-head" }, h1));
-    container.appendChild(meTabs("admin"));
     var panel = el("div", { class: "me-panel", id: "admin-body" });
     container.appendChild(panel);
     viewEl.appendChild(container);
@@ -3725,7 +3736,7 @@
       var nfCard = el("div", { class: "page-card profile-header-card" });
       nfCard.appendChild(el("div", { class: "profile-top" }, [
         (function () {
-          var a = el("a", { class: "back-link", href: "#/wiki" }, "返回知识库");
+          var a = el("a", { class: "back-link", href: ownAccount ? "#/me" : "#/wiki" }, ownAccount ? "返回我的主页" : "返回知识库");
           a.insertBefore(svgIcon("arrow-left", 15), a.firstChild);
           return a;
         })(),
@@ -3756,7 +3767,7 @@
     var container = el("div", { class: "container" });
     var wrap = el("div", { class: "profile-wrap" });
     var top = el("div", { class: "profile-top" });
-    var back = el("a", { class: "back-link", id: "profile-back", href: "#/wiki" }, "返回知识库");
+    var back = el("a", { class: "back-link", id: "profile-back", href: ownAccount ? "#/me" : "#/wiki" }, ownAccount ? "返回我的主页" : "返回知识库");
     back.insertBefore(svgIcon("arrow-left", 15), back.firstChild);
     top.appendChild(back);
     top.appendChild(el("span", { class: "profile-crumb" }, "成员主页 / " + nick));
@@ -3938,7 +3949,7 @@
   /* ══════════ 视图：成员中心（内容与草稿，07 工作台） ══════════ */
   async function renderMe() {
     var container = el("div", { class: "container" });
-    var h1 = heading("h1", "成员中心");
+    var h1 = heading("h1", "我的主页");
     h1.id = "me-title";
     container.appendChild(el("header", { class: "me-head" }, h1));
     /* 匿名视角与原型一致：不渲染无意义的工作台 tabs，gate 直接进入 .container（全宽）；
@@ -4005,17 +4016,17 @@
       var main = el("div");
       var name = el("div", { class: "profile-name" }, [
         el("span", null, nick),
-        el("span", { class: "approved-chip" }, "已获批")
+        el("span", { class: "approved-chip" }, STATUS_LABEL[state.profile.status] || "已获批")
       ]);
       main.appendChild(name);
       if (state.profile.direction) main.appendChild(el("div", { class: "profile-sub" }, String(state.profile.direction)));
       if (state.profile.bio) main.appendChild(el("p", { class: "profile-bio" }, String(state.profile.bio)));
       main.appendChild(quotaLineNode());
-      var links = el("p", { class: "me-note" }, [
-        el("a", { class: "btn-quiet", href: "#/me/profile" }, "我的资料"),
-        document.createTextNode(" 公开主页只显示昵称、方向、简介与公开内容；不显示真实姓名、学号、邮箱。")
-      ]);
-      main.appendChild(links);
+      main.appendChild(el("div", { class: "btn-row profile-actions" }, [
+        el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: openProfileDialog }, "编辑资料"),
+        el("a", { class: "btn btn-ghost btn-sm", href: "#/u/" + encodeURIComponent(state.user.id) + "?public=1" }, "查看公开主页")
+      ]));
+      main.appendChild(el("p", { class: "me-note" }, "公开主页只显示昵称、方向、简介与公开内容；不显示真实姓名、学号、邮箱。"));
       cardEl.appendChild(main);
       return cardEl;
     }
@@ -4061,7 +4072,19 @@
         return;
       }
       var list = el("div", { class: "me-content-list" });
-      rows.forEach(function (p) { list.appendChild(meRow(p)); });
+      var groups = [
+        { label: "板子与驱动", types: ["board", "driver"] },
+        { label: "学习路线", types: ["route"] },
+        { label: "网站推荐", types: ["site"] }
+      ];
+      groups.forEach(function (g) {
+        var subset = rows.filter(function (p) { return g.types.indexOf(p.type) >= 0; });
+        if (!subset.length) return;
+        list.appendChild(el("h3", { class: "me-group-head" }, [
+          g.label, el("span", { class: "sec-n" }, subset.length + " 条")
+        ]));
+        subset.forEach(function (p) { list.appendChild(meRow(p)); });
+      });
       target.appendChild(list);
     }
     function paintMe() {
