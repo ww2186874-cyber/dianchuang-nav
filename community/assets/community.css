@@ -2077,6 +2077,59 @@ a.post-title:hover { color: var(--red-deep); }
   html.js [data-reveal] { opacity: 1; transform: none; }
 }
 
+
+/* ════════════════════════════════════════════════════════
+   E-22 统一页面卡片底座（最小版：只加结构类，不新增颜色/字体）
+   ════════════════════════════════════════════════════════ */
+.page-card,
+.section-card {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 18px;
+  padding: 24px;
+  box-shadow: 0 1px 2px rgba(27, 24, 19, .03);
+}
+.page-card + .page-card,
+.page-card + .section-card,
+.section-card + .page-card,
+.section-card + .section-card { margin-top: 18px; }
+
+/* 公开成员主页：页头卡（返回/头像/昵称/说明）+ 内容卡（tabs + 列表/空态） */
+.profile-header-card { margin-top: 40px; }
+.profile-header-card .profile-top { padding-top: 0; }
+.profile-header-card .profile-top .back-link { position: static; }
+.profile-header-card .member-head { border-bottom: 0; padding-bottom: 0; margin-top: 18px; }
+.profile-content-card { margin-top: 18px; }
+.profile-content-card .profile-tabs { margin-top: 0; }
+.profile-content-card .profile-panel { padding: 24px 0 8px; }
+
+/* 成员中心：资料卡保持原样；内容区/空态进分区卡；匿名与未获批 gate 也进卡 */
+.me-gate.page-card { padding: 64px 24px; }
+.me-section.section-card { padding: 22px 24px; margin-top: 18px; }
+.me-section.section-card .me-toolbar { margin-top: 0; }
+
+/* 知识库：左目录卡 + 右侧内容卡（搜索/列表/空态都在卡内） */
+.wiki-dir.page-card { padding: 16px; border-radius: 16px; }
+.wiki-main.page-card { padding: 20px 22px; }
+.wiki-main.page-card .wiki-panel { padding: 12px 0 8px; }
+.wiki-main.page-card .search-box { margin-top: 0; }
+
+/* 内容详情：正文/附件/评论统一进白卡；右侧 rail 已是 .rail-card */
+.detail-article.page-card { padding: 28px; }
+
+@media (max-width: 900px) {
+  .page-card, .section-card { padding: 18px; border-radius: 16px; }
+  .profile-header-card { margin-top: 24px; }
+  .profile-header-card .member-head { margin-top: 14px; }
+  .profile-content-card { margin-top: 14px; }
+  .profile-content-card .profile-panel { padding: 18px 0 4px; }
+  .me-gate.page-card { padding: 44px 18px; }
+  .me-section.section-card { padding: 18px; margin-top: 14px; }
+  .wiki-dir.page-card { padding: 14px; }
+  .wiki-main.page-card { padding: 16px; }
+  .detail-article.page-card { padding: 18px; }
+}
+
 /* 发布类型选择弹窗（最小版：两组四类按钮） */
 .publish-group { margin-top: 18px; }
 .publish-group:first-of-type { margin-top: 12px; }

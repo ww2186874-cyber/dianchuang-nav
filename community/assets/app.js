@@ -2985,7 +2985,7 @@
       tabButtons[t.key] = b;
       tabsBox.appendChild(b);
     });
-    var dir = el("aside", { class: "wiki-dir", id: "wiki-dir", "aria-label": "知识目录" }, [
+    var dir = el("aside", { class: "wiki-dir page-card", id: "wiki-dir", "aria-label": "知识目录" }, [
       el("p", { class: "wiki-dir-kicker" }, "知识目录"),
       tabsBox,
       el("div", { class: "wiki-dir-filters" }, siteFilters)
@@ -3003,7 +3003,7 @@
     searchBox.appendChild(clearBtn);
     var kbd = el("kbd", { class: "search-kbd", id: "wiki-search-kbd", "aria-hidden": "true", hidden: !!q }, "/");
     searchBox.appendChild(kbd);
-    var main = el("div", { class: "wiki-main" }, [searchBox, panel]);
+    var main = el("div", { class: "wiki-main page-card" }, [searchBox, panel]);
     var layout = el("div", { class: "wiki-layout" }, [dir, main]);
     var h1 = heading("h1", "知识库");
     h1.id = "wiki-title";
@@ -3179,7 +3179,7 @@
     var it = found.item;
     var catLabel = (found.cat && found.cat.name) || "协会资料";
     var packs = Array.isArray(it.pack) ? it.pack : [];
-    var article = el("article", { class: "detail-article" });
+    var article = el("article", { class: "detail-article page-card" });
     var head = el("header");
     head.appendChild(el("p", { class: "dc-kicker" }, "KNOWLEDGE / " + catLabel));
     var flags = el("div", { class: "dc-flags" }, [el("span", { class: "src-badge" }, "协会资料")]);
@@ -3452,7 +3452,7 @@
     container.appendChild(top);
 
     var cols = el("div", { class: "detail-cols" + ((post.type === "route" || post.type === "site") ? " is-08" : "") });
-    var article = el("article", { class: "detail-article" });
+    var article = el("article", { class: "detail-article page-card" });
     var rail = el("aside", { class: "detail-rail", "aria-label": "操作与信息" });
 
     var head = el("header");
@@ -3722,7 +3722,8 @@
       /* 统一不可用：不区分不存在/未获批/已停用，也不透露他人状态；仅本人多一条自查入口。 */
       clear(viewEl);
       var nfWrap = el("div", { class: "container" });
-      nfWrap.appendChild(el("div", { class: "profile-top" }, [
+      var nfCard = el("div", { class: "page-card profile-header-card" });
+      nfCard.appendChild(el("div", { class: "profile-top" }, [
         (function () {
           var a = el("a", { class: "back-link", href: "#/wiki" }, "返回知识库");
           a.insertBefore(svgIcon("arrow-left", 15), a.firstChild);
@@ -3730,15 +3731,16 @@
         })(),
         el("span", { class: "profile-crumb" }, "成员主页")
       ]));
-      nfWrap.appendChild(emptyBlock({
+      nfCard.appendChild(emptyBlock({
         icon: "inbox", title: "该成员主页不可访问",
         text: "可能不存在，或该账号当前未公开。公开主页只展示已获批成员主动公开的资料。",
         actions: [el("a", { class: "btn btn-ghost btn-sm", href: "#/explore" }, "浏览公开内容")]
       }));
       if (ownAccount) {
-        nfWrap.appendChild(el("p", { class: "muted small" }, "这是你自己的账号：主页尚未公开，可在「账号与权限」查看申请进度。"));
-        nfWrap.appendChild(el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost btn-sm", href: "#/status" }, "我的状态")));
+        nfCard.appendChild(el("p", { class: "muted small" }, "这是你自己的账号：主页尚未公开，可在「账号与权限」查看申请进度。"));
+        nfCard.appendChild(el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost btn-sm", href: "#/status" }, "我的状态")));
       }
+      nfWrap.appendChild(nfCard);
       viewEl.appendChild(el("section", { class: "view view-in", id: "view-profile" }, nfWrap));
       return;
     }
@@ -3758,7 +3760,8 @@
     back.insertBefore(svgIcon("arrow-left", 15), back.firstChild);
     top.appendChild(back);
     top.appendChild(el("span", { class: "profile-crumb" }, "成员主页 / " + nick));
-    wrap.appendChild(top);
+    var headerCard = el("div", { class: "page-card profile-header-card" });
+    headerCard.appendChild(top);
 
     var head = el("header", { class: "member-head" });
     head.appendChild(avatarNode(p.avatar_attachment_id, "member-avatar", nick));
@@ -3784,7 +3787,8 @@
       main.appendChild(owner);
     }
     head.appendChild(main);
-    wrap.appendChild(head);
+    headerCard.appendChild(head);
+    wrap.appendChild(headerCard);
 
     var TABS = [
       { key: "routes", label: "学习路线", n: routes.length },
@@ -3802,8 +3806,8 @@
       buttons[t.key] = b;
       tablist.appendChild(b);
     });
-    wrap.appendChild(tablist);
-    wrap.appendChild(panel);
+    var contentCard = el("div", { class: "page-card profile-content-card" }, [tablist, panel]);
+    wrap.appendChild(contentCard);
     container.appendChild(wrap);
     viewEl.appendChild(el("section", { class: "view view-in", id: "view-profile" }, container));
 
@@ -3949,7 +3953,7 @@
     focusHeading();
 
     if (!state.session) {
-      var gate = el("div", { class: "me-gate" }, [
+      var gate = el("div", { class: "me-gate page-card" }, [
         svgIcon("lock", 30),
         el("h2", null, "登录后进入成员中心"),
         el("p", null, "获批成员可查看内容与草稿、账号权限；未登录只显示公开内容。"),
@@ -3969,7 +3973,7 @@
     }
     if (!pr.data || pr.data.status !== "approved") {
       clear(panel);
-      panel.appendChild(el("div", { class: "me-gate" }, [
+      panel.appendChild(el("div", { class: "me-gate page-card" }, [
         svgIcon("lock", 30),
         el("h2", null, "获批成员才能创作内容"),
         el("p", null, "当前状态：" + (STATUS_LABEL[pr.data && pr.data.status] || "未申请") + "。"),
@@ -4044,25 +4048,26 @@
       row.appendChild(el("div", { class: "content-actions" }, actions));
       return row;
     }
-    function renderList() {
-      var listHost = panel.querySelector(".me-content-list");
+    function renderList(host) {
+      var target = host || panel;
+      var listHost = target.querySelector(".me-content-list");
       if (listHost) listHost.parentNode.removeChild(listHost);
       var rows = state.myPosts.filter(function (p) {
         if (filter === "all") return true;
         return p.status === filter;
       });
       if (!rows.length) {
-        panel.appendChild(el("p", { class: "me-empty" }, filter === "draft" ? "暂无草稿。" : (filter === "all" ? "暂无内容。" : "暂无" + (POST_STATUS_LABEL[filter] || "") + "内容。")));
+        target.appendChild(el("p", { class: "me-empty" }, filter === "draft" ? "暂无草稿。" : (filter === "all" ? "暂无内容。" : "暂无" + (POST_STATUS_LABEL[filter] || "") + "内容。")));
         return;
       }
       var list = el("div", { class: "me-content-list" });
       rows.forEach(function (p) { list.appendChild(meRow(p)); });
-      panel.appendChild(list);
+      target.appendChild(list);
     }
     function paintMe() {
       clear(panel);
       panel.appendChild(profileCard());
-      var sec = el("section", { class: "me-section" });
+      var sec = el("section", { class: "me-section section-card" });
       var toolbar = el("div", { class: "me-toolbar" }, [
         el("h2", null, "内容与草稿"),
         el("div", { class: "btn-row" }, [
@@ -4080,8 +4085,8 @@
       });
       sec.appendChild(filters);
       panel.appendChild(sec);
-      renderList();
-      panel.appendChild(el("p", { class: "me-note" }, "草稿仅自己可见；发布即公开，管理员可事后隐藏。附件与头像已开放：草稿内可增删附件，发布后附件只读。"));
+      renderList(sec);
+      sec.appendChild(el("p", { class: "me-note" }, "草稿仅自己可见；发布即公开，管理员可事后隐藏。附件与头像已开放：草稿内可增删附件，发布后附件只读。"));
     }
 
     function confirmPublish(p) {
