@@ -51,13 +51,13 @@
 | `supabase/functions/tests/static_checks.py` | Edge 源码静态契约（错误码/头/无外部 import/无 `select=*`/config 一致性） | `python supabase/functions/tests/static_checks.py` |
 | `supabase/functions/tests/run_pure_cases.ts` | 纯逻辑（校验/映射/CORS/状态机镜像） | `node --experimental-strip-types supabase/functions/tests/run_pure_cases.ts` |
 | `supabase/manual/edge/node_load_check.mjs` | 生成物可加载性 + CORS 预检 | `node --experimental-strip-types supabase/manual/edge/node_load_check.mjs` |
-| `community/tests/static_checks.py` | 前端静态契约（CSP/无 inline/敏感模式/vendor 校验等 113 项） | `python community/tests/static_checks.py` |
+| `community/tests/static_checks.py` | 前端静态契约（CSP/无 inline/敏感模式/vendor 校验等 127 项） | `python community/tests/static_checks.py` |
 | `supabase/tests/001–004` | 数据库目录级断言与事务内行为断言（只读 DO 脚本，需连 dev） | `supabase db query --remote=<ref> --yes -f <file>` |
 
 补充：
 
 - 真实浏览器/真实云验证另算，不能用静态检查替代（见 AGENTS §8）。
-- **待办**：评估轻量 CI（push 自动跑「两组静态 + 纯逻辑 + node_load」），不引入 npm/构建步骤。
+- 轻量 CI 已就位（见 §C.2）。
 
 ---
 
@@ -65,6 +65,18 @@
 
 - 社区前端**不写解释性小字/傻瓜式说明**（例：“公开主页只显示…”“草稿仅自己可见…”“账号已获批，可…”）；界面只保留必要状态、操作、字段标签、错误提示与导航。
 - 每轮 UI 收尾检查：新出现的说明句直接删除；删除后不得丢失状态、操作或错误信息。
+
+## C.2 轻量 CI（2026-11-29 新增）
+
+- 文件：`.github/workflows/ci.yml`；`push` / `pull_request` 触发；`permissions: contents: read`。
+- **只跑检查，不部署、不接密钥、不安装 npm/不新增 package.json**。
+- 检查项（与本地命令一致）：
+  - `python3 community/tests/static_checks.py`
+  - `python3 supabase/functions/tests/static_checks.py`
+  - `node --experimental-strip-types supabase/functions/tests/run_pure_cases.ts`
+  - `node --experimental-strip-types supabase/manual/edge/node_load_check.mjs`
+- Node 的 `--experimental-strip-types` 需要 Node ≥22.6；当前 `ubuntu-latest` 自带 Node 24。workflow 先检测，若 runner 降级到旧 Node，则跳过两项 Node 检查并写 `::warning::`，Python 检查仍必须通过。
+- 本地可逐条运行上面的命令；CI 初次远端执行需 push 后确认（本轮未 push，未声称线上 CI 已跑过）。
 
 ## D. 缓存版本号
 
@@ -113,6 +125,7 @@
 | K2 | 附件 `object_key` 第二段为独立 UUID | 与 attachment id 不同源（0012 签名限制） | `supabase/migrations/0012_quota_functions.sql` |
 | K3 | 签名下载 URL 不覆盖 `response-content-type` | 浏览器可能按 OSS 默认类型处理 | `supabase/functions/attachment-download-url/` |
 | K4 | `admin-password-reset` 的 `expires_at` 按 3600s 展示 | 真实有效期由 Auth OTP 控制 | `supabase/functions/admin-password-reset/` |
+| K5 | cleanup 孤儿扫描为有界扫描 | 每轮最多 1,000 个 key / 50 次删除；首轮 100 + 后续 1000/页，整轮 20s 预算，超时放弃本轮并写 `cleanup_run.error`，由下一小时重试；不保证单轮扫完 >1,000 key 的桶 | `supabase/functions/cleanup-uploads/index.ts` |
 
 ### G.2 待办（按优先级）
 
@@ -127,7 +140,7 @@
 | T7 | `assets/app.js` 62KB 单文件膨胀风险评估 | 只评估不改写；若超阈值再讨论拆分 |
 | T8 | 旧 AccessKey 善后 | 已由用户删除，见 G.3；如再发现遗留副本需立即作废 |
 | T9 | ~~C5 扩展名与 MIME 一致性校验~~ | **已完成（E-16，2026-11-28）**：`899c7d6` 在 `supabase/functions/_shared/attachment_policy.ts` 的 `validateUploadInitInput()` 增加后缀-MIME 比对；stage3-impl 真实重验 mismatch → 400 `VALIDATION_FAILED`、reservations=0，一致 → 200；纯逻辑用例已补 |
-| T10 | F9 定时清理 5s 超时 | **部分完成（E-16，仍开放）**：dev 已拆 `cleanup-uploads-expired`（`:05`）/`cleanup-uploads-orphans`（`:35`）双 cron（jobid 2/3，ACTIVE，均含 `timeout_milliseconds := 30000`，`e43548c`/`be07448`）；手动 expired/all/热态 orphans 200 且写 `cleanup_run`。**冷态 orphans 仍 502 `UPSTREAM_ERROR`**（OSS ListObjects 2.5s×2 超时，有审计、下轮重试），需冷启动加固（预热/延长预算/拆分列举）后再关闭 |
+| T10 | F9 定时清理 5s 超时 | **已关闭（D1，2026-11-29）**：dev cron 仍为 `cleanup-uploads-expired`（`:05`）/`cleanup-uploads-orphans`（`:35`），`timeout_milliseconds := 30000` 不变。`cleanup-uploads` 冷启动加固：首轮只列 100 个 key、之后 1000/页，单页 8s，整轮 20s 总预算 + 一次 500ms 退避重试；仅改 cleanup-uploads 未改 `_shared`，已单独重部署。dev 部署后首调（冷态）orphans 三次均 **200**：3.15s / 3.61s / 5.56s，均 `scanned=0` 且写 `cleanup_run`；热态 1.76–2.54s。失败审计新增 `metadata.error`（AppError code），保留每小时重试兜底。边界见 G.1 K5（单轮最多 1000 key/50 删除，超 20s 放弃本轮） |
 | T11 | C13a 非允许源仍可写入 OSS | **已接受（E-15，2026-11-28 经用户同意）**：预期已按直传架构实际修正（非允许源不回 CORS 头、对象可能已写入；签名门槛限制写入者身份），残余风险见 §18 C13a |
 | T12 | ~~C13b 预检回显任意允许头~~ | **已完成（E-16，2026-11-28）**：用户已在阿里云控制台把桶 `dianchuang-nav-files` 的 CORS `AllowedHeader` 由 `*` 收窄为 `content-type`；复验：允许源 `content-type` 预检 200+`ACAO`，`x-probe-not-allowed` 预检 403 且不回显，非允许源 403；当前直传流程只用 `Content-Type`，不发送自定义头 |
 | T13 | C15 缺 ZIP64 样本 | 补一份带 ZIP64 的合法样本与一份尾部截断样本再验 |
@@ -155,6 +168,7 @@
 | S15 | 我的主页/成员中心合并、管理台拆分 | 已完成（E-23）：#/me 合并本人主页+成员中心；#/u/<自己id>→#/me；管理台独立 #/admin 且仅管理员菜单可见；`?v=17` |
 | S16 | 我的主页操作仍跳其他界面 | 已完成（E-24）：#/me 资料/内容/账号全内联；查看/编辑/撤回/公开主页预览均不跳路由；旧深链保留；`?v=18` |
 | S17 | 解释性小字/账号块冗余 | 已完成（E-25）：#/me 重排、移除账号块与红框说明；pending 内联申请；长期规则见 §C.1；`?v=19` |
+| S18 | D 线：F9 冷启动 + 轻量 CI | 已完成（D1/D2）：cleanup 首轮小批+8s/页+20s 总预算+退避重试，冷态 orphans 3 次 200；新增 `.github/workflows/ci.yml`（只读、无密钥、无 npm），本地四项检查通过；T10 关闭、边界记 K5 |
 
 ---
 
