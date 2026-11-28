@@ -1,0 +1,47 @@
+# 电创导航 · 无外部依赖的静态/纯逻辑检查
+# 不部署、不接密钥、不安装 npm 依赖；Node 检查用 runner 自带 node。
+name: static-checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # community 静态契约（需 Python 3；runner 自带）
+      - name: Community static checks
+        run: python3 community/tests/static_checks.py
+
+      # Edge Functions 静态契约（需 Python 3；不连接 Supabase/OSS）
+      - name: Edge static checks
+        run: python3 supabase/functions/tests/static_checks.py
+
+      # Node 的 --experimental-strip-types 需要 >=22.6；当前 ubuntu-latest 自带 Node 24。
+      # 若 runner 退化到旧 Node，只跳过下面两项并写 warning，不让整个 CI 失败。
+      - name: Detect Node type-stripping support
+        run: |
+          node --version
+          if node -e "const [a,b]=process.versions.node.split('.').map(Number); process.exit(a>22||(a===22&&b>=6)?0:1)"; then
+            echo "NODE_TS_OK=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Node $(node --version) 不支持 --experimental-strip-types，跳过 Edge pure cases / node load check"
+            echo "NODE_TS_OK=0" >> "$GITHUB_ENV"
+          fi
+
+      # Edge 纯逻辑用例（不连接云、不读凭据）
+      - name: Edge pure cases
+        if: env.NODE_TS_OK == '1'
+        run: node --experimental-strip-types supabase/functions/tests/run_pure_cases.ts
+
+      # 15 个 Edge 函数/bundle 的 Node 可加载性与 CORS 预检
+      - name: Edge node load check
+        if: env.NODE_TS_OK == '1'
+        run: node --experimental-strip-types supabase/manual/edge/node_load_check.mjs
