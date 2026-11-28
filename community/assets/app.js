@@ -512,9 +512,9 @@
       pumping = true;
       ensurePostId().then(function (postId) {
         if (!postId) {
-          item.status = "failed";
-          item.error = Api.makeError("VALIDATION_FAILED", "");
-          paint();
+          /* 未拿到 post_id（如标题无效/草稿创建失败）：提示已由 ensurePost 给出，
+             这里直接丢弃该文件行，绝不伪造 VALIDATION_FAILED 失败行。 */
+          dropItem(item);
           pumping = false;
           pumpQueue();
           return;
@@ -571,6 +571,8 @@
     function addFiles(fileList) {
       var files = Array.prototype.slice.call(fileList || []);
       if (!files.length || o.readonly) return;
+      /* 前置条件不满足（如新建页标题还无效）时直接返回：不建行、不发 upload-init。 */
+      if (o.precheck && !o.precheck()) return;
       var added = [];
       files.forEach(function (file) {
         var v = validateUploadFile(file, false);
@@ -2178,7 +2180,13 @@
       nodes: nodes,
       validate: validate,
       getTitle: function () { return title.getValue(); },
-      getSummary: function () { return summary.getValue(); }
+      getSummary: function () { return summary.getValue(); },
+      focusTitle: function () {
+        try {
+          title.input.focus();
+          title.input.scrollIntoView({ block: "center", behavior: "smooth" });
+        } catch (_) { try { title.input.focus(); } catch (_) { /* ignore */ } }
+      }
     };
   }
 
@@ -4042,6 +4050,7 @@
         var s = form.getSummary().trim();
         if (t.length < 4 || t.length > 80) {
           toast("请先填写 4–80 字标题，再添加附件。");
+          form.focusTitle();
           return Promise.resolve(false);
         }
         draftPromise = Api.createDraft({
@@ -4054,7 +4063,18 @@
         });
         return draftPromise;
       }
-      var attachments = attachmentSection({ ensurePost: ensureDraft });
+      var attachments = attachmentSection({
+        ensurePost: ensureDraft,
+        precheck: function () {
+          var t = form.getTitle().trim();
+          if (t.length < 4 || t.length > 80) {
+            toast("请先填写 4–80 字标题，再添加附件。");
+            form.focusTitle();
+            return false;
+          }
+          return true;
+        }
+      });
       var f = el("form", { class: "form", novalidate: true }, [
         el("p", { class: "fieldset-note" }, "保存为草稿（仅自己可见）；之后在「我的内容」发布。发布即公开，管理员可事后隐藏。"),
         el("p", { class: "fieldset-note" }, type === "driver"

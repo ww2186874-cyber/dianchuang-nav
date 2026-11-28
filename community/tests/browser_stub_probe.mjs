@@ -229,6 +229,7 @@ async function main() {
   await sleep(300);
   await send(ws, "Runtime.enable"); await send(ws, "Log.enable"); await send(ws, "Network.enable");
   await send(ws, "Network.setCacheDisabled", { cacheDisabled: true });
+  await send(ws, "Network.setCacheDisabled", { cacheDisabled: true });
   /* 注入必须先于任何应用页面导航；STUB 会拦截所有 supabase.co 请求。 */
   await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: STUB });
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -563,6 +564,24 @@ async function main() {
 
   await nav("#/me/new/board");
   rec("stub_attach_block", await waitFor(`!!document.querySelector('.attach-block')`));
+  /* 强制整页重载，确保标题为空且加载最新 app.js（避免同 base 仅 hash 导航的旧表单/缓存）。 */
+  currentBase = LOCAL + "?stub=" + Date.now() + "t";
+  await send(ws, "Page.navigate", { url: currentBase + "#/me/new/board" }); await sleep(1400);
+  await ev(ws, `window.__stubFunctions=[]`);
+  /* 标题无效：只提示并聚焦，不建失败行、不发 upload-init */
+  await setFile(".attach-block input[type=file]", "1_习题(1).pdf", "application/pdf", 1024);
+  await sleep(900);
+  const titleDbg = {
+    rows: await count(".attach-row"),
+    toast: await txt("#toast"),
+    focus: await ev(ws, `(document.activeElement && document.activeElement.id) || ""`),
+    funcs: await ev(ws, `(window.__stubFunctions || []).join(",")`),
+    statuses: await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('.attach-row')).map(r=>r.getAttribute('data-status')))`)
+  };
+  rec("stub_title_invalid_no_row", titleDbg.rows === 0
+      && (titleDbg.toast || "").indexOf("请先填写 4–80 字标题") >= 0
+      && titleDbg.focus === "cf-title"
+      && titleDbg.funcs.indexOf("upload-init") < 0, JSON.stringify(titleDbg));
   await setVal("cf-title", "_stub_附件板"); await setVal("cf-function_desc", "功能描述");
   rec("stub_attach_file_input", await setFile(".attach-block input[type=file]", "原理图.pdf", "application/pdf", 2048));
   rec("stub_upload_progress_ui", await waitFor(`!!document.querySelector('.attach-row .attach-progress')`, 3000));
@@ -576,7 +595,8 @@ async function main() {
   await setFile(".attach-block input[type=file]", "源码.zip", "application/x-zip-compressed", 1024);
   rec("stub_upload_cancel_btn", await waitFor(`document.querySelectorAll('.attach-row[data-status="uploading"]').length === 1`, 3000));
   rec("stub_upload_cancel_click", await clickIn(".attach-block", "取消")); await sleep(600);
-  rec("stub_upload_cancel_removed", (await count(".attach-row")) === 1, await count(".attach-row"));
+  rec("stub_upload_cancel_removed", (await count(".attach-row")) === 1,
+      JSON.stringify({n: await count(".attach-row"), rows: await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('.attach-row')).map(r=>({st:r.getAttribute('data-status'),t:r.textContent.replace(/\\s+/g,' ').slice(0,50)})))`) }));
   rec("stub_upload_cancel_api", await ev(ws, `(window.__stubFunctions||[]).indexOf('upload-cancel')>=0`));
   await setFile(".attach-block input[type=file]", "bad.exe", "application/x-msdownload", 100);
   rec("stub_upload_reject_type", ((await txt("#toast")) || "").indexOf("不支持的文件类型") >= 0, await txt("#toast"));

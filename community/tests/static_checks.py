@@ -244,6 +244,11 @@ def main():
     check("K18 头像与配额：真实头像列 + 静默回退 + 已用空间",
           "avatar_attachment_id" in app_js and "resolveAvatarUrl" in app_js and "avatarEditor" in app_js
           and "quotaLineNode" in app_js and "getMyQuota" in api)
+    check("K19 标题无效不建失败行/不发 upload-init（预检 + 聚焦标题）",
+          "if (o.precheck && !o.precheck()) return;" in app_js
+          and "form.focusTitle();" in app_js
+          and "请先填写 4–80 字标题，再添加附件。" in app_js
+          and "未拿到 post_id" in app_js and "dropItem(item);" in app_js)
 
     # L. 公开成员主页（契约 prototype-integration P1；08 最终视觉）
     user_start = app_js.find("视图：成员公开主页")
