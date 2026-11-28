@@ -12,7 +12,7 @@
   var data = window.NAV_DATA;
   if (!data) {
     document.getElementById("result-list").innerHTML =
-      '<li class="empty-block"><h2>没有读到数据</h2><p>请确认 data/links.js 存在且先于本脚本加载。</p></li>';
+      '<li class="empty-block"><h2>没有读到数据</h2></li>';
     return;
   }
 
@@ -468,14 +468,12 @@
       var block = el("div", "empty-block");
       if (query) {
         block.appendChild(el("h2", "", "没有匹配的条目"));
-        block.appendChild(el("p", "", "换一个更短的关键词，或清除搜索看看全部资料。"));
         var b = el("button", "btn-solid", "清除搜索");
         b.type = "button";
         b.addEventListener("click", function () { clearQuery(); });
         block.appendChild(b);
       } else {
         block.appendChild(el("h2", "", (cat && cat.empty) || "还没有条目"));
-        block.appendChild(el("p", "", "这个分类还在等第一份资料；先看看其他分类吧。"));
         var b2 = el("button", "btn-solid", "查看全部资料");
         b2.type = "button";
         b2.addEventListener("click", function () { selectCategory(""); });
@@ -504,7 +502,6 @@
     box.appendChild(icon(kind === "noresult" ? "search" : (kind === "emptycat" ? "archive" : "book"), "ic ph-glyph"));
     if (kind === "noresult") {
       box.appendChild(el("h2", "", "没有匹配的资料"));
-      box.appendChild(el("p", "", "当前查询在这个分类里没有命中，换个关键词或清除搜索看看。"));
       var b1 = el("button", "btn-solid", "清除搜索");
       b1.type = "button";
       b1.addEventListener("click", function () { clearQuery(); });
@@ -515,7 +512,6 @@
       box.appendChild(k1);
     } else if (kind === "emptycat") {
       box.appendChild(el("h2", "", "这个分类还是空的"));
-      box.appendChild(el("p", "", "还没有收录资料，先看看其他分类吧。"));
       var b2 = el("button", "btn-solid", "查看全部资料");
       b2.type = "button";
       b2.addEventListener("click", function () { selectCategory(""); });
@@ -526,7 +522,6 @@
       box.appendChild(k2);
     } else {
       box.appendChild(el("h2", "", "从中间列表选一条资料"));
-      box.appendChild(el("p", "", "说明、来源、下载与相关入口会显示在这里。"));
       var keys = el("div", "ph-keys");
       keys.appendChild(keyRow(["/", "|", "Ctrl", "+", "K"], "搜索与定位"));
       keys.appendChild(keyRow(["↑", "↓"], "切换资料"));
@@ -684,11 +679,6 @@
       if (it.extractCode) infoMeta.appendChild(metaRow("提取码", it.extractCode));
       if (it.expiry) infoMeta.appendChild(metaRow("有效期", it.expiry));
       if (infoMeta.children.length) info.appendChild(infoMeta);
-      if (it.tags && it.tags.length) {
-        var tags2 = el("ul", "dc-tags");
-        it.tags.forEach(function (t) { tags2.appendChild(el("li", "", t)); });
-        info.appendChild(tags2);
-      }
       cols.appendChild(info);
 
       /* 操作区：主链接 + 附加入口 */
@@ -732,7 +722,7 @@
         copy.textContent = "已复制";
         copy.classList.add("is-done");
       }, function () {
-        copy.textContent = "复制失败，请手动复制地址栏";
+        copy.textContent = "复制失败";
       }).then(function () {
         clearTimeout(timer);
         timer = setTimeout(function () {
@@ -1048,7 +1038,6 @@
       line.appendChild(el("b", null, pInput.value.trim() || "（当前分类）"));
       line.appendChild(document.createTextNode("」的资料。"));
       pEmpty.appendChild(line);
-      pEmpty.appendChild(el("span", "empty-tip", "试试更短的关键词，或切换上方分类；也可以把想要的资料发给维护人补充。"));
       pInput.removeAttribute("aria-activedescendant");
     }
     pCount.textContent = pResults.length + " 条";
