@@ -46,6 +46,17 @@
    * 不设 devlog/discussion 分类：后端枚举里没有这两个类型，前端不造空分类也不混入演示数据。 */
   var EXPLORE_TYPES = ["board", "driver"];
   var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动" };
+  /* 发布类型选择：只按“社区作品 / 知识库分享”分组，保持最小版，不做记忆/预选。 */
+  var PUBLISH_GROUPS = [
+    { key: "community", label: "社区作品", hint: "发布后进入社区探索", types: ["board", "driver"] },
+    { key: "wiki", label: "知识库分享", hint: "发布后进入知识库对应栏目", types: ["route", "site"] }
+  ];
+  var PUBLISH_TYPE_META = {
+    board: { label: "板卡 / 硬件", desc: "分享自己设计的板子、模块或硬件项目。" },
+    driver: { label: "驱动 / 固件", desc: "分享驱动、固件或开发记录。" },
+    route: { label: "学习路线", desc: "分享从入门到进阶的阶段式学习路线。" },
+    site: { label: "好网站", desc: "推荐值得收藏的网站或在线工具。" }
+  };
   var EXPLORE_LIMIT = 50;              /* 契约公开列表上限 ≤50 */
   var EXPLORE_CACHE_TTL = 60 * 1000;   /* 公开列表缓存 60s；发布/撤回/管理等写操作会立即失效 */
   var exploreCache = { rows: null, full: false, error: null, inflight: null, loadedAt: 0 };
@@ -918,7 +929,7 @@
 
   /* 真实头像菜单：身份只来自真实会话；未登录为访客菜单，不提供任何演示身份切换。
    * DOM/class 与 previews/06-08 的 .avatar-btn + .account-menu 一致。 */
-  function avatarMenu(onLogout) {
+  function avatarMenu() {
     var nick = state.profile && state.profile.nickname ? String(state.profile.nickname).trim() : "";
     var label = !state.session ? "匿名访客" : (nick || "已登录成员");
     var initial = nick ? nick.charAt(0).toUpperCase() : (state.session ? "我" : "");
@@ -948,7 +959,7 @@
     function addButton(text, fn, id) {
       var b = el("button", { class: "menu-item", type: "button", role: "menuitem" }, text);
       if (id) b.id = id;
-      b.addEventListener("click", function () { close(false); fn(); });
+      b.addEventListener("click", function () { close(true); fn(); });
       return b;
     }
 
@@ -961,19 +972,15 @@
       }, "menu-profile"));
     }
     menu.appendChild(addLink("成员中心", "#/me", "menu-center"));
-    if (isAdminHint()) menu.appendChild(addLink("管理台", "#/admin"));
     menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));
     if (state.session) {
-      menu.appendChild(addButton("退出登录", onLogout, "menu-auth"));
+      menu.appendChild(addButton("我的资料", openProfileDialog, "menu-profile-edit"));
+      menu.appendChild(addLink("账号与权限", "#/status"));
+      menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));
+      menu.appendChild(addButton("退出登录", openLogoutConfirm, "menu-auth"));
     } else {
       menu.appendChild(addLink("登录 / 注册", "#/login", "menu-auth"));
-    }
-    menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));
-    menu.appendChild(el("p", { class: "menu-kicker", role: "presentation" }, "账号"));
-    if (state.session) {
-      menu.appendChild(addLink("账号与权限", "#/status"));
-      menu.appendChild(addLink("我的资料", "#/me/profile"));
-    } else {
+      menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));
       menu.appendChild(addLink("注册并申请", "#/register"));
       menu.appendChild(addLink("浏览公开内容", "#/explore"));
     }
@@ -1047,7 +1054,7 @@
     appEl.classList.toggle("is-home", state.route === "/");
     mainEl.classList.toggle("is-home", state.route === "/");
     clear(accountWrap);
-    avatarMenu(doLogout);
+    avatarMenu();
   }
 
   /* 成员中心分栏：内容与草稿 / 账号与权限 / 管理台（仅管理员）；深链仍是真实路由 */
@@ -1064,9 +1071,7 @@
     }));
   }
 
-  async function doLogout() {
-    state.loggingOut = true;
-    await Api.signOut();
+  function finishLogout() {
     setSession(null);
     clearAdminDetailCache();
     state.profile = null; state.profileStatusHint = null; state.adminRows = []; state.adminHasMore = false; state.adminDetail = null; state.draftApply = null; state.myPosts = [];
@@ -1074,6 +1079,25 @@
     toast("已退出登录");
     navigate("/");
     state.loggingOut = false;
+  }
+
+  async function doLogout() {
+    state.loggingOut = true;
+    await Api.signOut();
+    finishLogout();
+  }
+
+  function openLogoutConfirm() {
+    openConfirmDialog({
+      title: "退出登录",
+      okLabel: "退出登录",
+      okClass: "btn-danger",
+      body: [el("p", null, "确定退出当前账号？退出后需重新登录才能发布、评论或管理。")],
+      onRun: function () {
+        return Api.signOut().then(function () { return { ok: true, data: {} }; });
+      },
+      onSuccess: function () { finishLogout(); }
+    });
   }
 
   function parseRoute() {
@@ -1903,6 +1927,47 @@
     try { dlg.showModal(); } catch (_) { dlg.setAttribute("open", ""); }
   }
 
+  /* 发布类型选择（最小版）：4 个按钮分两组；选完才进对应表单。 */
+  function openPublishDialog() {
+    var intro = el("p", { class: "muted small" }, "选择要发布的内容类型；发布后可在成员中心继续编辑或撤回。");
+    var sections = PUBLISH_GROUPS.map(function (group) {
+      var grid = el("div", { class: "publish-type-grid" });
+      group.types.forEach(function (type) {
+        var meta = PUBLISH_TYPE_META[type];
+        var b = el("button", { class: "publish-type", type: "button" }, [
+          el("span", { class: "publish-type-label" }, meta.label),
+          el("span", { class: "publish-type-desc" }, meta.desc)
+        ]);
+        b.addEventListener("click", function () {
+          try { dlg.close(); } catch (_) { /* ignore */ }
+          navigate("/me/new/" + type);
+        });
+        grid.appendChild(b);
+      });
+      return el("section", { class: "publish-group" }, [
+        el("h3", null, group.label),
+        el("p", { class: "muted small" }, group.hint),
+        grid
+      ]);
+    });
+    openDialog("发布内容", [intro].concat(sections), [
+      el("button", { class: "btn btn-ghost", type: "button", onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } } }, "取消")
+    ]);
+    var first = dlg.querySelector(".publish-type");
+    if (first) { try { first.focus({ preventScroll: true }); } catch (_) { first.focus(); } }
+  }
+
+  /* 顶栏/成员中心共用入口：未登录去登录，未获批去看状态，其余弹类型选择。 */
+  function openPublishEntry() {
+    if (!state.session) {
+      state.loginNotice = "发布内容需要先登录并获批。";
+      navigate("/login");
+      return;
+    }
+    if (state.profile && state.profile.status !== "approved") { navigate("/status"); return; }
+    openPublishDialog();
+  }
+
   function afterReviewSuccess(msg, row) {
     lastFocused = null; // 焦点改放到更新后的列表
     try { dlg.close(); } catch (_) { dlg.removeAttribute("open"); }
@@ -2225,7 +2290,7 @@
       reason.setError("");
       ok.disabled = true; cancel.disabled = true; ok.textContent = "处理中…";
       var r = await Api.adminModerate(targetType, targetId, action, text);
-      if (r.ok) { lastFocused = null; try { dlg.close(); } catch (_) { /* ignore */ } toast("操作成功"); invalidateExplore(); if (onDone) onDone(r.data); return; }
+      if (r.ok) { lastFocused = null; try { dlg.close(); } catch (_) { /* ignore */ } toast("操作成功"); invalidateExplore(); invalidateWiki(); if (onDone) onDone(r.data); return; }
       ok.disabled = false; cancel.disabled = false; ok.textContent = "确认";
       if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
       clear(errSlot); errSlot.appendChild(errorBox(r.error));
@@ -2643,6 +2708,13 @@
     { key: "heritage", label: "课业传承" }
   ];
   var wikiCache = { routes: null, sites: null, error: null, inflight: null };
+
+  function invalidateWiki() {
+    wikiCache.routes = null;
+    wikiCache.sites = null;
+    wikiCache.error = null;
+    wikiCache.inflight = null;
+  }
 
   function navData() {
     return (window.NAV_DATA && Array.isArray(window.NAV_DATA.categories)) ? window.NAV_DATA : { categories: [] };
@@ -3995,11 +4067,7 @@
       var toolbar = el("div", { class: "me-toolbar" }, [
         el("h2", null, "内容与草稿"),
         el("div", { class: "btn-row" }, [
-          el("a", { class: "btn-quiet", href: "#/me/new/board" }, "新建板卡"),
-          el("a", { class: "btn-quiet", href: "#/me/new/driver" }, "新建驱动"),
-          el("a", { class: "btn-quiet", href: "#/me/new/route" }, "新建路线"),
-          el("a", { class: "btn-quiet", href: "#/me/new/site" }, "新建站点"),
-          el("a", { class: "btn btn-primary btn-sm", href: "#/me/new/board" }, "发布内容")
+          el("button", { class: "btn btn-primary btn-sm", type: "button", onclick: openPublishEntry }, "发布内容")
         ])
       ]);
       sec.appendChild(toolbar);
@@ -4024,7 +4092,7 @@
         onRun: function () { return Api.postMutation(p.id, "publish"); },
         onSuccess: function (data) {
           p.status = "published"; p.published_at = data.published_at || p.published_at;
-          invalidateExplore();
+          invalidateExplore(); invalidateWiki();
           paintMe(); toast("已发布，内容已公开");
         },
         onConflict: function () { onRoute(); }
@@ -4037,7 +4105,7 @@
         onRun: function () { return Api.postMutation(p.id, "withdraw"); },
         onSuccess: function () {
           p.status = "draft"; p.is_featured = false;
-          invalidateExplore();
+          invalidateExplore(); invalidateWiki();
           paintMe(); toast("已撤回为草稿");
         },
         onConflict: function () { onRoute(); }
@@ -4160,7 +4228,7 @@
             attachmentIds: attachments.readyIds()
           });
         submit.disabled = false; submit.textContent = isDraft ? "保存草稿" : "保存已发布修改";
-        if (r.ok) { if (!isDraft) invalidateExplore(); toast(isDraft ? "草稿已保存" : "已发布修改已保存"); attachments.dispose(); navigate("/me"); }
+        if (r.ok) { if (!isDraft) { invalidateExplore(); invalidateWiki(); } toast(isDraft ? "草稿已保存" : "已发布修改已保存"); attachments.dispose(); navigate("/me"); }
         else if (!maybeHandleAuthError(r.error)) errSlot.appendChild(errorBox(r.error));
       });
       clear(viewEl);
@@ -4200,6 +4268,82 @@
     await onReady();
   }
 
+  /* 公开资料编辑：整页与弹窗共用（最小版，仅公开列）。 */
+  function buildProfileEditor(p, opts) {
+    opts = opts || {};
+    p = p || {};
+    var nickname = makeField({ id: "pf-nickname", label: "公开昵称", required: true, maxlength: 24, value: p.nickname || "", hint: "2–24 字，需唯一。" });
+    var bio = makeField({ id: "pf-bio", label: "简介（可选）", textarea: true, rows: 3, maxlength: 200, value: p.bio || "", placeholder: "≤200 字" });
+    var direction = makeField({ id: "pf-direction", label: "方向（可选）", maxlength: 40, value: p.direction || "", placeholder: "如 电源 / PCB" });
+    var homepage = makeField({ id: "pf-homepage", label: "公开作品主页（可选）", type: "url", value: p.homepage_url || "", placeholder: "https://…" });
+    var errSlot = el("div", null);
+    var submit = el("button", { class: "btn btn-primary", type: "submit" }, "保存资料");
+    var avatarEdit = avatarEditor(p);
+    var f = el("form", { class: "form", novalidate: true }, [
+      avatarEdit.root,
+      nickname.root, bio.root, direction.root, homepage.root, errSlot,
+      el("div", { class: "form-actions" }, submit),
+      el("p", { class: "form-foot" }, "此表单仅更新公开资料列，不走 account-apply；不展示/不修改真实姓名、学号等私密字段。")
+    ]);
+    f.addEventListener("submit", async function (ev) {
+      ev.preventDefault(); clear(errSlot);
+      var nick = nickname.getValue().trim();
+      var ok = true;
+      nickname.setError(nick.length >= 2 && nick.length <= 24 ? "" : "昵称需 2–24 字。"); if (!(nick.length >= 2 && nick.length <= 24)) ok = false;
+      var bioV = bio.getValue().trim(); bio.setError(bioV.length <= 200 ? "" : "简介 ≤200 字。"); if (bioV.length > 200) ok = false;
+      var dirV = direction.getValue().trim(); direction.setError(dirV.length <= 40 ? "" : "方向 ≤40 字。"); if (dirV.length > 40) ok = false;
+      var hpV = homepage.getValue().trim(); var hpOk = hpV === "" || isHttps(hpV); homepage.setError(hpOk ? "" : "主页需 https:// 开头。"); if (!hpOk) ok = false;
+      if (!ok) return;
+      submit.disabled = true; submit.textContent = "保存中…";
+      var r = await Api.updateMyProfile({ nickname: nick, bio: bioV, direction: dirV, homepage_url: hpV });
+      submit.disabled = false; submit.textContent = "保存资料";
+      if (r.ok) {
+        if (state.profile) {
+          state.profile.nickname = nick;
+          state.profile.bio = bioV;
+          state.profile.direction = dirV;
+          state.profile.homepage_url = hpV;
+        }
+        invalidateExplore();
+        renderNav();
+        toast("资料已保存");
+        if (opts.onSaved) opts.onSaved();
+      } else if (!maybeHandleAuthError(r.error)) errSlot.appendChild(errorBox(r.error));
+    });
+    return { root: f };
+  }
+
+  function openProfileDialog() {
+    if (!state.session) {
+      state.loginNotice = "登录并获批后可编辑我的资料。";
+      navigate("/login");
+      return;
+    }
+    Api.getPublicProfile(state.user.id).then(function (pr) {
+      if (!pr.ok) {
+        if (!maybeHandleAuthError(pr.error)) toast(Api.friendly(pr.error));
+        return;
+      }
+      var data = pr.data || {};
+      if (data.status && data.status !== "approved") { navigate("/status"); return; }
+      var built = buildProfileEditor(data, {
+        onSaved: function () {
+          try { dlg.close(); } catch (_) { /* ignore */ }
+          /* 保存时 renderNav 会重建头像按钮，原生 dialog 的 lastFocused 已失效，这里补回焦点。 */
+          setTimeout(function () {
+            var b = document.getElementById("account-btn");
+            if (b) { try { b.focus({ preventScroll: true }); } catch (_) { b.focus(); } }
+          }, 0);
+        }
+      });
+      openDialog("我的资料", [built.root], [
+        el("button", { class: "btn btn-ghost", type: "button", onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } } }, "关闭")
+      ]);
+      var input = dlg.querySelector("#pf-nickname");
+      if (input) { try { input.focus({ preventScroll: true }); } catch (_) { input.focus(); } }
+    });
+  }
+
   /* ══════════ 视图：我的资料（公开列编辑，独立于 account-apply） ══════════ */
   async function renderProfileEdit() {
     await guardApprovedForContent(async function () {
@@ -4216,37 +4360,9 @@
       focusHeading();
       var pr = await Api.getPublicProfile(state.user.id);
       if (!pr.ok) { clear(loadSlot); if (maybeHandleAuthError(pr.error)) return; loadSlot.appendChild(errorBox(pr.error, function () { onRoute(); })); return; }
-      var p = pr.data || {};
-      var nickname = makeField({ id: "pf-nickname", label: "公开昵称", required: true, maxlength: 24, value: p.nickname || "", hint: "2–24 字，需唯一。" });
-      var bio = makeField({ id: "pf-bio", label: "简介（可选）", textarea: true, rows: 3, maxlength: 200, value: p.bio || "", placeholder: "≤200 字" });
-      var direction = makeField({ id: "pf-direction", label: "方向（可选）", maxlength: 40, value: p.direction || "", placeholder: "如 电源 / PCB" });
-      var homepage = makeField({ id: "pf-homepage", label: "公开作品主页（可选）", type: "url", value: p.homepage_url || "", placeholder: "https://…" });
-      var errSlot = el("div", null);
-      var submit = el("button", { class: "btn btn-primary", type: "submit" }, "保存资料");
-      var avatarEdit = avatarEditor(p);
-      var f = el("form", { class: "form", novalidate: true }, [
-        avatarEdit.root,
-        nickname.root, bio.root, direction.root, homepage.root, errSlot,
-        el("div", { class: "form-actions" }, submit),
-        el("p", { class: "form-foot" }, "此表单仅更新公开资料列，不走 account-apply；不展示/不修改真实姓名、学号等私密字段。")
-      ]);
-      f.addEventListener("submit", async function (ev) {
-        ev.preventDefault(); clear(errSlot);
-        var nick = nickname.getValue().trim();
-        var ok = true;
-        nickname.setError(nick.length >= 2 && nick.length <= 24 ? "" : "昵称需 2–24 字。"); if (!(nick.length >= 2 && nick.length <= 24)) ok = false;
-        var bioV = bio.getValue().trim(); bio.setError(bioV.length <= 200 ? "" : "简介 ≤200 字。"); if (bioV.length > 200) ok = false;
-        var dirV = direction.getValue().trim(); direction.setError(dirV.length <= 40 ? "" : "方向 ≤40 字。"); if (dirV.length > 40) ok = false;
-        var hpV = homepage.getValue().trim(); var hpOk = hpV === "" || isHttps(hpV); homepage.setError(hpOk ? "" : "主页需 https:// 开头。"); if (!hpOk) ok = false;
-        if (!ok) return;
-        submit.disabled = true; submit.textContent = "保存中…";
-        var r = await Api.updateMyProfile({ nickname: nick, bio: bioV, direction: dirV, homepage_url: hpV });
-        submit.disabled = false; submit.textContent = "保存资料";
-        if (r.ok) { if (state.profile) state.profile.nickname = nick; invalidateExplore(); renderNav(); toast("资料已保存"); }
-        else if (!maybeHandleAuthError(r.error)) errSlot.appendChild(errorBox(r.error));
-      });
+      var built = buildProfileEditor(pr.data || {}, {});
       clear(loadSlot);
-      loadSlot.appendChild(card(f));
+      loadSlot.appendChild(card(built.root));
     });
   }
 
@@ -4417,6 +4533,12 @@
     appEl.hidden = false;
     renderConfigBanner();
     window.addEventListener("hashchange", onRoute);
+    if (publishTopEl) {
+      publishTopEl.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        openPublishEntry();
+      });
+    }
 
     var session = await Api.getSession();
     setSession(session);

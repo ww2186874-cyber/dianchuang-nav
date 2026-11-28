@@ -2076,3 +2076,21 @@ a.post-title:hover { color: var(--red-deep); }
   .float-tag, .scroll-hint, .feed-item, .p-route { animation: none; }
   html.js [data-reveal] { opacity: 1; transform: none; }
 }
+
+/* 发布类型选择弹窗（最小版：两组四类按钮） */
+.publish-group { margin-top: 18px; }
+.publish-group:first-of-type { margin-top: 12px; }
+.publish-group h3 { margin: 0 0 2px; font-size: 15px; font-weight: 650; }
+.publish-group > p { margin: 0 0 8px; }
+.publish-type-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.publish-type {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  text-align: left; padding: 12px 14px; border: 1px solid var(--rule-2);
+  border-radius: 12px; background: var(--card); color: var(--ink);
+  font: inherit; cursor: pointer;
+}
+.publish-type:hover { border-color: rgba(27, 24, 19, .3); background: rgba(27, 24, 19, .03); }
+.publish-type:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.publish-type-label { font-size: 14.5px; font-weight: 650; }
+.publish-type-desc { font-size: 13px; line-height: 1.6; color: var(--muted); }
+@media (max-width: 520px) { .publish-type-grid { grid-template-columns: 1fr; } }
