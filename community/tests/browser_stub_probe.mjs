@@ -395,6 +395,35 @@ async function main() {
   await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await sleep(300);
   rec("nav_menu_esc_closes", await ev(ws, `document.getElementById('nav-account-menu').hidden === true && document.activeElement.classList.contains('avatar-btn')`));
+  await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
+  rec("nav_menu_minimal_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.indexOf('我的资料') >= 0 && t.indexOf('账号与权限') >= 0 && t.indexOf('管理台') < 0 && t.indexOf('账号') < 0; })()`));
+  const hashBeforeMenu = await ev(ws, `location.hash`);
+  await clickText("#nav-account-menu", "我的资料"); await sleep(700);
+  rec("menu_profile_dialog", await waitFor(`!!document.querySelector('#dlg #pf-nickname')`) && (await ev(ws, `location.hash`)) === hashBeforeMenu);
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await sleep(300);
+  rec("menu_profile_dialog_esc_restores_focus", await ev(ws, `document.getElementById('dlg').open === false && document.activeElement.classList.contains('avatar-btn')`));
+
+  await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
+  await clickText("#nav-account-menu", "退出登录"); await sleep(400);
+  rec("menu_logout_confirm", ((await txt("#dlg-title")) || "") === "退出登录" && (await ev(ws, `document.getElementById('dlg').open`)) === true);
+  await clickText("#dlg .dlg-foot", "取消"); await sleep(300);
+  rec("menu_logout_cancel_keeps_login", await ev(ws, `document.getElementById('dlg').open === false && !!document.querySelector('.avatar-btn')`));
+
+  await ev(ws, `document.getElementById('publish-top').click()`); await sleep(400);
+  const publishTypes = JSON.parse(await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('#dlg .publish-type')).map(b => b.textContent.replace(/\s+/g, ' ')))`));
+  rec("publish_dialog_four_types", publishTypes.length === 4
+      && publishTypes.join("|").indexOf("板卡 / 硬件") >= 0 && publishTypes.join("|").indexOf("驱动 / 固件") >= 0
+      && publishTypes.join("|").indexOf("学习路线") >= 0 && publishTypes.join("|").indexOf("好网站") >= 0, publishTypes.join(" / "));
+  rec("publish_dialog_two_groups", (await count("#dlg .publish-group")) === 2 && ((await txt("#dlg .dlg-body")) || "").indexOf("社区作品") >= 0 && ((await txt("#dlg .dlg-body")) || "").indexOf("知识库分享") >= 0);
+  const hashBeforePublish = await ev(ws, `location.hash`);
+  await clickText("#dlg .dlg-foot", "取消"); await sleep(300);
+  rec("publish_dialog_cancel", (await ev(ws, `document.getElementById('dlg').open`)) === false && (await ev(ws, `location.hash`)) === hashBeforePublish && (await count(".attach-block")) === 0);
+  await ev(ws, `document.getElementById('publish-top').click()`); await sleep(350);
+  await clickText("#dlg", "驱动 / 固件"); await sleep(900);
+  rec("publish_pick_type_navigates", ((await ev(ws, `location.hash`)) || "").indexOf("#/me/new/driver") === 0 && ((await txt("#view h1")) || "").indexOf("新建") >= 0);
+  await nav("#/explore");
 
   // ── 08 知识库：左目录 + 右目录行 ──
   await nav("#/wiki");
