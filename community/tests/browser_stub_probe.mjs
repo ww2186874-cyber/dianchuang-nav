@@ -424,12 +424,33 @@ async function main() {
   })();
   rec("explore_metrics_1920", exMetrics1920.columns === 5 && !exMetrics1920.overflow, JSON.stringify(exMetrics1920));
   rec("explore_metrics_2550", exMetrics2550.ok, JSON.stringify(exMetrics2550));
+  /* 搜索框限宽：2550 下不超过 1400px，左边界仍与版心一致，统计行右边界仍贴版心右边界 */
+  const searchCap2550 = await (async () => {
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false });
+    await sleep(450);
+    const mm = await ev(ws, `(() => {
+      const s = document.querySelector('.search-box').getBoundingClientRect();
+      const f = document.querySelector('.feed').getBoundingClientRect();
+      const st = document.querySelector('.explore-stat').getBoundingClientRect();
+      const h = document.querySelector('.explore-head').getBoundingClientRect();
+      return { vw: innerWidth, search: { l: Math.round(s.left), r: Math.round(s.right), w: Math.round(s.width) }, feed: { l: Math.round(f.left), r: Math.round(f.right) }, stat: { r: Math.round(st.right) }, head: { l: Math.round(h.left), r: Math.round(h.right) }, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+    })()`);
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(300); return mm;
+  })();
+  rec("explore_search_cap_2550", searchCap2550.search.w <= 1400 && searchCap2550.search.w >= 1400 - 2
+    && searchCap2550.search.w >= searchCap2550.vw * 0.5
+    && searchCap2550.search.l === searchCap2550.feed.l && !searchCap2550.overflow, JSON.stringify(searchCap2550));
+  rec("explore_stat_right_2550", searchCap2550.stat.r === searchCap2550.feed.r && searchCap2550.head.r === searchCap2550.feed.r, JSON.stringify(searchCap2550));
   const exMetrics360 = await (async () => {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
     await sleep(500); await shot(ws, "stub-explore-360.png");
     const mm = await ev(ws, `(() => {
       const grid = getComputedStyle(document.querySelector('.feed')).gridTemplateColumns;
-      return { cols: grid.split(' ').length, ok: grid.split(' ').length === 1 && document.documentElement.scrollWidth <= innerWidth + 1 };
+      const s = document.querySelector('.search-box').getBoundingClientRect();
+      const f = document.querySelector('.feed').getBoundingClientRect();
+      const st = document.querySelector('.explore-stat').getBoundingClientRect();
+      return { cols: grid.split(' ').length, searchW: Math.round(s.width), searchLeftEqFeed: Math.round(s.left) === Math.round(f.left), statRightEqFeed: Math.round(st.right) === Math.round(f.right), ok: grid.split(' ').length === 1 && document.documentElement.scrollWidth <= innerWidth + 1 && Math.round(s.left) === Math.round(f.left) && Math.round(st.right) === Math.round(f.right) };
     })()`);
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(300); return mm;
@@ -548,8 +569,10 @@ async function main() {
     if (!head || !feed || !search || !filter) return null;
     return {
       head, feed, search, filter,
-      ok: head.l === feed.l && head.r === feed.r && search.l === feed.l && search.r === feed.r
-        && filter.l === feed.l && filter.r === feed.r && Math.abs(search.w - feed.w) <= 1
+      ok: head.l === feed.l && head.r === feed.r && search.l === feed.l
+        && (search.r === feed.r || search.w === 1400)
+        && Math.abs(search.w - Math.min(feed.w, 1400)) <= 1
+        && filter.l === feed.l && filter.r === feed.r
         && feed.l > 0 && feed.r < innerWidth
     };
   })()`);
@@ -707,6 +730,11 @@ async function main() {
   rec("wiki_short_page_footer_760", await ev(ws, `(() => { const f = document.querySelector('footer'); return !!f && Math.abs(f.getBoundingClientRect().top + scrollY - 760) <= 2; })()`), await ev(ws, `(() => { const f = document.querySelector('footer'); return f ? +(f.getBoundingClientRect().top + scrollY).toFixed(2) : null; })()`));
   rec("wiki_route_member_row", await waitFor(`document.querySelectorAll('.route-card.directory-row').length === 1`));
   rec("wiki_route_comment_count", ((await txt(".rc-meta .comment-count")) || "") === "0 条评论");
+  rec("wiki_search_cap", await ev(ws, `(() => {
+    const b = document.querySelector('.wiki-main .search-box').getBoundingClientRect();
+    const m = document.querySelector('.wiki-main').getBoundingClientRect();
+    return b.width <= 1400 && b.width > 200 && Math.abs(b.width - Math.min(m.width - 44, 1400)) <= 2;
+  })()`));
   rec("wiki_route_links_post", ((await ev(ws, `document.querySelector('.rc-title').getAttribute('href')`)) || "").indexOf("#/p/") === 0);
   rec("wiki_style_1440", await ev(ws, `(() => {
     const layout = getComputedStyle(document.querySelector('.wiki-layout'));

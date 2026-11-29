@@ -42,6 +42,7 @@
   --ease-out: cubic-bezier(.22, 1, .36, 1);
   --topbar-h: 64px;
   --max-w: 1120px;
+  --search-max: 1400px;   /* 搜索框上限：宽屏不再被拉到 2000+，探索/知识库共用 */
   /* 旧组件别名：保持真实业务界面的语义色一致 */
   --paper: var(--bg);
   --paper-2: var(--card);
@@ -582,9 +583,10 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 }
 .explore-head h1:focus { outline: none; }
 .explore-sub { margin-top: 10px; font-size: 16px; color: var(--muted); }
-/* 作品统计：宽屏右对齐填满页头右侧；窄屏跟随标题左对齐（同一版心内，只有这一处总数） */
+/* 作品统计：右对齐到版心右边界（含窄屏换行后仍贴右边界）；只有这一处总数 */
 .explore-stat {
   flex: none;
+  margin-left: auto;
   font-size: 13px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -594,7 +596,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 
 .search-box {
   margin-top: 28px;
-  max-width: 680px;
+  max-width: var(--search-max);
   height: 54px;
   display: flex;
   align-items: center;
@@ -606,8 +608,8 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   box-shadow: 0 1px 2px rgba(27, 24, 19, .03);
   transition: border-color .2s, box-shadow .2s;
 }
-/* 探索页搜索框与网格同宽（不再固定窄宽导致右侧空荡） */
-#view-explore .search-box { max-width: none; }
+/* 探索页搜索框跟随版心宽度，但不超过 1400px：宽屏不再被拉到 2000+，且保持左对齐于版心 */
+#view-explore .search-box { max-width: var(--search-max); }
 .search-box:focus-within {
   border-color: var(--red);
   box-shadow: 0 0 0 3px rgba(176, 42, 34, .12);
@@ -1271,7 +1273,7 @@ mark {
 .wiki-dir-filters .filter-group { gap: 4px; }
 .wiki-dir-filters .chip { font-size: 11.5px; padding: 3px 8px; }
 .wiki-main { min-width: 0; }
-.wiki-main .search-box { max-width: none; height: 48px; margin-top: 0; }
+.wiki-main .search-box { max-width: var(--search-max); height: 48px; margin-top: 0; }
 .wiki-panel { padding: 12px 0 56px; }
 .wiki-main .wiki-panel { padding: 12px 0 56px; }
 .route-grid, .tool-grid { display: block; margin-top: 4px; }
@@ -1989,7 +1991,6 @@ a.post-title:hover { color: var(--red-deep); }
   .work-summary { font-size: 15px; }
   .feed { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .explore-sub { font-size: 17px; }
-  .search-box { max-width: 760px; }
   .feed-title { font-size: 16px; }
   .feed-summary { font-size: 13.5px; }
   .detail-cols { grid-template-columns: minmax(0, 1fr) 320px; gap: 72px; }
