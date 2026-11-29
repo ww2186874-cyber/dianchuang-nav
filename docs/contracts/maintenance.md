@@ -154,7 +154,7 @@
 | K3 | 签名下载 URL 不覆盖 `response-content-type` | 浏览器可能按 OSS 默认类型处理 | `supabase/functions/attachment-download-url/` |
 | K4 | `admin-password-reset` 的 `expires_at` 按 3600s 展示 | 真实有效期由 Auth OTP 控制 | `supabase/functions/admin-password-reset/` |
 | K5 | cleanup 孤儿扫描为有界扫描 | 每轮最多 1,000 个 key / 50 次删除；首轮 100 + 后续 1000/页，整轮 20s 预算，超时放弃本轮并写 `cleanup_run.error`，由下一小时重试；不保证单轮扫完 >1,000 key 的桶 | `supabase/functions/cleanup-uploads/index.ts` |
-| K6 | 上传后置校验在网络抖动时降级 | `upload-complete` 先用 5s 短超时 HEAD；HEAD/Range 超时或网络错误时不再判失败，而是把已真实 201 上传的对象标记为 `ready`，`declared_sha256` 写 64 个 0 作为未二次校验标记，响应 `verified:false`。PostPolicy 仍锁定 key、`content-length-range=[size,size]` 与 `Content-Type`；HEAD 404/大小不符/magic 非法仍失败。残余风险：客户端可把任意字节伪装成声明的 ZIP/PDF/图片类型，服务端未读对象校验 magic；下载仍以附件形式，不内联渲染。恢复跨国读取后应移除降级或改为异步校验。 | `supabase/functions/upload-complete/index.ts` |
+| K6 | 上传后置校验在网络抖动时降级 | `upload-complete` 先用 5s 短超时 HEAD；HEAD/Range 超时或网络错误时不再判失败，而是把已真实 201 上传的对象标记为 `ready`，`declared_sha256` 写 64 个 0 作为未二次校验标记，响应 `verified:false`。PostPolicy 仍锁定 key、`content-length-range=[size,size]` 与 `Content-Type`；HEAD 404/大小不符/magic 非法仍失败。残余风险：客户端可把任意字节伪装成声明的 ZIP/PDF/图片类型，服务端未读对象校验 magic；下载仍以附件形式，不内联渲染。恢复跨国读取后应移除降级或改为异步校验。实测 Edge→OSS 探测 10/10 成功（5 HEAD+5 Range，70–428ms），但 `upload-complete` 内 HEAD 仍超时并走降级；4.5MB ZIP/5MB PDF/50KB ZIP/2MB PNG 均 complete 200、ready、verified=false。`declared_sha256=64×0` 是临时标记，正式方案应新增 verified 列（见 T16）。 | `supabase/functions/upload-complete/index.ts` |
 
 ### G.2 待办（按优先级）
 
@@ -175,6 +175,7 @@
 | T13 | C15 缺 ZIP64 样本 | 补一份带 ZIP64 的合法样本与一份尾部截断样本再验 |
 | T14 | ~~上传 policy 重签未实测~~ | **已完成（E-17，2026-11-28）**：真实浏览器注入首次 OSS 签名失败（403）→ 前端带同一 `attachment_id` 重签（第 2 次 `upload-init`）→ 重传并 `ready`；见 member-community §20.1 E-17 |
 | T15 | C12 管理员删附件 / E6 前端上传 UI | **E6 已完成（E-17）**；C12 仍属本阶段范围外，需扩展 admin-moderate（未做） |
+| T16 | 上传 verified 标记用 `declared_sha256=64×0` | 当前无迁移条件下用 `declared_sha256` 固定 64 个 0 表示未二次校验；语义不直观，后续应新增正式 `verified`/`verification_method` 列并迁移，再移除哨兵值 |
 
 ### G.3 已解决
 
