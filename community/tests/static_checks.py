@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=41（根页无 ?v）",
-          html.count("?v=41") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=41")
+    check("B13 community 静态资源 ?v=42（根页无 ?v）",
+          html.count("?v=42") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=42")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=41", idx.count("?v=41") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=42", idx.count("?v=42") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -424,8 +424,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=41 且旧版 v=40 不在 community 内出现",
-          html.count("?v=41") >= 6 and "?v=10" not in html and "?v=40" not in html)
+    check("P10 资源版本 ?v=42 且旧版 v=41 不在 community 内出现",
+          html.count("?v=42") >= 6 and "?v=10" not in html and "?v=41" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -512,7 +512,7 @@ def main():
     check("P10l 顶栏与正文同宽（全站单一版心，无 is-explore 特例）",
           "--page-pad: 32px" in css_x
           and "--page-max: min(1560px, calc(100vw - 96px))" in css_x
-          and ".container { max-width: var(--page-max); margin: 0 auto; padding: 0 var(--page-pad); }" in css_x
+          and ".container { width: 100%; max-width: var(--page-max); margin: 0 auto; padding: 0 var(--page-pad); }" in css_x
           and "max-width: var(--page-max);" in css_x.split(".topbar-inner {")[1].split("}")[0]
           and "padding: 0 var(--page-pad);" in css_x.split(".topbar-inner {")[1].split("}")[0]
           and "is-explore" not in app_js and "is-explore" not in css_x
@@ -649,8 +649,8 @@ def main():
           ".wiki-panel .res-row:hover { background: rgba(27, 24, 19, .04); }" in css_x
           and ".res-row:hover .res-title { color: var(--red-deep); }" in css_x
           and "cursor: pointer" in css_x.split(".wiki-panel .res-row {")[1].split("}")[0])
-    check("X5 面板 min-height 跨 tab 稳定（桌面 560 / ≤900 380）",
-          ".wiki-panel { min-height: 560px; }" in css_x
+    check("X5 面板 min-height 跨 tab 稳定（桌面 560 为下限，短视口自适应；≤900 380）",
+          "min-height: min(560px, calc(100dvh - 380px))" in css_x
           and ".wiki-panel { min-height: 380px; }" in css_x)
     check("X6 资源库骨架替换 spinner（8 行同几何 + role=status，reduced-motion 由 .sk-bar 关闭）",
           "function wikiSkeleton()" in app_js
@@ -670,6 +670,22 @@ def main():
           and ".wiki-dir.page-card { padding: 20px 22px; border-radius: 16px; }" in css_x
           and ".wiki-main.page-card { padding: 20px 22px; }" in css_x
           and "margin: 0 0 10px 0;" in css_x)
+
+    check("Y1 外壳 flex column：footer 短内容钉视口底，长内容随文档",
+          ".app { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }" in css_x
+          and ".main { padding-top: var(--topbar-h); flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }" in css_x
+          and ".main > #view { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }" in css_x
+          and "#view > .view { flex: 1 1 auto; min-height: 0; }" in css_x
+          and ".footer { border-top: 1px solid var(--rule); margin-top: auto; flex-shrink: 0; }" in css_x)
+    check("Y2 资源页主卡随剩余高度 stretch（wrap/container/layout/card/panel 全链 + min-height 下限）",
+          "#view-wiki > .container { flex: 1 1 auto; display: flex; flex-direction: column; }" in css_x
+          and "#view-wiki .wiki-wrap { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }" in css_x
+          and "#view-wiki .wiki-layout { flex: 1 1 auto; align-items: stretch; }" in css_x
+          and "#view-wiki .wiki-main { display: flex; flex-direction: column; }" in css_x
+          and "#view-wiki .wiki-panel { flex: 1 1 auto; }" in css_x)
+    check("Y3 契约条款：footer 短内容钉视口底、长内容随文档（maintenance §C.5）",
+          exists("../docs/contracts/maintenance.md")
+          and "footer 短内容钉视口底" in read("../docs/contracts/maintenance.md"))
 
     # FRAME. 全站单一版心契约（2026-11-30，框架条款见 maintenance §C.5）
     footer_css = css_x.split(".footer-inner {")[1].split("}")[0] if ".footer-inner {" in css_x else ""
@@ -692,7 +708,7 @@ def main():
           and 'id: "view-profile" }, el("div", { class: "container" }' in app_js
           and 'var container = el("div", { class: "container" });' in app_js
           and 'el("section", { class: "section", id: "works"' in app_js
-          and ".section {\n  max-width: var(--page-max);" in css_x)
+          and ".section {\n  width: 100%;\n  max-width: var(--page-max);" in css_x)
 
 
     # P11–P13：独立视觉评审三项几何修复的结构回归（浏览器数值见 browser_stub_probe）
@@ -708,12 +724,11 @@ def main():
           and 'class: "me-gate page-card"' in me_branch
           and "panel.appendChild(gate)" not in me_branch,
           "renderMe 匿名分支仍渲染 tabs/panel 或 gate 未直接挂 .container")
-    check("P12 应用外壳与原型一致：main 直接流入 footer，不做 flex 拉伸",
-          (lambda c: ".app { display: block; }" in c
-          and re.search(r"\.main \{ padding-top: var\(--topbar-h\); min-height: calc\(100vh - 140px\); \}", c)
-          and "flex: 1" not in c.split(".main {", 1)[1].split("}", 1)[0]
-          and "display: flex; flex-direction: column; min-height: 100vh" not in c)(read("assets/community.css") if exists("assets/community.css") else ""),
-          "community.css 仍用 .app flex + .main flex:1 拉伸短页 footer")
+    check("P12 应用外壳 flex column：footer 短页钉视口底、长页随文档（不再靠 min-height 硬撑）",
+          (lambda c: ".app { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }" in c
+          and ".footer { border-top: 1px solid var(--rule); margin-top: auto; flex-shrink: 0; }" in c
+          and "min-height: calc(100vh - 140px)" not in c)(read("assets/community.css") if exists("assets/community.css") else ""),
+          "community.css 外壳不是 flex column 或 footer 未 margin-top:auto")
     check("P13 公开主页返回链保留但不撑高 .profile-top（absolute）",
           (lambda c: ".profile-top { position: relative" in c
           and ".profile-top .back-link { position: absolute; top: 40px; left: 0; }" in c)(read("assets/community.css") if exists("assets/community.css") else ""),

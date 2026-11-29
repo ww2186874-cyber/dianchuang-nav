@@ -110,11 +110,15 @@ h1:focus, h2:focus, h3:focus, main:focus { outline: none; }
 
 /* ── 应用骨架（与 06/07/08 原型一致：main 直接流入 footer，不做 flex 拉伸） ──
    短页留白交给 .main 的 min-height，footer 紧随内容；长页 footer/sticky 不受影响。 */
-.app { display: block; }
-.main { padding-top: var(--topbar-h); min-height: calc(100vh - 140px); }
-.main.is-home { padding-top: 0; min-height: 0; }
+/* 页面外壳：flex column + min-height 100vh，footer 短内容钉视口底（长内容随文档） */
+.app { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+.main { padding-top: var(--topbar-h); flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+.main.is-home { padding-top: 0; }
+/* 视图容器：main 下的 #view 与当前 section 一起撑满剩余高度，footer 才能钉底 */
+.main > #view { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+#view > .view { flex: 1 1 auto; min-height: 0; }
 .view { min-height: 1px; }
-.container { max-width: var(--page-max); margin: 0 auto; padding: 0 var(--page-pad); }
+.container { width: 100%; max-width: var(--page-max); margin: 0 auto; padding: 0 var(--page-pad); }
 
 /* ── 顶栏（06/07/08 同版） ───────────────────────────── */
 .topbar {
@@ -245,7 +249,7 @@ h1:focus, h2:focus, h3:focus, main:focus { outline: none; }
 .menu-divider { height: 1px; background: var(--rule); margin: 6px 8px; }
 
 /* ── 页脚（07/08 默认；首页用 06 规格） ───────────────── */
-.footer { border-top: 1px solid var(--rule); }
+.footer { border-top: 1px solid var(--rule); margin-top: auto; flex-shrink: 0; }
 .footer-inner {
   max-width: var(--page-max);
   margin: 0 auto;
@@ -423,6 +427,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 @keyframes hint-bob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, 5px); } }
 
 .section {
+  width: 100%;
   max-width: var(--page-max);
   margin: 0 auto;
   padding: 160px var(--page-pad) 0;
@@ -1376,8 +1381,16 @@ mark {
 .sk-title-bar { width: 62%; height: 16px; }
 .sk-desc-bar { width: 84%; height: 11px; margin-top: 10px; }
 .sk-side-bar { width: 92px; height: 12px; }
-.wiki-panel { min-height: 560px; }
+/* 560 为设计下限；视口过矮时按剩余高度自适应，避免短 tab 整页多出一截 */
+.wiki-panel { min-height: min(560px, calc(100dvh - 380px)); }
 .wiki-layout .wiki-main.page-card { margin-top: 0; }
+/* 资源页：主卡随剩余高度 stretch（短 tab 白卡底边贴近 footer；min-height 560 为下限） */
+#view-wiki { display: flex; flex-direction: column; }
+#view-wiki > .container { flex: 1 1 auto; display: flex; flex-direction: column; }
+#view-wiki .wiki-wrap { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+#view-wiki .wiki-layout { flex: 1 1 auto; align-items: stretch; }
+#view-wiki .wiki-main { display: flex; flex-direction: column; }
+#view-wiki .wiki-panel { flex: 1 1 auto; }
 .directory-main { min-width: 0; }
 .directory-main h3 { margin: 0; }
 .directory-side { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; font-size: 12.5px; color: var(--faint); text-align: right; }

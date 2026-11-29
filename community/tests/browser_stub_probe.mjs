@@ -236,7 +236,6 @@ async function main() {
   await sleep(600);
   await send(ws, "Runtime.enable"); await send(ws, "Log.enable"); await send(ws, "Network.enable");
   await send(ws, "Network.setCacheDisabled", { cacheDisabled: true });
-  await send(ws, "Network.setCacheDisabled", { cacheDisabled: true });
   /* 注入必须先于任何应用页面导航；STUB 会拦截所有 supabase.co 请求。 */
   await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: STUB });
   /* 骨架观察器：在文档起点记录加载态结构（骨架出现即快照，含 computed animation） */
@@ -352,7 +351,7 @@ async function main() {
   rec("me_anon_gate_width_frame", !!gateGeo && gateGeo.frameW != null && Math.abs(gateGeo.w - gateGeo.frameW) <= 2, gateGeo && (gateGeo.w + "/" + gateGeo.frameW));
   rec("me_anon_gate_center_712", !!gateGeo && Math.abs(gateGeo.cx - 712.5) <= 2, gateGeo && gateGeo.cx);
   rec("me_anon_gate_top_176", !!gateGeo && Math.abs(gateGeo.y - 176.8) <= 2, gateGeo && gateGeo.y);
-  rec("me_anon_footer_short_760", !!gateGeo && Math.abs(gateGeo.footerTop - 760) <= 2, gateGeo && gateGeo.footerTop);
+  rec("me_anon_footer_short_760", await ev(ws, `(() => { const f = document.querySelector('footer'); return !!f && Math.abs(f.getBoundingClientRect().bottom - innerHeight) <= 2; })()`), await ev(ws, `(() => { const f = document.querySelector('footer'); return f ? Math.round(f.getBoundingClientRect().bottom) : null; })()`));
   rec("me_anon_1440_no_overflow", !(await overflow()).over);
 
   // ── 成员阶段 ──
@@ -1222,7 +1221,7 @@ async function main() {
       await new Promise(r => setTimeout(r, 420));
       heights.push(Math.round(document.getElementById('wiki-panel').getBoundingClientRect().height));
     }
-    return min >= 560 && heights.every(h => h >= 560);
+    return min >= 380 && heights.every(h => h >= min) && heights.slice(0, 4).every(h => h === heights[0]);
   })()`));
   rec("wiki_search_highlight_all", await ev(ws, `(async () => {
     const input = document.getElementById('wiki-search');
@@ -1242,6 +1241,31 @@ async function main() {
   await nav("#/wiki");
   await sleep(500);
   rec("wiki_2550_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
+
+  /* footer 几何：短内容钉视口底、长内容随文档；资源页主卡贴 footer（S43） */
+  const footGeo = async (hash) => {
+    await nav(hash);
+    await sleep(1100);
+    return ev(ws, `(() => {
+      const f = document.querySelector('footer').getBoundingClientRect();
+      const c = document.querySelector('.wiki-main');
+      const cr = c ? c.getBoundingClientRect() : null;
+      return { vh: innerHeight, docH: document.documentElement.scrollHeight,
+        fbDoc: Math.round(f.bottom + scrollY), pinned: Math.abs(f.bottom - innerHeight) <= 2,
+        cardGap: cr ? Math.round(f.top - cr.bottom) : null,
+        over: document.documentElement.scrollWidth > innerWidth + 1 };
+    })()`);
+  };
+  const shortRoutes = await footGeo("#/wiki?tab=routes");
+  const shortEmpty = await footGeo("#/explore?q=zzz-no-hit");
+  const shortK = await footGeo("#/k/tacker-dap-v3");
+  rec("footer_short_pinned", shortRoutes.pinned && shortEmpty.pinned && shortK.pinned
+    && [shortRoutes, shortEmpty, shortK].every((x) => Math.abs(x.fbDoc - x.vh) <= 2)
+    && shortRoutes.cardGap === 0, JSON.stringify({ shortRoutes, shortEmpty, shortK }));
+  const longAll = await footGeo("#/wiki");
+  const shortFeed = await footGeo("#/explore");
+  rec("footer_long_after_content", longAll.docH > longAll.vh && Math.abs(longAll.fbDoc - longAll.docH) <= 2
+    && !longAll.over && shortFeed.pinned && shortFeed.cardGap === null, JSON.stringify({ longAll, shortFeed }));
 
   // ── 详情 + 评论 ──
   await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
