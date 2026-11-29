@@ -43,6 +43,8 @@
   --topbar-h: 64px;
   --max-w: 1120px;
   --search-max: 1400px;   /* 搜索框上限：宽屏不再被拉到 2000+，探索/知识库共用 */
+  --page-pad: 32px;       /* 正文容器的左右内边距；顶栏复用同一值，保证 logo/头像挂内容左右线 */
+  --page-max-wide: min(1560px, calc(100vw - 96px));   /* 宽版正文版心（探索页）；顶栏复用同一表达式 */
   /* 旧组件别名：保持真实业务界面的语义色一致 */
   --paper: var(--bg);
   --paper-2: var(--card);
@@ -113,7 +115,7 @@ h1:focus, h2:focus, h3:focus, main:focus { outline: none; }
 .main { padding-top: var(--topbar-h); min-height: calc(100vh - 140px); }
 .main.is-home { padding-top: 0; min-height: 0; }
 .view { min-height: 1px; }
-.container { max-width: var(--max-w); margin: 0 auto; padding: 0 32px; }
+.container { max-width: var(--max-w); margin: 0 auto; padding: 0 var(--page-pad); }
 
 /* ── 顶栏（06/07/08 同版） ───────────────────────────── */
 .topbar {
@@ -135,7 +137,7 @@ h1:focus, h2:focus, h3:focus, main:focus { outline: none; }
   max-width: min(calc(var(--max-w) + 120px), 1560px);
   height: 100%;
   margin: 0 auto;
-  padding: 0 32px;
+  padding: 0 var(--page-pad);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
@@ -868,7 +870,9 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.card-body { padding: 10px 11px 0; display: flex; flex: 1; flex-direction: column; gap: 2px; }
+/* 标题区固定两行高：上下留白对称各 12px，单行标题顶对齐、余量留在标题区底部，
+   双行标题底到分割线同样是 12px，同排卡片的标题区/分割线/meta 行因此等高 */
+.card-body { padding: 12px 11px; display: flex; flex: 1; flex-direction: column; gap: 2px; }
 /* 类型徽章叠在封面左上角：板卡=红系芯片，驱动=墨绿系代码；省掉卡身一整行 */
 .card-flags {
   position: absolute;
@@ -924,7 +928,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  margin-top: 2px;
+  min-height: calc(2 * 1.25em);   /* 固定两行高（与下方 line-height 一致），单行标题不多占也不塌陷 */
   font-size: 16px;
   font-weight: 650;
   line-height: 1.25;
@@ -2106,13 +2110,14 @@ a.post-title:hover { color: var(--red-deep); }
 }
 
 @media (max-width: 900px) {
-  .topbar-inner { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 0 18px; }
+  :root { --page-pad: 18px; }
+  .topbar-inner { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 0 var(--page-pad); }
   .topnav { display: none; }
   .brand-name { font-size: 19px; }
   .top-actions { gap: 8px; }
   .btn-console { font-size: 13px; padding: 7px 13px; }
   .banner { margin: 10px 18px 0; }
-  .container { padding: 0 18px; }
+  .container { padding: 0 var(--page-pad); }
   .hero { min-height: 100svh; padding: 110px 18px 56px; }
   .hero h1 { font-size: clamp(34px, 9vw, 48px); line-height: 1.2; }
   .hero-sub { font-size: 16px; max-width: 92%; }
@@ -2343,7 +2348,9 @@ a.post-title:hover { color: var(--red-deep); }
   .feed { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 @media (min-width: 600px) {
-  #view-explore .container { max-width: min(1560px, calc(100vw - 96px)); }
+  #view-explore .container { max-width: var(--page-max-wide); }
+  /* 顶栏对齐正文版心：logo 左缘挂内容左线、右上操作右缘挂内容右线（同一 padding/max 变量） */
+  .app.is-explore .topbar-inner { max-width: var(--page-max-wide); }
 }
 
 

@@ -606,6 +606,75 @@ async function main() {
     };
   })()`);
   rec("explore_same_measure", !!(sameMeasure && sameMeasure.ok), JSON.stringify(sameMeasure));
+  /* 顶栏与正文同宽：360/1440/2550 下 logo 左缘=内容左线、右上操作右缘=内容右线 */
+  const navAlign = await (async () => {
+    const res = {};
+    const vps = [[360, 800, true, 2], [1440, 900, false, 1], [2550, 1307, false, 1]];
+    for (const vp of vps) {
+      await send(ws, "Emulation.setDeviceMetricsOverride", { width: vp[0], height: vp[1], deviceScaleFactor: vp[3], mobile: vp[2] });
+      await sleep(500);
+      res[vp[0]] = await ev(ws, `(() => {
+        const b = document.querySelector('.brand').getBoundingClientRect();
+        const a = document.querySelector('.top-actions').getBoundingClientRect();
+        const f = document.querySelector('.feed').getBoundingClientRect();
+        return { brandLeft: Math.round(b.left), feedLeft: Math.round(f.left), actionsRight: Math.round(a.right), feedRight: Math.round(f.right), overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+      })()`);
+    }
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(350);
+    return res;
+  })();
+  rec("explore_nav_align_360_1440_2550", [360, 1440, 2550].every((w) => {
+    const r = navAlign[w];
+    return !!r && Math.abs(r.brandLeft - r.feedLeft) <= 1 && Math.abs(r.actionsRight - r.feedRight) <= 1 && !r.overflow;
+  }), JSON.stringify(navAlign));
+  /* 标题区固定两行高：单行标题也占两行，上下留白对称，同排分割线与 meta 行同高 */
+  rec("explore_title_area_rhythm", await ev(ws, `(() => {
+    const cards = Array.from(document.querySelectorAll('.feed-item'));
+    if (cards.length !== 3) return false;
+    const rows = cards.map(c => {
+      const t = c.querySelector('.feed-title');
+      const tb = t.getBoundingClientRect();
+      const foot = c.querySelector('.feed-foot').getBoundingClientRect();
+      const media = c.querySelector('.feed-media').getBoundingClientRect();
+      const lh = parseFloat(getComputedStyle(t).lineHeight);
+      const rng = document.createRange(); rng.selectNodeContents(t);
+      const rects = Array.from(rng.getClientRects()).filter(x => x.height > 1);
+      const lines = new Set(rects.map(x => Math.round(x.top))).size;
+      return {
+        twoLines: Math.abs(tb.height - 2 * lh) <= 0.5,
+        gapAbove: Math.round(tb.top - media.bottom),
+        gapBelow: Math.round(foot.top - tb.bottom),
+        divider: Math.round(foot.top * 100) / 100,
+        footH: Math.round(foot.height * 100) / 100,
+        lines,
+        textTopOffset: rects.length ? Math.round(rects[0].top - tb.top) : -99
+      };
+    });
+    const spread = (k) => Math.max(...rows.map(r => r[k])) - Math.min(...rows.map(r => r[k]));
+    return rows.every(r => r.twoLines && r.gapAbove >= 12 && r.gapBelow >= 12)
+      && spread('divider') <= 1 && spread('footH') <= 1
+      && rows.some(r => r.lines === 1 && Math.abs(r.textTopOffset) <= 1);
+  })()`));
+  /* 双行（被截断的）标题底到分割线同样 ≥12px（临时改长标题后还原，不写库） */
+  rec("explore_title_two_line_gap", await ev(ws, `(() => {
+    const t = document.querySelector('.feed-item .feed-title');
+    if (!t) return false;
+    const orig = t.textContent;
+    t.textContent = '超长标题测试：强制换成两行以核对标题区底部留白 ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const lh = parseFloat(getComputedStyle(t).lineHeight);
+    const tb = t.getBoundingClientRect();
+    const card = t.closest('.feed-item');
+    const foot = card.querySelector('.feed-foot').getBoundingClientRect();
+    const media = card.querySelector('.feed-media').getBoundingClientRect();
+    /* 行数按「可见行」算：clamp 后 scrollHeight 仍是全文排版高度，故用 clientHeight 判断可见两行 */
+    const visibleLines = Math.round(t.clientHeight / lh);
+    const clamped = t.scrollHeight > t.clientHeight + 1;
+    const ok = visibleLines === 2 && clamped && Math.abs(tb.height - 2 * lh) <= 0.5
+      && Math.round(foot.top - tb.bottom) >= 12 && Math.round(tb.top - media.bottom) >= 12;
+    t.textContent = orig;
+    return ok;
+  })()`));
   /* 统计行右对齐到网格右边界；状态行不再重复「推荐 · N 条」 */
   rec("explore_stat_single_count", await (async () => {
     const stat = await ev(ws, `(() => {

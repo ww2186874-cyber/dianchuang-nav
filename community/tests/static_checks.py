@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=33（根页无 ?v）",
-          html.count("?v=33") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=33")
+    check("B13 community 静态资源 ?v=34（根页无 ?v）",
+          html.count("?v=34") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=34")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=33", idx.count("?v=33") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=34", idx.count("?v=34") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -424,8 +424,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=33 且旧版 v=32 不在 community 内出现",
-          html.count("?v=33") >= 6 and "?v=10" not in html and "?v=32" not in html)
+    check("P10 资源版本 ?v=34 且旧版 v=33 不在 community 内出现",
+          html.count("?v=34") >= 6 and "?v=10" not in html and "?v=33" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -509,6 +509,22 @@ def main():
           and "flex-wrap: wrap" in css_x.split(".explore-search-row {")[1].split("}")[0]
           and ".explore-search-row .search-box { margin-top: 0; flex: 1 1 auto; min-width: 0; }" in css_x
           and ".explore-search-row .search-box { flex-basis: 100%; }" in css_x)
+    check("P10l 探索页顶栏与正文同宽（复用 --page-pad/--page-max-wide，logo/操作挂内容线）",
+          "--page-pad: 32px" in css_x
+          and "--page-max-wide: min(1560px, calc(100vw - 96px))" in css_x
+          and ".container { max-width: var(--max-w); margin: 0 auto; padding: 0 var(--page-pad); }" in css_x
+          and "padding: 0 var(--page-pad);" in css_x.split(".topbar-inner {")[1].split("}")[0]
+          and "#view-explore .container { max-width: var(--page-max-wide); }" in css_x
+          and ".app.is-explore .topbar-inner { max-width: var(--page-max-wide); }" in css_x
+          and ":root { --page-pad: 18px; }" in css_x
+          and 'appEl.classList.toggle("is-explore", state.route === "/explore");' in app_js)
+    card_body_css = css_x.split(".card-body {")[1].split("}")[0] if ".card-body {" in css_x else ""
+    title_css = css_x.split(".feed-title {")[1].split("}")[0] if ".feed-title {" in css_x else ""
+    check("P10m 标题区固定两行高（min-height=2×line-height）、上下留白对称 12px",
+          "padding: 12px 11px" in card_body_css
+          and "min-height: calc(2 * 1.25em)" in title_css
+          and "line-height: 1.25" in title_css
+          and "margin-top" not in title_css)
 
 
     # P11–P13：独立视觉评审三项几何修复的结构回归（浏览器数值见 browser_stub_probe）
