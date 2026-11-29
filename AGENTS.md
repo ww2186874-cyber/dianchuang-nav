@@ -11,7 +11,7 @@
 - 工具：`tools/` 下的独立 HTML 保留；社区官方工具链接由 `resolveOfficialUrl` 把根相对路径归一化后再打开。
 - 品牌资产：`assets/logo.png`、`assets/title-sc.ttf`、favicon 系列、`assets/og-image.png` 等继续保留；图标/字体许可文件不得删除。
 - 原型：`previews/` 仅作历史与设计参考，不是正式入口。
-- 缓存：社区 `community/index.html` 引用的本地资源共用 `?v=N`（当前 `?v=20`）；CSS/JS/数据/config/vendor 任一变化，六处同步 +1。根跳转页无 `?v`。
+- 缓存：社区 `community/index.html` 引用的本地资源共用 `?v=N`；CSS/JS/数据/config/vendor 任一变化，六处同步 +1。**当前取值的唯一权威见 [docs/contracts/maintenance.md](docs/contracts/maintenance.md) §D，不在本文件硬编码**。根跳转页无 `?v`。
 
 ## 2. 数据规则（`data/links.js` 是唯一真实来源）
 

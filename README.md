@@ -53,7 +53,7 @@
 
 ## 改样式、脚本或数据
 
-`index.html` 里引用的 `style.css`、`links.js`、`app.js` 共用同一个版本号参数（当前 `?v=27`）。改过这三个文件中的任意一个，就把这个数字加一，免得浏览器继续用旧缓存。`og:image` 和 `twitter:image` 的版本只在图片本身变化时单独升级，当前是 `assets/og-image.png?v=26`，不要求与上面的 `?v=27` 同数。GitHub Pages 自带的缓存是 10 分钟。
+本仓库的缓存版本号约定、测试入口与长期维护规则统一见 [docs/contracts/maintenance.md](docs/contracts/maintenance.md)：社区 `community/index.html` 引用的本地资源共用同一个 `?v=N`（六处同值，任一变化整体加一），当前取值与 `og-image.png` 的独立版本号只在其中 §D 记录，本文不重复硬编码，避免再次陈旧。GitHub Pages 自带的缓存是 10 分钟。
 
 ### 视觉样式
 

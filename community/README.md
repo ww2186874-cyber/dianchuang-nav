@@ -46,7 +46,7 @@
 
 ```
 community/
-├── index.html                 页面骨架 + meta CSP + 静态 file:// 闸门 + 本地资源引用（?v=10，含 ../data/links.js）
+├── index.html                 页面骨架 + meta CSP + 静态 file:// 闸门 + 本地资源引用（共用 ?v=N，当前取值见 [maintenance §D](../docs/contracts/maintenance.md)；含 ../data/links.js）
 ├── config.js                  公开配置（已填 Public URL + publishable key；仅公开信息）
 ├── config.example.js          配置示例与说明
 ├── README.md                  本文件
@@ -90,7 +90,7 @@ python -m http.server 8123 --bind 127.0.0.1 --directory .
 python "community\tests\static_checks.py"
 ```
 
-脚本检查项见其输出（含 `node --check` 语法检查、CSP/本地资源/无 innerHTML/显式列/16 错误码/公开配置/敏感信息扫描，以及 P0/P1/P3/内容切片 K/公开主页 L/整体换版 N/精确移植 P/`?v=10` 断言）。当前 **113/113 通过**（精确移植轮新增 P1–P10 组件基线断言与 K13「公开列表显式列含 details」；几何修复轮新增 P11–P13：匿名成员中心结构、外壳不做 flex 拉伸、公开主页返回链移出文档流；P3 轮新增 C12–C15：列表嵌入 `comments(id)`、只计 published、归一化 `comment_count`、四处列表渲染）。
+脚本检查项见其输出（含 `node --check` 语法检查、CSP/本地资源/无 innerHTML/显式列/16 错误码/公开配置/敏感信息扫描，以及 P0/P1/P3/内容切片 K/公开主页 L/整体换版 N/精确移植 P/资源版本断言）。**通过数与总数以脚本输出为准**；当前资源版本见 [maintenance §D](../docs/contracts/maintenance.md)，最近一次自测结果记在该文件 §G 台账（精确移植轮新增 P1–P10 组件基线断言与 K13「公开列表显式列含 details」；几何修复轮新增 P11–P13：匿名成员中心结构、外壳不做 flex 拉伸、公开主页返回链移出文档流；P3 轮新增 C12–C15：列表嵌入 `comments(id)`、只计 published、归一化 `comment_count`、四处列表渲染）。
 
 内容切片全链路 stub 探针（**不连接真实云**，fetch 被拦截 + 假会话）：
 
@@ -98,7 +98,7 @@ python "community\tests\static_checks.py"
 node "community\tests\browser_stub_probe.mjs"
 ```
 
-当前 **122 项断言全过、console/exception 为空**：新版首页（hero/三入口/真实作品卡/无图片/无演示文案/1440 无溢出）、探索（真实类型卡片/排除路线与站点/三分类 chip/无图片无伪造计数/分类筛选/搜索命中与高亮/排除类型空态/换一批 seed 只加一次/最新禁用换一批/旧 browse·featured 规范化/详情返回保留状态）、顶栏（四项 + 发布内容 + 头像菜单开合与 Esc、无旧导航项）、知识库（四目录/成员路线链 #/p/、官方链 #/k/、工具与站点混合、官方资料页真实外链、2550 无溢出）、详情 https 链接与评论本地追加/自删、公开主页（开放头部/方向/简介/主页链接/作品计数与精选/隐藏与草稿不出现/点作品进真实详情/后退回主页/空态/统一不可用/长昵称与长简介 1440、2550、360 无溢出）、我的内容发布/撤回本地更新、新建 site/driver repo 必填校验、编辑草稿预填/保存、资料编辑独立表单、成员访问 admin guard、不存在详情空态、reduced-motion、键盘焦点、管理员 tabs/内容管理 hide/feature/restore/reason 必填/评论隐藏本地移除。精确移植轮另覆盖 06 首页 hero/四入口/页脚 DOM、07 最终卡片与 08 左侧目录 + 右侧目录行、详情/公开主页/成员中心组件类与 `?v=9`。几何修复轮新增 11 项：匿名成员中心 gate 宽度 1056 / 中心 712.5 / 顶部 176.8 且无 tabs、匿名短页 footer 760、登录后 tabs 保持、wiki 短页 footer 760、wiki sticky 滚动保持、公开主页 `.profile-top` 61.25 与 `.member-head` 151.25、返回链可点。P3 轮新增 12 项：夹具 bootstrap 与「首次应用导航前无 console 错误」、首页/探索真实评论数、列表查询形状（含 `comments(id)` 与 `comments.status=eq.published`）、隐藏评论不计入公开计数、知识库路线与成员站点计数、公开主页路线/作品/站点计数（原「探索无伪造计数」断言被真实计数断言取代）。
+断言条数以脚本输出为准（最近一次结果见 [maintenance §G](../docs/contracts/maintenance.md)），通过时 console/exception 为空：新版首页（hero/三入口/真实作品卡/无图片/无演示文案/1440 无溢出）、探索（真实类型卡片/排除路线与站点/三分类 chip/无图片无伪造计数/分类筛选/搜索命中与高亮/排除类型空态/换一批 seed 只加一次/最新禁用换一批/旧 browse·featured 规范化/详情返回保留状态）、顶栏（四项 + 发布内容 + 头像菜单开合与 Esc、无旧导航项）、知识库（四目录/成员路线链 #/p/、官方链 #/k/、工具与站点混合、官方资料页真实外链、2550 无溢出）、详情 https 链接与评论本地追加/自删、公开主页（开放头部/方向/简介/主页链接/作品计数与精选/隐藏与草稿不出现/点作品进真实详情/后退回主页/空态/统一不可用/长昵称与长简介 1440、2550、360 无溢出）、我的内容发布/撤回本地更新、新建 site/driver repo 必填校验、编辑草稿预填/保存、资料编辑独立表单、成员访问 admin guard、不存在详情空态、reduced-motion、键盘焦点、管理员 tabs/内容管理 hide/feature/restore/reason 必填/评论隐藏本地移除。精确移植轮另覆盖 06 首页 hero/四入口/页脚 DOM、07 最终卡片与 08 左侧目录 + 右侧目录行、详情/公开主页/成员中心组件类与 `?v=9`。几何修复轮新增 11 项：匿名成员中心 gate 宽度 1056 / 中心 712.5 / 顶部 176.8 且无 tabs、匿名短页 footer 760、登录后 tabs 保持、wiki 短页 footer 760、wiki sticky 滚动保持、公开主页 `.profile-top` 61.25 与 `.member-head` 151.25、返回链可点。P3 轮新增 12 项：夹具 bootstrap 与「首次应用导航前无 console 错误」、首页/探索真实评论数、列表查询形状（含 `comments(id)` 与 `comments.status=eq.published`）、隐藏评论不计入公开计数、知识库路线与成员站点计数、公开主页路线/作品/站点计数（原「探索无伪造计数」断言被真实计数断言取代）。
 
 真实浏览器探针（可选，需本机 Edge/Chrome 与 Node ≥ 21，无 npm）：
 
