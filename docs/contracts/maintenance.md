@@ -78,6 +78,21 @@
 - Node 的 `--experimental-strip-types` 需要 Node ≥22.6；当前 `ubuntu-latest` 自带 Node 24。workflow 先检测，若 runner 降级到旧 Node，则跳过两项 Node 检查并写 `::warning::`，Python 检查仍必须通过。
 - 本地可逐条运行上面的命令；CI 初次远端执行需 push 后确认（本轮未 push，未声称线上 CI 已跑过）。
 
+## C.3 上线记录（2026-11-29）
+
+- 仓库：`ww2186874-cyber/dianchuang-nav`，`main` 推送至 `52a3008`（92 个提交，含社区与正式站换版）。
+- GitHub Pages：
+  - 根正式站 `https://ww2186874-cyber.github.io/dianchuang-nav/` → **200**，HTML 资源 **?v=28**；
+  - 社区 `https://ww2186874-cyber.github.io/dianchuang-nav/community/` → **200**，资源 **?v=19**（首次上线，之前为 404）；
+  - `tools/esp32s3-pin-planner.html` → **200**；`assets/style.css?v=28`、`community/assets/app.js?v=19` → **200**。
+  - Pages run `46247865814` success（28s）。
+- Supabase Auth（dev `dlveuxllnuydzlpmzcqn`）配置调整：
+  - before：`site_url=http://localhost:3000`，`uri_allow_list` 为空；
+  - after：`site_url=https://ww2186874-cyber.github.io/dianchuang-nav/`，`uri_allow_list=http://localhost:3000,https://ww2186874-cyber.github.io/dianchuang-nav/,https://ww2186874-cyber.github.io/dianchuang-nav/community/`；`mailer_autoconfirm=true`、`disable_signup=false` 保持。
+  - 未改 OSS 桶 CORS（community CSP 已允许 `'self'`、Supabase 与 OSS 域）。
+- CI：首次 `static-checks` run `46247867041` success（11s）。
+- 安全：未把 Auth access token、key、签名 URL 写入仓库或报告；测试账号已清理。
+
 ## D. 缓存版本号
 
 | 资源 | 当前值 | 规则 |
