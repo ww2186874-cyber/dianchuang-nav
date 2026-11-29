@@ -362,6 +362,7 @@ async function main() {
     const titles = Array.from(document.querySelectorAll('.feed-item')).map(it => it.querySelectorAll('.feed-title').length);
     return { feet: feet.map(x => Math.round(x * 10) / 10), titles };
   })()`);
+  await shot(ws, "stub-explore-1440.png");
   rec("explore_metrics_1440", Math.abs(exMetrics1440.feet[0] - exMetrics1440.feet[1]) < 2 && exMetrics1440.titles.every(n => n === 1), JSON.stringify(exMetrics1440));
   const exMetrics2550 = await (async () => {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false });
@@ -381,23 +382,36 @@ async function main() {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(300); return mm;
   })();
+  const exMetrics1024 = await (async () => {
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1024, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(450); await shot(ws, "stub-explore-1024.png");
+    const mm = await ev(ws, `(() => {
+      const it = document.querySelector('.feed-item'); const b = it.getBoundingClientRect(); const f = document.querySelector('.feed').getBoundingClientRect();
+      return { columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, width: Math.round(b.width * 10) / 10, height: Math.round(b.height * 10) / 10, ratio: Math.round(it.querySelector('.feed-media').getBoundingClientRect().width / it.querySelector('.feed-media').getBoundingClientRect().height * 1000) / 1000, left: Math.round(f.left), right: Math.round(innerWidth - f.right), overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+    })()`);
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(250); return mm;
+  })();
+  rec("explore_metrics_1024", exMetrics1024.columns === 4 && exMetrics1024.left > 0 && exMetrics1024.right > 0 && !exMetrics1024.overflow, JSON.stringify(exMetrics1024));
   const exMetrics1280 = await (async () => {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(450); await shot(ws, "stub-explore-1280.png");
     const mm = await ev(ws, `(() => {
       const it = document.querySelector('.feed-item'); const b = it.getBoundingClientRect();
-      return { columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, width: Math.round(b.width * 10) / 10, height: Math.round(b.height * 10) / 10, feet: Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => Math.round(f.getBoundingClientRect().top * 10) / 10), overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+      const f = document.querySelector('.feed').getBoundingClientRect();
+      return { columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, width: Math.round(b.width * 10) / 10, height: Math.round(b.height * 10) / 10, left: Math.round(f.left), right: Math.round(innerWidth - f.right), feet: Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => Math.round(f.getBoundingClientRect().top * 10) / 10), overflow: document.documentElement.scrollWidth > innerWidth + 1 };
     })()`);
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(250); return mm;
   })();
-  rec("explore_metrics_1280", exMetrics1280.columns === 4 && exMetrics1280.width > exMetrics1280.height && Math.abs(exMetrics1280.feet[0] - exMetrics1280.feet[1]) < 2 && !exMetrics1280.overflow, JSON.stringify(exMetrics1280));
+  rec("explore_metrics_1280", exMetrics1280.columns === 4 && exMetrics1280.width > exMetrics1280.height && exMetrics1280.left > 0 && exMetrics1280.right > 0 && Math.abs(exMetrics1280.feet[0] - exMetrics1280.feet[1]) < 2 && !exMetrics1280.overflow, JSON.stringify(exMetrics1280));
   const exMetrics1920 = await (async () => {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
     await sleep(450); await shot(ws, "stub-explore-1920.png");
     const mm = await ev(ws, `(() => {
       const it = document.querySelector('.feed-item'); const b = it.getBoundingClientRect();
-      return { columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, width: Math.round(b.width * 10) / 10, height: Math.round(b.height * 10) / 10, feet: Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => Math.round(f.getBoundingClientRect().top * 10) / 10), overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+      const f = document.querySelector('.feed').getBoundingClientRect();
+      return { columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, width: Math.round(b.width * 10) / 10, height: Math.round(b.height * 10) / 10, left: Math.round(f.left), right: Math.round(innerWidth - f.right), feet: Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => Math.round(f.getBoundingClientRect().top * 10) / 10), overflow: document.documentElement.scrollWidth > innerWidth + 1 };
     })()`);
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(250); return mm;
@@ -472,7 +486,7 @@ async function main() {
     const box = item.getBoundingClientRect();
     const title = getComputedStyle(item.querySelector('.feed-title'));
     const n = feed.gridTemplateColumns.split(' ').length;
-    return n === 4 && getComputedStyle(item).borderRadius === '12px' && title.fontSize === '17px' && box.width > box.height && box.height > 240 && box.height < 420;
+    return n === 4 && getComputedStyle(item).borderRadius === '12px' && title.fontSize === '16px' && box.width > box.height && box.height > 220 && box.height < 420;
   })()`));
   const exCompact = await ev(ws, `(() => {
     const feed = getComputedStyle(document.querySelector('.feed'));
