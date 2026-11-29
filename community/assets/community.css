@@ -734,7 +734,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   outline-offset: 2px;
 }
 .feed-media {
-  aspect-ratio: 3 / 4;
+  aspect-ratio: 4 / 3;
   overflow: hidden;
   border-bottom: 1px solid var(--rule);
   background:
