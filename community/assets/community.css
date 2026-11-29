@@ -735,7 +735,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 .feed-col { margin-top: 24px; padding-bottom: 96px; }
 .feed {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   width: 100%;
   justify-content: center;
   gap: 18px;
@@ -2039,7 +2039,6 @@ a.post-title:hover { color: var(--red-deep); }
   .entry-desc { font-size: 15px; }
   .work-title { font-size: 21px; }
   .work-summary { font-size: 15px; }
-  .feed { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .explore-sub { font-size: 17px; }
   .feed-title { font-size: 16px; }
   .feed-summary { font-size: 13.5px; }
@@ -2059,7 +2058,6 @@ a.post-title:hover { color: var(--red-deep); }
   .rc-title { font-size: 20px; }
   .profile-toolbar h2 { font-size: 19px; }
   .p-route-title { font-size: 19px; }
-  .feed { gap: 30px; }
 }
 
 @media (min-width: 2200px) {
@@ -2075,7 +2073,6 @@ a.post-title:hover { color: var(--red-deep); }
   .work-title { font-size: 23px; }
   .work-summary { font-size: 16.5px; }
   .app.is-home .footer-inner { padding: 40px var(--page-pad) 44px; }
-  .feed { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
   .explore-head h1 { font-size: 52px; }
   .feed-title { font-size: 17px; }
   .feed-summary { font-size: 14px; }
@@ -2146,7 +2143,6 @@ a.post-title:hover { color: var(--red-deep); }
   .wiki-sub { font-size: 14.5px; }
   .filter-row { align-items: flex-start; }
   .filter-actions { width: 100%; margin-left: 0; justify-content: space-between; }
-  .feed { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .feed-item { border-radius: 14px; }
   .feed-title { font-size: 19px; }
   .feed-summary { font-size: 14.5px; }
@@ -2333,26 +2329,12 @@ a.post-title:hover { color: var(--red-deep); }
 @media (max-width: 520px) { .publish-type-grid { grid-template-columns: 1fr; } }
 
 
-/* 探索卡片响应式列数：笔记本 1280–1599 四列，大屏分档增至六列 */
-@media (max-width: 599px) {
-  .feed { grid-template-columns: minmax(0, 1fr); width: 100%; }
-}
-@media (min-width: 600px) {
-  .feed { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
+/* 探索网格按版心宽度 auto-fill（不设视口列数断点）；.feed-title 字号仍按视口分档 */
 @media (min-width: 1024px) {
-  .feed { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .feed-title { font-size: 15px; }
 }
 @media (min-width: 1280px) {
-  .feed { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .feed-title { font-size: 16px; }
-}
-@media (min-width: 1600px) {
-  .feed { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-}
-@media (min-width: 2100px) {
-  .feed { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 /* 全站单一版心：不再有页面私有 container/wrap 宽度（顶栏与所有视图共用 --page-max/--page-pad） */
 

@@ -393,7 +393,7 @@ async function main() {
     await shot(ws, "stub-card-selected-2550.png");
     const mm = await ev(ws, `(() => {
       const feet = Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => f.getBoundingClientRect().top);
-      return { feet: feet.map(x => Math.round(x * 10) / 10), columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, height: Math.round(document.querySelector('.feed-item').getBoundingClientRect().height * 10) / 10, ok: Math.abs(feet[0] - feet[1]) < 2 && document.documentElement.scrollWidth <= innerWidth + 1 && getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length === 6 };
+      return { feet: feet.map(x => Math.round(x * 10) / 10), columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, height: Math.round(document.querySelector('.feed-item').getBoundingClientRect().height * 10) / 10, ok: Math.abs(feet[0] - feet[1]) < 2 && document.documentElement.scrollWidth <= innerWidth + 1 && getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length === 4 };
     })()`);
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(300); return mm;
@@ -408,7 +408,7 @@ async function main() {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(250); return mm;
   })();
-  rec("explore_metrics_1024", exMetrics1024.columns === 4 && exMetrics1024.left > 0 && exMetrics1024.right > 0 && !exMetrics1024.overflow, JSON.stringify(exMetrics1024));
+  rec("explore_metrics_1024", (exMetrics1024.columns === 2 || exMetrics1024.columns === 3) && exMetrics1024.left > 0 && exMetrics1024.right > 0 && !exMetrics1024.overflow, JSON.stringify(exMetrics1024));
   const exMetrics1280 = await (async () => {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(450); await shot(ws, "stub-explore-1280.png");
@@ -420,7 +420,7 @@ async function main() {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(250); return mm;
   })();
-  rec("explore_metrics_1280", exMetrics1280.columns === 4 && exMetrics1280.width > exMetrics1280.height && exMetrics1280.left > 0 && exMetrics1280.right > 0 && Math.abs(exMetrics1280.feet[0] - exMetrics1280.feet[1]) < 2 && !exMetrics1280.overflow, JSON.stringify(exMetrics1280));
+  rec("explore_metrics_1280", exMetrics1280.columns >= 2 && exMetrics1280.columns <= 4 && exMetrics1280.width > exMetrics1280.height && exMetrics1280.left > 0 && exMetrics1280.right > 0 && Math.abs(exMetrics1280.feet[0] - exMetrics1280.feet[1]) < 2 && !exMetrics1280.overflow, JSON.stringify(exMetrics1280));
   const exMetrics1920 = await (async () => {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
     await sleep(450); await shot(ws, "stub-explore-1920.png");
@@ -432,7 +432,7 @@ async function main() {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(250); return mm;
   })();
-  rec("explore_metrics_1920", exMetrics1920.columns === 5 && !exMetrics1920.overflow, JSON.stringify(exMetrics1920));
+  rec("explore_metrics_1920", exMetrics1920.columns === 4 && !exMetrics1920.overflow, JSON.stringify(exMetrics1920));
   rec("explore_metrics_2550", exMetrics2550.ok, JSON.stringify(exMetrics2550));
   /* 搜索行：2550 下搜索框不超过 1400px、左边界贴版心左线；计数贴版心右线并与搜索框垂直居中 */
   const searchCap2550 = await (async () => {
@@ -683,6 +683,52 @@ async function main() {
     const ok = visibleLines === 2 && clamped && Math.abs(tb.height - 2 * lh) <= 0.5
       && Math.round(foot.top - tb.bottom) >= 12 && Math.round(tb.top - media.bottom) >= 12;
     t.textContent = orig;
+    return ok;
+  })()`));
+  /* 网格随版心 auto-fill：360=1 / 1024=2–3 / 1440=4 / 2550=4，卡宽由框宽决定 */
+  const gridProbe = await (async () => {
+    const res = {};
+    for (const vp of [[360, 800, 2, true], [1024, 900, 1, false], [1440, 900, 1, false], [2550, 1307, 1, false]]) {
+      await send(ws, "Emulation.setDeviceMetricsOverride", { width: vp[0], height: vp[1], deviceScaleFactor: vp[2], mobile: vp[3] });
+      await sleep(450);
+      res[vp[0]] = await ev(ws, `(() => {
+        const feed = document.querySelector('.feed');
+        const cs = getComputedStyle(feed);
+        const card = document.querySelector('.feed-item').getBoundingClientRect();
+        return { cols: cs.gridTemplateColumns.split(' ').length, w: Math.round(card.width * 10) / 10, feedW: Math.round(feed.getBoundingClientRect().width * 10) / 10, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+      })()`);
+    }
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(350);
+    return res;
+  })();
+  rec("explore_grid_autofill", gridProbe[360].cols === 1
+    && gridProbe[1024].cols >= 2 && gridProbe[1024].cols <= 3
+    && gridProbe[1440].cols === 4 && Math.abs(gridProbe[1440].w - 302.75) <= 1.5
+    && gridProbe[2550].cols === 4 && Math.abs(gridProbe[2550].w - 360.5) <= 2
+    && [360, 1024, 1440, 2550].every((k) => !gridProbe[k].overflow), JSON.stringify(gridProbe));
+  /* 卡片标题带完整 title 属性 */
+  rec("explore_title_attr", await ev(ws, `(() => {
+    const cards = Array.from(document.querySelectorAll('.feed-item'));
+    if (!cards.length) return false;
+    return cards.every(c => {
+      const t = c.querySelector('.feed-title');
+      return !!t && t.getAttribute('title') === t.textContent.trim();
+    });
+  })()`));
+  /* 搜索空态：保留「清除搜索」，新增「浏览资源库」次级入口 */
+  rec("explore_empty_wiki_link", await ev(ws, `(async () => {
+    const input = document.getElementById('search-input');
+    input.value = 'zzz-no-hit';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 900));
+    const e = document.getElementById('feed-empty');
+    const link = e && e.querySelector('a[href="#/wiki"]');
+    const clear = e && Array.from(e.querySelectorAll('button')).find(b => b.textContent.trim() === '清除搜索');
+    const ok = !!e && !e.hidden && !!link && link.textContent.trim() === '浏览资源库' && !!clear;
+    input.value = '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 700));
     return ok;
   })()`));
   /* 统计行右对齐到网格右边界；状态行不再重复「推荐 · N 条」 */

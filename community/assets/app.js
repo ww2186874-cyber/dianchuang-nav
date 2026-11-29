@@ -2545,7 +2545,7 @@
     var media = el("div", { class: "feed-media is-" + row.type, "aria-hidden": "true" }, exploreMediaAnchor(row.type));
     link.appendChild(media);
     var body = el("div", { class: "card-body" });
-    var title = el("span", { class: "feed-title" });
+    var title = el("span", { class: "feed-title", title: row.title });
     highlightInto(title, row.title, tokens);
     body.appendChild(title);
     link.appendChild(body);
@@ -2699,7 +2699,10 @@
           if (cur.q) { exploreNav({ q: "" }); try { searchInput.focus(); } catch (_) {} }
           else exploreNav({ cat: "", view: "recommended" });
         });
-        emptyEl.appendChild(act);
+        emptyEl.appendChild(el("div", { class: "empty-actions btn-row" }, [
+          act,
+          el("a", { class: "btn btn-ghost btn-sm", href: "#/wiki" }, "浏览资源库")
+        ]));
         return;
       }
       feedEl.hidden = false;
