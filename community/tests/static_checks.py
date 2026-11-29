@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=24（根页无 ?v）",
-          html.count("?v=24") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=24")
+    check("B13 community 静态资源 ?v=25（根页无 ?v）",
+          html.count("?v=25") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=25")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=24", idx.count("?v=24") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=25", idx.count("?v=25") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -379,7 +379,7 @@ def main():
           "function exploreCover" not in app_js and "card-cover" not in app_js
           and '"feed-media is-"' in app_js
           and 'createElement("img")' not in app_js
-          and "aspect-ratio: 4 / 3" in read("assets/community.css")
+          and "aspect-ratio: 16 / 9" in read("assets/community.css")
           and "条评论" not in app_js.split("function exploreCard")[1].split("function exploreEmptyIcon")[0])
 
     # P. 与 previews/06/07/08 最终原型的一致性（DOM/CSS 基线，不是「灵感参考」）
@@ -411,7 +411,7 @@ def main():
           (lambda c: "--bg: #faf7f1" in c and "--red: #b02a22" in c and "--topbar-h: 64px" in c
           and "--max-w: 1120px" in c and "position: fixed" in c and "backdrop-filter: blur(12px)" in c
           and "min-height: 100vh" in c
-          and "repeat(4, minmax(0, 1fr))" in c and "repeat(6, minmax(0, 1fr))" in c
+          and "repeat(3, minmax(0, 1fr))" in c and "repeat(4, minmax(0, 1fr))" in c
           and "grid-template-columns: 210px minmax(0, 1fr)" in c
           and "position: sticky" in c)(read("assets/community.css") if exists("assets/community.css") else ""))
     check("P8 06-08 响应式断点 1600/2200 与字体继承",
@@ -422,8 +422,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=24 且根页 v=27 不在 community 内出现",
-          html.count("?v=24") >= 6 and "?v=10" not in html and "?v=27" not in html)
+    check("P10 资源版本 ?v=25 且根页 v=27 不在 community 内出现",
+          html.count("?v=25") >= 6 and "?v=10" not in html and "?v=27" not in html)
     # P11–P13：独立视觉评审三项几何修复的结构回归（浏览器数值见 browser_stub_probe）
     me_branch = ""
     if "async function renderMe()" in app_js:

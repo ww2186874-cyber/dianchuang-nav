@@ -698,7 +698,9 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 .feed-col { margin-top: 24px; padding-bottom: 96px; }
 .feed {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(1200px, calc(100vw - 72px));
+  margin-inline: auto;
   justify-content: center;
   gap: 18px;
   border-top: 0;
@@ -734,7 +736,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   outline-offset: 2px;
 }
 .feed-media {
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 16 / 9;
   overflow: hidden;
   border-bottom: 1px solid var(--rule);
   background:
@@ -1928,7 +1930,7 @@ a.post-title:hover { color: var(--red-deep); }
   .work-summary { font-size: 15px; }
   #view-explore .container { max-width: 1384px; }
   .explore-wrap { max-width: 1320px; }
-  .feed { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .feed { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .explore-sub { font-size: 17px; }
   .search-box { max-width: 760px; }
   .feed-title { font-size: 17px; }
@@ -1971,7 +1973,7 @@ a.post-title:hover { color: var(--red-deep); }
   .app.is-home .footer-inner { padding: 40px 32px 44px; }
   #view-explore .container { max-width: 1700px; }
   .explore-wrap { max-width: 1700px; }
-  .feed { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .feed { grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(1700px, calc(100vw - 120px)); }
   .explore-head h1 { font-size: 52px; }
   .feed-title { font-size: 18px; }
   .feed-summary { font-size: 14px; }
