@@ -42,7 +42,7 @@
   --ease-out: cubic-bezier(.22, 1, .36, 1);
   --topbar-h: 64px;
   --max-w: 1120px;
-  --search-max: 1400px;   /* 搜索框上限：宽屏不再被拉到 2000+，探索/知识库共用 */
+  --search-max: 1400px;   /* 搜索框上限：宽屏不再被拉到 2000+，作品页/资源库共用 */
   --page-pad: 32px;       /* 正文容器的左右内边距；顶栏复用同一值，保证 logo/头像挂内容左右线 */
   --page-max-wide: min(1560px, calc(100vw - 96px));   /* 宽版正文版心（探索页）；顶栏复用同一表达式 */
   /* 旧组件别名：保持真实业务界面的语义色一致 */
@@ -563,7 +563,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 }
 
 /* ════════════════════════════════════════════════════════
-   07 社区探索（最终卡片版）
+   07 成员作品（最终卡片版）
    ════════════════════════════════════════════════════════ */
 #view-explore .container { width: 100%; max-width: 934px; }
 .explore-wrap { width: 100%; max-width: none; margin: 0; }
@@ -585,6 +585,13 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 }
 .explore-head h1:focus { outline: none; }
 .explore-sub { margin-top: 10px; font-size: 16px; color: var(--muted); }
+.explore-sub-link {
+  color: var(--red);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(176, 42, 34, .32);
+  transition: color .18s, border-color .18s;
+}
+.explore-sub-link:hover { color: var(--red-deep); border-bottom-color: var(--red); }
 /* 作品统计：贴内容右线（与搜索行同一行垂直居中；窄屏换行后仍贴右线）；只有这一处总数 */
 .explore-stat {
   flex: none;
@@ -1221,7 +1228,7 @@ mark {
   padding: 2px 10px;
   border-radius: 999px;
 }
-/* 列表评论数（首页作品卡 / 探索卡 / 知识库目录行 / 公开主页作品行共用；
+/* 列表评论数（首页作品卡 / 作品卡 / 资源库目录行 / 公开主页作品行共用；
    复用各卡片既有 meta 行，不新增卡片组件） */
 .comment-count {
   font-size: 12px;
@@ -1270,7 +1277,7 @@ mark {
 .composer-login { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 18px 0 4px; font-size: 14px; color: var(--muted); }
 
 /* ════════════════════════════════════════════════════════
-   08 知识库：左侧目录 + 右侧目录行
+   08 资源库：左侧目录 + 右侧目录行
    ════════════════════════════════════════════════════════ */
 #view-wiki .container { max-width: 1244px; }
 .wiki-wrap { max-width: 1180px; margin: 0 auto; }
@@ -1284,6 +1291,7 @@ mark {
   letter-spacing: .01em;
 }
 .wiki-head h1:focus { outline: none; }
+.wiki-sub { margin-top: 10px; font-size: 16px; color: var(--muted); }
 .wiki-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 36px; align-items: start; margin-top: 24px; }
 .wiki-dir {
   position: sticky; top: calc(var(--topbar-h) + 20px);
@@ -2138,6 +2146,7 @@ a.post-title:hover { color: var(--red-deep); }
   .explore-head { padding-top: 26px; }
   .explore-head h1 { font-size: 34px; }
   .explore-sub { font-size: 14.5px; }
+  .wiki-sub { font-size: 14.5px; }
   .filter-row { align-items: flex-start; }
   .filter-actions { width: 100%; margin-left: 0; justify-content: space-between; }
   .feed { grid-template-columns: minmax(0, 1fr); gap: 18px; }
@@ -2285,7 +2294,7 @@ a.post-title:hover { color: var(--red-deep); }
 .me-section.section-card { padding: 22px 24px; margin-top: 18px; }
 .me-section.section-card .me-toolbar { margin-top: 0; }
 
-/* 知识库：左目录卡 + 右侧内容卡（搜索/列表/空态都在卡内） */
+/* 资源库：左目录卡 + 右侧内容卡（搜索/列表/空态都在卡内） */
 .wiki-dir.page-card { padding: 16px; border-radius: 16px; }
 .wiki-main.page-card { padding: 20px 22px; }
 .wiki-main.page-card .wiki-panel { padding: 12px 0 8px; }

@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=34（根页无 ?v）",
-          html.count("?v=34") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=34")
+    check("B13 community 静态资源 ?v=35（根页无 ?v）",
+          html.count("?v=35") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=35")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=34", idx.count("?v=34") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=35", idx.count("?v=35") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -365,10 +365,10 @@ def main():
           "window.NAV_DATA" in app_js and "function navItemsOf(catId)" in app_js
           and 'wikiOfficialItems("docs")' in app_js and 'wikiOfficialItems("tools")' in app_js
           and 'wikiOfficialItems("heritage")' in app_js)
-    check("N5 顶栏收敛为 首页/社区探索/知识库/发布内容 + 真实头像菜单",
+    check("N5 顶栏收敛为 首页/作品/资源/发布内容 + 真实头像菜单",
           '<a href="#/" data-nav="home">首页</a>' in html
-          and '<a href="#/explore" data-nav="explore">社区探索</a>' in html
-          and '<a href="#/wiki" data-nav="wiki">知识库</a>' in html
+          and '<a href="#/explore" data-nav="explore">作品</a>' in html
+          and '<a href="#/wiki" data-nav="wiki">资源</a>' in html
           and 'class="btn-console" id="publish-top"' in html
           and 'class: "avatar-btn"' in app_js and 'class: "account-menu"' in app_js
           and '"/featured", label' not in app_js and 'label: "浏览"' not in app_js and 'label: "入口"' not in app_js)
@@ -424,8 +424,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=34 且旧版 v=33 不在 community 内出现",
-          html.count("?v=34") >= 6 and "?v=10" not in html and "?v=33" not in html)
+    check("P10 资源版本 ?v=35 且旧版 v=34 不在 community 内出现",
+          html.count("?v=35") >= 6 and "?v=10" not in html and "?v=34" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -525,6 +525,31 @@ def main():
           and "min-height: calc(2 * 1.25em)" in title_css
           and "line-height: 1.25" in title_css
           and "margin-top" not in title_css)
+
+    # R. IA 改名：导航「作品 / 资源」+ 两页定位副标题（2026-11-30）
+    check("R1 导航/页头用新名（作品 / 资源），旧名不再出现在用户可见文本",
+          '<a href="#/explore" data-nav="explore">作品</a>' in html
+          and '<a href="#/wiki" data-nav="wiki">资源</a>' in html
+          and 'heading("h1", "成员作品")' in app_js
+          and 'var h1 = heading("h1", "资源库");' in app_js
+          and 'el("p", { class: "wiki-dir-kicker" }, "资源目录")' in app_js
+          and "社区探索" not in app_js and "知识库" not in app_js
+          and "社区探索" not in html and "知识库" not in html)
+    check("R2 探索副标题带真链接指向资源库、资源库有定位副标题",
+          'el("a", { class: "explore-sub-link", href: "#/wiki" }, "资源库")' in app_js
+          and '"成员作品与开发记录，按时间浏览；手册、工具、课业与路线索引在"' in app_js
+          and 'class: "wiki-sub"' in app_js
+          and "官方资料全文，成员路线与好站按索引呈现；个人内容在成员主页维护。" in app_js)
+    check("R3 文档标题与发布分组用新名",
+          '"/explore": "电创导航 · 成员作品"' in app_js
+          and '"/wiki": "电创导航 · 资源库与成员主页"' in app_js
+          and 'label: "成员作品", hint: "发布后进入作品页"' in app_js
+          and 'label: "资源分享", hint: "发布后进入资源库对应栏目"' in app_js)
+    check("R4 空态与返回链文案跟上新名（无旧名残留）",
+          '"浏览资源库"' in app_js and '"去作品页"' in app_js
+          and '"返回资源库"' in app_js and '"返回作品页"' in app_js
+          and "浏览知识库" not in app_js and "去社区探索" not in app_js
+          and "返回知识库" not in app_js and "返回社区探索" not in app_js)
 
 
     # P11–P13：独立视觉评审三项几何修复的结构回归（浏览器数值见 browser_stub_probe）

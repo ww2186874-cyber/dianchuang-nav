@@ -42,14 +42,14 @@
   var CONTENT_TYPES = ["board", "driver", "route", "site"];
   var TYPE_LABEL = { board: "板卡 / 硬件", driver: "驱动 / 固件", route: "学习路线", site: "好网站" };
 
-  /* 社区探索只覆盖后端真实存在的两类「项目型」内容；学习路线/站点/官方资料归知识库（契约 §2/§3）。
+  /* 作品页只覆盖后端真实存在的两类「项目型」内容；学习路线/站点/官方资料归资源库（契约 §2/§3）。
    * 不设 devlog/discussion 分类：后端枚举里没有这两个类型，前端不造空分类也不混入演示数据。 */
   var EXPLORE_TYPES = ["board", "driver"];
   var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动" };
-  /* 发布类型选择：只按“社区作品 / 知识库分享”分组，保持最小版，不做记忆/预选。 */
+  /* 发布类型选择：只按“成员作品 / 资源分享”分组，保持最小版，不做记忆/预选。 */
   var PUBLISH_GROUPS = [
-    { key: "community", label: "社区作品", hint: "发布后进入社区探索", types: ["board", "driver"] },
-    { key: "wiki", label: "知识库分享", hint: "发布后进入知识库对应栏目", types: ["route", "site"] }
+    { key: "community", label: "成员作品", hint: "发布后进入作品页", types: ["board", "driver"] },
+    { key: "wiki", label: "资源分享", hint: "发布后进入资源库对应栏目", types: ["route", "site"] }
   ];
   var PUBLISH_TYPE_META = {
     board: { label: "板卡 / 硬件", desc: "分享自己设计的板子、模块或硬件项目。" },
@@ -1197,7 +1197,7 @@
   var ROUTE_TITLE = {
     "/": "电创导航 · 大学生电子创新协会", "/login": "电创导航 · 登录", "/register": "电创导航 · 注册并申请",
     "/status": "电创导航 · 账号与权限", "/admin": "电创导航 · 管理",
-    "/explore": "电创导航 · 社区探索", "/wiki": "电创导航 · 知识库与成员主页", "/k": "电创导航 · 资料详情",
+    "/explore": "电创导航 · 成员作品", "/wiki": "电创导航 · 资源库与成员主页", "/k": "电创导航 · 资料详情",
     "/p": "电创导航 · 内容详情", "/u": "电创导航 · 成员主页",
     "/me": "电创导航 · 我的主页", "/me/new": "电创导航 · 新建内容", "/me/edit": "电创导航 · 编辑内容", "/me/profile": "电创导航 · 我的资料"
   };
@@ -1323,7 +1323,7 @@
         svgIcon("inbox", 30),
         el("h2", null, "还没有公开作品"),
         el("p", null, "社区里的板卡与驱动发布后会出现在这里。"),
-        el("a", { class: "btn btn-ghost btn-sm", href: "#/explore" }, "去社区探索")
+        el("a", { class: "btn btn-ghost btn-sm", href: "#/explore" }, "去作品页")
       ]));
       return;
     }
@@ -2084,7 +2084,7 @@
     return el("span", { class: "badge badge-type" }, TYPE_LABEL[type] || type);
   }
   /* 列表评论数：只读 Api 归一后的 comment_count（缺失/异常按 0），零评论也显示，
-   * 四处列表（首页/探索/知识库/公开主页）共用同一口径，不渲染聚合原始对象。 */
+   * 四处列表（首页/作品页/资源库/公开主页）共用同一口径，不渲染聚合原始对象。 */
   function commentCountChip(row) {
     var n = row && row.comment_count;
     var c = (typeof n === "number" && isFinite(n) && n > 0) ? Math.floor(n) : 0;
@@ -2337,7 +2337,7 @@
     openDialog(title, [reason.root, errSlot], [cancel, ok]);
   }
 
-  /* ══════════ 社区探索（07 卡片流，真实数据） ══════════ */
+  /* ══════════ 成员作品（07 卡片流，真实数据） ══════════ */
   function exploreHash(p) {
     var parts = [];
     if (p.cat) parts.push("cat=" + encodeURIComponent(p.cat));
@@ -2606,8 +2606,8 @@
       el("div", { class: "explore-head-top" }, [
         el("div", { class: "explore-head-text" }, [
           el("p", { class: "eyebrow" }, [el("span", { class: "eyebrow-dot", "aria-hidden": "true" }), "大学生电子创新协会 · 社区"]),
-          heading("h1", "社区探索"),
-          el("p", { class: "explore-sub" }, "按时间浏览成员项目与开发记录；器件手册、工具与站点、课业传承与学习路线在知识库。")
+          heading("h1", "成员作品"),
+          el("p", { class: "explore-sub" }, ["成员作品与开发记录，按时间浏览；手册、工具、课业与路线索引在", el("a", { class: "explore-sub-link", href: "#/wiki" }, "资源库"), "。"])
         ])
       ]),
       el("div", { class: "explore-search-row" }, [searchBox, statEl]),
@@ -2687,7 +2687,7 @@
         emptyEl.appendChild(exploreEmptyIcon("inbox"));
         emptyEl.appendChild(el("h2", null, "社区还没有公开的板卡或驱动项目"));
         emptyEl.appendChild(el("p", null, "这里还没有内容。"));
-        emptyEl.appendChild(el("a", { class: "btn btn-ghost btn-sm", href: "#/wiki" }, "浏览知识库"));
+        emptyEl.appendChild(el("a", { class: "btn btn-ghost btn-sm", href: "#/wiki" }, "浏览资源库"));
         return;
       }
       if (!res.list.length) {
@@ -2771,7 +2771,7 @@
     return box;
   }
 
-  /* ══════════ 知识库（08 目录式；官方资料只读 ../data/links.js） ══════════ */
+  /* ══════════ 资源库（08 目录式；官方资料只读 ../data/links.js） ══════════ */
   var WIKI_TABS = [
     { key: "routes", label: "学习路线" },
     { key: "docs", label: "器件与手册" },
@@ -3035,7 +3035,7 @@
   }
   function wikiTabLabel(tab) {
     var t = WIKI_TABS.filter(function (x) { return x.key === tab; })[0];
-    return t ? t.label : "知识库";
+    return t ? t.label : "资源库";
   }
 
   async function renderWiki() {
@@ -3050,7 +3050,7 @@
         kindBox
       ])
     ]);
-    var tabsBox = el("nav", { class: "wiki-dir-nav", role: "tablist", "aria-label": "知识库分类", id: "wiki-tabs" });
+    var tabsBox = el("nav", { class: "wiki-dir-nav", role: "tablist", "aria-label": "资源分类", id: "wiki-tabs" });
     var tabButtons = {};
     WIKI_TABS.forEach(function (t) {
       var b = el("button", {
@@ -3065,8 +3065,8 @@
       tabButtons[t.key] = b;
       tabsBox.appendChild(b);
     });
-    var dir = el("aside", { class: "wiki-dir page-card", id: "wiki-dir", "aria-label": "知识目录" }, [
-      el("p", { class: "wiki-dir-kicker" }, "知识目录"),
+    var dir = el("aside", { class: "wiki-dir page-card", id: "wiki-dir", "aria-label": "资源目录" }, [
+      el("p", { class: "wiki-dir-kicker" }, "资源目录"),
       tabsBox,
       el("div", { class: "wiki-dir-filters" }, siteFilters)
     ]);
@@ -3075,7 +3075,7 @@
     searchBox.appendChild(svgIcon("search", 18));
     var searchInput = el("input", {
       id: "wiki-search", type: "search", placeholder: "搜索路线、手册、工具、课业资料或作者…",
-      "aria-label": "搜索整个知识库", autocomplete: "off", maxlength: "60", value: q
+      "aria-label": "搜索整个资源库", autocomplete: "off", maxlength: "60", value: q
     });
     searchBox.appendChild(searchInput);
     var clearBtn = el("button", { id: "wiki-search-clear", type: "button", "aria-label": "清除搜索", hidden: !q });
@@ -3085,10 +3085,13 @@
     searchBox.appendChild(kbd);
     var main = el("div", { class: "wiki-main page-card" }, [searchBox, panel]);
     var layout = el("div", { class: "wiki-layout" }, [dir, main]);
-    var h1 = heading("h1", "知识库");
+    var h1 = heading("h1", "资源库");
     h1.id = "wiki-title";
     var wrap = el("div", { class: "wiki-wrap" }, [
-      el("header", { class: "wiki-head" }, h1),
+      el("header", { class: "wiki-head" }, [
+        h1,
+        el("p", { class: "wiki-sub" }, "官方资料全文，成员路线与好站按索引呈现；个人内容在成员主页维护。")
+      ]),
       layout
     ]);
     viewEl.appendChild(el("section", { class: "view view-in", id: "view-wiki" }, el("div", { class: "container" }, wrap)));
@@ -3179,8 +3182,8 @@
       if (!rows.length) {
         panel.appendChild(emptyBlock({
           icon: "inbox", title: tab === "routes" ? "还没有成员分享的学习路线" : "这一分类暂时没有资料",
-          text: tab === "routes" ? "成员发布学习路线后会出现在这里。" : "没有可用的条目，不编造资料；可以先去学习路线或社区看看。",
-          actions: [el("a", { class: "btn btn-ghost btn-sm", href: tab === "routes" ? "#/explore" : "#/wiki" }, tab === "routes" ? "去社区探索" : "浏览学习路线")]
+          text: tab === "routes" ? "成员发布学习路线后会出现在这里。" : "没有可用的条目，不编造资料；可以先去学习路线或作品页看看。",
+          actions: [el("a", { class: "btn btn-ghost btn-sm", href: tab === "routes" ? "#/explore" : "#/wiki" }, tab === "routes" ? "去作品页" : "浏览学习路线")]
         }));
         return;
       }
@@ -3219,7 +3222,7 @@
     searchInput.addEventListener("input", function () { wikiGo(tab, searchInput.value); });
     clearBtn.addEventListener("click", function () { wikiGo(tab, ""); try { searchInput.focus(); } catch (_) {} });
 
-    panel.appendChild(el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在加载知识库…"]));
+    panel.appendChild(el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在加载资源库…"]));
     await loadWikiMembers();
     if (state.route !== "/wiki") return;
     paint();
@@ -3238,7 +3241,7 @@
     var backHref = "#/wiki" + (tabKey !== "routes" ? "?tab=" + tabKey : "");
     var top = el("div", { class: "detail-top" }, [
       (function () {
-        var a = el("a", { class: "back-link", id: "resource-back-link", href: backHref }, "返回知识库");
+        var a = el("a", { class: "back-link", id: "resource-back-link", href: backHref }, "返回资源库");
         a.insertBefore(svgIcon("arrow-left", 15), a.firstChild);
         return a;
       })()
@@ -3249,7 +3252,7 @@
       container.appendChild(emptyBlock({
         icon: "inbox", title: "没有找到这份资料",
         text: "链接可能已失效，或该条目不在根站 data/links.js 中。",
-        actions: [el("a", { class: "btn btn-ghost btn-sm", href: "#/wiki" }, "返回知识库")]
+        actions: [el("a", { class: "btn btn-ghost btn-sm", href: "#/wiki" }, "返回资源库")]
       }));
       viewEl.appendChild(container);
       focusHeading();
@@ -3356,7 +3359,7 @@
     var cols = el("div", { class: "detail-cols is-08" }, [article, rail]);
     container.appendChild(cols);
     var bottom = el("div", { class: "detail-bottom" });
-    var back2 = el("a", { class: "back-link", href: backHref }, "返回知识库");
+    var back2 = el("a", { class: "back-link", href: backHref }, "返回资源库");
     back2.insertBefore(svgIcon("arrow-left", 15), back2.firstChild);
     bottom.appendChild(back2);
     container.appendChild(bottom);
@@ -3369,7 +3372,7 @@
     return (type === "route" || type === "site") ? "#/wiki" : "#/explore";
   }
   function detailBackLabel(type) {
-    return (type === "route" || type === "site") ? "返回知识库" : "返回社区探索";
+    return (type === "route" || type === "site") ? "返回资源库" : "返回作品页";
   }
   function metaRowNode(label, value) {
     var row = el("div");
@@ -3496,7 +3499,7 @@
       var nfContainer = el("section", { class: "view view-in", id: "view-detail" }, el("div", { class: "container" }));
       nfContainer.appendChild(el("div", { class: "detail-top" }, [
         (function () {
-          var a = el("a", { class: "back-link", href: "#/explore" }, "返回社区探索");
+          var a = el("a", { class: "back-link", href: "#/explore" }, "返回作品页");
           a.insertBefore(svgIcon("arrow-left", 15), a.firstChild);
           return a;
         })()
@@ -3504,7 +3507,7 @@
       nfContainer.appendChild(emptyBlock({
         icon: "inbox", title: "没有找到这条内容",
         text: "内容不存在或不可见（可能为草稿/被隐藏，或作者未获批）。",
-        actions: [el("a", { class: "btn btn-ghost btn-sm", href: "#/explore" }, "返回社区探索")]
+        actions: [el("a", { class: "btn btn-ghost btn-sm", href: "#/explore" }, "返回作品页")]
       }));
       viewEl.appendChild(nfContainer);
       focusHeading();
@@ -3528,7 +3531,7 @@
     var back = el("a", { class: "back-link", id: "back-link", href: backHref }, backLabel);
     back.insertBefore(svgIcon("arrow-left", 15), back.firstChild);
     top.appendChild(back);
-    top.appendChild(el("span", { class: "detail-crumb" }, (post.type === "route" || post.type === "site" ? "知识库 / " : "社区探索 / ") + typeLabel));
+    top.appendChild(el("span", { class: "detail-crumb" }, (post.type === "route" || post.type === "site" ? "资源库 / " : "作品 / ") + typeLabel));
     container.appendChild(top);
 
     var cols = el("div", { class: "detail-cols" + ((post.type === "route" || post.type === "site") ? " is-08" : "") });
@@ -3805,7 +3808,7 @@
       var nfCard = el("div", { class: "page-card profile-header-card" });
       nfCard.appendChild(el("div", { class: "profile-top" }, [
         (function () {
-          var a = el("a", { class: "back-link", href: ownAccount ? "#/me" : "#/wiki" }, ownAccount ? "返回我的主页" : "返回知识库");
+          var a = el("a", { class: "back-link", href: ownAccount ? "#/me" : "#/wiki" }, ownAccount ? "返回我的主页" : "返回资源库");
           a.insertBefore(svgIcon("arrow-left", 15), a.firstChild);
           return a;
         })(),
@@ -3835,7 +3838,7 @@
     var container = el("div", { class: "container" });
     var wrap = el("div", { class: "profile-wrap" });
     var top = el("div", { class: "profile-top" });
-    var back = el("a", { class: "back-link", id: "profile-back", href: ownAccount ? "#/me" : "#/wiki" }, ownAccount ? "返回我的主页" : "返回知识库");
+    var back = el("a", { class: "back-link", id: "profile-back", href: ownAccount ? "#/me" : "#/wiki" }, ownAccount ? "返回我的主页" : "返回资源库");
     back.insertBefore(svgIcon("arrow-left", 15), back.firstChild);
     top.appendChild(back);
     top.appendChild(el("span", { class: "profile-crumb" }, "成员主页 / " + nick));
@@ -3941,7 +3944,7 @@
       panel.appendChild(el("div", { class: "profile-toolbar" }, [
         el("h2", null, ["板子与驱动", el("span", { class: "sec-n" }, works.length + " 条")])
       ]));
-      panel.appendChild(el("p", { class: "about-note" }, "板子与驱动的完整详情在社区探索查看；这里只做主页入口。"));
+      panel.appendChild(el("p", { class: "about-note" }, "板子与驱动的完整详情在作品页查看；这里只做主页入口。"));
       if (!works.length) { emptyP("还没有板子或驱动分享。"); return; }
       var list = el("div", { class: "p-work-list" });
       works.forEach(function (w) {
@@ -3966,7 +3969,7 @@
       panel.appendChild(el("div", { class: "profile-toolbar" }, [
         el("h2", null, ["网站推荐", el("span", { class: "sec-n" }, sites.length + " 条")])
       ]));
-      if (!sites.length) { emptyP("还没有分享网站。作者分享的站点会进入知识库「工具与站点」。"); return; }
+      if (!sites.length) { emptyP("还没有分享网站。作者分享的站点会进入资源库「工具与站点」。"); return; }
       var list = el("div", { class: "p-work-list" });
       sites.forEach(function (s) {
         var d = s.details || {};

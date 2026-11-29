@@ -1,7 +1,7 @@
 // 电创导航 · 成员社区 浏览器 STUB 探针（CDP，无 npm，不连接真实云）
 // 通过 Page.addScriptToEvaluateOnNewDocument 注入 fetch stub 与假会话，
 // 让真实 api.js/app.js 逻辑在 canned 数据上运行；所有 supabase.co 请求被拦截。
-// 覆盖：06 首页/07 探索/08 知识库/详情/公开主页/成员中心/发布/编辑/评论/管理，
+// 覆盖：06 首页/07 探索/08 资源库/详情/公开主页/成员中心/发布/编辑/评论/管理，
 // 以及「与原型一致」的 DOM 与 computed style 断言（1440 / 2550 / 360）。
 // 用法： node community/tests/browser_stub_probe.mjs
 import { writeFileSync, mkdirSync } from "node:fs";
@@ -336,6 +336,15 @@ async function main() {
   // ── 07 探索：最终卡片版 ──
   await nav("#/explore");
   rec("explore_feed_three", await waitFor(`document.querySelectorAll('.feed-item').length === 3`));
+  rec("explore_page_heading", await ev(ws, `(() => {
+    const h1 = document.querySelector('#explore-title');
+    const sub = document.querySelector('.explore-sub');
+    const link = sub && sub.querySelector('a.explore-sub-link');
+    return !!h1 && h1.textContent.trim() === '成员作品'
+      && sub.textContent.indexOf('成员作品与开发记录') >= 0
+      && !!link && link.getAttribute('href') === '#/wiki' && link.textContent.trim() === '资源库'
+      && document.title === '电创导航 · 成员作品';
+  })()`));
   rec("explore_cards_real_types", (await count(".feed-item .type-chip")) === 3);
   const exTxt = (await txt("#view")) || "";
   rec("explore_excludes_route_site", exTxt.indexOf("入门路线") < 0 && exTxt.indexOf("示例好站") < 0);
@@ -780,7 +789,7 @@ async function main() {
 
   // 顶栏与账号菜单
   const navTop = JSON.parse(await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('#nav > a')).map(a => a.textContent.trim()))`));
-  rec("nav_three_sections", navTop.length === 3 && navTop[0] === "首页" && navTop[1] === "社区探索" && navTop[2] === "知识库", navTop.join("/"));
+  rec("nav_three_sections", navTop.length === 3 && navTop[0] === "首页" && navTop[1] === "作品" && navTop[2] === "资源", navTop.join("/"));
   rec("nav_publish_present", (await txt("#publish-top")) === "发布内容");
   rec("nav_no_legacy_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav > a')).map(a => a.textContent.trim()); return ['入口','社区精选','浏览','我的内容','我的状态','退出'].every(x => t.indexOf(x) < 0); })()`));
   await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
@@ -811,7 +820,7 @@ async function main() {
   rec("publish_dialog_four_types", publishTypes.length === 4
       && publishTypes.join("|").indexOf("板卡 / 硬件") >= 0 && publishTypes.join("|").indexOf("驱动 / 固件") >= 0
       && publishTypes.join("|").indexOf("学习路线") >= 0 && publishTypes.join("|").indexOf("好网站") >= 0, publishTypes.join(" / "));
-  rec("publish_dialog_two_groups", (await count("#dlg .publish-group")) === 2 && ((await txt("#dlg .dlg-body")) || "").indexOf("社区作品") >= 0 && ((await txt("#dlg .dlg-body")) || "").indexOf("知识库分享") >= 0);
+  rec("publish_dialog_two_groups", (await count("#dlg .publish-group")) === 2 && ((await txt("#dlg .dlg-body")) || "").indexOf("成员作品") >= 0 && ((await txt("#dlg .dlg-body")) || "").indexOf("资源分享") >= 0);
   const hashBeforePublish = await ev(ws, `location.hash`);
   await clickText("#dlg .dlg-foot", "取消"); await sleep(300);
   rec("publish_dialog_cancel", (await ev(ws, `document.getElementById('dlg').open`)) === false && (await ev(ws, `location.hash`)) === hashBeforePublish && (await count(".attach-block")) === 0);
@@ -820,8 +829,17 @@ async function main() {
   rec("publish_pick_type_navigates", ((await ev(ws, `location.hash`)) || "").indexOf("#/me/new/driver") === 0 && ((await txt("#view h1")) || "").indexOf("新建") >= 0);
   await nav("#/explore");
 
-  // ── 08 知识库：左目录 + 右目录行 ──
+  // ── 08 资源库：左目录 + 右目录行 ──
   await nav("#/wiki");
+  rec("wiki_page_heading", await ev(ws, `(() => {
+    const h1 = document.querySelector('#wiki-title');
+    const sub = document.querySelector('.wiki-sub');
+    const kicker = document.querySelector('.wiki-dir-kicker');
+    return !!h1 && h1.textContent.trim() === '资源库'
+      && !!kicker && kicker.textContent.trim() === '资源目录'
+      && !!sub && sub.textContent.indexOf('官方资料全文') >= 0 && sub.textContent.indexOf('成员主页维护') >= 0
+      && document.title === '电创导航 · 资源库与成员主页';
+  })()`));
   rec("wiki_four_dir_items", (await count(".wiki-dir-item")) === 4);
   rec("wiki_page_cards", (await count(".wiki-dir.page-card")) === 1 && (await count(".wiki-main.page-card")) === 1
       && (await ev(ws, `!!document.querySelector('.wiki-main.page-card .wiki-panel')`)));
