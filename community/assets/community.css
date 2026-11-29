@@ -15,8 +15,8 @@
 }
 
 :root {
-  --bg: #faf7f1;
-  --bg-2: #fffdf9;
+  --bg: #f2ebdf;
+  --bg-2: #fbf6ec;
   --card: #ffffff;
   --ink: #1b1813;
   --ink-2: #37312a;
@@ -24,6 +24,9 @@
   --faint: #9a8f7f;
   --rule: rgba(27, 24, 19, .08);
   --rule-2: rgba(27, 24, 19, .16);
+  --card-edge: rgba(27, 24, 19, .10);
+  --card-shadow: 0 1px 2px rgba(27, 24, 19, .05), 0 8px 20px -16px rgba(27, 24, 19, .25);
+  --card-shadow-hover: 0 2px 4px rgba(27, 24, 19, .07), 0 12px 26px -16px rgba(27, 24, 19, .30);
   --red: #b02a22;
   --red-deep: #8c1f19;
   --red-wash: #f6e7e2;
@@ -116,7 +119,7 @@ h1:focus, h2:focus, h3:focus, main:focus { outline: none; }
   top: 0; left: 0; right: 0;
   height: var(--topbar-h);
   z-index: 50;
-  background: rgba(250, 247, 241, .82);
+  background: rgba(242, 235, 223, .82);
   -webkit-backdrop-filter: blur(12px) saturate(1.15);
   backdrop-filter: blur(12px) saturate(1.15);
   border-bottom: 1px solid transparent;
@@ -124,7 +127,7 @@ h1:focus, h2:focus, h3:focus, main:focus { outline: none; }
 }
 .topbar.is-scrolled {
   border-bottom-color: var(--rule);
-  background: rgba(250, 247, 241, .92);
+  background: rgba(242, 235, 223, .92);
 }
 .topbar-inner {
   max-width: min(calc(var(--max-w) + 120px), 1560px);
@@ -727,7 +730,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   outline: 1px solid var(--red);
   outline-offset: 0;
   transform: translateY(-3px);
-  box-shadow: 0 10px 24px -20px rgba(27, 24, 19, .28);
+  box-shadow: var(--card-shadow-hover);
 }
 .feed-item:focus-within {
   border-color: var(--red);
@@ -884,7 +887,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   padding: 3px 10px 5px;
   margin: auto 0 0;
   border-top: 1px solid var(--rule);
-  background: rgba(250, 247, 241, .5);
+  background: rgba(242, 235, 223, .5);
   font-size: 10.5px;
   color: var(--faint);
 }
@@ -2255,4 +2258,29 @@ a.post-title:hover { color: var(--red-deep); }
 @media (min-width: 600px) {
   #view-explore .container,
   #view-explore .explore-wrap { max-width: min(1560px, calc(100vw - 96px)); }
+}
+
+
+/* 提高背景/卡片对比：统一极细描边与极浅投影；hover 略增强 */
+.card,
+.page-card,
+.section-card,
+.profile-card,
+.feed-item,
+.rail-card,
+.status-card,
+.work-card,
+.gate-card {
+  border-color: var(--card-edge);
+  box-shadow: var(--card-shadow);
+}
+.card:hover,
+.page-card:hover,
+.section-card:hover,
+.profile-card:hover,
+.rail-card:hover,
+.status-card:hover,
+.gate-card:hover {
+  border-color: rgba(27, 24, 19, .16);
+  box-shadow: var(--card-shadow-hover);
 }

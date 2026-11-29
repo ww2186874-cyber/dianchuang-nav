@@ -353,7 +353,8 @@ async function main() {
   })()`));
   rec("explore_no_static_red", await ev(ws, `(() => {
     const it = document.querySelector('.feed-item');
-    return it && !it.classList.contains('is-viewed') && getComputedStyle(it).boxShadow === 'none';
+    const s = it ? getComputedStyle(it) : null;
+    return !!s && !it.classList.contains('is-viewed') && s.outlineStyle === 'none' && s.boxShadow.indexOf('inset') < 0;
   })()`));
 
   await shot(ws, "stub-explore-1440.png");
