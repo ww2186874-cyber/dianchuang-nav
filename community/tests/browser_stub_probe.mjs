@@ -976,7 +976,7 @@ async function main() {
       && (await ev(ws, `!!document.querySelector('.wiki-main.page-card .wiki-panel')`)));
   rec("wiki_short_page_footer_760", await ev(ws, `(() => { const f = document.querySelector('footer'); return !!f && Math.abs(f.getBoundingClientRect().top + scrollY - 760) <= 2; })()`), await ev(ws, `(() => { const f = document.querySelector('footer'); return f ? +(f.getBoundingClientRect().top + scrollY).toFixed(2) : null; })()`));
   rec("wiki_route_member_row", await waitFor(`document.querySelectorAll('.route-card.directory-row').length === 1`));
-  rec("wiki_route_comment_count", ((await txt(".rc-meta .comment-count")) || "") === "0 条评论");
+  rec("wiki_route_comment_count", (await txt(".rc-meta .comment-count")) === null);
   rec("wiki_search_cap", await ev(ws, `(() => {
     const b = document.querySelector('.wiki-main .search-box').getBoundingClientRect();
     const m = document.querySelector('.wiki-main').getBoundingClientRect();
@@ -1019,8 +1019,8 @@ async function main() {
   })()`));
   await nav("#/wiki?tab=docs");
   rec("wiki_docs_official_rows", await waitFor(`document.querySelectorAll('.site-row.directory-row.resource-row').length >= 1`));
-  rec("wiki_docs_links_k", ((await ev(ws, `document.querySelector('.site-name').getAttribute('href')`)) || "").indexOf("#/k/") === 0);
-  const docHref = await ev(ws, `document.querySelector('.site-name').getAttribute('href')`);
+  rec("wiki_docs_links_k", ((await ev(ws, `document.querySelector('#wiki-panel .directory-row').getAttribute('href')`)) || "").indexOf("#/k/") === 0);
+  const docHref = await ev(ws, `document.querySelector('#wiki-panel .directory-row').getAttribute('href')`);
   await nav("#/wiki?tab=sites");
   rec("wiki_sites_official_plus_member", (await count(".tool-card.directory-row")) >= 3 && (await count(".tool-card.is-member")) === 1);
   /* 工具与站点来源标：官方 2 / 成员 1；成员好站带更新时间 */
@@ -1036,7 +1036,7 @@ async function main() {
     const u = row && row.querySelector('.tool-updated');
     return !!u && /^更新 · /.test(u.textContent.trim());
   })()`));
-  rec("wiki_site_comment_count", ((await txt(".tool-card.is-member .comment-count")) || "") === "0 条评论");
+  rec("wiki_site_comment_count", (await txt(".tool-card.is-member .comment-count")) === null);
   rec("wiki_sites_kind_filters", (await count("#site-filters .chip")) === 3);
   await clickText("#site-filters", "在线工具"); await sleep(500);
   rec("wiki_kind_tool_only", (await count(".tool-card.directory-row")) >= 2 && (await count(".tool-card.is-member")) === 0);
@@ -1045,6 +1045,87 @@ async function main() {
   rec("wiki_doc_page_renders", ((await txt("#view h1")) || "").length > 0 && ((await txt("#view")) || "").indexOf("data/links.js") >= 0);
   rec("wiki_doc_real_links", (await count("#view a[target=_blank]")) >= 1);
   rec("wiki_doc_08_layout", await ev(ws, `(() => { const c = document.querySelector('.detail-cols'); if (!c) return false; const cols = getComputedStyle(c).gridTemplateColumns.split(' '); return c.classList.contains('is-08') && cols[cols.length - 1] === '292px'; })()`));
+  /* 步骤 1：tablist 键盘 / 「/」快捷键 / 计数读屏 / 搜索与 tab 互不灭活 / 非法 tab 纠正 / 返回链带 tab */
+  await nav("#/wiki");
+  await sleep(400);
+  rec("wiki_tab_roving", await ev(ws, `(() => {
+    const tabs = Array.from(document.querySelectorAll('#wiki-tabs .wiki-tab'));
+    const zero = tabs.filter(t => t.tabIndex === 0);
+    return tabs.length === 4 && zero.length === 1 && zero[0].getAttribute('aria-selected') === 'true';
+  })()`));
+  rec("wiki_tab_counts_aria", await ev(ws, `(() => {
+    const tabs = Array.from(document.querySelectorAll('#wiki-tabs .wiki-tab'));
+    return tabs.every(t => /，\\d+ 条$/.test(t.getAttribute('aria-label') || '') && t.querySelector('.tab-n').getAttribute('aria-hidden') === 'true');
+  })()`));
+  await ev(ws, `document.querySelector('#wiki-tabs .wiki-tab').focus()`);
+  const tabFocus = [];
+  for (const [key, code] of [["ArrowRight", "ArrowRight"], ["End", "End"], ["Home", "Home"]]) {
+    await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: key === "ArrowRight" ? 39 : (key === "End" ? 35 : 36) });
+    await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: key === "ArrowRight" ? 39 : (key === "End" ? 35 : 36) });
+    await sleep(150);
+    tabFocus.push(await ev(ws, `document.activeElement.id || document.activeElement.tagName`));
+  }
+  rec("wiki_tab_keyboard", tabFocus[0] === "wiki-tab-docs" && tabFocus[1] === "wiki-tab-heritage" && tabFocus[2] === "wiki-tab-routes", tabFocus.join(">"));
+  rec("wiki_search_keeps_tab_reachable", await ev(ws, `(async () => {
+    const input = document.getElementById('wiki-search');
+    input.value = 'x'; input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 700));
+    const tabs = Array.from(document.querySelectorAll('#wiki-tabs .wiki-tab'));
+    const reachable = tabs.filter(t => t.tabIndex === 0).length === 1;
+    tabs[1].click();
+    await new Promise(r => setTimeout(r, 700));
+    return reachable && document.getElementById('wiki-search').value === '' && location.hash.indexOf('tab=docs') >= 0;
+  })()`));
+  await nav("#/wiki?tab=bogus");
+  await sleep(700);
+  rec("wiki_bad_tab_corrected", await ev(ws, `(() => {
+    const tabs = Array.from(document.querySelectorAll('#wiki-tabs .wiki-tab'));
+    return location.hash === '#/wiki' && tabs.some(t => t.getAttribute('aria-selected') === 'true');
+  })()`), await ev(ws, "location.hash"));
+  /* 返回链带来源 tab */
+  await nav("#/wiki");
+  const routeHref = await ev(ws, `document.querySelector('#wiki-panel .route-card .rc-title').getAttribute('href')`);
+  await nav(routeHref);
+  await sleep(600);
+  rec("wiki_route_back_tab", ((await ev(ws, `document.querySelector('.back-link').getAttribute('href')`)) || "") === "#/wiki?tab=routes");
+  await nav("#/wiki?tab=sites");
+  const siteHref = await ev(ws, `document.querySelector('#wiki-panel .tool-card.is-member').getAttribute('href')`);
+  await nav(siteHref);
+  await sleep(600);
+  rec("wiki_site_back_tab", ((await ev(ws, `document.querySelector('.back-link').getAttribute('href')`)) || "") === "#/wiki?tab=sites");
+  /* docs 行整行可点且无嵌套锚点 */
+  await nav("#/wiki?tab=docs");
+  await sleep(600);
+  rec("wiki_docs_whole_row", await ev(ws, `(() => {
+    const row = document.querySelector('#wiki-panel .directory-row');
+    return !!row && row.tagName === 'A' && (row.getAttribute('href') || '').indexOf('#/k/') === 0 && row.querySelectorAll('a').length === 0;
+  })()`));
+  /* 资料包深链定位 */
+  await nav("#/k/jiben-gaoshu-d1-shang-qizhong");
+  await sleep(1200);
+  rec("wiki_pack_deeplink", await ev(ws, `(() => {
+    const t = document.querySelector('.pack-row.is-target');
+    if (!t) return false;
+    const r = t.getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= innerHeight + 1;
+  })()`));
+  /* 「/」快捷键：资源库与作品页 */
+  await nav("#/wiki");
+  await sleep(500);
+  await ev(ws, `document.activeElement && document.activeElement.blur()`);
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "/", code: "Slash", text: "/", windowsVirtualKeyCode: 191 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "/", code: "Slash", windowsVirtualKeyCode: 191 });
+  await sleep(200);
+  rec("slash_focus_wiki", await ev(ws, `document.activeElement && document.activeElement.id === 'wiki-search'`));
+  await nav("#/explore");
+  await sleep(500);
+  await ev(ws, `document.activeElement && document.activeElement.blur()`);
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "/", code: "Slash", text: "/", windowsVirtualKeyCode: 191 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "/", code: "Slash", windowsVirtualKeyCode: 191 });
+  await sleep(200);
+  rec("slash_focus_explore", await ev(ws, `document.activeElement && document.activeElement.id === 'search-input'`));
+  await nav("#/wiki");
+  await sleep(500);
   rec("wiki_2550_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
 
   // ── 详情 + 评论 ──

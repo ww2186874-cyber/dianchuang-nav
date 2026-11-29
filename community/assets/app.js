@@ -1160,8 +1160,14 @@
     }
     if (seg[0] === "wiki") {
       var wsp = new URLSearchParams(qs);
-      var wtab = wsp.get("tab") || "routes";
-      if (WIKI_TABS.map(function (t) { return t.key; }).indexOf(wtab) < 0) wtab = "routes";
+      var wtabRaw = wsp.get("tab") || "routes";
+      var wtab = WIKI_TABS.map(function (t) { return t.key; }).indexOf(wtabRaw) < 0 ? "routes" : wtabRaw;
+      if (wsp.has("tab") && wtabRaw !== wtab) {
+        /* 非法 ?tab= 值：纠正为规范深链（保留 q），不留下坏地址 */
+        var wq = wsp.get("q") || "";
+        var canon = "#/wiki" + (wtab !== "routes" ? "?tab=" + wtab : "") + (wq ? (wtab !== "routes" ? "&" : "?") + "q=" + encodeURIComponent(wq) : "");
+        try { history.replaceState(null, "", canon); } catch (_) {}
+      }
       state.routeParams.tab = wtab;
       state.routeParams.q = wsp.get("q") || "";
       return "/wiki";
@@ -3007,7 +3013,8 @@
 
     var side = el("div", { class: "directory-side rc-side" });
     var sideMeta = el("div", { class: "rc-meta" });
-    sideMeta.appendChild(commentCountChip(r));
+    var cc = wikiCommentChip(r);
+    if (cc) sideMeta.appendChild(cc);
     side.appendChild(sideMeta);
     var go = el("a", { class: "rc-go", href: "#/p/" + encodeURIComponent(r.id) }, "查看路线");
     go.appendChild(svgIcon("arrow-right", 13));
@@ -3016,15 +3023,18 @@
     return row;
   }
 
-  function wikiOfficialResourceRow(r) {
+  function wikiOfficialResourceRow(r, i, tokens) {
     var it = r.item;
-    var row = el("div", { class: "site-row directory-row resource-row", "data-resource": it.id });
+    /* 整行可点：行级 a[href="#/k/<id>"]，内部不再放锚点（避免嵌套） */
+    var row = el("a", { class: "site-row directory-row resource-row", href: "#/k/" + encodeURIComponent(it.id), "data-resource": it.id });
     row.appendChild(el("span", { class: "directory-index" }, (it.pack && it.pack.length) ? (it.pack.length + " 包") : (it.format || "资料")));
     var main = el("div", { class: "site-main directory-main" });
     var line = el("div");
-    var a = el("a", { class: "site-name", href: "#/k/" + encodeURIComponent(it.id) }, it.title);
-    a.appendChild(svgIcon("arrow-right", 13));
-    line.appendChild(a);
+    var name = el("span", { class: "site-name" });
+    if (tokens && tokens.length) highlightInto(name, it.title, tokens);
+    else name.textContent = it.title;
+    name.appendChild(svgIcon("arrow-right", 13));
+    line.appendChild(name);
     var note = [hostNote(it.url || it.allUrl), resourceNote(it)].filter(Boolean).join(" · ");
     if (note) line.appendChild(el("span", { class: "site-host" }, note));
     main.appendChild(line);
@@ -3077,7 +3087,7 @@
       el("span", { class: "src-badge is-member" }, "成员"),
       el("span", { class: "tool-type" }, host ? "外部站点 · " + host : "外部站点 · 成员分享"),
       updated ? el("span", { class: "tool-updated" }, "更新 · " + fmtRelativeDate(updated)) : null,
-      commentCountChip(r),
+      wikiCommentChip(r),
       el("span", { class: "tool-open" }, "查看详情")
     ]);
     row.appendChild(side);
@@ -3093,8 +3103,15 @@
   function wikiRenderRow(r, i, tokens) {
     if (r.kind === "route") return wikiRouteRow(r, i, tokens);
     if (r.kind === "member-site") return wikiMemberSiteToolRow(r);
-    if (r.kind === "official") return siteKindOf(r.item) === "tool" ? wikiOfficialToolRow(r) : wikiOfficialResourceRow(r);
+    if (r.kind === "official") return siteKindOf(r.item) === "tool" ? wikiOfficialToolRow(r) : wikiOfficialResourceRow(r, i, tokens);
     return null;
+  }
+  /* 资源库行评论数：0 条不渲染（避免「0 条评论」占位） */
+  function wikiCommentChip(r) {
+    var n = r && r.comment_count;
+    var c = (typeof n === "number" && isFinite(n) && n > 0) ? Math.floor(n) : 0;
+    if (!c) return null;
+    return el("span", { class: "comment-count" }, c + " 条评论");
   }
   function wikiTabLabel(tab) {
     var t = WIKI_TABS.filter(function (x) { return x.key === tab; })[0];
@@ -3103,7 +3120,8 @@
 
   async function renderWiki() {
     var q = state.routeParams.q || "";
-    var tab = state.routeParams.tab || "routes";
+    var TAB_KEYS = WIKI_TABS.map(function (t) { return t.key; });
+    var tab = TAB_KEYS.indexOf(state.routeParams.tab || "") >= 0 ? state.routeParams.tab : "routes";
     var tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
     var panel = el("div", { class: "wiki-panel", id: "wiki-panel", role: "tabpanel" });
     var kindBox = el("div", { class: "filter-group", role: "group", "aria-labelledby": "kind-label", id: "kind-filters" });
@@ -3118,13 +3136,14 @@
     WIKI_TABS.forEach(function (t) {
       var b = el("button", {
         class: "wiki-tab wiki-dir-item", role: "tab", id: "wiki-tab-" + t.key,
-        "data-tab": t.key, type: "button", "aria-controls": "wiki-panel"
+        "data-tab": t.key, type: "button", "aria-controls": "wiki-panel",
+        "aria-label": t.label + "，0 条"
       }, [
         wikiTabIcon(t.key),
         el("span", null, t.label),
-        el("span", { class: "tab-n", id: "wiki-count-" + t.key }, "0")
+        el("span", { class: "tab-n", id: "wiki-count-" + t.key, "aria-hidden": "true" }, "0")
       ]);
-      b.addEventListener("click", function () { wikiGo(t.key); });
+      b.addEventListener("click", function () { wikiGo(t.key, ""); });
       tabButtons[t.key] = b;
       tabsBox.appendChild(b);
     });
@@ -3171,18 +3190,40 @@
       WIKI_TABS.forEach(function (t) {
         var n = document.getElementById("wiki-count-" + t.key);
         if (n) n.textContent = String(counts[t.key] || 0);
+        var b = tabButtons[t.key];
+        if (b) b.setAttribute("aria-label", t.label + "，" + (counts[t.key] || 0) + " 条");
       });
     }
 
     function setTabState(cur) {
       WIKI_TABS.forEach(function (t) {
         var b = tabButtons[t.key];
-        var on = !q && cur === t.key;
-        b.setAttribute("aria-selected", on ? "true" : "false");
-        b.tabIndex = on ? 0 : -1;
+        b.setAttribute("aria-selected", cur === t.key ? "true" : "false");
+        b.tabIndex = cur === t.key ? 0 : -1;
       });
       panel.setAttribute("aria-labelledby", "wiki-tab-" + cur);
     }
+
+    /* tablist 键盘：Arrow/Home/End 移动焦点（roving tabindex），Enter/Space 激活并清除搜索 */
+    tabsBox.addEventListener("keydown", function (ev) {
+      var keys = WIKI_TABS.map(function (t) { return t.key; });
+      /* 以「当前焦点所在 tab」为基准移动（手动激活模式下焦点可能已离开选中 tab） */
+      var focused = document.activeElement && document.activeElement.getAttribute ? document.activeElement : null;
+      var focusKey = focused && focused.classList && focused.classList.contains("wiki-tab") ? focused.getAttribute("data-tab") : "";
+      var idx = keys.indexOf(focusKey);
+      if (idx < 0) idx = keys.indexOf(tab);
+      if (idx < 0) idx = 0;
+      var next = -1;
+      if (ev.key === "ArrowRight" || ev.key === "ArrowDown") next = (idx + 1) % keys.length;
+      else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") next = (idx - 1 + keys.length) % keys.length;
+      else if (ev.key === "Home") next = 0;
+      else if (ev.key === "End") next = keys.length - 1;
+      else return;
+      ev.preventDefault();
+      var nextKey = keys[next];
+      WIKI_TABS.forEach(function (t) { tabButtons[t.key].tabIndex = t.key === nextKey ? 0 : -1; });
+      try { tabButtons[nextKey].focus(); } catch (_) { tabButtons[nextKey].focus(); }
+    });
 
     function renderKindChips() {
       clear(kindBox);
@@ -3427,12 +3468,26 @@
     bottom.appendChild(back2);
     container.appendChild(bottom);
     viewEl.appendChild(container);
+    if (found.packId) {
+      /* 资料包深链：#/k/<item>#<pack> 渲染后定位到 .is-target（reduced-motion 直接跳） */
+      var target = container.querySelector(".pack-row.is-target");
+      if (target) {
+        var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        setTimeout(function () {
+          try { target.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" }); }
+          catch (_) { try { target.scrollIntoView(); } catch (__) {} }
+        }, 0);
+      }
+    }
     focusHeading();
   }
 
   /* ══════════ 视图：内容详情 + 评论（07 详情 / 08 路线详情） ══════════ */
   function detailBackHref(type) {
-    return (type === "route" || type === "site") ? "#/wiki" : "#/explore";
+    /* 成员详情返回资源库时带来源 tab，回去仍停在原板块 */
+    if (type === "route") return "#/wiki?tab=routes";
+    if (type === "site") return "#/wiki?tab=sites";
+    return "#/explore";
   }
   function detailBackLabel(type) {
     return (type === "route" || type === "site") ? "返回资源库" : "返回作品页";
@@ -4905,6 +4960,18 @@
     appEl.hidden = false;
     renderConfigBanner();
     window.addEventListener("hashchange", onRoute);
+    /* 「/」快捷键：聚焦当前页搜索（资源库优先，其次作品页），输入框内/对话框打开时不拦截 */
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key !== "/" || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      var t = ev.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      var dlg = document.getElementById("dlg");
+      if (dlg && dlg.open) return;
+      var input = document.getElementById("wiki-search") || document.getElementById("search-input");
+      if (!input) return;
+      ev.preventDefault();
+      try { input.focus(); input.select(); } catch (_) { input.focus(); }
+    });
     if (publishTopEl) {
       publishTopEl.addEventListener("click", function (ev) {
         ev.preventDefault();

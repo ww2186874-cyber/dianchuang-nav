@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=39（根页无 ?v）",
-          html.count("?v=39") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=39")
+    check("B13 community 静态资源 ?v=40（根页无 ?v）",
+          html.count("?v=40") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=40")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -174,7 +174,7 @@ def main():
     check("C14 api.js 嵌入行归一为 comment_count（不泄露原始嵌入对象）",
           "function commentCountOf" in api and "comment_count" in api and "delete row.comments" in api)
     app_js_c = read("assets/app.js") if exists("assets/app.js") else ""
-    chip_sites = app_js_c.count("commentCountChip(")
+    chip_sites = app_js_c.count("commentCountChip(") + app_js_c.count("wikiCommentChip(")
     check("C15 app.js 四处列表渲染评论数（首页/探索/知识库/公开主页）",
           chip_sites >= 6 and '" 条评论"' in app_js_c, f"commentCountChip 调用 {chip_sites} 处")
 
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=39", idx.count("?v=39") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=40", idx.count("?v=40") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -424,8 +424,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=39 且旧版 v=38 不在 community 内出现",
-          html.count("?v=39") >= 6 and "?v=10" not in html and "?v=38" not in html)
+    check("P10 资源版本 ?v=40 且旧版 v=39 不在 community 内出现",
+          html.count("?v=40") >= 6 and "?v=10" not in html and "?v=39" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -597,6 +597,39 @@ def main():
           and "var loading = exploreSkeleton();" in app_js
           and ".feed-item.is-skeleton" in css_x and ".sk-title" in css_x and "@keyframes sk-shimmer" in css_x
           and ".sk-bar { animation: none; }" in css_x)
+    check("W1 资源库 tablist 键盘：Arrow/Home/End + roving tabindex，激活 tab 清除搜索",
+          'tabsBox.addEventListener("keydown", function (ev) {' in app_js
+          and 'ev.key === "ArrowRight"' in app_js and 'ev.key === "Home"' in app_js and 'ev.key === "End"' in app_js
+          and 'WIKI_TABS.forEach(function (t) { tabButtons[t.key].tabIndex = t.key === nextKey ? 0 : -1; });' in app_js
+          and 'b.addEventListener("click", function () { wikiGo(t.key, ""); });' in app_js)
+    check("W2 「/」快捷键聚焦资源库/作品页搜索",
+          'if (ev.key !== "/" || ev.metaKey || ev.ctrlKey || ev.altKey) return;' in app_js
+          and 'document.getElementById("wiki-search") || document.getElementById("search-input")' in app_js
+          and 'input.focus(); input.select();' in app_js)
+    check("W3 tab 计数与读屏分离（aria-label + aria-hidden 计数 + 6px 间距）",
+          '"aria-label": t.label + "，0 条"' in app_js
+          and 'b.setAttribute("aria-label", t.label + "，" + (counts[t.key] || 0) + " 条")' in app_js
+          and 'id: "wiki-count-" + t.key, "aria-hidden": "true"' in app_js
+          and ".wiki-dir-item .tab-n { margin-left: 6px" in css_x)
+    check("W4 成员详情返回链带来源 tab（route→routes / site→sites）",
+          'if (type === "route") return "#/wiki?tab=routes";' in app_js
+          and 'if (type === "site") return "#/wiki?tab=sites";' in app_js)
+    check("W5 docs/heritage 行整行可点且不嵌套锚点",
+          'var row = el("a", { class: "site-row directory-row resource-row", href: "#/k/" + encodeURIComponent(it.id), "data-resource": it.id });' in app_js
+          and 'var name = el("span", { class: "site-name" });' in app_js
+          and 'el("a", { class: "site-name", href: "' not in app_js)
+    check("W6 非法 ?tab= 纠正为规范深链（parseRoute 内 replaceState，保留 q）",
+          'var wtab = WIKI_TABS.map(function (t) { return t.key; }).indexOf(wtabRaw) < 0 ? "routes" : wtabRaw;' in app_js
+          and 'if (wsp.has("tab") && wtabRaw !== wtab)' in app_js
+          and 'var canon = "#/wiki" + (wtab !== "routes" ? "?tab=" + wtab : "")' in app_js)
+    check("W7 资源库 0 条评论不渲染",
+          "function wikiCommentChip(r)" in app_js and "if (!c) return null;" in app_js
+          and 'var cc = wikiCommentChip(r);' in app_js and "wikiCommentChip(r)," in app_js)
+    check("W8 资料包深链定位 .is-target（reduced-motion 直接跳）",
+          'container.querySelector(".pack-row.is-target")' in app_js
+          and 'target.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" })' in app_js
+          and "prefers-reduced-motion: reduce" in app_js)
+
     # FRAME. 全站单一版心契约（2026-11-30，框架条款见 maintenance §C.5）
     footer_css = css_x.split(".footer-inner {")[1].split("}")[0] if ".footer-inner {" in css_x else ""
     section_css = css_x.split(".section {")[1].split("}")[0] if ".section {" in css_x else ""
