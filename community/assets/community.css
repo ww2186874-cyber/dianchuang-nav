@@ -698,9 +698,9 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 .feed-col { margin-top: 24px; padding-bottom: 96px; }
 .feed {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   justify-content: center;
-  gap: 16px;
+  gap: 18px;
   border-top: 0;
 }
 .feed-item {
@@ -733,6 +733,20 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   outline: 2px solid var(--red);
   outline-offset: 2px;
 }
+.feed-media {
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-bottom: 1px solid var(--rule);
+  background:
+    radial-gradient(circle at 82% 18%, var(--red-wash), transparent 55%),
+    linear-gradient(145deg, var(--paper-3), var(--paper-2));
+}
+.feed-media.is-driver {
+  background:
+    radial-gradient(circle at 82% 18%, var(--olive-wash), transparent 55%),
+    linear-gradient(145deg, var(--paper-3), var(--paper-2));
+}
+.feed-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .feed-link {
   display: flex;
   flex: 1;
@@ -841,7 +855,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   -webkit-box-orient: vertical;
   overflow: hidden;
   margin-top: 2px;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 650;
   line-height: 1.3;
   color: var(--ink);
@@ -855,7 +869,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   -webkit-box-orient: vertical;
   overflow: hidden;
   margin-top: 2px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--muted);
   line-height: 1.5;
   overflow-wrap: break-word;
@@ -1914,7 +1928,7 @@ a.post-title:hover { color: var(--red-deep); }
   .work-summary { font-size: 15px; }
   #view-explore .container { max-width: 1384px; }
   .explore-wrap { max-width: 1320px; }
-  .feed { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .feed { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .explore-sub { font-size: 17px; }
   .search-box { max-width: 760px; }
   .feed-title { font-size: 17px; }
@@ -1957,7 +1971,7 @@ a.post-title:hover { color: var(--red-deep); }
   .app.is-home .footer-inner { padding: 40px 32px 44px; }
   #view-explore .container { max-width: 1700px; }
   .explore-wrap { max-width: 1700px; }
-  .feed { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .feed { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .explore-head h1 { font-size: 52px; }
   .feed-title { font-size: 18px; }
   .feed-summary { font-size: 14px; }

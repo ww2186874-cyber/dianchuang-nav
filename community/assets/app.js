@@ -2444,6 +2444,8 @@
       class: "feed-link", href: "#/p/" + encodeURIComponent(row.id),
       "aria-label": row.title + "，查看详情"
     });
+    var media = el("div", { class: "feed-media is-" + row.type, "aria-hidden": "true" });
+    link.appendChild(media);
     var meta = el("span", { class: "feed-meta" }, [
       el("span", { class: "type-chip" }, FEED_TYPE_LABEL[row.type] || row.type)
     ]);
@@ -2452,10 +2454,6 @@
     var title = el("span", { class: "feed-title" });
     highlightInto(title, row.title, tokens);
     body.appendChild(title);
-    var summary = el("span", { class: "feed-summary" + (row.summary ? "" : " is-empty") });
-    if (row.summary) highlightInto(summary, row.summary, tokens);
-    else summary.setAttribute("aria-hidden", "true");
-    body.appendChild(summary);
     link.appendChild(body);
     li.appendChild(link);
 

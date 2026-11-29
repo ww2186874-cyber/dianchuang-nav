@@ -335,7 +335,7 @@ async function main() {
   const exTxt = (await txt("#view")) || "";
   rec("explore_excludes_route_site", exTxt.indexOf("入门路线") < 0 && exTxt.indexOf("示例好站") < 0);
   rec("explore_three_chips", (await count("#cat-filters .chip")) === 3);
-  rec("explore_no_cover", (await count(".card-cover")) === 0 && (await count(".feed-item img")) === 0
+  rec("explore_no_cover", (await count(".card-cover")) === 0 && (await count(".feed-item img")) === 0 && (await count(".feed-media")) === 3 && (await count(".feed-summary")) === 0
     && ((await txt("#view")) || "").indexOf("成员分享") < 0
     && ((await txt("#view")) || "").indexOf("# platform") < 0
     && ((await txt("#view")) || "").indexOf("50x30mm") < 0);
@@ -343,9 +343,9 @@ async function main() {
     const items = Array.from(document.querySelectorAll('.feed-item'));
     return items.length === 3 && items.every(it => it.querySelectorAll('.feed-title').length === 1 && it.querySelectorAll('.cover-title').length === 0);
   })()`));
-  rec("explore_summary_slot_fixed", await ev(ws, `(() => {
-    const ss = Array.from(document.querySelectorAll('.feed-item .feed-summary'));
-    return ss.length === 3 && ss.filter(s => s.classList.contains('is-empty')).length === 1;
+  rec("explore_no_summary", await ev(ws, `(() => {
+    return document.querySelectorAll('.feed-item .feed-summary').length === 0
+      && document.querySelectorAll('.feed-item .feed-title').length === 3;
   })()`));
   rec("explore_meta_aligned", await ev(ws, `(() => {
     const feet = Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2);
@@ -376,7 +376,7 @@ async function main() {
     await shot(ws, "stub-card-selected-2550.png");
     const mm = await ev(ws, `(() => {
       const feet = Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => f.getBoundingClientRect().top);
-      return { feet: feet.map(x => Math.round(x * 10) / 10), columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, ok: Math.abs(feet[0] - feet[1]) < 2 && document.documentElement.scrollWidth <= innerWidth + 1 };
+      return { feet: feet.map(x => Math.round(x * 10) / 10), columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, height: Math.round(document.querySelector('.feed-item').getBoundingClientRect().height * 10) / 10, ok: Math.abs(feet[0] - feet[1]) < 2 && document.documentElement.scrollWidth <= innerWidth + 1 && getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length === 6 };
     })()`);
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(300); return mm;
@@ -450,14 +450,15 @@ async function main() {
     const box = item.getBoundingClientRect();
     const title = getComputedStyle(item.querySelector('.feed-title'));
     const n = feed.gridTemplateColumns.split(' ').length;
-    return n === 5 && getComputedStyle(item).borderRadius === '12px' && title.fontSize === '16px' && box.height < 260;
+    return n === 4 && getComputedStyle(item).borderRadius === '12px' && title.fontSize === '17px' && box.height > 280 && box.height < 420;
   })()`));
   const exCompact = await ev(ws, `(() => {
     const feed = getComputedStyle(document.querySelector('.feed'));
     const it = document.querySelector('.feed-item');
-    return { columns: feed.gridTemplateColumns.split(' ').length, height: Math.round(it.getBoundingClientRect().height * 10) / 10, noCover: !document.querySelector('.card-cover'), noSource: (document.querySelector('#view')||{}).textContent.indexOf('成员分享') < 0 };
+    const media = document.querySelector('.feed-media').getBoundingClientRect();
+      return { columns: feed.gridTemplateColumns.split(' ').length, height: Math.round(it.getBoundingClientRect().height * 10) / 10, mediaRatio: Math.round(media.width / media.height * 1000) / 1000, noCover: !document.querySelector('.card-cover'), noSource: (document.querySelector('#view')||{}).textContent.indexOf('成员分享') < 0 };
   })()`);
-  rec("explore_compact_dimensions", exCompact.columns === 5 && exCompact.noCover && exCompact.noSource, JSON.stringify(exCompact));
+  rec("explore_compact_dimensions", exCompact.columns === 4 && exCompact.noCover && exCompact.noSource && Math.abs(exCompact.mediaRatio - 4 / 3) < 0.02, JSON.stringify(exCompact));
   await clickText("#cat-filters", "板卡"); await sleep(500);
   rec("explore_cat_board", (await count(".feed-item")) === 1 && ((await ev(ws, `location.hash`)) || "").indexOf("cat=board") >= 0);
   await clickText("#cat-filters", "全部分类"); await sleep(500);
