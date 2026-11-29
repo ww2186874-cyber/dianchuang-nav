@@ -728,6 +728,14 @@ def main():
           and ".res-index-n { display: inline-block; transform: translateY(-2px); }" in css_x
           and 'el("span", { class: "res-index" }, el("span", { class: "res-index-n" }' in app_js)
 
+    check("X18 迁移 0016：route 放宽（body ≤4000、difficulty/stages 可选），8192 与其它类型不变",
+          exists("../supabase/migrations/0016_route_lighten.sql")
+          and "create or replace function public._content_details_valid(" in read("../supabase/migrations/0016_route_lighten.sql")
+          and "pg_column_size(p_details) > 8192" in read("../supabase/migrations/0016_route_lighten.sql")
+          and "'body','difficulty','stages','weeks','prereq','resource_urls','tags'," in read("../supabase/migrations/0016_route_lighten.sql")
+          and "public._content_text_ok(p_details ->> 'body', 0, 4000)" in read("../supabase/migrations/0016_route_lighten.sql")
+          and "jsonb_typeof(p_details -> 'stages') <> 'null'" in read("../supabase/migrations/0016_route_lighten.sql"))
+
     # FRAME. 全站单一版心契约（2026-11-30，框架条款见 maintenance §C.5）
     footer_css = css_x.split(".footer-inner {")[1].split("}")[0] if ".footer-inner {" in css_x else ""
     section_css = css_x.split(".section {")[1].split("}")[0] if ".section {" in css_x else ""
