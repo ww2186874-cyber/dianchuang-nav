@@ -2867,13 +2867,13 @@
   function wikiRouteRows() {
     return (wikiCache.routes || []).map(function (row) {
       var d = row.details || {};
-      return { kind: "route", id: row.id, title: row.title, summary: row.summary, details: d, author: row.author || {}, time: row.published_at };
+      return { kind: "route", id: row.id, title: row.title, summary: row.summary, details: d, author: row.author || {}, time: row.published_at, published_at: row.published_at, updated_at: row.updated_at };
     });
   }
   function wikiMemberSites() {
     return (wikiCache.sites || []).map(function (row) {
       var d = row.details || {};
-      return { kind: "member-site", id: row.id, title: row.title, summary: row.summary, details: d, author: row.author || {}, time: row.published_at };
+      return { kind: "member-site", id: row.id, title: row.title, summary: row.summary, details: d, author: row.author || {}, time: row.published_at, published_at: row.published_at, updated_at: row.updated_at };
     });
   }
   function wikiOfficialItems(catId) {
@@ -2917,40 +2917,47 @@
     return wikiCache.inflight;
   }
 
+  /* 资源库路线索引行：标题 + 作者 + 方向标签 + 更新时间 + 一句概览；标题与「查看路线」直达 #/p/<id> */
   function wikiRouteRow(r, i, tokens) {
     var d = r.details || {};
+    var author = r.author || {};
     var row = el("article", { class: "route-card directory-row", "data-route": r.id });
     row.appendChild(el("span", { class: "directory-index" }, String(i + 1).padStart(2, "0")));
     var main = el("div", { class: "directory-main" });
-    var top = el("div", { class: "rc-top" }, [el("span", { class: "src-badge is-member" }, "成员路线")]);
-    main.appendChild(top);
     var h3 = el("h3");
     var title = el("a", { class: "rc-title", href: "#/p/" + encodeURIComponent(r.id) });
     highlightInto(title, r.title, tokens);
     h3.appendChild(title);
     main.appendChild(h3);
+
+    var meta = el("div", { class: "rc-index-meta" });
+    meta.appendChild(el("span", { class: "src-badge is-member" }, "成员"));
+    if (author.id) {
+      meta.appendChild(el("a", {
+        class: "rc-author", href: "#/u/" + encodeURIComponent(author.id),
+        "aria-label": "查看作者 " + (author.nickname || "成员") + " 的主页"
+      }, author.nickname || "成员"));
+    } else {
+      meta.appendChild(el("span", { class: "rc-author" }, author.nickname || "成员"));
+    }
+    var tags = Array.isArray(d.tags) ? d.tags.slice(0, 3) : [];
+    tags.forEach(function (t) { meta.appendChild(el("span", { class: "rc-tag" }, String(t))); });
+    if (!tags.length && d.difficulty) meta.appendChild(el("span", { class: "rc-tag" }, DIFF_LABEL[d.difficulty] || d.difficulty));
+    var updated = r.updated_at || r.published_at;
+    if (updated) meta.appendChild(el("span", { class: "rc-updated" }, "更新 · " + fmtRelativeDate(updated)));
+    main.appendChild(meta);
+
     if (r.summary) {
       var sum = el("p", { class: "rc-summary" });
       highlightInto(sum, r.summary, tokens);
       main.appendChild(sum);
     }
-    var stages = Array.isArray(d.stages) ? d.stages.length : 0;
-    if (d.prereq) main.appendChild(el("p", { class: "rc-audience" }, "前置：" + d.prereq));
     row.appendChild(main);
 
     var side = el("div", { class: "directory-side rc-side" });
-    var meta = el("div", { class: "rc-meta" });
-    if (stages) meta.appendChild(el("span", null, stages + " 个阶段"));
-    if (d.difficulty) meta.appendChild(el("span", null, "难度 · " + (DIFF_LABEL[d.difficulty] || d.difficulty)));
-    if (d.weeks) meta.appendChild(el("span", null, d.weeks + " 周"));
-    meta.appendChild(commentCountChip(r));
-    side.appendChild(meta);
-    var author = r.author || {};
-    if (author.id) {
-      side.appendChild(el("a", { class: "author-chip", href: "#/u/" + encodeURIComponent(author.id), "aria-label": "查看作者 " + (author.nickname || "成员") + " 的主页" }, [
-        miniAvatar(author.nickname), el("span", null, author.nickname || "成员")
-      ]));
-    }
+    var sideMeta = el("div", { class: "rc-meta" });
+    sideMeta.appendChild(commentCountChip(r));
+    side.appendChild(sideMeta);
     var go = el("a", { class: "rc-go", href: "#/p/" + encodeURIComponent(r.id) }, "查看路线");
     go.appendChild(svgIcon("arrow-right", 13));
     side.appendChild(go);
@@ -2994,6 +3001,7 @@
     ]);
     row.appendChild(body);
     var side = el("div", { class: "tool-meta directory-side" }, [
+      el("span", { class: "src-badge is-official" }, "官方"),
       el("span", { class: "tool-type" }, siteKindOf(it) === "tool" ? "在线工具" : "外部站点"),
       el("span", { class: "tool-open" }, "查看详情")
     ]);
@@ -3001,6 +3009,7 @@
     return row;
   }
 
+  /* 成员好站索引行：标题 + 一句推荐理由 + 来源标（成员）+ 更新时间；官方工具行同样带来源标 */
   function wikiMemberSiteToolRow(r) {
     var d = r.details || {};
     var author = r.author || {};
@@ -3012,8 +3021,11 @@
     ]);
     row.appendChild(body);
     var host = hostNote(d.site_url);
+    var updated = r.updated_at || r.published_at;
     var side = el("div", { class: "tool-meta directory-side" }, [
+      el("span", { class: "src-badge is-member" }, "成员"),
       el("span", { class: "tool-type" }, host ? "外部站点 · " + host : "外部站点 · 成员分享"),
+      updated ? el("span", { class: "tool-updated" }, "更新 · " + fmtRelativeDate(updated)) : null,
       commentCountChip(r),
       el("span", { class: "tool-open" }, "查看详情")
     ]);

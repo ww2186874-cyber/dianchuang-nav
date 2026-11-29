@@ -852,6 +852,23 @@ async function main() {
     return b.width <= 1400 && b.width > 200 && Math.abs(b.width - Math.min(m.width - 44, 1400)) <= 2;
   })()`));
   rec("wiki_route_links_post", ((await ev(ws, `document.querySelector('.rc-title').getAttribute('href')`)) || "").indexOf("#/p/") === 0);
+  /* 路线索引行字段：来源标 + 作者（链主页）+ 方向标签 + 更新时间 + 一句概览 */
+  rec("wiki_route_index_meta", await ev(ws, `(() => {
+    const row = document.querySelector('.route-card.directory-row');
+    if (!row) return false;
+    const badge = row.querySelector('.src-badge');
+    const author = row.querySelector('.rc-author');
+    const tag = row.querySelector('.rc-tag');
+    const updated = row.querySelector('.rc-updated');
+    const summary = row.querySelector('.rc-summary');
+    const title = row.querySelector('.rc-title');
+    return !!badge && badge.textContent.trim() === '成员'
+      && !!author && (author.getAttribute('href') || '').indexOf('#/u/') === 0
+      && !!tag && tag.textContent.trim().length > 0
+      && !!updated && /^更新 · /.test(updated.textContent.trim())
+      && !!summary && summary.textContent.trim().length > 0
+      && !!title && title.getAttribute('href').indexOf('#/p/') === 0;
+  })()`));
   rec("wiki_style_1440", await ev(ws, `(() => {
     const layout = getComputedStyle(document.querySelector('.wiki-layout'));
     const dir = getComputedStyle(document.querySelector('.wiki-dir'));
@@ -875,6 +892,19 @@ async function main() {
   const docHref = await ev(ws, `document.querySelector('.site-name').getAttribute('href')`);
   await nav("#/wiki?tab=sites");
   rec("wiki_sites_official_plus_member", (await count(".tool-card.directory-row")) >= 3 && (await count(".tool-card.is-member")) === 1);
+  /* 工具与站点来源标：官方 2 / 成员 1；成员好站带更新时间 */
+  rec("wiki_source_badges", await ev(ws, `(() => {
+    const official = Array.from(document.querySelectorAll('.tool-card .src-badge.is-official'));
+    const member = Array.from(document.querySelectorAll('.tool-card .src-badge.is-member'));
+    return official.length === 2 && member.length === 1
+      && official.every(b => b.textContent.trim() === '官方')
+      && member.every(b => b.textContent.trim() === '成员');
+  })()`));
+  rec("wiki_member_site_updated", await ev(ws, `(() => {
+    const row = document.querySelector('.tool-card.is-member');
+    const u = row && row.querySelector('.tool-updated');
+    return !!u && /^更新 · /.test(u.textContent.trim());
+  })()`));
   rec("wiki_site_comment_count", ((await txt(".tool-card.is-member .comment-count")) || "") === "0 条评论");
   rec("wiki_sites_kind_filters", (await count("#site-filters .chip")) === 3);
   await clickText("#site-filters", "在线工具"); await sleep(500);
@@ -930,12 +960,28 @@ async function main() {
   rec("user_four_tabs", (await count(".profile-tab")) === 4);
   rec("user_routes_one", (await count(".p-route")) === 1);
   rec("user_route_comment_count", ((await txt(".p-route .comment-count")) || "") === "0 条评论");
+  rec("user_route_section_info", await ev(ws, `(() => {
+    const row = document.querySelector('.profile-panel .p-route');
+    const title = row && row.querySelector('.p-route-title');
+    const meta = row && row.querySelector('.p-route-meta');
+    const summary = row && row.querySelector('.p-route-summary');
+    return !!title && (title.getAttribute('href') || '').indexOf('#/p/') === 0
+      && !!meta && meta.textContent.trim().length > 0 && !!summary && summary.textContent.trim().length > 0;
+  })()`));
   await clickText(".profile-tabs", "板子与驱动"); await sleep(400);
   rec("user_works_two", (await count(".p-work")) === 2);
   rec("user_work_comment_count", ((await txt(".p-work .comment-count")) || "") === "2 条评论");
   await clickText(".profile-tabs", "网站推荐"); await sleep(400);
   rec("user_sites_one", (await count(".p-work")) === 1);
   rec("user_site_comment_count", ((await txt(".p-work .comment-count")) || "") === "0 条评论");
+  rec("user_site_section_info", await ev(ws, `(() => {
+    const row = document.querySelector('.profile-panel .p-work');
+    const title = row && row.querySelector('.p-work-title');
+    const meta = row && row.querySelector('.p-work-meta');
+    const why = row && row.querySelector('.p-work-why');
+    return !!title && (title.getAttribute('href') || '').indexOf('#/p/') === 0
+      && !!meta && meta.textContent.trim().length > 0 && !!why && why.textContent.trim().length > 0;
+  })()`));
   await clickText(".profile-tabs", "关于"); await sleep(400);
   rec("user_about_public", ((await txt(".about-meta")) || "").indexOf("已获批") >= 0 && ((await txt(".about-meta")) || "").indexOf("4 条") >= 0);
   await clickText(".profile-tabs", "板子与驱动"); await sleep(400);
@@ -964,6 +1010,12 @@ async function main() {
   rec("me_nickname_once", ((await txt("#view")) || "").split("测试成员").length - 1 === 1);
   rec("me_merged_title", ((await txt("#me-title")) || "") === "我的主页");
   rec("me_content_groups", (await count(".me-group-head")) >= 1 && ((await txt(".me-group-head")) || "").indexOf("板子与驱动") >= 0);
+  /* 内容行维护入口：已发布行有「编辑」（route/site 与 board/driver 共用同一编辑弹窗路径） */
+  rec("me_rows_have_edit", await ev(ws, `(() => {
+    const rows = Array.from(document.querySelectorAll('.me-content-list .content-row'));
+    if (!rows.length) return false;
+    return rows.every(r => !!Array.from(r.querySelectorAll('button')).find(b => b.textContent.trim() === '编辑'));
+  })()`));
   rec("me_profile_actions", await ev(ws, `(() => { const card = document.querySelector('.profile-card'); if (!card) return false; const edit = Array.from(card.querySelectorAll('button')).find(b => b.textContent.trim() === '编辑资料'); const pub = Array.from(card.querySelectorAll('button')).find(b => b.textContent.trim() === '查看公开主页'); return !!edit && !!pub; })()`));
   const hashBeforeView = await ev(ws, `location.hash`);
   await clickText(".me-content-list", "查看"); await sleep(800);

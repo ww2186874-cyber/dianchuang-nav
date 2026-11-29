@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=35（根页无 ?v）",
-          html.count("?v=35") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=35")
+    check("B13 community 静态资源 ?v=36（根页无 ?v）",
+          html.count("?v=36") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=36")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=35", idx.count("?v=35") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=36", idx.count("?v=36") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -257,7 +257,7 @@ def main():
           and "href: resolveOfficialUrl(it.url)" in app_js
           and 'href="../index.html"' not in html)
     check("K13 公开列表显式列含 details（真实文字/代码封面；契约 §12.3 登记项）",
-          'POST_LIST_COLS = "id,type,title,summary,details,published_at,is_featured,author_id,author:profiles' in api)
+          'POST_LIST_COLS = "id,type,title,summary,details,published_at,updated_at,is_featured,author_id,author:profiles' in api)
 
     # K14–K18：阶段 3 附件/头像前端接线
     oss_block = api[api.find("function uploadToOss"):api.find("window.CommunityApi")]
@@ -424,8 +424,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=35 且旧版 v=34 不在 community 内出现",
-          html.count("?v=35") >= 6 and "?v=10" not in html and "?v=34" not in html)
+    check("P10 资源版本 ?v=36 且旧版 v=35 不在 community 内出现",
+          html.count("?v=36") >= 6 and "?v=10" not in html and "?v=35" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -550,6 +550,33 @@ def main():
           and '"返回资源库"' in app_js and '"返回作品页"' in app_js
           and "浏览知识库" not in app_js and "去社区探索" not in app_js
           and "返回知识库" not in app_js and "返回社区探索" not in app_js)
+
+    # S. 资源库索引化 + 主页维护入口（2026-11-30 步骤 2）
+    check("S1 公开列表显式列含 updated_at（索引行显示更新时间；0011 已授权 anon 读该列）",
+          "published_at,updated_at,is_featured" in api)
+    check("S2 路线索引行含标题/作者/方向标签/更新时间/一句概览",
+          'class: "rc-index-meta"' in app_js
+          and 'class: "rc-author", href: "#/u/"' in app_js
+          and 'class: "rc-tag"' in app_js
+          and 'var updated = r.updated_at || r.published_at;' in app_js
+          and '"更新 · " + fmtRelativeDate(updated)' in app_js
+          and 'class: "rc-summary"' in app_js
+          and 'class: "rc-title", href: "#/p/" + encodeURIComponent(r.id)' in app_js)
+    check("S3 工具与站点来源标（官方/成员）+ 成员好站更新时间",
+          'class: "src-badge is-official"' in app_js
+          and 'class: "src-badge is-member"' in app_js
+          and 'class: "tool-updated"' in app_js
+          and ".src-badge.is-official" in css_x
+          and ".rc-index-meta" in css_x and ".rc-tag" in css_x)
+    check("S4 成员主页保留路线/好站区块，我的主页保留 route/site 维护入口",
+          '{ key: "routes", label: "学习路线", n: routes.length }' in app_js
+          and '{ key: "sites", label: "网站推荐", n: sites.length }' in app_js
+          and 'id: "profile-tab-" + t.key' in app_js
+          and '{ label: "学习路线", types: ["route"] }' in app_js
+          and '{ label: "网站推荐", types: ["site"] }' in app_js
+          and "openPostEditDialog(p)" in app_js
+          and 'ownerEdit("#/me/edit/" + encodeURIComponent(r.id))' in app_js
+          and 'ownerEdit("#/me/edit/" + encodeURIComponent(s.id))' in app_js)
 
 
     # P11–P13：独立视觉评审三项几何修复的结构回归（浏览器数值见 browser_stub_probe）

@@ -338,7 +338,7 @@
    * 400 PGRST123（项目未开启 db-aggregates），嵌入 count() 返回
    * 401/42501 permission denied for table comments（anon 只有列级 SELECT 授权）。
    * 本方案只读既有表与既有列授权，不建聚合表、不加 SQL/Edge、不改权限。 */
-  var POST_LIST_COLS = "id,type,title,summary,details,published_at,is_featured,author_id,author:profiles(id,nickname,avatar_attachment_id),comments(id)";
+  var POST_LIST_COLS = "id,type,title,summary,details,published_at,updated_at,is_featured,author_id,author:profiles(id,nickname,avatar_attachment_id),comments(id)";
   /* 详情/编辑页显式嵌入附件元数据：只从 posts 侧嵌入（唯一 FK post_id），
    * 显式列不含 object_key（0011 也不授权该列）；列表查询保持不嵌，避免 N+1。 */
   var ATTACHMENT_COLS = "id,kind,file_name,mime_type,size_bytes,status";

@@ -920,6 +920,8 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 .src-badge::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--faint); }
 .src-badge.is-member { color: var(--red); background: var(--red-wash); }
 .src-badge.is-member::before { background: var(--red); opacity: .7; }
+.src-badge.is-official { color: var(--amber); background: var(--amber-wash); }
+.src-badge.is-official::before { background: var(--amber); opacity: .7; }
 .type-chip {
   font-size: 11px;
   font-weight: 600;
@@ -1336,15 +1338,20 @@ mark {
 .route-card.directory-row, .tool-card.directory-row, .site-row.directory-row { padding: 20px 0; }
 .route-card.directory-row .rc-title { display: inline-block; margin-top: 8px; font-size: 19px; font-weight: 650; color: var(--ink); text-decoration: none; }
 .route-card.directory-row .rc-summary { margin-top: 7px; font-size: 14px; line-height: 1.7; color: var(--muted); }
-.route-card.directory-row .rc-audience { margin-top: 4px; font-size: 13px; color: var(--faint); }
-.route-card.directory-row .rc-top { display: flex; align-items: center; gap: 8px; }
+/* 资源库索引行的信息行：来源标 / 作者 / 方向标签 / 更新时间 */
+.rc-index-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+.rc-index-meta .src-badge { font-size: 11.5px; }
+.rc-author { color: var(--ink-2); text-decoration: none; }
+.rc-author:hover { color: var(--red-deep); }
+.rc-tag { padding: 1px 8px; border: 1px solid var(--rule-2); border-radius: 999px; font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
+.rc-updated { color: var(--faint); font-variant-numeric: tabular-nums; }
 .route-card.directory-row .rc-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: flex-end; }
+.tool-updated { color: var(--faint); font-variant-numeric: tabular-nums; }
 .route-card.directory-row .author-chip { font-size: 12px; }
 .route-card.directory-row .rc-go { color: var(--red); font-size: 12.5px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
 .rc-title { font-size: 18px; font-weight: 650; line-height: 1.45; text-decoration: none; overflow-wrap: break-word; }
 .rc-title:hover { color: var(--red-deep); }
 .rc-summary { font-size: 14px; color: var(--muted); line-height: 1.7; overflow-wrap: break-word; }
-.rc-audience { font-size: 13px; color: var(--muted); line-height: 1.65; overflow-wrap: break-word; }
 .rc-meta { font-size: 12.5px; color: var(--faint); display: flex; flex-wrap: wrap; gap: 6px 10px; }
 .rc-go:hover { color: var(--red-deep); }
 .tool-card.directory-row { grid-template-columns: 44px minmax(0, 1fr) 160px; }
