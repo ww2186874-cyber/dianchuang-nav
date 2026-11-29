@@ -63,7 +63,6 @@
   var exploreSeed = 1;                 /* 「换一批」只在点击时 +1；只存内存，前端不写 storage */
   var exploreScroll = { hash: "", y: 0 };
   var explorePrevHash = "";
-  var exploreLastViewed = "";
 
   /* ══════════ 安全 DOM 助手（禁止 innerHTML） ══════════ */
   function hasOwn(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -2435,7 +2434,7 @@
   }
 
   /* 封面只用真实字段（main_chip / platform / language / board_size / features / tags）；
-   * 附件上传未实现，不引用任何原型 SVG，也不伪造图片。 */
+   * 不重复标题/摘要/作者；没有类型属性时留统一视觉底。 */
   function exploreCover(row) {
     var d = row.details || {};
     if (row.type === "driver") {
@@ -2443,18 +2442,16 @@
       if (d.platform) lines.push("# platform: " + d.platform);
       if (d.language) lines.push("# language: " + d.language);
       if (Array.isArray(d.features)) d.features.slice(0, 4).forEach(function (f) { lines.push("- " + f); });
-      if (!lines.length && d.build_note) lines.push(String(d.build_note).slice(0, 160));
-      if (!lines.length) lines.push("# " + row.title);
       var box = el("div", { class: "card-cover is-code" });
-      var pre = el("pre", { class: "cover-code" });
-      pre.appendChild(el("code", null, lines.join("\n")));
-      box.appendChild(pre);
-      box.appendChild(el("span", { class: "cover-lang" }, d.language || "CODE"));
+      if (lines.length) {
+        var pre = el("pre", { class: "cover-code" });
+        pre.appendChild(el("code", null, lines.join("\n")));
+        box.appendChild(pre);
+      }
+      if (d.language) box.appendChild(el("span", { class: "cover-lang" }, d.language));
       return box;
     }
     var card = el("div", { class: "card-cover is-text" });
-    card.appendChild(el("span", { class: "cover-kicker" }, "BOARD / 板卡"));
-    card.appendChild(el("span", { class: "cover-title" }, row.title));
     var noteBits = [];
     if (d.main_chip) noteBits.push(String(d.main_chip));
     if (d.board_size) noteBits.push(String(d.board_size));
@@ -2467,14 +2464,13 @@
     var author = row.author || {};
     var nick = author.nickname || "成员";
     var li = el("li", {
-      class: "feed-item i" + Math.min(index || 0, 8) + (row.id === exploreLastViewed ? " is-viewed" : ""),
+      class: "feed-item i" + Math.min(index || 0, 8),
       "data-item": row.id
     });
     var link = el("a", {
       class: "feed-link", href: "#/p/" + encodeURIComponent(row.id),
       "aria-label": row.title + "（成员分享），查看详情"
     });
-    link.addEventListener("click", function () { exploreLastViewed = row.id; });
     link.appendChild(exploreCover(row));
     var meta = el("span", { class: "feed-meta" }, [
       el("span", { class: "src-badge is-member" }, "成员分享"),
@@ -2485,11 +2481,10 @@
     var title = el("span", { class: "feed-title" });
     highlightInto(title, row.title, tokens);
     body.appendChild(title);
-    if (row.summary) {
-      var summary = el("span", { class: "feed-summary" });
-      highlightInto(summary, row.summary, tokens);
-      body.appendChild(summary);
-    }
+    var summary = el("span", { class: "feed-summary" + (row.summary ? "" : " is-empty") });
+    if (row.summary) highlightInto(summary, row.summary, tokens);
+    else summary.setAttribute("aria-hidden", "true");
+    body.appendChild(summary);
     link.appendChild(body);
     li.appendChild(link);
 
@@ -2650,8 +2645,7 @@
     document.getElementById("view-latest").addEventListener("click", function () { if (exploreParams().view !== "latest") exploreNav({ view: "latest" }); });
     shuffleBtn.addEventListener("click", function () {
       exploreSeed += 1;   /* 只在点击时改变种子；刷新页面回到默认 */
-      exploreLastViewed = "";
-      paint({});
+        paint({});
       try { shuffleBtn.focus({ preventScroll: true }); } catch (_) { shuffleBtn.focus(); }
     });
 

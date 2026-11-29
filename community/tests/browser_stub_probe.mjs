@@ -80,6 +80,8 @@ const STUB = `(function(){
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0006','site','隐藏站','hidden',false,{site_name:'隐藏站',site_url:'https://hidden.example.com',why:'x'},UAU),
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0007','driver','我的驱动','published',false,{platform:'MSPM0',features:['f1'],repo_url:'https://github.com/x/m',tags:['驱动']},UM)
   ];
+  /* 回归用：第二张卡无摘要，验证固定摘要槽位不会让元信息行错位。 */
+  posts[1].summary = '';
   var comments=[
     {id:'cccccccc-cccc-cccc-cccc-cccccccc0001',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UAU,author:author(UAU),body:'很好的板子',status:'published',created_at:'2026-02-02T00:00:00Z'},
     {id:'cccccccc-cccc-cccc-cccc-cccccccc0002',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UM,author:author(UM),body:'学习到了',status:'published',created_at:'2026-02-03T00:00:00Z'},
@@ -334,6 +336,62 @@ async function main() {
   rec("explore_excludes_route_site", exTxt.indexOf("入门路线") < 0 && exTxt.indexOf("示例好站") < 0);
   rec("explore_three_chips", (await count("#cat-filters .chip")) === 3);
   rec("explore_covers_text_code", (await count(".card-cover.is-text")) >= 1 && (await count(".card-cover.is-code")) >= 1 && (await count(".feed-item img")) === 0);
+  rec("explore_card_title_once", await ev(ws, `(() => {
+    const items = Array.from(document.querySelectorAll('.feed-item'));
+    return items.length === 3 && items.every(it => it.querySelectorAll('.feed-title').length === 1 && it.querySelectorAll('.cover-title').length === 0);
+  })()`));
+  rec("explore_summary_slot_fixed", await ev(ws, `(() => {
+    const ss = Array.from(document.querySelectorAll('.feed-item .feed-summary'));
+    return ss.length === 3 && ss.filter(s => s.classList.contains('is-empty')).length === 1;
+  })()`));
+  rec("explore_meta_aligned", await ev(ws, `(() => {
+    const feet = Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2);
+    return feet.length === 2 && Math.abs(feet[0].getBoundingClientRect().top - feet[1].getBoundingClientRect().top) < 2;
+  })()`));
+  rec("explore_no_static_red", await ev(ws, `(() => {
+    const it = document.querySelector('.feed-item');
+    return it && !it.classList.contains('is-viewed') && getComputedStyle(it).boxShadow === 'none';
+  })()`));
+
+  await shot(ws, "stub-explore-1440.png");
+  const exMetrics1440 = await ev(ws, `(() => {
+    const feet = Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => f.getBoundingClientRect().top);
+    const titles = Array.from(document.querySelectorAll('.feed-item')).map(it => it.querySelectorAll('.feed-title').length);
+    return { feet: feet.map(x => Math.round(x * 10) / 10), titles };
+  })()`);
+  rec("explore_metrics_1440", Math.abs(exMetrics1440.feet[0] - exMetrics1440.feet[1]) < 2 && exMetrics1440.titles.every(n => n === 1), JSON.stringify(exMetrics1440));
+  const exMetrics2550 = await (async () => {
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false });
+    await sleep(500); await shot(ws, "stub-explore-2550.png");
+    const mm = await ev(ws, `(() => {
+      const feet = Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => f.getBoundingClientRect().top);
+      return { feet: feet.map(x => Math.round(x * 10) / 10), ok: Math.abs(feet[0] - feet[1]) < 2 && document.documentElement.scrollWidth <= innerWidth + 1 };
+    })()`);
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(300); return mm;
+  })();
+  rec("explore_metrics_2550", exMetrics2550.ok, JSON.stringify(exMetrics2550));
+  const exMetrics360 = await (async () => {
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await sleep(500); await shot(ws, "stub-explore-360.png");
+    const mm = await ev(ws, `(() => {
+      const grid = getComputedStyle(document.querySelector('.feed')).gridTemplateColumns;
+      return { cols: grid.split(' ').length, ok: grid.split(' ').length === 1 && document.documentElement.scrollWidth <= innerWidth + 1 };
+    })()`);
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(300); return mm;
+  })();
+  rec("explore_metrics_360", exMetrics360.ok, JSON.stringify(exMetrics360));
+  rec("explore_hover_feedback", await (async () => {
+    const r = await ev(ws, `(() => { const a = document.querySelector('.feed-item'); const b = a.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + 20 }; })()`);
+    await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: r.x, y: r.y });
+    await sleep(350);
+    const box = await ev(ws, `getComputedStyle(document.querySelector('.feed-item')).boxShadow`);
+    await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+    await sleep(250);
+    const rest = await ev(ws, `getComputedStyle(document.querySelector('.feed-item')).boxShadow`);
+    return box !== "none" && box.indexOf("inset") >= 0 && rest === "none";
+  })());
   rec("explore_comment_counts", await (async () => {
     const v = await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('.feed-item .comment-count')).map(n => n.textContent.trim()))`);
     return v === '["2 条评论","0 条评论","0 条评论"]';
