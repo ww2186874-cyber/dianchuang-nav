@@ -227,8 +227,8 @@ async function main() {
   await send(ws, "Page.enable");
   /* 先把目标页切到 about:blank，丢弃可能残留的真实页面（其定时器/重试会向真实 Supabase 发请求，
      从而污染 consoleErrors）。之后才开始采集 console/network 事件。 */
-  await send(ws, "Page.navigate", { url: "about:blank" });
-  await sleep(300);
+  await send(ws, "Page.navigate", { url: LOCAL + "?bootstrap=" + Date.now() });
+  await sleep(600);
   await send(ws, "Runtime.enable"); await send(ws, "Log.enable"); await send(ws, "Network.enable");
   await send(ws, "Network.setCacheDisabled", { cacheDisabled: true });
   await send(ws, "Network.setCacheDisabled", { cacheDisabled: true });
@@ -376,11 +376,33 @@ async function main() {
     await shot(ws, "stub-card-selected-2550.png");
     const mm = await ev(ws, `(() => {
       const feet = Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => f.getBoundingClientRect().top);
-      return { feet: feet.map(x => Math.round(x * 10) / 10), columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, height: Math.round(document.querySelector('.feed-item').getBoundingClientRect().height * 10) / 10, ok: Math.abs(feet[0] - feet[1]) < 2 && document.documentElement.scrollWidth <= innerWidth + 1 && getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length === 4 };
+      return { feet: feet.map(x => Math.round(x * 10) / 10), columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, height: Math.round(document.querySelector('.feed-item').getBoundingClientRect().height * 10) / 10, ok: Math.abs(feet[0] - feet[1]) < 2 && document.documentElement.scrollWidth <= innerWidth + 1 && getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length === 6 };
     })()`);
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(300); return mm;
   })();
+  const exMetrics1280 = await (async () => {
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(450); await shot(ws, "stub-explore-1280.png");
+    const mm = await ev(ws, `(() => {
+      const it = document.querySelector('.feed-item'); const b = it.getBoundingClientRect();
+      return { columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, width: Math.round(b.width * 10) / 10, height: Math.round(b.height * 10) / 10, feet: Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => Math.round(f.getBoundingClientRect().top * 10) / 10), overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+    })()`);
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(250); return mm;
+  })();
+  rec("explore_metrics_1280", exMetrics1280.columns === 4 && exMetrics1280.width > exMetrics1280.height && Math.abs(exMetrics1280.feet[0] - exMetrics1280.feet[1]) < 2 && !exMetrics1280.overflow, JSON.stringify(exMetrics1280));
+  const exMetrics1920 = await (async () => {
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+    await sleep(450); await shot(ws, "stub-explore-1920.png");
+    const mm = await ev(ws, `(() => {
+      const it = document.querySelector('.feed-item'); const b = it.getBoundingClientRect();
+      return { columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, width: Math.round(b.width * 10) / 10, height: Math.round(b.height * 10) / 10, feet: Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => Math.round(f.getBoundingClientRect().top * 10) / 10), overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+    })()`);
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(250); return mm;
+  })();
+  rec("explore_metrics_1920", exMetrics1920.columns === 5 && !exMetrics1920.overflow, JSON.stringify(exMetrics1920));
   rec("explore_metrics_2550", exMetrics2550.ok, JSON.stringify(exMetrics2550));
   const exMetrics360 = await (async () => {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
@@ -450,7 +472,7 @@ async function main() {
     const box = item.getBoundingClientRect();
     const title = getComputedStyle(item.querySelector('.feed-title'));
     const n = feed.gridTemplateColumns.split(' ').length;
-    return n === 3 && getComputedStyle(item).borderRadius === '12px' && title.fontSize === '17px' && box.width > box.height && box.height > 240 && box.height < 420;
+    return n === 4 && getComputedStyle(item).borderRadius === '12px' && title.fontSize === '17px' && box.width > box.height && box.height > 240 && box.height < 420;
   })()`));
   const exCompact = await ev(ws, `(() => {
     const feed = getComputedStyle(document.querySelector('.feed'));
@@ -459,7 +481,7 @@ async function main() {
       const box = it.getBoundingClientRect();
       return { columns: feed.gridTemplateColumns.split(' ').length, width: Math.round(box.width * 10) / 10, height: Math.round(box.height * 10) / 10, mediaRatio: Math.round(media.width / media.height * 1000) / 1000, noCover: !document.querySelector('.card-cover'), noSource: (document.querySelector('#view')||{}).textContent.indexOf('成员分享') < 0 };
   })()`);
-  rec("explore_compact_dimensions", exCompact.columns === 3 && exCompact.noCover && exCompact.noSource && exCompact.width > exCompact.height && Math.abs(exCompact.mediaRatio - 16 / 9) < 0.03, JSON.stringify(exCompact));
+  rec("explore_compact_dimensions", exCompact.columns === 4 && exCompact.noCover && exCompact.noSource && exCompact.width > exCompact.height && Math.abs(exCompact.mediaRatio - 16 / 9) < 0.03, JSON.stringify(exCompact));
   await clickText("#cat-filters", "板卡"); await sleep(500);
   rec("explore_cat_board", (await count(".feed-item")) === 1 && ((await ev(ws, `location.hash`)) || "").indexOf("cat=board") >= 0);
   await clickText("#cat-filters", "全部分类"); await sleep(500);

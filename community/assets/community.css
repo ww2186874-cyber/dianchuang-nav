@@ -817,7 +817,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.card-body { padding: 12px 14px 0; display: flex; flex: 1; flex-direction: column; gap: 2px; }
+.card-body { padding: 10px 12px 0; display: flex; flex: 1; flex-direction: column; gap: 2px; }
 .feed-meta {
   display: flex;
   flex-wrap: wrap;
@@ -861,7 +861,6 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   line-height: 1.3;
   color: var(--ink);
   overflow-wrap: break-word;
-  min-height: calc(2 * 1.3em);
 }
 .feed-item:hover .feed-title { color: var(--red-deep); }
 .feed-summary {
@@ -881,12 +880,12 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
-  padding: 6px 14px 8px;
+  gap: 3px 6px;
+  padding: 4px 12px 6px;
   margin: auto 0 0;
   border-top: 1px solid var(--rule);
   background: rgba(250, 247, 241, .5);
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--faint);
 }
 .author-chip {
@@ -2230,3 +2229,28 @@ a.post-title:hover { color: var(--red-deep); }
 .publish-type-label { font-size: 14.5px; font-weight: 650; }
 .publish-type-desc { font-size: 13px; line-height: 1.6; color: var(--muted); }
 @media (max-width: 520px) { .publish-type-grid { grid-template-columns: 1fr; } }
+
+
+/* 探索卡片响应式列数：笔记本 1280–1599 四列，大屏分档增至六列 */
+@media (max-width: 599px) {
+  .feed { grid-template-columns: minmax(0, 1fr); width: 100%; }
+}
+@media (min-width: 600px) {
+  .feed { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .feed { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1280px) {
+  .feed { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 1600px) {
+  .feed { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (min-width: 2100px) {
+  .feed { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@media (min-width: 600px) {
+  #view-explore .container,
+  #view-explore .explore-wrap { max-width: min(1700px, calc(100vw - 64px)); }
+}
