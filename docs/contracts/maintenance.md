@@ -176,6 +176,7 @@
 | T14 | ~~上传 policy 重签未实测~~ | **已完成（E-17，2026-11-28）**：真实浏览器注入首次 OSS 签名失败（403）→ 前端带同一 `attachment_id` 重签（第 2 次 `upload-init`）→ 重传并 `ready`；见 member-community §20.1 E-17 |
 | T15 | C12 管理员删附件 / E6 前端上传 UI | **E6 已完成（E-17）**；C12 仍属本阶段范围外，需扩展 admin-moderate（未做） |
 | T16 | 上传 verified 标记用 `declared_sha256=64×0` | 当前无迁移条件下用 `declared_sha256` 固定 64 个 0 表示未二次校验；语义不直观，后续应新增正式 `verified`/`verification_method` 列并迁移，再移除哨兵值 |
+| T17 | `community/README.md` 数字陈旧 | 目录树写 `?v=10`、stub 断言数写「122 项」，与当前 `?v=31`／`static_checks` 140 项、`browser_stub_probe` 204 条记录不一致；本轮未在写范围内，待单独一轮只改文档同步（不改代码） |
 
 ### G.3 已解决
 
