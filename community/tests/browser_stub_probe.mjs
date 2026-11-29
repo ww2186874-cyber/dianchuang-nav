@@ -1267,6 +1267,27 @@ async function main() {
       && line(rows[0]).height === '1px'
       && (line(rows[rows.length - 1]).content === 'none' || line(rows[rows.length - 1]).height === '0px');
   })()`));
+  rec("wiki_row_uniform", await ev(ws, `(() => {
+    const card = document.querySelector('.wiki-main').getBoundingClientRect();
+    const rows = Array.from(document.querySelectorAll('#wiki-panel .res-row'));
+    if (rows.length < 3) return false;
+    const lineCenter = (el) => {
+      const t = el.firstChild;
+      if (!t) return null;
+      const rg = document.createRange();
+      rg.setStart(t, 0);
+      rg.setEnd(t, Math.min(1, (t.textContent || '').length));
+      const b = rg.getBoundingClientRect();
+      return b.top + b.height / 2;
+    };
+    const pads = rows.map(r => getComputedStyle(r).paddingTop + '/' + getComputedStyle(r).paddingLeft);
+    const idxX = rows.map(r => Math.round(r.querySelector('.res-index').getBoundingClientRect().left));
+    const insets = rows.map(r => Math.round(r.getBoundingClientRect().left - card.left));
+    const contiguous = rows.every((r, i) => i === 0 || Math.abs(r.getBoundingClientRect().top - (rows[i - 1].getBoundingClientRect().top + rows[i - 1].getBoundingClientRect().height)) <= 1);
+    const deltas = rows.map(r => Math.abs(lineCenter(r.querySelector('.res-index-n')) - lineCenter(r.querySelector('.res-title'))));
+    return pads.every(p => p === '24px/12px') && new Set(idxX).size === 1 && contiguous
+      && new Set(insets).size === 1 && insets[0] >= 8 && deltas.every(d => d <= 1);
+  })()`));
   rec("wiki_row_breathing", await ev(ws, `(() => {
     const card = document.querySelector('.wiki-main').getBoundingClientRect();
     const row = document.querySelector('#wiki-panel .res-row');

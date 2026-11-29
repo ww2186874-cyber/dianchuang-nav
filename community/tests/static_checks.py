@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=44（根页无 ?v）",
-          html.count("?v=44") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=44")
+    check("B13 community 静态资源 ?v=45（根页无 ?v）",
+          html.count("?v=45") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=45")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=44", idx.count("?v=44") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=45", idx.count("?v=45") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -424,8 +424,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=44 且旧版 v=43 不在 community 内出现",
-          html.count("?v=44") >= 6 and "?v=10" not in html and "?v=43" not in html)
+    check("P10 资源版本 ?v=45 且旧版 v=44 不在 community 内出现",
+          html.count("?v=45") >= 6 and "?v=10" not in html and "?v=44" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -714,6 +714,19 @@ def main():
           'var host = hostNote(d.site_url || d.url || r.url || "");' in app_js
           and 'if (host) meta.appendChild(el("span", { class: "res-host" }, host));' in app_js
           and ".res-host" in css_x)
+
+    check("X15 行 padding 只由 .wiki-panel .res-row 决定（无 .site-row/.directory-row 遗留覆写）",
+          ".wiki-panel .res-row { position: relative; padding: 24px 12px; margin: 0 -12px; border-bottom: 0; }" in css_x
+          and ".resource-list .site-row { padding" not in css_x
+          and ".site-row.directory-row { padding" not in css_x
+          and ".route-card.directory-row, .tool-card.directory-row, .site-row.directory-row { padding" not in css_x)
+    check("X17 移动端行内边距同样统一（≤900 六行一致，hover 距卡边 ≥8）",
+          ".wiki-panel .res-row { padding: 20px 8px; margin: 0 -8px; }" in css_x
+          and "grid-template-columns: 30px minmax(0, 1fr); gap: 12px; padding: 16px 0;" not in css_x)
+    check("X16 序号光学微调：34×34 盒 line-height 1 + 数字层 translateY(-2px)，数字包一层 span",
+          "font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; }" in css_x
+          and ".res-index-n { display: inline-block; transform: translateY(-2px); }" in css_x
+          and 'el("span", { class: "res-index" }, el("span", { class: "res-index-n" }' in app_js)
 
     # FRAME. 全站单一版心契约（2026-11-30，框架条款见 maintenance §C.5）
     footer_css = css_x.split(".footer-inner {")[1].split("}")[0] if ".footer-inner {" in css_x else ""

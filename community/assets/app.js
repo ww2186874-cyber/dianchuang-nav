@@ -3014,7 +3014,7 @@
     var row = (official && !isTool)
       ? el("a", { class: rowClass, href: href, "data-row": it.id })
       : el("article", { class: rowClass, "data-row": official ? it.id : r.id });
-    row.appendChild(el("span", { class: "res-index" }, String(i + 1).padStart(2, "0")));
+    row.appendChild(el("span", { class: "res-index" }, el("span", { class: "res-index-n" }, String(i + 1).padStart(2, "0"))));
     var main = el("div", { class: "res-main directory-main" });
     var h3 = el("h3", { class: "res-h" });
     var titleText = official ? it.title : r.title;

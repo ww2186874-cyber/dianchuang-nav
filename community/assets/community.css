@@ -1357,7 +1357,8 @@ mark {
 .directory-row:hover { background: rgba(27, 24, 19, .022); box-shadow: none; transform: none; }
 .directory-index { font-family: var(--mono); font-size: 11.5px; color: var(--faint); padding-top: 3px; }
 /* 资源库统一行 anatomy：索引 34×34 盒 / 主体 1fr / 侧列 200 */
-.res-index { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; background: var(--paper-3); color: var(--muted); font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.res-index { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; background: var(--paper-3); color: var(--muted); font-family: var(--mono); font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; }
+.res-index-n { display: inline-block; transform: translateY(-2px); }
 .res-h { margin: 0; }
 .res-title { font-size: 19px; font-weight: 650; line-height: 1.4; color: var(--ink); text-decoration: none; overflow-wrap: break-word; }
 .res-row:hover .res-title { color: var(--red-deep); }
@@ -1399,7 +1400,6 @@ mark {
 .directory-main { min-width: 0; }
 .directory-main h3 { margin: 0; }
 .directory-side { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; font-size: 12.5px; color: var(--faint); text-align: right; }
-.route-card.directory-row, .tool-card.directory-row, .site-row.directory-row { padding: 18px 0; }
 .wiki-panel .res-list { border-top: 1px solid var(--rule); }
 /* 行呼吸：常态上下留白 ≥24；hover 为内缩圆角块（左右各内缩 12px，不贴卡边） */
 .wiki-panel .res-row { position: relative; padding: 24px 12px; margin: 0 -12px; border-bottom: 0; }
@@ -1484,7 +1484,7 @@ mark {
 .global-group .resource-list { margin-top: 8px; }
 .global-group .tool-grid { margin-top: 12px; }
 .resource-list { margin-top: 6px; border-top: 1px solid var(--rule); }
-.resource-list .site-row { padding: 20px 0; }
+/* 统一 padding 由 .wiki-panel .res-row 负责，禁止按分类再覆写行内边距 */
 .resource-row { border-top: 0; }
 
 /* 官方资料详情 / 路线详情 */
@@ -2242,7 +2242,9 @@ a.post-title:hover { color: var(--red-deep); }
   .wiki-tab.wiki-dir-item { width: auto; grid-template-columns: auto auto auto; padding: 7px 10px; font-size: 13px; }
   .wiki-dir-filters { margin-top: 10px; padding-left: 0; }
   .wiki-main .search-box { height: 48px; }
-  .directory-row, .tool-card.directory-row { grid-template-columns: 30px minmax(0, 1fr); gap: 12px; padding: 16px 0; }
+  .directory-row, .tool-card.directory-row { grid-template-columns: 30px minmax(0, 1fr); gap: 12px; }
+  /* 移动端行内边距统一（六行一致），hover 块距卡边仍 ≥8 */
+  .wiki-panel .res-row { padding: 20px 8px; margin: 0 -8px; }
   .directory-side, .site-row.directory-row .site-side { grid-column: 2; align-items: flex-start; text-align: left; flex-direction: row; flex-wrap: wrap; }
   .route-card.directory-row .rc-title { font-size: 17px; }
   .route-card.directory-row .rc-summary { font-size: 13.5px; }
