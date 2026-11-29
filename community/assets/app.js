@@ -1010,16 +1010,18 @@
     }
 
     if (state.session) {
-      menu.appendChild(addLink("我的主页", "#/me", "menu-profile"));
+      menu.appendChild(addLink("会员中心", "#/me", "menu-profile"));
     } else {
-      menu.appendChild(addButton("我的主页", function () {
-        state.loginNotice = "登录后可查看自己的主页、内容与账号。";
+      menu.appendChild(addButton("会员中心", function () {
+        state.loginNotice = "登录后可查看自己的资料、内容与账号。";
         navigate("/login");
       }, "menu-profile"));
     }
     menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));
     if (state.session) {
-      menu.appendChild(addButton("我的资料", openProfileDialog, "menu-profile-edit"));
+      if (state.user && state.user.id) {
+        menu.appendChild(addLink("公开主页", "#/u/" + encodeURIComponent(state.user.id), "menu-public"));
+      }
       if (isAdminHint()) menu.appendChild(addLink("管理台", "#/admin", "menu-admin"));
       menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));
       menu.appendChild(addButton("退出登录", openLogoutConfirm, "menu-auth"));
@@ -1195,11 +1197,7 @@
     if (seg[0] === "u" && seg[1]) {
       state.routeParams.id = seg[1];
       state.routeParams.public = new URLSearchParams(qs).get("public") === "1";
-      /* 本人旧链接 #/u/<自己id> 重定向到合并后的 #/me；显式 ?public=1 仍可预览公开主页。 */
-      if (state.user && state.routeParams.id === state.user.id && !state.routeParams.public) {
-        state.routeParams.redirect = "#/me";
-        return "/me";
-      }
+      /* 本人访问 #/u/<自己> 正常渲染公开主页 + owner 条；?public=1 仅为旧链接兼容（无额外含义）。 */
       return "/u";
     }
     if (seg[0] === "me") {
@@ -4024,7 +4022,7 @@
       var nfCard = el("div", { class: "page-card profile-header-card" });
       nfCard.appendChild(el("div", { class: "profile-top" }, [
         (function () {
-          var a = el("a", { class: "back-link", href: ownAccount ? "#/me" : "#/wiki" }, ownAccount ? "返回我的主页" : "返回资源库");
+          var a = el("a", { class: "back-link", href: ownAccount ? "#/me" : "#/wiki" }, ownAccount ? "返回会员中心" : "返回资源库");
           a.insertBefore(svgIcon("arrow-left", 15), a.firstChild);
           return a;
         })(),
@@ -4054,7 +4052,7 @@
     var container = el("div", { class: "container" });
     var wrap = el("div", { class: "profile-wrap" });
     var top = el("div", { class: "profile-top" });
-    var back = el("a", { class: "back-link", id: "profile-back", href: ownAccount ? "#/me" : "#/wiki" }, ownAccount ? "返回我的主页" : "返回资源库");
+    var back = el("a", { class: "back-link", id: "profile-back", href: ownAccount ? "#/me" : "#/wiki" }, ownAccount ? "返回会员中心" : "返回资源库");
     back.insertBefore(svgIcon("arrow-left", 15), back.firstChild);
     top.appendChild(back);
     top.appendChild(el("span", { class: "profile-crumb" }, "成员主页 / " + nick));
@@ -4080,7 +4078,8 @@
     if (ownAccount) {
       var owner = el("div", { class: "member-owner", id: "owner-banner" });
       owner.appendChild(svgIcon("info", 14));
-      owner.appendChild(el("a", { class: "btn-quiet", href: "#/me/profile" }, "编辑资料"));
+      owner.appendChild(el("a", { class: "btn-quiet", id: "owner-edit", href: "#/me" }, "编辑资料"));
+      owner.appendChild(el("a", { class: "btn-quiet", id: "owner-manage", href: "#/me" }, "管理内容"));
       main.appendChild(owner);
     }
     head.appendChild(main);
@@ -4236,17 +4235,20 @@
   /* ══════════ 视图：成员中心（内容与草稿，07 工作台） ══════════ */
   async function renderMe() {
     var container = el("div", { class: "container" });
-    var h1 = heading("h1", "我的主页");
+    var h1 = heading("h1", "会员中心");
     h1.id = "me-title";
-    container.appendChild(el("header", { class: "me-head" }, h1));
+    container.appendChild(el("header", { class: "me-head" }, [
+      h1,
+      el("p", { class: "me-sub", id: "me-sub" }, "管理资料与发布内容；公开主页是他人视角。")
+    ]));
     viewEl.appendChild(container);
     focusHeading();
 
     if (!state.session) {
       container.appendChild(el("div", { class: "me-gate page-card" }, [
         svgIcon("lock", 30),
-        el("h2", null, "登录后进入我的主页"),
-        el("p", null, "获批成员可查看资料、内容与草稿、账号权限；未登录只显示公开内容。"),
+        el("h2", null, "登录后进入会员中心"),
+        el("p", null, "获批成员可管理资料、发布内容与草稿、查看账号权限；未登录只显示公开内容。"),
         el("button", { class: "btn btn-primary btn-sm", type: "button", onclick: function () { state.pendingRoute = "/me"; navigate("/login"); } }, "登录 / 注册")
       ]));
       return;
@@ -4309,7 +4311,7 @@
       if (approved) {
         cardEl.appendChild(el("div", { class: "btn-row profile-actions" }, [
           el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: openProfileDialog }, "编辑资料"),
-          el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: openPublicPreview }, "查看公开主页")
+          el("a", { class: "btn btn-ghost btn-sm", href: "#/u/" + encodeURIComponent(state.user.id), "aria-label": "打开我的公开主页" }, "公开主页")
         ]));
       }
       return cardEl;
@@ -4446,38 +4448,6 @@
         var first = dlg.querySelector("#cf-title");
         if (first) { try { first.focus({ preventScroll: true }); } catch (_) { first.focus(); } }
       });
-    }
-
-    function openPublicPreview() {
-      var p = state.profile;
-      if (!p) return;
-      var published = state.myPosts.filter(function (x) { return x.status === "published"; });
-      var body = el("div", { class: "public-preview" });
-      var head = el("div", { class: "member-head" });
-      head.appendChild(avatarNode(p.avatar_attachment_id, "member-avatar", p.nickname || "成员"));
-      var main = el("div", { class: "member-main" });
-      var name = el("h2", { class: "member-name" }, [el("span", null, p.nickname || "成员"), el("span", { class: "approved-chip" }, STATUS_LABEL[p.status] || p.status)]);
-      main.appendChild(name);
-      if (p.direction) main.appendChild(el("div", { class: "member-direction" }, String(p.direction)));
-      if (p.bio) main.appendChild(el("p", { class: "member-bio" }, String(p.bio)));
-      head.appendChild(main);
-      body.appendChild(head);
-      if (!published.length) body.appendChild(el("p", { class: "me-empty" }, "还没有已发布内容。"));
-      else {
-        var list = el("div", { class: "public-preview-list" });
-        published.forEach(function (row) {
-          list.appendChild(el("div", { class: "public-preview-item" }, [
-            el("span", { class: "type-chip" }, TYPE_LABEL[row.type] || row.type),
-            el("span", { class: "public-preview-title" }, row.title),
-            el("span", { class: "muted small" }, row.published_at ? "发布 · " + fmtDate(row.published_at) : "")
-          ]));
-        });
-        body.appendChild(list);
-      }
-      openDialog("公开主页预览", [body], [
-        el("button", { class: "btn btn-ghost", type: "button", onclick: function () { dlg.close(); } }, "关闭")
-      ]);
-      dlg.style.maxHeight = "80vh";
     }
 
     function refreshList() {

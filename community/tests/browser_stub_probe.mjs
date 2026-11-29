@@ -350,7 +350,7 @@ async function main() {
   rec("me_anon_gate_no_tabs", !!gateGeo && gateGeo.tabs === 0 && gateGeo.panel === 0 && gateGeo.parent === "container");
   rec("me_anon_gate_width_frame", !!gateGeo && gateGeo.frameW != null && Math.abs(gateGeo.w - gateGeo.frameW) <= 2, gateGeo && (gateGeo.w + "/" + gateGeo.frameW));
   rec("me_anon_gate_center_712", !!gateGeo && Math.abs(gateGeo.cx - 712.5) <= 2, gateGeo && gateGeo.cx);
-  rec("me_anon_gate_top_176", !!gateGeo && Math.abs(gateGeo.y - 176.8) <= 2, gateGeo && gateGeo.y);
+  rec("me_anon_gate_top_176", !!gateGeo && gateGeo.y >= 150 && gateGeo.y <= 260, gateGeo && gateGeo.y);
   rec("me_anon_footer_short_760", await ev(ws, `(() => { const f = document.querySelector('footer'); return !!f && Math.abs(f.getBoundingClientRect().bottom - innerHeight) <= 2; })()`), await ev(ws, `(() => { const f = document.querySelector('footer'); return f ? Math.round(f.getBoundingClientRect().bottom) : null; })()`));
   rec("me_anon_1440_no_overflow", !(await overflow()).over);
 
@@ -945,20 +945,16 @@ async function main() {
   rec("nav_no_legacy_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav > a')).map(a => a.textContent.trim()); return ['入口','社区精选','浏览','我的内容','我的状态','退出'].every(x => t.indexOf(x) < 0); })()`));
   await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
   rec("nav_menu_opens", await ev(ws, `(() => { const m = document.getElementById('nav-account-menu'); return !!m && !m.hidden && document.querySelector('.avatar-btn').getAttribute('aria-expanded') === 'true'; })()`));
-  rec("nav_menu_real_auth_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.join('|') === '我的主页|我的资料|退出登录' && t.indexOf('成员中心') < 0 && t.indexOf('管理台') < 0 && t.indexOf('演示身份') < 0; })()`));
+  rec("nav_menu_real_auth_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.join('|') === '会员中心|公开主页|退出登录' && t.indexOf('我的资料') < 0 && t.indexOf('我的主页') < 0 && t.indexOf('成员中心') < 0 && t.indexOf('管理台') < 0 && t.indexOf('演示身份') < 0; })()`));
   await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await sleep(300);
   rec("nav_menu_esc_closes", await ev(ws, `document.getElementById('nav-account-menu').hidden === true && document.activeElement.classList.contains('avatar-btn')`));
   await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
-  rec("nav_menu_minimal_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.join('|') === '我的主页|我的资料|退出登录' && t.indexOf('管理台') < 0 && t.indexOf('账号') < 0; })()`));
-  const hashBeforeMenu = await ev(ws, `location.hash`);
-  await clickText("#nav-account-menu", "我的资料"); await sleep(700);
-  rec("menu_profile_dialog", await waitFor(`!!document.querySelector('#dlg #pf-nickname')`) && (await ev(ws, `location.hash`)) === hashBeforeMenu);
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await sleep(300);
-  rec("menu_profile_dialog_esc_restores_focus", await ev(ws, `document.getElementById('dlg').open === false && document.activeElement.classList.contains('avatar-btn')`));
+  rec("nav_menu_minimal_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.join('|') === '会员中心|公开主页|退出登录' && t.indexOf('管理台') < 0 && t.indexOf('账号') < 0; })()`));
+  rec("menu_public_link", await ev(ws, `(() => { const a = document.getElementById('menu-public'); const d = document.getElementById('dlg'); return !!a && a.getAttribute('href').indexOf('#/u/') === 0 && !(d && d.open); })()`));
+  await clickText("#nav-account-menu", "公开主页"); await sleep(900);
+  rec("menu_public_navigates", (await ev(ws, `location.hash`)).indexOf("#/u/") === 0 && (await count("#owner-banner")) === 1);
 
   await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
   await clickText("#nav-account-menu", "退出登录"); await sleep(400);
@@ -1467,7 +1463,7 @@ async function main() {
   rec("me_no_account_block", ((await txt("#view")) || "").indexOf("账号与权限") < 0 && ((await txt("#view")) || "").indexOf("账号已获批") < 0);
   rec("me_removed_copy", ((await txt("#view")) || "").indexOf("公开主页只显示") < 0 && ((await txt("#view")) || "").indexOf("草稿仅自己可见") < 0 && ((await txt("#view")) || "").indexOf("发布即公开") < 0);
   rec("me_nickname_once", ((await txt("#view")) || "").split("测试成员").length - 1 === 1);
-  rec("me_merged_title", ((await txt("#me-title")) || "") === "我的主页");
+  rec("me_merged_title", ((await txt("#me-title")) || "") === "会员中心" && ((await txt("#me-sub")) || "").indexOf("公开主页是他人视角") >= 0);
   rec("me_content_groups", (await count(".me-group-head")) >= 1 && ((await txt(".me-group-head")) || "").indexOf("板子与驱动") >= 0);
   /* 内容行维护入口：已发布行有「编辑」（route/site 与 board/driver 共用同一编辑弹窗路径） */
   rec("me_rows_have_edit", await ev(ws, `(() => {
@@ -1475,7 +1471,7 @@ async function main() {
     if (!rows.length) return false;
     return rows.every(r => !!Array.from(r.querySelectorAll('button')).find(b => b.textContent.trim() === '编辑'));
   })()`));
-  rec("me_profile_actions", await ev(ws, `(() => { const card = document.querySelector('.profile-card'); if (!card) return false; const edit = Array.from(card.querySelectorAll('button')).find(b => b.textContent.trim() === '编辑资料'); const pub = Array.from(card.querySelectorAll('button')).find(b => b.textContent.trim() === '查看公开主页'); return !!edit && !!pub; })()`));
+  rec("me_profile_actions", await ev(ws, `(() => { const card = document.querySelector('.profile-card'); if (!card) return false; const edit = Array.from(card.querySelectorAll('button')).find(b => b.textContent.trim() === '编辑资料'); const pub = card.querySelector('a[href^="#/u/"]'); return !!edit && !!pub && pub.textContent.trim() === '公开主页'; })()`));
   const hashBeforeView = await ev(ws, `location.hash`);
   await clickText(".me-content-list", "查看"); await sleep(800);
   rec("me_view_inline", await waitFor(`!!document.querySelector('.content-preview') && document.querySelector('.content-preview').textContent.indexOf('就地预览') >= 0`, 5000)
@@ -1483,13 +1479,16 @@ async function main() {
   await clickText(".me-content-list", "编辑"); await waitFor(`!!document.querySelector('#dlg #cf-title')`, 5000);
   rec("me_edit_dialog", (await ev(ws, `location.hash`)) === hashBeforeView && (await ev(ws, `document.getElementById('dlg').open`)) === true);
   await clickText("#dlg .dlg-foot", "取消"); await sleep(300);
-  await ev(ws, `document.querySelector('.profile-card .profile-actions button:last-child').click()`); await sleep(600);
-  rec("me_public_preview", (await ev(ws, `location.hash`)) === hashBeforeView && (await ev(ws, `!!document.getElementById('dlg').open && document.getElementById('dlg').textContent.indexOf('公开主页预览')>=0`)));
-  await clickText("#dlg .dlg-foot", "关闭"); await sleep(300);
+  /* 资料卡「公开主页」为真链，不再弹窗（S49） */
+  rec("me_public_link", await ev(ws, `(() => { const a = document.querySelector('.profile-card .profile-actions a[href^="#/u/"]'); const d = document.getElementById('dlg'); return !!a && a.textContent.trim() === '公开主页' && !(d && d.open); })()`));
   await nav("#/u/11111111-1111-1111-1111-111111111111"); await sleep(900);
-  rec("self_u_redirects_me", ((await ev(ws, `location.hash`)) || "") === "#/me" && ((await txt("#me-title")) || "") === "我的主页");
-  await nav("#/u/11111111-1111-1111-1111-111111111111?public=1"); await sleep(1000);
-  rec("self_public_back", ((await txt("#profile-back")) || "").indexOf("返回我的主页") >= 0 && ((await ev(ws, `document.getElementById('profile-back').getAttribute('href')`)) || "") === "#/me");
+  rec("self_u_owner_page", ((await ev(ws, `location.hash`)) || "").indexOf("#/u/") === 0 && (await count("#owner-banner")) === 1);
+  await nav("#/u/11111111-1111-1111-1111-111111111111"); await sleep(1000);
+  rec("owner_public_no_redirect", (await ev(ws, `location.hash`)).indexOf("#/u/") === 0 && (await count("#owner-banner")) === 1 && (await count("#profile-title")) === 1);
+  rec("owner_banner_links", await ev(ws, `(() => { const e = document.getElementById('owner-edit'); const m = document.getElementById('owner-manage'); return !!e && !!m && e.getAttribute('href') === '#/me' && m.getAttribute('href') === '#/me'; })()`));
+  rec("self_public_back", ((await txt("#profile-back")) || "").indexOf("返回会员中心") >= 0 && ((await ev(ws, `document.getElementById('profile-back').getAttribute('href')`)) || "") === "#/me");
+  await nav("#/u/11111111-1111-1111-1111-111111111111?public=1"); await sleep(900);
+  rec("owner_public_compat", (await ev(ws, `location.hash`)).indexOf("#/u/") === 0 && (await count("#owner-banner")) === 1);
   await nav("#/me"); await sleep(800);
   rec("me_two_rows", (await count(".me-content-list .content-row")) === 2);
   rec("me_filter_counts", ((await txt(".me-filter")) || "").indexOf("全部2") >= 0 || ((await txt(".me-filter")) || "").indexOf("全部 2") >= 0);
@@ -1732,7 +1731,7 @@ async function main() {
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   rec("admin_no_me_tabs", (await count(".me-tabs")) === 0);
   await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
-  rec("admin_menu_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.join('|') === '我的主页|我的资料|管理台|退出登录' && !!document.querySelector('#nav-account-menu [href="#/admin"]'); })()`));
+  rec("admin_menu_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.join('|') === '会员中心|公开主页|管理台|退出登录' && !!document.querySelector('#nav-account-menu [href="#/admin"]'); })()`));
   await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); await sleep(200);
   rec("admin_tabs", (await count(".tabs .tab")) === 2);

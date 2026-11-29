@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=46（根页无 ?v）",
-          html.count("?v=46") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=46")
+    check("B13 community 静态资源 ?v=47（根页无 ?v）",
+          html.count("?v=47") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=47")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=46", idx.count("?v=46") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=47", idx.count("?v=47") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -293,10 +293,10 @@ def main():
           "PUBLISH_GROUPS" in app_js and "PUBLISH_TYPE_META" in app_js
           and "function openPublishDialog" in app_js and "publish-type-grid" in app_js
           and "function openPublishEntry" in app_js and "新建板卡" not in app_js)
-    check("K22 头像菜单：我的主页=/me、我的资料弹窗、管理台仅管理员、退出确认",
-          'addLink("我的主页", "#/me"' in app_js
-          and 'addLink("成员中心"' not in app_js
-          and 'addButton("我的资料", openProfileDialog' in app_js
+    check("K22 头像菜单：会员中心=/me、公开主页真链、管理台仅管理员、退出确认",
+          'addLink("会员中心", "#/me", "menu-profile")' in app_js
+          and 'addLink("公开主页", "#/u/" + encodeURIComponent(state.user.id), "menu-public")' in app_js
+          and 'addButton("我的资料", openProfileDialog' not in app_js
           and 'addButton("退出登录", openLogoutConfirm' in app_js
           and 'if (isAdminHint()) menu.appendChild(addLink("管理台", "#/admin", "menu-admin"))' in app_js
           and 'addLink("账号与权限", "#/status")' not in app_js
@@ -311,10 +311,10 @@ def main():
               "me-gate page-card", "wiki-dir page-card", "wiki-main page-card",
               "detail-article page-card"])
           and "profile-content-card .profile-panel" in read("assets/community.css"))
-    check("K25 合并我的主页/拆分管理台：本人重定向、tabs、内容分组",
-          'state.routeParams.public' in app_js and 'state.routeParams.redirect = "#/me"' in app_js
-          and "?public=1" in app_js
-          and '"我的主页"' in app_js and '"管理台"' in app_js
+    check("K25 会员中心单页 + 内容分组；本人 #/u 不再重定向（S49 起）",
+          'state.routeParams.public' in app_js
+          and 'state.routeParams.redirect = "#/me"' not in app_js
+          and '"我的主页"' not in app_js and '"管理台"' in app_js
           and 'me-group-head' in app_js and '"板子与驱动"' in app_js
           and app_js.count('meTabs("admin")') == 0
           and 'items.push({ key: "admin"' not in app_js)
@@ -322,12 +322,14 @@ def main():
     me_end = app_js.find("视图：新建 / 编辑内容", me_start if me_start >= 0 else 0)
     me_inline = app_js[me_start:me_end] if me_start >= 0 and me_end > me_start else ""
     me_inline_code = strip_js_comments(me_inline)
-    check("K26 我的主页内联：预览/非路线编辑/账号内联；路线编辑跳整页（S48 起）",
+    check("K26 会员中心内联：预览/非路线编辑/账号内联；路线编辑跳整页（S48 起）",
           bool(me_inline)
-          and not any(x in me_inline_code for x in ['href: "#/status"', 'href: "#/p/', 'href: "#/u/'])
+          and not any(x in me_inline_code for x in ['href: "#/status"', 'href: "#/p/'])
           and 'p.type === "route"' in me_inline_code
           and 'href: "#/me/edit/" + encodeURIComponent(p.id)' in me_inline_code
-          and all(x in me_inline for x in ["openPublicPreview", "openPostEditDialog", "content-preview", "renderApplyForm", "me-apply", "me-apply-realname", "me-content"])
+          and 'href: "#/u/" + encodeURIComponent(state.user.id)' in me_inline_code
+          and "openPublicPreview" not in app_js
+          and all(x in me_inline for x in ["openPostEditDialog", "content-preview", "renderApplyForm", "me-apply", "me-apply-realname", "me-content"])
           and "renderAccountSection" not in me_inline and "me-account" not in me_inline
           and all(x not in me_inline for x in ["公开主页只显示", "草稿仅自己可见", "账号已获批", "发布即公开，无发布前审核", "这是你的公开主页"]))
 
@@ -426,8 +428,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=46 且旧版 v=45 不在 community 内出现",
-          html.count("?v=46") >= 6 and "?v=10" not in html and "?v=45" not in html)
+    check("P10 资源版本 ?v=47 且旧版 v=46 不在 community 内出现",
+          html.count("?v=47") >= 6 and "?v=10" not in html and "?v=46" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -767,6 +769,20 @@ def main():
           and '} else if (d.difficulty) {' in app_js
           and 'var pDesc = r.summary || firstLineOf(d.body);' in app_js
           and ".res-tag {" in css_x)
+
+    check("X24 #/me 身份：H1 会员中心 + 定位副标题；菜单「会员中心 / 公开主页」真链，无「我的资料」弹窗项",
+          'var h1 = heading("h1", "会员中心");' in app_js
+          and 'el("p", { class: "me-sub", id: "me-sub" }, "管理资料与发布内容；公开主页是他人视角。")' in app_js
+          and 'addLink("会员中心", "#/me", "menu-profile")' in app_js
+          and 'addLink("公开主页", "#/u/" + encodeURIComponent(state.user.id), "menu-public")' in app_js
+          and "openProfileDialog, \"menu-profile-edit\"" not in app_js)
+    check("X25 删公开主页预览弹窗；资料卡「公开主页」为真链 a[href=#/u/<自己>]",
+          "function openPublicPreview" not in app_js
+          and 'href: "#/u/" + encodeURIComponent(state.user.id), "aria-label": "打开我的公开主页"' in app_js)
+    check("X26 本人 #/u 不重定向；owner 条含编辑资料/管理内容（均 #/me），?public=1 兼容无操作",
+          "state.routeParams.id === state.user.id && !state.routeParams.public" not in app_js
+          and 'id: "owner-edit", href: "#/me"' in app_js
+          and 'id: "owner-manage", href: "#/me"' in app_js)
 
     # FRAME. 全站单一版心契约（2026-11-30，框架条款见 maintenance §C.5）
     footer_css = css_x.split(".footer-inner {")[1].split("}")[0] if ".footer-inner {" in css_x else ""
