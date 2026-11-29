@@ -424,7 +424,7 @@ async function main() {
   })();
   rec("explore_metrics_1920", exMetrics1920.columns === 5 && !exMetrics1920.overflow, JSON.stringify(exMetrics1920));
   rec("explore_metrics_2550", exMetrics2550.ok, JSON.stringify(exMetrics2550));
-  /* 搜索框限宽：2550 下不超过 1400px，左边界仍与版心一致，统计行右边界仍贴版心右边界 */
+  /* 搜索行：2550 下搜索框不超过 1400px、左边界贴版心左线；计数贴版心右线并与搜索框垂直居中 */
   const searchCap2550 = await (async () => {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false });
     await sleep(450);
@@ -433,15 +433,17 @@ async function main() {
       const f = document.querySelector('.feed').getBoundingClientRect();
       const st = document.querySelector('.explore-stat').getBoundingClientRect();
       const h = document.querySelector('.explore-head').getBoundingClientRect();
-      return { vw: innerWidth, search: { l: Math.round(s.left), r: Math.round(s.right), w: Math.round(s.width) }, feed: { l: Math.round(f.left), r: Math.round(f.right) }, stat: { r: Math.round(st.right) }, head: { l: Math.round(h.left), r: Math.round(h.right) }, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+      return { vw: innerWidth, search: { l: Math.round(s.left), r: Math.round(s.right), w: Math.round(s.width), cy: Math.round(s.top + s.height / 2) }, feed: { l: Math.round(f.left), r: Math.round(f.right) }, stat: { l: Math.round(st.left), r: Math.round(st.right), cy: Math.round(st.top + st.height / 2) }, head: { l: Math.round(h.left), r: Math.round(h.right) }, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
     })()`);
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(300); return mm;
   })();
-  rec("explore_search_cap_2550", searchCap2550.search.w <= 1400 && searchCap2550.search.w >= 1400 - 2
+  rec("explore_search_cap_2550", searchCap2550.search.w <= 1400 && searchCap2550.search.w >= 1350
     && searchCap2550.search.w >= searchCap2550.vw * 0.5
-    && searchCap2550.search.l === searchCap2550.feed.l && !searchCap2550.overflow, JSON.stringify(searchCap2550));
-  rec("explore_stat_right_2550", searchCap2550.stat.r === searchCap2550.feed.r && searchCap2550.head.r === searchCap2550.feed.r, JSON.stringify(searchCap2550));
+    && searchCap2550.search.l === searchCap2550.feed.l && searchCap2550.search.r <= searchCap2550.stat.l
+    && !searchCap2550.overflow, JSON.stringify(searchCap2550));
+  rec("explore_stat_right_2550", searchCap2550.stat.r === searchCap2550.feed.r && searchCap2550.head.r === searchCap2550.feed.r
+    && Math.abs(searchCap2550.stat.cy - searchCap2550.search.cy) <= 1, JSON.stringify(searchCap2550));
   const exMetrics360 = await (async () => {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
     await sleep(500); await shot(ws, "stub-explore-360.png");
@@ -450,7 +452,7 @@ async function main() {
       const s = document.querySelector('.search-box').getBoundingClientRect();
       const f = document.querySelector('.feed').getBoundingClientRect();
       const st = document.querySelector('.explore-stat').getBoundingClientRect();
-      return { cols: grid.split(' ').length, searchW: Math.round(s.width), searchLeftEqFeed: Math.round(s.left) === Math.round(f.left), statRightEqFeed: Math.round(st.right) === Math.round(f.right), ok: grid.split(' ').length === 1 && document.documentElement.scrollWidth <= innerWidth + 1 && Math.round(s.left) === Math.round(f.left) && Math.round(st.right) === Math.round(f.right) };
+      return { cols: grid.split(' ').length, searchW: Math.round(s.width), searchLeftEqFeed: Math.round(s.left) === Math.round(f.left), statRightEqFeed: Math.round(st.right) === Math.round(f.right), statBelowSearch: st.top >= s.bottom - 1, ok: grid.split(' ').length === 1 && document.documentElement.scrollWidth <= innerWidth + 1 && Math.round(s.left) === Math.round(f.left) && Math.round(st.right) === Math.round(f.right) && st.top >= s.bottom - 1 };
     })()`);
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(300); return mm;
@@ -562,16 +564,43 @@ async function main() {
     const r = f.getBoundingClientRect();
     return !!flags && r.top >= m.top - 1 && r.bottom <= m.bottom + 1 && flags.querySelectorAll('.type-chip').length === 1;
   })()`));
-  /* 版心：标题区 / 简介 / 搜索 / 筛选 / 网格同宽同边界（1440） */
+  /* 无封面锚点：电路走线 SVG + 低透明度分类大图标（板卡=芯片、驱动=代码），不出现真图 */
+  rec("explore_media_anchor", await ev(ws, `(() => {
+    const cards = Array.from(document.querySelectorAll('.feed-item'));
+    if (cards.length !== 3) return false;
+    const check = (c) => {
+      const media = c.querySelector('.feed-media');
+      const a = media && media.querySelector('.media-anchor');
+      if (!a) return null;
+      const type = media.className.indexOf('is-board') >= 0 ? 'board' : 'driver';
+      const trace = a.querySelector('svg.anchor-trace');
+      const glyph = a.querySelector('.anchor-glyph svg');
+      if (!a.classList.contains('is-' + type) || !trace || !glyph || !!media.querySelector('img')) return null;
+      const mb = media.getBoundingClientRect(), tb = trace.getBoundingClientRect();
+      return { type, fills: tb.width >= mb.width - 1 && tb.height >= mb.height - 1,
+        traceOpacity: parseFloat(getComputedStyle(trace).opacity),
+        glyphOpacity: parseFloat(getComputedStyle(a.querySelector('.anchor-glyph')).opacity),
+        color: getComputedStyle(a).color,
+        rects: glyph.querySelectorAll('rect').length, paths: glyph.querySelectorAll('path').length };
+    };
+    const rows = cards.map(check);
+    if (rows.some(r => !r)) return false;
+    const board = rows.find(r => r.type === 'board'), driver = rows.find(r => r.type === 'driver');
+    return !!board && !!driver
+      && board.rects === 2 && board.paths === 1 && driver.paths === 1
+      && board.color !== driver.color
+      && rows.every(r => r.fills && r.traceOpacity <= 0.2 && r.glyphOpacity <= 0.25);
+  })()`));
+  /* 版心：标题区 / 简介 / 搜索 / 筛选 / 网格同宽同边界（1440）；计数与搜索同处一行、贴右线 */
   const sameMeasure = await ev(ws, `(() => {
-    const box = (s) => { const n = document.querySelector(s); if (!n) return null; const b = n.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width) }; };
-    const head = box('.explore-head'), feed = box('.feed'), search = box('.search-box'), filter = box('.filter-bar');
-    if (!head || !feed || !search || !filter) return null;
+    const box = (s) => { const n = document.querySelector(s); if (!n) return null; const b = n.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width), cy: Math.round(b.top + b.height / 2) }; };
+    const head = box('.explore-head'), feed = box('.feed'), search = box('.search-box'), filter = box('.filter-bar'), stat = box('.explore-stat');
+    if (!head || !feed || !search || !filter || !stat) return null;
     return {
-      head, feed, search, filter,
+      head, feed, search, filter, stat,
       ok: head.l === feed.l && head.r === feed.r && search.l === feed.l
-        && (search.r === feed.r || search.w === 1400)
-        && Math.abs(search.w - Math.min(feed.w, 1400)) <= 1
+        && search.w <= 1400 && search.r <= stat.l && stat.r === feed.r
+        && Math.abs(stat.cy - search.cy) <= 1
         && filter.l === feed.l && filter.r === feed.r
         && feed.l > 0 && feed.r < innerWidth
     };

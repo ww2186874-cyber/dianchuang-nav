@@ -583,7 +583,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 }
 .explore-head h1:focus { outline: none; }
 .explore-sub { margin-top: 10px; font-size: 16px; color: var(--muted); }
-/* 作品统计：右对齐到版心右边界（含窄屏换行后仍贴右边界）；只有这一处总数 */
+/* 作品统计：贴内容右线（与搜索行同一行垂直居中；窄屏换行后仍贴右线）；只有这一处总数 */
 .explore-stat {
   flex: none;
   margin-left: auto;
@@ -649,6 +649,18 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   border-radius: 6px;
   padding: 1px 8px;
   background: var(--bg);
+}
+/* 搜索行：搜索框贴版心左线，计数贴内容右线并垂直居中；窄屏让搜索整行、计数换到下一行右侧 */
+.explore-search-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 28px;
+}
+.explore-search-row .search-box { margin-top: 0; flex: 1 1 auto; min-width: 0; }
+@media (max-width: 599px) {
+  .explore-search-row .search-box { flex-basis: 100%; }
 }
 .search-status { margin-top: 12px; min-height: 22px; font-size: 13px; color: var(--faint); }
 .demo-note {
@@ -753,6 +765,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   outline-offset: 2px;
 }
 .feed-media {
+  position: relative;
   aspect-ratio: 16 / 9;
   overflow: hidden;
   border-bottom: 1px solid var(--rule);
@@ -766,6 +779,26 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
     linear-gradient(145deg, var(--paper-3), var(--paper-2));
 }
 .feed-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 无封面锚点：电路走线纹理 + 低透明度分类大图标（板卡=芯片红系 / 驱动=代码墨绿系）。
+   只作视觉锚点，不新增文案，也不改分类渐变与左上角类型徽章。 */
+.media-anchor {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  color: var(--red-deep);
+}
+.media-anchor.is-driver { color: var(--olive-deep); }
+.media-anchor .anchor-trace {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--ink);
+  opacity: .10;
+}
+.media-anchor .anchor-glyph { position: relative; display: inline-flex; opacity: .15; }
 .feed-link {
   display: flex;
   flex: 1;
@@ -2059,6 +2092,7 @@ a.post-title:hover { color: var(--red-deep); }
   .explore-head { padding-top: 32px; }
   .explore-sub { margin-top: 8px; }
   .search-box { margin-top: 20px; height: 50px; }
+  .explore-search-row { margin-top: 20px; }
   .search-status { margin-top: 8px; min-height: 18px; }
   .filter-bar { margin-top: 14px; }
   .demo-note { margin-top: 6px; }

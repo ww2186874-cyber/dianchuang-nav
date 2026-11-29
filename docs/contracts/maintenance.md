@@ -111,7 +111,7 @@
 | 资源 | 当前值 | 规则 |
 | --- | --- | --- |
 | 根 `index.html` | **无 ?v** | 仅极简跳转页，不加载 CSS/JS/数据；不适用版本号 |
-| 社区 `community/` 资源 | **`?v=32`** | `community/index.html` 六处同值；CSS/JS/config/vendor/data 任一变更 → 六处整体 +1 并强刷验证 |
+| 社区 `community/` 资源 | **`?v=33`** | `community/index.html` 六处同值；CSS/JS/config/vendor/data 任一变更 → 六处整体 +1 并强刷验证 |
 | `og-image.png` | `?v=26` | 品牌资产保留；仅图片本身变化时升级，不与社区 N 同步 |
 
 注意：改站点名/副标题需同步重生成 `og-image.png`（1200×630）；根跳转页与社区资源版本完全独立。
@@ -155,6 +155,7 @@
 | K4 | `admin-password-reset` 的 `expires_at` 按 3600s 展示 | 真实有效期由 Auth OTP 控制 | `supabase/functions/admin-password-reset/` |
 | K5 | cleanup 孤儿扫描为有界扫描 | 每轮最多 1,000 个 key / 50 次删除；首轮 100 + 后续 1000/页，整轮 20s 预算，超时放弃本轮并写 `cleanup_run.error`，由下一小时重试；不保证单轮扫完 >1,000 key 的桶 | `supabase/functions/cleanup-uploads/index.ts` |
 | K6 | 上传后置校验在网络抖动时降级 | `upload-complete` 先用 5s 短超时 HEAD；HEAD/Range 超时或网络错误时不再判失败，而是把已真实 201 上传的对象标记为 `ready`，`declared_sha256` 写 64 个 0 作为未二次校验标记，响应 `verified:false`。PostPolicy 仍锁定 key、`content-length-range=[size,size]` 与 `Content-Type`；HEAD 404/大小不符/magic 非法仍失败。残余风险：客户端可把任意字节伪装成声明的 ZIP/PDF/图片类型，服务端未读对象校验 magic；下载仍以附件形式，不内联渲染。恢复跨国读取后应移除降级或改为异步校验。实测 Edge→OSS 探测 10/10 成功（5 HEAD+5 Range，70–428ms），但 `upload-complete` 内 HEAD 仍超时并走降级；4.5MB ZIP/5MB PDF/50KB ZIP/2MB PNG 均 complete 200、ready、verified=false。`declared_sha256=64×0` 是临时标记，正式方案应新增 verified 列（见 T16）。 | `supabase/functions/upload-complete/index.ts` |
+| K7 | 测试种子数据（`【联调测试】` 系列、作者 `联调测试E-v3f63i` 等） | **用户故意保留的种子，待用户决定清理**；不是待办债务：不删除、不沉底、不改动，也不计入探索页「真实数据量」以外的任何验收口径 | Supabase dev `posts` / `profiles` |
 
 ### G.2 待办（按优先级）
 
@@ -176,7 +177,8 @@
 | T14 | ~~上传 policy 重签未实测~~ | **已完成（E-17，2026-11-28）**：真实浏览器注入首次 OSS 签名失败（403）→ 前端带同一 `attachment_id` 重签（第 2 次 `upload-init`）→ 重传并 `ready`；见 member-community §20.1 E-17 |
 | T15 | C12 管理员删附件 / E6 前端上传 UI | **E6 已完成（E-17）**；C12 仍属本阶段范围外，需扩展 admin-moderate（未做） |
 | T16 | 上传 verified 标记用 `declared_sha256=64×0` | 当前无迁移条件下用 `declared_sha256` 固定 64 个 0 表示未二次校验；语义不直观，后续应新增正式 `verified`/`verification_method` 列并迁移，再移除哨兵值 |
-| T17 | `community/README.md` 数字陈旧 | 目录树写 `?v=10`、stub 断言数写「122 项」，与当前 `?v=31`／`static_checks` 140 项、`browser_stub_probe` 204 条记录不一致；本轮未在写范围内，待单独一轮只改文档同步（不改代码） |
+| T17 | `community/README.md` 数字陈旧 | 目录树写 `?v=10`、stub 断言数写「122 项」，与当前 `?v=33`／`static_checks` 143 项、`browser_stub_probe` 210 条记录不一致；本轮未在写范围内，待单独一轮只改文档同步（不改代码） |
+| T18 | 探索卡暂无真实封面图 | `api.js` 的 `POST_LIST_COLS` 无封面列，卡片一律渲染占位锚点（电路走线 + 分类大图标），无 img 路径可保留。若将来成员可上传封面，需加列 + 在 `exploreMediaAnchor()` 处改为「有图渲染 img、无图占位」并升 `?v` |
 
 ### G.3 已解决
 
@@ -214,6 +216,7 @@
 | S30 | 背景/卡片对比度提升 | 2026-11-29：`--bg #faf7f1→#f2ebdf`，`--bg-2 #fffdf9→#fbf6ec`；卡片 `.10` 描边与 1px/8px 极浅投影，hover 略增强；正文/弱化文字对比 17.7/6.06（白卡）、14.94/5.12（新底）；`?v=30`；static 133/stub 全过 |
 | S31 | 探索页六项用户反馈修复（版心/卡脚/类型分色/控件统一/去重/时间与对比） | 2026-11-30：① 统一版心——`#view-explore .container` 是唯一宽度权威 `min(1560px, calc(100vw - 96px))`，`.explore-wrap` 不再自带 max-width，搜索框取消 680/760 固定宽（`#view-explore .search-box { max-width: none }`），标题/简介/统计行/搜索/筛选/网格同宽；页头右侧新增极简统计 `N 条成员作品`；② 卡脚固定单行 `flex-wrap: nowrap` + 作者名 `text-overflow: ellipsis` + `min-width: 0`，评论数改图标+数字、0 条不渲染；③ 类型徽章移到封面左上角浮层（`.card-flags` absolute），板卡红系 `#8c1f19/#fbeae6` + 芯片图标，驱动墨绿系 `#455436/#e8ede1` + 代码图标（新增 `--olive-deep` token），省掉卡身一行；④ 三个控件统一为同一套 pill（13.5px/999px/白底，选中墨色实心），「换一批」改 `.chip` 并在「最新」模式 `hidden`；⑤ 去重——状态行不再有「推荐 · N 条」前缀，只在搜索时给命中数，`全部分类` chip 不再带数字，总数只出现在统计行；⑥ 卡脚字号 10.5→12.5px（360 档 13px）、颜色 `--faint→--muted`（对比 2.93→5.58），时间改相对时间（`N 分钟/小时/天前`，≥30 天回落 `MM-DD`，跨年补年份）。`?v=31`；static 140/140；stub 204 条记录 `FAILED=[]`（新增版心/卡脚单行/省略号/徽章分色/控件统一/去重/时间/对比度断言）；真实数据 24 条实测 1024/1280/1440/1600/1920/2550/360 七档见 member-community E-32；**已上线核实**：CI run 46283018996 success、Pages run 46283018522 success，线上 `?v=31` 与 1440/2550/360 关键项实测通过 |
 | S32 | 搜索框限宽 1400px（宽屏不再拉到 2000+） | 2026-11-30：新增 token `--search-max: 1400px`，`.search-box` 上限由 680/760px 改为该 token，`#view-explore .search-box` 由 `max-width: none` 改为 `var(--search-max)`；搜索框仍**左对齐**版心（无 `margin: 0 auto`），高度/圆角/字号/占位符/`kbd /` 不变；知识库 `.wiki-main .search-box` 共用同一上限（其列宽约 918px < 1400，实际无视觉变化）；删除 1600 档已失效的 `.search-box { max-width: 760px }`。统计行保持右对齐版心右边界（`margin-left: auto`，窄屏换行后仍贴右边界）。实测（真实数据 24 条）：1024=849（80..929）、1440=1265（80..1345）、1600=1400（80..1480，网格右 1505）、1920=1400（204.5..1604.5）、2550=1400（519.5..1919.5，网格右 2015.5）、360=324（18..342）；各档搜索框左边界 = 网格左边界、统计行右边界 = 网格右边界、无横向溢出、console/CSP 为空。`?v=31→32`；static 141/141；stub 新增 `explore_search_cap_2550`/`explore_stat_right_2550`/360 左对齐与统计行右对齐/`wiki_search_cap`，全量 `FAILED=[]`；**已上线核实**：CI run 46285387980 success、Pages run 46285387569 success，线上 `?v=32`、2550 下搜索框 1400 |
+| S33 | 探索页封面占位 + 搜索行精修 | 2026-11-30：① **无封面锚点**——`exploreCard` 的 `.feed-media` 内加 `.media-anchor`：内联 SVG 电路走线（160×90 边缘走线 + 焊盘，ink 10% 透明度）+ 低透明度分类大图标（板卡=芯片 62px、`--red-deep`；驱动=代码、`--olive-deep`，15%），形态只由 type 决定不看 id；分类渐变与左上角类型徽章、卡脚均不变，无文案新增。数据侧无封面字段（`POST_LIST_COLS` 无 cover 列），故无 img 真图路径需保留（记 T18）。② **计数挪到搜索行右侧**——页头副标题行不再放 `.explore-stat`；新增 `.explore-search-row`（flex，`align-items: center`）包住「搜索框 + 计数」，搜索框贴版心左线、计数贴内容右线并垂直居中；≤599px 搜索框整行、计数换到下一行贴右线。③ **最新模式隐藏「换一批」**——沿用既有 `shuffleBtn.hidden = cur.view === "latest"` + 全局 `[hidden]{display:none!important}`，本轮实测回归（`explore_latest_hides_shuffle` / `explore_recommended_shows_shuffle`）。`?v=32→33`（六处）；static **143/143**；stub 全量 **210 条记录 `FAILED=[]`**、console/exceptions 空。真实数据（24 条公开作品，含用户保留的联调测试种子）实测：1440 搜索 1163（80..1243）＋计数 1261..1345 同行居中；2550 搜索 1394（520..1913，≤1400 上限）＋计数右边界 2016=网格右线；360 搜索 324（18..342）＋计数换行右对齐（258..342）；三档均无横向溢出、24/24 卡片有锚点、无 img、console 与 CSP 无错误；键盘焦点 `explore_chip_focus_ring`、reduced-motion 断言通过 |
  2026-11-29：hover 由左单边 inset 改为整圈 1px outline，focus-within 2px + 2px offset；整圈绘制在封面之上、无静态红边；`?v=22`；static 131/131、stub 四态与 360 断言通过 |
  2026-11-29：去封面重复标题、摘要缺失占位槽、卡身固定槽位/等高、移除静态红边（仅 hover + focus-visible outline）；`?v=21`；static 131/131、stub 标题唯一/元信息对齐/红边非常驻/hover/1440/2550/360 全过；脚基线 1440=788.5px、2550=856.9px |
  2026-11-29 用户组织真实成员完成注册、登录、上传、下载；其中一次 4.5MB ZIP 真实上传成功、页面显示「已就绪」。该结论来自用户/真实成员，不是代理自测；K6 降级校验边界仍保留 |

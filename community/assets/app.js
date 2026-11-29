@@ -2473,6 +2473,48 @@
     ]);
   }
 
+  /* 无封面时的封面锚点：电路走线纹理 + 低透明度分类大图标。
+     形态只按分类决定（板卡=芯片、驱动=代码），不看 id；克制、低对比，不抢标题。 */
+  function mediaTraceSvg() {
+    var svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "anchor-trace");
+    svg.setAttribute("viewBox", "0 0 160 90");
+    svg.setAttribute("preserveAspectRatio", "xMidYMid slice");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    var g = document.createElementNS(SVG_NS, "g");
+    g.setAttribute("fill", "none");
+    g.setAttribute("stroke", "currentColor");
+    g.setAttribute("stroke-width", "1");
+    g.setAttribute("stroke-linecap", "round");
+    g.setAttribute("stroke-linejoin", "round");
+    ["M-8 34h34l10 10h8", "M-8 60h28l10-10h6", "M168 28h-34l-10 10h-8",
+      "M168 64h-28l-10-10h-6", "M58 -8v18", "M104 98V80"].forEach(function (d) {
+      var p = document.createElementNS(SVG_NS, "path");
+      p.setAttribute("d", d);
+      g.appendChild(p);
+    });
+    [[44, 44], [36, 50], [116, 38], [124, 54], [58, 10], [104, 80]].forEach(function (c) {
+      var dot = document.createElementNS(SVG_NS, "circle");
+      dot.setAttribute("cx", String(c[0]));
+      dot.setAttribute("cy", String(c[1]));
+      dot.setAttribute("r", "2.1");
+      dot.setAttribute("fill", "currentColor");
+      dot.setAttribute("stroke", "none");
+      g.appendChild(dot);
+    });
+    svg.appendChild(g);
+    return svg;
+  }
+
+  function exploreMediaAnchor(type) {
+    var glyph = svgIcon(type === "board" ? "chip" : "code", 62);
+    glyph.setAttribute("stroke-width", "1.15");
+    var anchor = el("div", { class: "media-anchor is-" + type }, [mediaTraceSvg()]);
+    anchor.appendChild(el("span", { class: "anchor-glyph" }, glyph));
+    return anchor;
+  }
+
   /* 评论数：只取归一后的 comment_count；0 条不渲染 */
   function feedCommentTotal(row) {
     var n = row && row.comment_count;
@@ -2500,7 +2542,7 @@
       class: "feed-link", href: "#/p/" + encodeURIComponent(row.id),
       "aria-label": row.title + "，查看详情"
     });
-    var media = el("div", { class: "feed-media is-" + row.type, "aria-hidden": "true" });
+    var media = el("div", { class: "feed-media is-" + row.type, "aria-hidden": "true" }, exploreMediaAnchor(row.type));
     link.appendChild(media);
     var body = el("div", { class: "card-body" });
     var title = el("span", { class: "feed-title" });
@@ -2564,10 +2606,9 @@
           el("p", { class: "eyebrow" }, [el("span", { class: "eyebrow-dot", "aria-hidden": "true" }), "大学生电子创新协会 · 社区"]),
           heading("h1", "社区探索"),
           el("p", { class: "explore-sub" }, "按时间浏览成员项目与开发记录；器件手册、工具与站点、课业传承与学习路线在知识库。")
-        ]),
-        statEl
+        ])
       ]),
-      searchBox,
+      el("div", { class: "explore-search-row" }, [searchBox, statEl]),
       statusEl
     ]);
     var h1 = head.querySelector("h1");
