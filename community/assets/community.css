@@ -41,7 +41,6 @@
   --mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
   --ease-out: cubic-bezier(.22, 1, .36, 1);
   --topbar-h: 64px;
-  --search-max: 1400px;   /* 搜索框上限：宽屏不再被拉到 2000+，作品页/资源库共用 */
   /* 全站单一版心：页面外框只用 .container（顶栏/页脚/首页分区复用同一组 token） */
   --page-pad: 32px;
   --page-max: min(1560px, calc(100vw - 96px));
@@ -604,7 +603,6 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 
 .search-box {
   margin-top: 28px;
-  max-width: var(--search-max);
   height: 54px;
   display: flex;
   align-items: center;
@@ -617,7 +615,6 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   transition: border-color .2s, box-shadow .2s;
 }
 /* 探索页搜索框跟随版心宽度，但不超过 1400px：宽屏不再被拉到 2000+，且保持左对齐于版心 */
-#view-explore .search-box { max-width: var(--search-max); }
 .search-box:focus-within {
   border-color: var(--red);
   box-shadow: 0 0 0 3px rgba(176, 42, 34, .12);
@@ -1322,7 +1319,7 @@ mark {
   align-self: start; max-height: calc(100vh - var(--topbar-h) - 40px);
   overflow: auto; padding: 2px 0 12px;
 }
-.wiki-dir-kicker { font-family: var(--mono); font-size: 10.5px; letter-spacing: .16em; color: var(--faint); margin: 0 0 10px 4px; }
+.wiki-dir-kicker { font-family: var(--mono); font-size: 10.5px; letter-spacing: .16em; color: var(--faint); margin: 0 0 10px 0; }
 .wiki-dir-nav { display: flex; flex-direction: column; gap: 2px; }
 .wiki-tab.wiki-dir-item {
   display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 9px;
@@ -1342,22 +1339,52 @@ mark {
 .wiki-dir-filters .filter-group { gap: 4px; }
 .wiki-dir-filters .chip { font-size: 11.5px; padding: 3px 8px; }
 .wiki-main { min-width: 0; }
-.wiki-main .search-box { max-width: var(--search-max); height: 48px; margin-top: 0; }
+.wiki-main .search-box { height: 48px; margin-top: 0; }
 .wiki-panel { padding: 12px 0 56px; }
 .wiki-main .wiki-panel { padding: 12px 0 56px; }
 .route-grid, .tool-grid { display: block; margin-top: 4px; }
 .directory-row {
-  display: grid; grid-template-columns: 44px minmax(0, 1fr) 200px; align-items: start; gap: 18px;
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) 200px; align-items: start; gap: 18px;
   padding: 20px 0; background: transparent; border: 0; border-bottom: 1px solid var(--rule);
   border-radius: 0; box-shadow: none; transform: none;
   text-decoration: none; color: inherit;
 }
 .directory-row:hover { background: rgba(27, 24, 19, .022); box-shadow: none; transform: none; }
 .directory-index { font-family: var(--mono); font-size: 11.5px; color: var(--faint); padding-top: 3px; }
+/* 资源库统一行 anatomy：索引 34×34 盒 / 主体 1fr / 侧列 200 */
+.res-index { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; background: var(--paper-3); color: var(--muted); font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.res-h { margin: 0; }
+.res-title { font-size: 19px; font-weight: 650; line-height: 1.4; color: var(--ink); text-decoration: none; overflow-wrap: break-word; }
+.res-row:hover .res-title { color: var(--red-deep); }
+.wiki-panel .res-row { cursor: pointer; transition: background-color .18s; }
+.wiki-panel .res-row:hover { background: rgba(27, 24, 19, .04); }
+.res-row.is-member { position: relative; }
+.res-row.is-member .res-h a.res-title::after { content: ""; position: absolute; inset: 0; }
+.res-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+.res-meta .res-author { color: var(--ink-2); text-decoration: none; position: relative; z-index: 1; }
+.res-meta a.res-author:hover { color: var(--red-deep); }
+.res-updated, .res-meta .comment-count { color: var(--faint); font-variant-numeric: tabular-nums; }
+.res-desc { margin-top: 6px; font-size: 14px; color: var(--muted); line-height: 1.7; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: break-word; }
+.res-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: 12.5px; color: var(--faint); text-align: right; }
+.res-side .src-badge { font-size: 11.5px; }
+.res-type { padding: 1px 8px; border-radius: 999px; background: rgba(27, 24, 19, .045); color: var(--ink-2); white-space: nowrap; }
+.res-go { color: var(--red); display: inline-flex; align-items: center; gap: 4px; text-decoration: none; position: relative; z-index: 1; }
+.res-go:hover { color: var(--red-deep); }
+/* 资源库骨架：与行 anatomy 同几何 */
+.wiki-skeleton .res-row { pointer-events: none; }
+.res-index-sk { width: 34px; height: 34px; border-radius: 8px; }
+.sk-title-bar { width: 62%; height: 16px; }
+.sk-desc-bar { width: 84%; height: 11px; margin-top: 10px; }
+.sk-side-bar { width: 92px; height: 12px; }
+.wiki-panel { min-height: 560px; }
+.wiki-layout .wiki-main.page-card { margin-top: 0; }
 .directory-main { min-width: 0; }
 .directory-main h3 { margin: 0; }
 .directory-side { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; font-size: 12.5px; color: var(--faint); text-align: right; }
-.route-card.directory-row, .tool-card.directory-row, .site-row.directory-row { padding: 20px 0; }
+.route-card.directory-row, .tool-card.directory-row, .site-row.directory-row { padding: 18px 0; }
+.wiki-panel .res-list { border-top: 1px solid var(--rule); }
+.wiki-panel .res-row { border-bottom: 1px solid var(--rule); padding: 18px 0; }
+.wiki-panel .res-row:last-child { border-bottom: 0; }
 .route-card.directory-row .rc-title { display: inline-block; margin-top: 8px; font-size: 19px; font-weight: 650; color: var(--ink); text-decoration: none; }
 .route-card.directory-row .rc-summary { margin-top: 7px; font-size: 14px; line-height: 1.7; color: var(--muted); }
 /* 资源库索引行的信息行：来源标 / 作者 / 方向标签 / 更新时间 */
@@ -1376,7 +1403,6 @@ mark {
 .rc-summary { font-size: 14px; color: var(--muted); line-height: 1.7; overflow-wrap: break-word; }
 .rc-meta { font-size: 12.5px; color: var(--faint); display: flex; flex-wrap: wrap; gap: 6px 10px; }
 .rc-go:hover { color: var(--red-deep); }
-.tool-card.directory-row { grid-template-columns: 44px minmax(0, 1fr) 160px; }
 .tool-card.directory-row .tool-mark { width: 34px; height: 34px; border-radius: 8px; margin-top: 2px; }
 .tool-card.directory-row .tool-name { font-size: 17px; }
 .tool-card.directory-row .tool-desc { margin-top: 6px; font-size: 14px; }
@@ -2106,7 +2132,6 @@ a.post-title:hover { color: var(--red-deep); }
   .me-panel { max-width: 1200px; }
   .wiki-layout { grid-template-columns: 232px minmax(0, 1fr); gap: 44px; }
   .wiki-head h1 { font-size: 52px; }
-  .directory-row { grid-template-columns: 48px minmax(0, 1fr) 220px; }
   .route-grid { grid-template-columns: none; }
   .member-name { font-size: 30px; }
   .rc-title { font-size: 22px; }
@@ -2191,6 +2216,7 @@ a.post-title:hover { color: var(--red-deep); }
   .wiki-head h1 { font-size: 34px; }
   .wiki-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; margin-top: 18px; }
   .wiki-dir { position: static; max-height: none; overflow: visible; padding-bottom: 0; }
+  .wiki-panel { min-height: 380px; }
   .wiki-dir-nav { flex-direction: row; flex-wrap: wrap; gap: 6px; }
   .wiki-tab.wiki-dir-item { width: auto; grid-template-columns: auto auto auto; padding: 7px 10px; font-size: 13px; }
   .wiki-dir-filters { margin-top: 10px; padding-left: 0; }
@@ -2313,7 +2339,7 @@ a.post-title:hover { color: var(--red-deep); }
 .me-section.section-card .me-toolbar { margin-top: 0; }
 
 /* 资源库：左目录卡 + 右侧内容卡（搜索/列表/空态都在卡内） */
-.wiki-dir.page-card { padding: 16px; border-radius: 16px; }
+.wiki-dir.page-card { padding: 20px 22px; border-radius: 16px; }
 .wiki-main.page-card { padding: 20px 22px; }
 .wiki-main.page-card .wiki-panel { padding: 12px 0 8px; }
 .wiki-main.page-card .search-box { margin-top: 0; }

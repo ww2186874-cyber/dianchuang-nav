@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=40（根页无 ?v）",
-          html.count("?v=40") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=40")
+    check("B13 community 静态资源 ?v=41（根页无 ?v）",
+          html.count("?v=41") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=41")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=40", idx.count("?v=40") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=41", idx.count("?v=41") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -401,8 +401,8 @@ def main():
           and "xcard" not in app_js and "xp-chip" not in app_js)
     check("P5 知识库为 08 左侧目录 + 右侧目录行 DOM",
           all(c in app_js for c in ["wiki-layout", "wiki-dir", "wiki-dir-nav", "wiki-dir-item",
-                                    "directory-row", "route-card directory-row", "tool-card directory-row",
-                                    "site-row directory-row", "directory-index", "directory-side"]))
+                                    "res-row directory-row", "res-index", "res-title", "res-side",
+                                    "res-type", "res-go", "res-list"]))
     check("P6 详情/公开主页/成员中心使用 07/08 组件类",
           all(c in app_js for c in ['"detail-cols"', '"detail-rail"', '"rail-card"', '"author-row"',
                                     '"comments"', '"composer"', '"member-head"', '"profile-tabs"',
@@ -424,8 +424,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=40 且旧版 v=39 不在 community 内出现",
-          html.count("?v=40") >= 6 and "?v=10" not in html and "?v=39" not in html)
+    check("P10 资源版本 ?v=41 且旧版 v=40 不在 community 内出现",
+          html.count("?v=41") >= 6 and "?v=10" not in html and "?v=40" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -444,7 +444,7 @@ def main():
           "#view-explore .container" not in css_x
           and ".explore-wrap { width: 100%; max-width: none; margin: 0; }" in css_x
           and css_x.count(".explore-wrap { max-width") == 0
-          and "#view-explore .search-box { max-width: var(--search-max); }" in css_x)
+          and "#view-explore .search-box { max-width" not in css_x)
     check("P10c 卡脚固定单行 + 作者名省略号截断",
           "flex-wrap: nowrap" in feed_foot_css
           and "min-width: 0" in css_x.split(".feed-foot .author-chip {")[1].split("}")[0]
@@ -478,12 +478,10 @@ def main():
           and 'class: "card-comments"' in app_js and 'class: "comment-n"' in app_js
           and "var c = feedCommentTotal(row);\n    if (!c) return null;" in app_js)
     search_block = css_x.split(".search-box {")[1].split("}")[0] if ".search-box {" in css_x else ""
-    check("P10i 搜索框限宽 1400px（探索与知识库共用同一上限，不居中、左对齐版心）",
-          "--search-max: 1400px" in css_x
-          and "max-width: var(--search-max)" in search_block
+    check("P10i 搜索框跟随版心（删除 --search-max 死 token，无页面私有上限）",
+          "--search-max" not in css_x
+          and "max-width: var(--search-max)" not in css_x
           and "margin: 0 auto" not in search_block
-          and "#view-explore .search-box { max-width: var(--search-max); }" in css_x
-          and ".wiki-main .search-box { max-width: var(--search-max);" in css_x
           and ".search-box { max-width: 760px; }" not in css_x
           and ".search-box { max-width: 680px; }" not in css_x)
     check("P10j 无封面锚点：走线 3 套变体按 id 哈希确定性选择 + 分类大图标/分色不变",
@@ -556,20 +554,18 @@ def main():
     # S. 资源库索引化 + 主页维护入口（2026-11-30 步骤 2）
     check("S1 公开列表显式列含 updated_at（索引行显示更新时间；0011 已授权 anon 读该列）",
           "published_at,updated_at,is_featured" in api)
-    check("S2 路线索引行含标题/作者/方向标签/更新时间/一句概览",
-          'class: "rc-index-meta"' in app_js
-          and 'class: "rc-author", href: "#/u/"' in app_js
-          and 'class: "rc-tag"' in app_js
-          and 'var updated = r.updated_at || r.published_at;' in app_js
-          and '"更新 · " + fmtRelativeDate(updated)' in app_js
-          and 'class: "rc-summary"' in app_js
-          and 'class: "rc-title", href: "#/p/" + encodeURIComponent(r.id)' in app_js)
-    check("S3 工具与站点来源标（官方/成员）+ 成员好站更新时间",
-          'class: "src-badge is-official"' in app_js
-          and 'class: "src-badge is-member"' in app_js
-          and 'class: "tool-updated"' in app_js
+    check("S2 路线索引行含标题/作者/更新/一句概览（统一 anatomy）",
+          'class: "res-title"' in app_js
+          and 'class: "res-meta"' in app_js
+          and 'class: "res-author", href: "#/u/"' in app_js
+          and 'var updated = official ? it.updated : (r.updated_at || r.published_at);' in app_js
+          and '"更新 · " + (official ? updated : fmtRelativeDate(updated))' in app_js
+          and 'class: "res-desc"' in app_js)
+    check("S3 工具与站点来源标（官方/成员）+ 更新时间统一进左 meta",
+          'el("span", { class: "src-badge " + (official ? "is-official" : "is-member")' in app_js
+          and 'class: "res-updated"' in app_js
           and ".src-badge.is-official" in css_x
-          and ".rc-index-meta" in css_x and ".rc-tag" in css_x)
+          and ".res-updated" in css_x)
     check("S4 成员主页保留路线/好站区块，我的主页保留 route/site 维护入口",
           '{ key: "routes", label: "学习路线", n: routes.length }' in app_js
           and '{ key: "sites", label: "网站推荐", n: sites.length }' in app_js
@@ -615,20 +611,65 @@ def main():
           'if (type === "route") return "#/wiki?tab=routes";' in app_js
           and 'if (type === "site") return "#/wiki?tab=sites";' in app_js)
     check("W5 docs/heritage 行整行可点且不嵌套锚点",
-          'var row = el("a", { class: "site-row directory-row resource-row", href: "#/k/" + encodeURIComponent(it.id), "data-resource": it.id });' in app_js
-          and 'var name = el("span", { class: "site-name" });' in app_js
-          and 'el("a", { class: "site-name", href: "' not in app_js)
+          'var row = official' in app_js
+          and '? el("a", { class: rowClass, href: href, "data-row": it.id })' in app_js
+          and ': el("article", { class: rowClass, "data-row": r.id });' in app_js
+          and 'var span = el("span", { class: "res-title" });' in app_js
+          and 'el("a", { class: "res-title", href: href })' in app_js)
     check("W6 非法 ?tab= 纠正为规范深链（parseRoute 内 replaceState，保留 q）",
-          'var wtab = WIKI_TABS.map(function (t) { return t.key; }).indexOf(wtabRaw) < 0 ? "routes" : wtabRaw;' in app_js
+          'var wtab = WIKI_TABS.map(function (t) { return t.key; }).indexOf(wtabRaw) < 0 ? "all" : wtabRaw;' in app_js
           and 'if (wsp.has("tab") && wtabRaw !== wtab)' in app_js
-          and 'var canon = "#/wiki" + (wtab !== "routes" ? "?tab=" + wtab : "")' in app_js)
+          and 'var canon = "#/wiki" + (wtab !== "all" ? "?tab=" + wtab : "")' in app_js)
     check("W7 资源库 0 条评论不渲染",
           "function wikiCommentChip(r)" in app_js and "if (!c) return null;" in app_js
-          and 'var cc = wikiCommentChip(r);' in app_js and "wikiCommentChip(r)," in app_js)
+          and 'var cc = wikiCommentChip(r);' in app_js and app_js.count("wikiCommentChip(") >= 2)
     check("W8 资料包深链定位 .is-target（reduced-motion 直接跳）",
           'container.querySelector(".pack-row.is-target")' in app_js
           and 'target.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" })' in app_js
           and "prefers-reduced-motion: reduce" in app_js)
+
+    check("X1 「总览」为默认 tab，四分类变筛选，计数含总览",
+          '{ key: "all", label: "总览" }' in app_js
+          and '? state.routeParams.tab : "all";' in app_js
+          and 'if (nextTab && nextTab !== "all") parts.push("tab="' in app_js
+          and 'tab = nextTab || "all";' in app_js
+          and 'all: wikiRouteRows().length + wikiOfficialItems("docs").length' in app_js
+          and 'if (tab === "all") {' in app_js)
+    check("X2 四 tab 行 anatomy 统一：索引 34×34 / 主体 1fr / 侧列 200，侧列 ≤3 行",
+          'class: "res-index"' in app_js and 'class: "res-side' in app_js
+          and 'class: "res-type"' in app_js and 'class: "res-go"' in app_js
+          and "grid-template-columns: 34px minmax(0, 1fr) 200px;" in css_x
+          and ".res-index { width: 34px; height: 34px;" in css_x
+          and ".res-title { font-size: 19px;" in css_x
+          and "res-go" in app_js and "res-side" in app_js)
+    check("X3 列表顶线/尾线统一（列表 border-top + 行 border-bottom）",
+          ".wiki-panel .res-list { border-top: 1px solid var(--rule); }" in css_x
+          and ".wiki-panel .res-row { border-bottom: 1px solid var(--rule);" in css_x)
+    check("X4 行 hover 加强（bg ≈.04 + 标题变色 + pointer）",
+          ".wiki-panel .res-row:hover { background: rgba(27, 24, 19, .04); }" in css_x
+          and ".res-row:hover .res-title { color: var(--red-deep); }" in css_x
+          and "cursor: pointer" in css_x.split(".wiki-panel .res-row {")[1].split("}")[0])
+    check("X5 面板 min-height 跨 tab 稳定（桌面 560 / ≤900 380）",
+          ".wiki-panel { min-height: 560px; }" in css_x
+          and ".wiki-panel { min-height: 380px; }" in css_x)
+    check("X6 资源库骨架替换 spinner（8 行同几何 + role=status，reduced-motion 由 .sk-bar 关闭）",
+          "function wikiSkeleton()" in app_js
+          and 'role: "status", "aria-busy": "true", "aria-live": "polite"' in app_js
+          and "for (var i = 0; i < 8; i++) {" in app_js
+          and 'class: "sk-bar res-index-sk"' in app_js
+          and 'class: "sk-bar sk-title-bar"' in app_js
+          and 'class: "sk-bar sk-side-bar"' in app_js
+          and "panel.appendChild(wikiSkeleton());" in app_js)
+    check("X7 搜索高亮覆盖全行类型（标题/概览均走 highlightInto）",
+          app_js.count("highlightInto(") >= 5
+          and 'if (tokens && tokens.length) highlightInto(span, titleText, tokens); else span.textContent = titleText;' in app_js
+          and 'if (tokens && tokens.length) highlightInto(pdesc, desc, tokens); else pdesc.textContent = desc;' in app_js)
+    check("X8 删除 --search-max 死 token", "--search-max" not in css_x)
+    check("X9 侧栏/主卡顶边与卡内左线对齐（同 padding，main 不再被 .card+.card 下压）",
+          ".wiki-layout .wiki-main.page-card { margin-top: 0; }" in css_x
+          and ".wiki-dir.page-card { padding: 20px 22px; border-radius: 16px; }" in css_x
+          and ".wiki-main.page-card { padding: 20px 22px; }" in css_x
+          and "margin: 0 0 10px 0;" in css_x)
 
     # FRAME. 全站单一版心契约（2026-11-30，框架条款见 maintenance §C.5）
     footer_css = css_x.split(".footer-inner {")[1].split("}")[0] if ".footer-inner {" in css_x else ""

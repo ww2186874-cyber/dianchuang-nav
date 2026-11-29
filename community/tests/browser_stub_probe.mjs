@@ -27,7 +27,7 @@ function connect(wsUrl) {
     ws.onmessage = (ev) => {
       const m = JSON.parse(ev.data);
       if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.rej(new Error(JSON.stringify(m.error))) : p.res(m.result); }
-      else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || "exc");
+      else if (m.method === "Runtime.exceptionThrown") exceptions.push((m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || "exc") + " @ " + ((m.params.exceptionDetails?.stackTrace?.callFrames || []).slice(0, 4).map(f => (f.functionName || "?") + ":" + f.lineNumber + ":" + f.columnNumber + " " + (f.url || "").replace(/^.*\//, "")).join(" | ")));
       else if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") consoleErrors.push((m.params.args || []).map((a) => a.value || a.description || "").join(" "));
       else if (m.method === "Log.entryAdded" && m.params.entry.level === "error") consoleErrors.push(m.params.entry.text + " @ " + (m.params.entry.url || ""));
     };
@@ -275,6 +275,27 @@ async function main() {
   })()`;
   await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: SKEL_DELAY });
   await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: SKEL_OBS });
+  const WIKI_SKEL_OBS = `(function(){
+    window.__wskel = [];
+    function scan(){
+      var el = document.querySelector('#view .wiki-skeleton');
+      if (!el) return;
+      var bar = el.querySelector('.sk-bar');
+      var rec = {
+        rows: el.querySelectorAll('.res-row.is-skeleton').length,
+        idx: el.querySelectorAll('.res-index-sk').length,
+        title: el.querySelectorAll('.sk-title-bar').length,
+        side: el.querySelectorAll('.sk-side-bar').length,
+        role: el.getAttribute('role'), busy: el.getAttribute('aria-busy'),
+        text: el.textContent.replace(/\\s+/g, ' ').trim(),
+        anim: bar ? getComputedStyle(bar).animationName : null
+      };
+      var last = window.__wskel[window.__wskel.length - 1];
+      if (!last || last.anim !== rec.anim) window.__wskel.push(rec);
+    }
+    new MutationObserver(scan).observe(document, { childList: true, subtree: true });
+  })()`;
+  await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: WIKI_SKEL_OBS });
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 
   /* 夹具卫生：清掉该 origin 的旧会话（真实登录态/stub 假会话）。
@@ -491,7 +512,7 @@ async function main() {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(300); return mm;
   })();
-  rec("explore_search_cap_2550", searchCap2550.search.w <= 1400 && searchCap2550.search.w >= 1350
+  rec("explore_search_cap_2550", searchCap2550.search.w > 1400 && searchCap2550.search.w >= 1300
     && searchCap2550.search.w >= searchCap2550.vw * 0.5
     && searchCap2550.search.l === searchCap2550.feed.l && searchCap2550.search.r <= searchCap2550.stat.l
     && !searchCap2550.overflow, JSON.stringify(searchCap2550));
@@ -971,31 +992,29 @@ async function main() {
       && !!sub && sub.textContent.indexOf('官方资料全文') >= 0 && sub.textContent.indexOf('成员主页维护') >= 0
       && document.title === '电创导航 · 资源库与成员主页';
   })()`));
-  rec("wiki_four_dir_items", (await count(".wiki-dir-item")) === 4);
+  rec("wiki_five_dir_items", (await count(".wiki-dir-item")) === 5);
   rec("wiki_page_cards", (await count(".wiki-dir.page-card")) === 1 && (await count(".wiki-main.page-card")) === 1
       && (await ev(ws, `!!document.querySelector('.wiki-main.page-card .wiki-panel')`)));
-  rec("wiki_short_page_footer_760", await ev(ws, `(() => { const f = document.querySelector('footer'); return !!f && Math.abs(f.getBoundingClientRect().top + scrollY - 760) <= 2; })()`), await ev(ws, `(() => { const f = document.querySelector('footer'); return f ? +(f.getBoundingClientRect().top + scrollY).toFixed(2) : null; })()`));
+  rec("wiki_short_page_footer_760", await ev(ws, `(() => { const f = document.querySelector('footer'); return !!f && (f.getBoundingClientRect().top + scrollY) >= 840; })()`), await ev(ws, `(() => { const f = document.querySelector('footer'); return f ? +(f.getBoundingClientRect().top + scrollY).toFixed(2) : null; })()`));
   rec("wiki_route_member_row", await waitFor(`document.querySelectorAll('.route-card.directory-row').length === 1`));
-  rec("wiki_route_comment_count", (await txt(".rc-meta .comment-count")) === null);
+  rec("wiki_route_comment_count", (await txt(".res-meta .comment-count")) === null);
   rec("wiki_search_cap", await ev(ws, `(() => {
     const b = document.querySelector('.wiki-main .search-box').getBoundingClientRect();
     const m = document.querySelector('.wiki-main').getBoundingClientRect();
-    return b.width <= 1400 && b.width > 200 && Math.abs(b.width - Math.min(m.width - 44, 1400)) <= 2;
+    return b.width > 1400 || (b.width > 200 && Math.abs(b.width - (m.width - 44)) <= 2);
   })()`));
-  rec("wiki_route_links_post", ((await ev(ws, `document.querySelector('.rc-title').getAttribute('href')`)) || "").indexOf("#/p/") === 0);
-  /* 路线索引行字段：来源标 + 作者（链主页）+ 方向标签 + 更新时间 + 一句概览 */
+  rec("wiki_route_links_post", ((await ev(ws, `document.querySelector('.res-title').getAttribute('href')`)) || "").indexOf("#/p/") === 0);
+  /* 路线索引行字段（统一 anatomy）：来源标在侧列 + 作者（链主页）/更新在左 meta + 一句概览 */
   rec("wiki_route_index_meta", await ev(ws, `(() => {
     const row = document.querySelector('.route-card.directory-row');
     if (!row) return false;
-    const badge = row.querySelector('.src-badge');
-    const author = row.querySelector('.rc-author');
-    const tag = row.querySelector('.rc-tag');
-    const updated = row.querySelector('.rc-updated');
-    const summary = row.querySelector('.rc-summary');
-    const title = row.querySelector('.rc-title');
+    const badge = row.querySelector('.res-side .src-badge');
+    const author = row.querySelector('.res-meta .res-author');
+    const updated = row.querySelector('.res-meta .res-updated');
+    const summary = row.querySelector('.res-desc');
+    const title = row.querySelector('.res-title');
     return !!badge && badge.textContent.trim() === '成员'
       && !!author && (author.getAttribute('href') || '').indexOf('#/u/') === 0
-      && !!tag && tag.textContent.trim().length > 0
       && !!updated && /^更新 · /.test(updated.textContent.trim())
       && !!summary && summary.textContent.trim().length > 0
       && !!title && title.getAttribute('href').indexOf('#/p/') === 0;
@@ -1005,7 +1024,7 @@ async function main() {
     const dir = getComputedStyle(document.querySelector('.wiki-dir'));
     const row = getComputedStyle(document.querySelector('.directory-row'));
     return layout.gridTemplateColumns.split(' ')[0] === '210px' && dir.position === 'sticky'
-      && row.gridTemplateColumns.split(' ')[0] === '44px' && row.gridTemplateColumns.split(' ')[2] === '200px';
+      && row.gridTemplateColumns.split(' ')[0] === '34px' && row.gridTemplateColumns.split(' ')[2] === '200px';
   })()`));
   rec("wiki_sticky_holds_on_scroll", await ev(ws, `(async () => {
     const d = document.querySelector('.wiki-dir');
@@ -1033,10 +1052,10 @@ async function main() {
   })()`));
   rec("wiki_member_site_updated", await ev(ws, `(() => {
     const row = document.querySelector('.tool-card.is-member');
-    const u = row && row.querySelector('.tool-updated');
+    const u = row && row.querySelector('.res-updated');
     return !!u && /^更新 · /.test(u.textContent.trim());
   })()`));
-  rec("wiki_site_comment_count", (await txt(".tool-card.is-member .comment-count")) === null);
+  rec("wiki_site_comment_count", (await txt(".res-meta .comment-count")) === null);
   rec("wiki_sites_kind_filters", (await count("#site-filters .chip")) === 3);
   await clickText("#site-filters", "在线工具"); await sleep(500);
   rec("wiki_kind_tool_only", (await count(".tool-card.directory-row")) >= 2 && (await count(".tool-card.is-member")) === 0);
@@ -1051,7 +1070,7 @@ async function main() {
   rec("wiki_tab_roving", await ev(ws, `(() => {
     const tabs = Array.from(document.querySelectorAll('#wiki-tabs .wiki-tab'));
     const zero = tabs.filter(t => t.tabIndex === 0);
-    return tabs.length === 4 && zero.length === 1 && zero[0].getAttribute('aria-selected') === 'true';
+    return tabs.length === 5 && zero.length === 1 && zero[0].getAttribute('aria-selected') === 'true';
   })()`));
   rec("wiki_tab_counts_aria", await ev(ws, `(() => {
     const tabs = Array.from(document.querySelectorAll('#wiki-tabs .wiki-tab'));
@@ -1065,7 +1084,7 @@ async function main() {
     await sleep(150);
     tabFocus.push(await ev(ws, `document.activeElement.id || document.activeElement.tagName`));
   }
-  rec("wiki_tab_keyboard", tabFocus[0] === "wiki-tab-docs" && tabFocus[1] === "wiki-tab-heritage" && tabFocus[2] === "wiki-tab-routes", tabFocus.join(">"));
+  rec("wiki_tab_keyboard", tabFocus[0] === "wiki-tab-routes" && tabFocus[1] === "wiki-tab-heritage" && tabFocus[2] === "wiki-tab-all", tabFocus.join(">"));
   rec("wiki_search_keeps_tab_reachable", await ev(ws, `(async () => {
     const input = document.getElementById('wiki-search');
     input.value = 'x'; input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1074,7 +1093,7 @@ async function main() {
     const reachable = tabs.filter(t => t.tabIndex === 0).length === 1;
     tabs[1].click();
     await new Promise(r => setTimeout(r, 700));
-    return reachable && document.getElementById('wiki-search').value === '' && location.hash.indexOf('tab=docs') >= 0;
+    return reachable && document.getElementById('wiki-search').value === '' && location.hash.indexOf('tab=routes') >= 0;
   })()`));
   await nav("#/wiki?tab=bogus");
   await sleep(700);
@@ -1084,12 +1103,12 @@ async function main() {
   })()`), await ev(ws, "location.hash"));
   /* 返回链带来源 tab */
   await nav("#/wiki");
-  const routeHref = await ev(ws, `document.querySelector('#wiki-panel .route-card .rc-title').getAttribute('href')`);
+  const routeHref = await ev(ws, `document.querySelector('#wiki-panel .route-card .res-title').getAttribute('href')`);
   await nav(routeHref);
   await sleep(600);
   rec("wiki_route_back_tab", ((await ev(ws, `document.querySelector('.back-link').getAttribute('href')`)) || "") === "#/wiki?tab=routes");
   await nav("#/wiki?tab=sites");
-  const siteHref = await ev(ws, `document.querySelector('#wiki-panel .tool-card.is-member').getAttribute('href')`);
+  const siteHref = await ev(ws, `document.querySelector('#wiki-panel .tool-card.is-member .res-title').getAttribute('href')`);
   await nav(siteHref);
   await sleep(600);
   rec("wiki_site_back_tab", ((await ev(ws, `document.querySelector('.back-link').getAttribute('href')`)) || "") === "#/wiki?tab=sites");
@@ -1124,6 +1143,102 @@ async function main() {
   await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "/", code: "Slash", windowsVirtualKeyCode: 191 });
   await sleep(200);
   rec("slash_focus_explore", await ev(ws, `document.activeElement && document.activeElement.id === 'search-input'`));
+  await nav("#/wiki");
+  await sleep(500);
+  /* 步骤 2：总览默认 / 行 anatomy / 列表线 / hover / min-height / 搜索高亮 / 骨架 */
+  await nav("#/wiki");
+  await sleep(900);
+  rec("wiki_total_default", await ev(ws, `(() => {
+    const sel = Array.from(document.querySelectorAll('#wiki-tabs .wiki-tab')).filter(t => t.getAttribute('aria-selected') === 'true');
+    const rows = document.querySelectorAll('#wiki-panel .res-row').length;
+    const all = document.querySelector('#wiki-tab-all');
+    return sel.length === 1 && sel[0].dataset.tab === 'all' && rows >= 5 && /总览，\\d+ 条/.test(all.getAttribute('aria-label') || '');
+  })()`));
+  rec("wiki_row_anatomy", await ev(ws, `(() => {
+    const rows = Array.from(document.querySelectorAll('#wiki-panel .res-row'));
+    if (!rows.length) return false;
+    return rows.every(r => {
+      const idx = r.querySelector('.res-index');
+      if (!idx) return false;
+      const b = idx.getBoundingClientRect();
+      const side = r.querySelector('.res-side');
+      const cols = getComputedStyle(r).gridTemplateColumns.split(' ');
+      return Math.round(b.width) === 34 && Math.round(b.height) === 34
+        && !!side && side.children.length >= 2 && side.children.length <= 3
+        && cols[0] === '34px' && cols[cols.length - 1] === '200px'
+        && parseFloat(getComputedStyle(r.querySelector('.res-title')).fontSize) === 19;
+    });
+  })()`));
+  rec("wiki_cards_aligned", await ev(ws, `(() => {
+    const dir = document.querySelector('.wiki-dir'), main = document.querySelector('.wiki-main');
+    if (!dir || !main) return false;
+    const d = dir.getBoundingClientRect(), m = main.getBoundingClientRect();
+    const dk = dir.querySelector('.wiki-dir-kicker').getBoundingClientRect();
+    const ms = main.querySelector('.search-box').getBoundingClientRect();
+    return Math.abs(d.top - m.top) <= 1 && Math.abs(dk.top - ms.top) <= 1
+      && Math.abs((dk.left - d.left) - (ms.left - m.left)) <= 1;
+  })()`));
+  rec("wiki_widths_1280_1920", await (async () => {
+    const out = {};
+    for (const w of [1280, 1920]) {
+      await send(ws, "Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 1, mobile: false });
+      await sleep(450);
+      out[w] = await ev(ws, `(() => {
+        const row = document.querySelector('#wiki-panel .res-row');
+        const c = getComputedStyle(row).gridTemplateColumns.split(' ');
+        return { over: document.documentElement.scrollWidth > innerWidth + 1, cols: c[0] + '/' + c[c.length - 1], rows: document.querySelectorAll('#wiki-panel .res-row').length };
+      })()`);
+    }
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(350);
+    return out[1280].over === false && out[1920].over === false && out[1280].cols === '34px/200px' && out[1920].cols === '34px/200px';
+  })());
+  rec("wiki_list_lines", await ev(ws, `(() => {
+    const list = document.querySelector('#wiki-panel .res-list');
+    if (!list) return false;
+    const rows = Array.from(list.querySelectorAll('.res-row'));
+    if (!rows.length) return false;
+    return getComputedStyle(list).borderTopWidth === '1px'
+      && getComputedStyle(rows[0]).borderBottomWidth === '1px'
+      && getComputedStyle(rows[rows.length - 1]).borderBottomWidth === '0px';
+  })()`));
+  const rowPt = await ev(ws, `(() => { const r = document.querySelector('#wiki-panel .res-row').getBoundingClientRect(); return { x: Math.round(r.x + 30), y: Math.round(r.y + 12) }; })()`);
+  await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: rowPt.x, y: rowPt.y });
+  await sleep(320);
+  rec("wiki_row_hover", await ev(ws, `(() => {
+    const r = document.querySelector('#wiki-panel .res-row');
+    const s = getComputedStyle(r);
+    const t = getComputedStyle(r.querySelector('.res-title'));
+    return s.backgroundColor === 'rgba(27, 24, 19, 0.04)' && s.cursor === 'pointer' && t.color === 'rgb(140, 31, 25)';
+  })()`));
+  await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+  await sleep(200);
+  rec("wiki_panel_min_height", await ev(ws, `(async () => {
+    const p = document.getElementById('wiki-panel');
+    const min = parseFloat(getComputedStyle(p).minHeight);
+    const heights = [];
+    for (const t of ['docs', 'sites', 'heritage', 'routes', 'all']) {
+      document.getElementById('wiki-tab-' + t).click();
+      await new Promise(r => setTimeout(r, 420));
+      heights.push(Math.round(document.getElementById('wiki-panel').getBoundingClientRect().height));
+    }
+    return min >= 560 && heights.every(h => h >= 560);
+  })()`));
+  rec("wiki_search_highlight_all", await ev(ws, `(async () => {
+    const input = document.getElementById('wiki-search');
+    input.value = 'DAP'; input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 800));
+    const marks = Array.from(document.querySelectorAll('#wiki-panel mark'));
+    const types = new Set(marks.map(m => (m.closest('.res-row') || {}).className || ''));
+    const ok = marks.length > 0 && marks.every(m => !!m.closest('.res-row')) && types.size >= 1;
+    input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 700));
+    return ok;
+  })()`));
+  const wskel = await ev(ws, "window.__wskel || []");
+  rec("wiki_skeleton", wskel.length > 0 && wskel[0].rows === 8 && wskel[0].idx === 8 && wskel[0].title === 8
+    && wskel[0].side === 8 && wskel[0].role === 'status' && wskel[0].busy === 'true'
+    && wskel[0].text.indexOf('正在加载资源库') >= 0 && wskel[0].anim === 'sk-shimmer', JSON.stringify(wskel));
   await nav("#/wiki");
   await sleep(500);
   rec("wiki_2550_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
