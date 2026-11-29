@@ -1177,6 +1177,71 @@ async function main() {
     return Math.abs(d.top - m.top) <= 1 && Math.abs(dk.top - ms.top) <= 1
       && Math.abs((dk.left - d.left) - (ms.left - m.left)) <= 1;
   })()`));
+  /* 步骤 2（信息批）：来源筛选叠加/深链/纠正、相对时间 + title、工具行打开工具、成员外站 host */
+  await nav("#/wiki?tab=sites");
+  await sleep(900);
+  rec("wiki_src_filters", await ev(ws, `(() => {
+    const chips = Array.from(document.querySelectorAll('#src-filters .chip'));
+    const labels = chips.map(c => c.textContent.replace(/\\s+/g, '').replace(/\\d+$/, ''));
+    return chips.length === 3 && labels.join(',') === '全部来源,官方,成员' && !document.getElementById('src-filters').hidden;
+  })()`));
+  rec("wiki_src_deeplink", await (async () => {
+    await nav("#/wiki?tab=sites&src=official");
+    await sleep(900);
+    return ev(ws, `(() => {
+      const rows = Array.from(document.querySelectorAll('#wiki-panel .res-row'));
+      const active = Array.from(document.querySelectorAll('#src-filters .chip')).filter(c => c.getAttribute('aria-pressed') === 'true');
+      return location.hash.indexOf('src=official') >= 0 && rows.length > 0
+        && rows.every(r => r.querySelector('.src-badge').textContent.trim() === '官方') && active.length === 1;
+    })()`);
+  })());
+  rec("wiki_src_combine", await ev(ws, `(async () => {
+    const chip = Array.from(document.querySelectorAll('#site-filters .chip')).find(c => c.textContent.indexOf('在线工具') >= 0);
+    chip.click();
+    await new Promise(r => setTimeout(r, 800));
+    const rows = Array.from(document.querySelectorAll('#wiki-panel .res-row'));
+    return rows.length > 0 && rows.every(r => r.querySelector('.res-type').textContent.trim() === '在线工具'
+      && r.querySelector('.src-badge').textContent.trim() === '官方') && location.hash.indexOf('src=official') >= 0;
+  })()`));
+  rec("wiki_src_invalid_corrected", await (async () => {
+    await nav("#/wiki?tab=sites&src=bogus");
+    await sleep(900);
+    return ev(ws, `location.hash === '#/wiki?tab=sites' && document.querySelectorAll('#src-filters .chip').length === 3`);
+  })());
+  rec("wiki_relative_time_title", await (async () => {
+    await nav("#/wiki");
+    await sleep(900);
+    return ev(ws, `(() => {
+      const ups = Array.from(document.querySelectorAll('#wiki-panel .res-updated'));
+      return ups.length > 0 && ups.every(u => /^更新 · /.test(u.textContent.trim()) && /\\d{4}-\\d{2}-\\d{2}/.test(u.getAttribute('title') || ''));
+    })()`);
+  })());
+  rec("wiki_tool_open_href", await (async () => {
+    await nav("#/wiki?tab=sites");
+    await sleep(900);
+    return ev(ws, `(() => {
+      const row = Array.from(document.querySelectorAll('#wiki-panel .res-row')).find(r => (r.querySelector('.res-type') || {}).textContent === '在线工具');
+      if (!row) return false;
+      const open = row.querySelector('.res-actions a.is-primary');
+      const detail = row.querySelector('.res-actions a.is-quiet');
+      const stretch = row.querySelector('.res-title').getAttribute('href');
+      return !!open && (open.getAttribute('href') || '').indexOf('../tools/') >= 0 && open.getAttribute('target') === '_blank'
+        && !!detail && (detail.getAttribute('href') || '').indexOf('#/k/') === 0
+        && (stretch || '').indexOf('#/k/') === 0;
+    })()`);
+  })());
+  rec("wiki_member_host", await (async () => {
+    await nav("#/wiki?tab=sites");
+    await sleep(900);
+    return ev(ws, `(() => {
+      const row = document.querySelector('#wiki-panel .res-row.is-member');
+      if (!row) return false;
+      const host = row.querySelector('.res-host');
+      return !!host && host.textContent.trim().length > 0 && /^[\\w.-]+\\.[a-z]{2,}$/i.test(host.textContent.trim());
+    })()`);
+  })());
+  await nav("#/wiki");
+  await sleep(600);
   rec("wiki_widths_1280_1920", await (async () => {
     const out = {};
     for (const w of [1280, 1920]) {

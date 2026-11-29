@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=43（根页无 ?v）",
-          html.count("?v=43") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=43")
+    check("B13 community 静态资源 ?v=44（根页无 ?v）",
+          html.count("?v=44") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=44")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=43", idx.count("?v=43") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=44", idx.count("?v=44") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -424,8 +424,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=43 且旧版 v=42 不在 community 内出现",
-          html.count("?v=43") >= 6 and "?v=10" not in html and "?v=42" not in html)
+    check("P10 资源版本 ?v=44 且旧版 v=43 不在 community 内出现",
+          html.count("?v=44") >= 6 and "?v=10" not in html and "?v=43" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -559,7 +559,7 @@ def main():
           and 'class: "res-meta"' in app_js
           and 'class: "res-author", href: "#/u/"' in app_js
           and 'var updated = official ? it.updated : (r.updated_at || r.published_at);' in app_js
-          and '"更新 · " + (official ? updated : fmtRelativeDate(updated))' in app_js
+          and 'el("span", { class: "res-updated", title: absDateLabel(updated) }, "更新 · " + fmtRelativeDate(updated))' in app_js
           and 'class: "res-desc"' in app_js)
     check("S3 工具与站点来源标（官方/成员）+ 更新时间统一进左 meta",
           'el("span", { class: "src-badge " + (official ? "is-official" : "is-member")' in app_js
@@ -611,14 +611,14 @@ def main():
           'if (type === "route") return "#/wiki?tab=routes";' in app_js
           and 'if (type === "site") return "#/wiki?tab=sites";' in app_js)
     check("W5 docs/heritage 行整行可点且不嵌套锚点",
-          'var row = official' in app_js
+          'var row = (official && !isTool)' in app_js
           and '? el("a", { class: rowClass, href: href, "data-row": it.id })' in app_js
-          and ': el("article", { class: rowClass, "data-row": r.id });' in app_js
+          and ': el("article", { class: rowClass, "data-row": official ? it.id : r.id });' in app_js
           and 'var span = el("span", { class: "res-title" });' in app_js
           and 'el("a", { class: "res-title", href: href })' in app_js)
     check("W6 非法 ?tab= 纠正为规范深链（parseRoute 内 replaceState，保留 q）",
           'var wtab = WIKI_TABS.map(function (t) { return t.key; }).indexOf(wtabRaw) < 0 ? "all" : wtabRaw;' in app_js
-          and 'if (wsp.has("tab") && wtabRaw !== wtab)' in app_js
+          and '(wsp.has("tab") && wtabRaw !== wtab) || (wsp.has("src") && wsrcRaw !== wsrc)' in app_js
           and 'var canon = "#/wiki" + (wtab !== "all" ? "?tab=" + wtab : "")' in app_js)
     check("W7 资源库 0 条评论不渲染",
           "function wikiCommentChip(r)" in app_js and "if (!c) return null;" in app_js
@@ -692,6 +692,28 @@ def main():
     check("Y3 契约条款：footer 短内容钉视口底、长内容随文档（maintenance §C.5）",
           exists("../docs/contracts/maintenance.md")
           and "footer 短内容钉视口底" in read("../docs/contracts/maintenance.md"))
+
+    check("X11 sites 来源筛选（全部/官方/成员）叠加类型组，hash 可深链 &src= 并可纠正",
+          'id: "src-filters"' in app_js and "function renderSrcChips()" in app_js
+          and 'chip("全部来源", officialCount + memberCount, "")' in app_js
+          and 'chip("官方", officialCount, "official")' in app_js
+          and 'chip("成员", memberCount, "member")' in app_js
+          and 'if (tab === "sites" && src) {' in app_js
+          and 'parts.push("src=" + encodeURIComponent(nsrc));' in app_js
+          and '(wsrcRaw === "official" || wsrcRaw === "member") ? wsrcRaw : ""' in app_js)
+    check("X12 更新时间全行统一相对时间 + title 绝对日期（官方行也走相对）",
+          "function absDateLabel(v)" in app_js
+          and 'el("span", { class: "res-updated", title: absDateLabel(updated) }, "更新 · " + fmtRelativeDate(updated))' in app_js)
+    check("X13 官方工具行侧列：主动作「打开工具」直达（resolveOfficialUrl）+ 次级「详情」链 #/k，整行仍去详情",
+          'var open = el("a", { class: "res-go is-primary", href: toolUrl, target: "_blank", rel: "noopener noreferrer", "aria-label": "打开工具 " + it.title }, "打开工具");' in app_js
+          and 'var toolUrl = it.url ? resolveOfficialUrl(it.url) : "";' in app_js
+          and 'el("a", { class: "res-go is-quiet", href: href, "aria-label": "查看 " + it.title + " 详情" }, "详情")' in app_js
+          and ".res-row .res-h a.res-title::after" in css_x
+          and ".res-actions { display: inline-flex;" in css_x)
+    check("X14 成员外站 meta 行补 host（缺省不显示）",
+          'var host = hostNote(d.site_url || d.url || r.url || "");' in app_js
+          and 'if (host) meta.appendChild(el("span", { class: "res-host" }, host));' in app_js
+          and ".res-host" in css_x)
 
     # FRAME. 全站单一版心契约（2026-11-30，框架条款见 maintenance §C.5）
     footer_css = css_x.split(".footer-inner {")[1].split("}")[0] if ".footer-inner {" in css_x else ""

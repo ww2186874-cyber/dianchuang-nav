@@ -1363,8 +1363,8 @@ mark {
 .res-row:hover .res-title { color: var(--red-deep); }
 .wiki-panel .res-row { cursor: pointer; transition: background-color .18s; }
 .wiki-panel .res-row:hover { background: rgba(27, 24, 19, .04); }
-.res-row.is-member { position: relative; }
-.res-row.is-member .res-h a.res-title::after { content: ""; position: absolute; inset: 0; }
+/* 整行可点：标题拉伸点击区（成员行与官方工具行） */
+.res-row .res-h a.res-title::after { content: ""; position: absolute; inset: 0; }
 .res-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
 .res-meta .res-author { color: var(--ink-2); text-decoration: none; position: relative; z-index: 1; }
 .res-meta a.res-author:hover { color: var(--red-deep); }
@@ -1376,6 +1376,10 @@ mark {
 .res-type { padding: 1px 8px; border-radius: 999px; background: rgba(27, 24, 19, .045); color: var(--ink-2); white-space: nowrap; }
 .res-go { color: var(--red); display: inline-flex; align-items: center; gap: 4px; text-decoration: none; position: relative; z-index: 1; }
 .res-go:hover { color: var(--red-deep); }
+.res-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.res-go.is-primary { color: var(--red); }
+.res-go.is-quiet { color: var(--muted); font-size: 12px; }
+.res-host { color: var(--faint); }
 /* 资源库骨架：与行 anatomy 同几何 */
 .wiki-skeleton .res-row { pointer-events: none; }
 .res-index-sk { width: 34px; height: 34px; border-radius: 8px; }

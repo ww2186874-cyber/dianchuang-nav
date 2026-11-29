@@ -219,6 +219,14 @@
     return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
   }
 
+  /* 绝对日期标签：纯日期原样，其余用 yyyy-mm-dd hh:mm（给 title 属性） */
+  function absDateLabel(v) {
+    if (!v) return "";
+    var str = String(v);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+    return fmtDate(str);
+  }
+
   /* 卡片时间：30 天内用相对时间，更早回落为 MM-DD（跨年补年份）；不显示分钟 */
   function fmtRelativeDate(iso) {
     if (!iso) return "—";
@@ -1162,14 +1170,18 @@
       var wsp = new URLSearchParams(qs);
       var wtabRaw = wsp.get("tab") || "all";
       var wtab = WIKI_TABS.map(function (t) { return t.key; }).indexOf(wtabRaw) < 0 ? "all" : wtabRaw;
-      if (wsp.has("tab") && wtabRaw !== wtab) {
-        /* 非法 ?tab= 值：纠正为规范深链（保留 q），不留下坏地址 */
+      var wsrcRaw = wsp.get("src") || "";
+      var wsrc = (wsrcRaw === "official" || wsrcRaw === "member") ? wsrcRaw : "";
+      if ((wsp.has("tab") && wtabRaw !== wtab) || (wsp.has("src") && wsrcRaw !== wsrc)) {
+        /* 非法 ?tab= / ?src= 值：纠正为规范深链（保留 q / 合法 src），不留下坏地址 */
         var wq = wsp.get("q") || "";
         var canon = "#/wiki" + (wtab !== "all" ? "?tab=" + wtab : "") + (wq ? (wtab !== "all" ? "&" : "?") + "q=" + encodeURIComponent(wq) : "");
+        if (wsrc) canon += (canon.indexOf("?") >= 0 ? "&" : "?") + "src=" + wsrc;
         try { history.replaceState(null, "", canon); } catch (_) {}
       }
       state.routeParams.tab = wtab;
       state.routeParams.q = wsp.get("q") || "";
+      state.routeParams.src = wsrc;
       return "/wiki";
     }
     if (seg[0] === "u" && seg[1]) {
@@ -2996,16 +3008,17 @@
     var it = official ? r.item : null;
     var d = official ? {} : (r.details || {});
     var href = official ? "#/k/" + encodeURIComponent(it.id) : "#/p/" + encodeURIComponent(r.id);
+    var isTool = official && siteKindOf(it) === "tool";
     var rowClass = "res-row directory-row " + (official ? "is-official " : "is-member ")
-      + (memberRoute ? "route-card" : (official && siteKindOf(it) !== "tool") ? "site-row resource-row" : "tool-card");
-    var row = official
+      + (memberRoute ? "route-card" : (official && !isTool) ? "site-row resource-row" : "tool-card");
+    var row = (official && !isTool)
       ? el("a", { class: rowClass, href: href, "data-row": it.id })
-      : el("article", { class: rowClass, "data-row": r.id });
+      : el("article", { class: rowClass, "data-row": official ? it.id : r.id });
     row.appendChild(el("span", { class: "res-index" }, String(i + 1).padStart(2, "0")));
     var main = el("div", { class: "res-main directory-main" });
     var h3 = el("h3", { class: "res-h" });
     var titleText = official ? it.title : r.title;
-    if (official) {
+    if (official && !isTool) {
       var span = el("span", { class: "res-title" });
       if (tokens && tokens.length) highlightInto(span, titleText, tokens); else span.textContent = titleText;
       h3.appendChild(span);
@@ -3030,8 +3043,14 @@
         meta.appendChild(el("span", { class: "res-author" }, author.nickname || "成员"));
       }
     }
+    if (!official) {
+      var host = hostNote(d.site_url || d.url || r.url || "");
+      if (host) meta.appendChild(el("span", { class: "res-host" }, host));
+    }
     var updated = official ? it.updated : (r.updated_at || r.published_at);
-    if (updated) meta.appendChild(el("span", { class: "res-updated" }, "更新 · " + (official ? updated : fmtRelativeDate(updated))));
+    if (updated) {
+      meta.appendChild(el("span", { class: "res-updated", title: absDateLabel(updated) }, "更新 · " + fmtRelativeDate(updated)));
+    }
     if (!official) {
       var cc = wikiCommentChip(r);
       if (cc) meta.appendChild(cc);
@@ -3042,7 +3061,17 @@
     var side = el("div", { class: "res-side directory-side" });
     side.appendChild(el("span", { class: "src-badge " + (official ? "is-official" : "is-member") }, official ? "官方" : "成员"));
     side.appendChild(el("span", { class: "res-type" }, wikiRowType(r)));
-    if (official) {
+    if (official && isTool) {
+      var actions = el("div", { class: "res-actions" });
+      var toolUrl = it.url ? resolveOfficialUrl(it.url) : "";
+      if (toolUrl) {
+        var open = el("a", { class: "res-go is-primary", href: toolUrl, target: "_blank", rel: "noopener noreferrer", "aria-label": "打开工具 " + it.title }, "打开工具");
+        open.appendChild(svgIcon("ext", 12));
+        actions.appendChild(open);
+      }
+      actions.appendChild(el("a", { class: "res-go is-quiet", href: href, "aria-label": "查看 " + it.title + " 详情" }, "详情"));
+      side.appendChild(actions);
+    } else if (official) {
       side.appendChild(el("span", { class: "res-go" }, ["打开资料", svgIcon("arrow-right", 13)]));
     } else {
       var go = el("a", { class: "res-go", href: href }, memberRoute ? "查看路线" : "查看详情");
@@ -3100,6 +3129,7 @@
     var q = state.routeParams.q || "";
     var TAB_KEYS = WIKI_TABS.map(function (t) { return t.key; });
     var tab = TAB_KEYS.indexOf(state.routeParams.tab || "") >= 0 ? state.routeParams.tab : "all";
+    var src = (state.routeParams.src === "official" || state.routeParams.src === "member") ? state.routeParams.src : "";
     var tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
     var panel = el("div", { class: "wiki-panel", id: "wiki-panel", role: "tabpanel" });
     var kindBox = el("div", { class: "filter-group", role: "group", "aria-labelledby": "kind-label", id: "kind-filters" });
@@ -3107,6 +3137,13 @@
       el("div", { class: "filter-row" }, [
         el("span", { class: "filter-label", id: "kind-label" }, "类型"),
         kindBox
+      ])
+    ]);
+    var srcBox = el("div", { class: "filter-group", role: "group", "aria-labelledby": "src-label", id: "src-filters-group" });
+    var srcFilters = el("div", { class: "filter-bar", id: "src-filters", hidden: true }, [
+      el("div", { class: "filter-row" }, [
+        el("span", { class: "filter-label", id: "src-label" }, "来源"),
+        srcBox
       ])
     ]);
     var tabsBox = el("nav", { class: "wiki-dir-nav", role: "tablist", "aria-label": "资源分类", id: "wiki-tabs" });
@@ -3128,7 +3165,7 @@
     var dir = el("aside", { class: "wiki-dir page-card", id: "wiki-dir", "aria-label": "资源目录" }, [
       el("p", { class: "wiki-dir-kicker" }, "资源目录"),
       tabsBox,
-      el("div", { class: "wiki-dir-filters" }, siteFilters)
+      el("div", { class: "wiki-dir-filters" }, [siteFilters, srcFilters])
     ]);
 
     var searchBox = el("div", { class: "search-box", role: "search" });
@@ -3222,6 +3259,22 @@
       kindBox.appendChild(chip("外部站点", siteCount, siteKind === "site", function () { siteKind = siteKind === "site" ? "" : "site"; paint(); }));
     }
 
+    function renderSrcChips() {
+      clear(srcBox);
+      var officialCount = wikiOfficialItems("tools").length;
+      var memberCount = wikiMemberSites().length;
+      function chip(label, n, val) {
+        var b = el("button", { class: "chip" + (src === val ? " is-active" : ""), type: "button", "aria-pressed": src === val ? "true" : "false" }, [
+          label, el("span", { class: "chip-n" }, String(n))
+        ]);
+        b.addEventListener("click", function () { wikiGo(tab, null, src === val && val ? "" : val); });
+        return b;
+      }
+      srcBox.appendChild(chip("全部来源", officialCount + memberCount, ""));
+      srcBox.appendChild(chip("官方", officialCount, "official"));
+      srcBox.appendChild(chip("成员", memberCount, "member"));
+    }
+
     function renderList() {
       var rows = wikiRowsFor(tab).filter(function (r) { return wikiMatch(r, tokens); });
       if (tab === "sites" && siteKind) {
@@ -3229,6 +3282,9 @@
           if (r.kind === "member-site") return siteKind === "site";
           return siteKindOf(r.item) === siteKind;
         });
+      }
+      if (tab === "sites" && src) {
+        rows = rows.filter(function (r) { return src === "member" ? r.kind === "member-site" : r.kind === "official"; });
       }
       clear(panel);
       if (q) {
@@ -3288,23 +3344,29 @@
       clearBtn.hidden = !q;
       kbd.hidden = !!q;
       siteFilters.hidden = !!q || tab !== "sites";
+      srcFilters.hidden = !!q || tab !== "sites";
       if (!siteFilters.hidden) renderKindChips();
+      if (!srcFilters.hidden) renderSrcChips();
       renderList();
     }
     wikiPaint = paint;
 
-    function wikiGo(nextTab, nextQ) {
+    function wikiGo(nextTab, nextQ, nextSrc) {
       var parts = [];
       if (nextTab && nextTab !== "all") parts.push("tab=" + encodeURIComponent(nextTab));
       var nq = nextQ == null ? q : nextQ;
       if (nq) parts.push("q=" + encodeURIComponent(nq));
+      var nsrc = nextSrc === undefined ? src : nextSrc;
+      if (nsrc) parts.push("src=" + encodeURIComponent(nsrc));
       var h = "#/wiki" + (parts.length ? "?" + parts.join("&") : "");
       if (location.hash !== h) history.replaceState(null, "", h);
       tab = nextTab || "all";
       q = nq;
+      src = nsrc;
       tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
       state.routeParams.tab = tab;
       state.routeParams.q = q;
+      state.routeParams.src = src;
       if (nextQ == null) window.scrollTo({ top: 0, behavior: "instant" });
       paint();
     }
