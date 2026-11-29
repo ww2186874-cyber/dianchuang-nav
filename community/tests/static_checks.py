@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=45（根页无 ?v）",
-          html.count("?v=45") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=45")
+    check("B13 community 静态资源 ?v=46（根页无 ?v）",
+          html.count("?v=46") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=46")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=45", idx.count("?v=45") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=46", idx.count("?v=46") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -322,9 +322,11 @@ def main():
     me_end = app_js.find("视图：新建 / 编辑内容", me_start if me_start >= 0 else 0)
     me_inline = app_js[me_start:me_end] if me_start >= 0 and me_end > me_start else ""
     me_inline_code = strip_js_comments(me_inline)
-    check("K26 我的主页单页内联：无跳转 + 预览/编辑/账号内联",
+    check("K26 我的主页内联：预览/非路线编辑/账号内联；路线编辑跳整页（S48 起）",
           bool(me_inline)
-          and not any(x in me_inline_code for x in ['href: "#/status"', 'href: "#/p/', 'href: "#/me/edit/', 'href: "#/u/'])
+          and not any(x in me_inline_code for x in ['href: "#/status"', 'href: "#/p/', 'href: "#/u/'])
+          and 'p.type === "route"' in me_inline_code
+          and 'href: "#/me/edit/" + encodeURIComponent(p.id)' in me_inline_code
           and all(x in me_inline for x in ["openPublicPreview", "openPostEditDialog", "content-preview", "renderApplyForm", "me-apply", "me-apply-realname", "me-content"])
           and "renderAccountSection" not in me_inline and "me-account" not in me_inline
           and all(x not in me_inline for x in ["公开主页只显示", "草稿仅自己可见", "账号已获批", "发布即公开，无发布前审核", "这是你的公开主页"]))
@@ -424,8 +426,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=45 且旧版 v=44 不在 community 内出现",
-          html.count("?v=45") >= 6 and "?v=10" not in html and "?v=44" not in html)
+    check("P10 资源版本 ?v=46 且旧版 v=45 不在 community 内出现",
+          html.count("?v=46") >= 6 and "?v=10" not in html and "?v=45" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -735,6 +737,36 @@ def main():
           and "'body','difficulty','stages','weeks','prereq','resource_urls','tags'," in read("../supabase/migrations/0016_route_lighten.sql")
           and "public._content_text_ok(p_details ->> 'body', 0, 4000)" in read("../supabase/migrations/0016_route_lighten.sql")
           and "jsonb_typeof(p_details -> 'stages') <> 'null'" in read("../supabase/migrations/0016_route_lighten.sql"))
+
+    check("X19 route 表单重排：标题/摘要/正文(rows 8)/标签/参考链接为主，结构字段收进「可选结构」折叠区（有值默认展开）",
+          'tf("body", { label: "正文（可选）", textarea: true, rows: 8, maxlength: 4000' in app_js
+          and 'el("details", { class: "cf-optional", id: "cf-structure" })' in app_js
+          and "struct.open = !!(d.difficulty || (Array.isArray(d.stages) && d.stages.length) || d.weeks || d.prereq);" in app_js
+          and 'struct.appendChild(el("summary", { class: "cf-optional-summary" }, "可选结构（难度 / 阶段 / 周数 / 前置）"));' in app_js
+          and "nodes.push(struct);" in app_js
+          and ".cf-optional {" in css_x and ".cf-optional-summary {" in css_x)
+    check("X20 route 校验放宽：body ≤4000、difficulty 可选、stages 可选（有值仍 2–20×≤80）",
+          "ok = check(F.body, body.length <= 4000" in app_js
+          and "if (diff) details.difficulty = diff;" in app_js
+          and "if (stages.length) {" in app_js
+          and "stagesOk = stages.length >= 2 && stages.length <= 20 && stages.every(function (x) { return x.length <= 80; })" in app_js
+          and "F.stages.setError(\"\");" in app_js)
+    check("X21 编辑入口两处：详情页作者「编辑」→ #/me/edit/<id>；#/me 路线行直链编辑页（其它类型仍弹窗）",
+          'class: "btn-quiet author-edit", href: "#/me/edit/" + encodeURIComponent(post.id)' in app_js
+          and 'actions.push(p.type === "route"' in app_js
+          and '? el("a", { class: "btn-quiet", href: "#/me/edit/" + encodeURIComponent(p.id) }, "编辑")' in app_js
+          and 'openPostEditDialog(p); } }, "编辑"));' in app_js)
+    check("X22 路线详情渲染正文（pre-wrap）+ legacy 结构作「可选结构」块",
+          'el("p", { class: "route-body" }, String(d.body))' in app_js
+          and ".route-body { white-space: pre-wrap;" in css_x
+          and 'el("section", { class: "dc-section route-structure" }, [el("h3", null, "可选结构"), overview])' in app_js)
+    check("X23 索引/主页字段：概览 summary||body 首行，标签 tags→difficulty，阶段/周数仅有值时显示",
+          "function firstLineOf(text)" in app_js
+          and 'var desc = official ? (it.summary || "") : (r.summary || firstLineOf(d.body) || d.why || "");' in app_js
+          and 'tagList.slice(0, 3).forEach(function (t) { meta.appendChild(el("span", { class: "res-tag" }, String(t))); });' in app_js
+          and '} else if (d.difficulty) {' in app_js
+          and 'var pDesc = r.summary || firstLineOf(d.body);' in app_js
+          and ".res-tag {" in css_x)
 
     # FRAME. 全站单一版心契约（2026-11-30，框架条款见 maintenance §C.5）
     footer_css = css_x.split(".footer-inner {")[1].split("}")[0] if ".footer-inner {" in css_x else ""

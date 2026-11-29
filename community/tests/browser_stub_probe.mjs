@@ -74,7 +74,7 @@ const STUB = `(function(){
   var posts=[
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001','board','STM32 最小系统板','published',true,{function_desc:'最小系统板',main_chip:'STM32F103C8T6',board_size:'50x30',design_notes:'note',repo_url:'https://github.com/x/y',tags:['电源','STM32']},UAU),
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002','driver','ESP32 驱动','published',false,{platform:'ESP32-S3',features:['驱动A','驱动B'],language:'C',build_note:'env',repo_url:'https://github.com/x/d',tags:['驱动']},UAU),
-    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0003','route','入门路线','published',false,{difficulty:'beginner',stages:['阶段一','阶段二'],weeks:4,prereq:'无',resource_urls:['https://example.com/r'],tags:['路线']},UAU),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0003','route','入门路线','published',false,{body:'第一行正文\\n第二行正文',difficulty:'beginner',stages:['阶段一','阶段二'],weeks:4,prereq:'无',resource_urls:['https://example.com/r'],tags:['路线']},UAU),
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0004','site','示例好站','published',false,{site_name:'示例站',site_url:'https://example.com',why:'好用',tags:['工具']},UAU),
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0005','board','我的草稿板','draft',false,{function_desc:'草稿描述'},UM),
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0006','site','隐藏站','hidden',false,{site_name:'隐藏站',site_url:'https://hidden.example.com',why:'x'},UAU),
@@ -1385,6 +1385,16 @@ async function main() {
   // 路线详情为 08 版
   await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0003");
   rec("route_detail_stages", (await count(".stage-block")) === 2 && (await count(".detail-cols.is-08")) === 1);
+  rec("route_detail_body", await ev(ws, `(() => {
+    const b = document.querySelector('.route-body');
+    const s = document.querySelector('.route-structure');
+    return !!b && b.textContent.indexOf('第一行正文') >= 0 && b.textContent.indexOf('第二行正文') >= 0
+      && !!s && s.textContent.indexOf('难度') >= 0;
+  })()`));
+  rec("route_detail_legacy_structure", await ev(ws, `(() => {
+    const s = document.querySelector('.route-structure');
+    return !!s && s.textContent.indexOf('阶段') >= 0 && s.textContent.indexOf('预计') >= 0;
+  })()`));
 
   // ── 成员公开主页（08） ──
   await nav("#/u/33333333-3333-3333-3333-333333333333");
@@ -1508,6 +1518,55 @@ async function main() {
   rec("edit_prefill", (await ev(ws, `document.getElementById('cf-title').value`)) === "我的草稿板");
   await setVal("cf-title", "我的草稿板改"); await clickText("#view", "保存草稿"); await sleep(900);
   rec("edit_draft_saved", ((await txt(".me-content-list")) || "").indexOf("我的草稿板改") >= 0);
+  /* 路线表单重排 / 折叠区 / 仅正文校验 / 两处编辑入口（S48） */
+  await nav("#/me/new/route");
+  await sleep(900);
+  rec("route_form_order", await ev(ws, `(() => {
+    const ids = Array.from(document.querySelectorAll('#view form .field')).map(f => (f.querySelector('input,textarea,select') || {}).id);
+    const body = document.getElementById('cf-body');
+    const struct = document.getElementById('cf-structure');
+    return ids.slice(0, 5).join(',') === 'cf-title,cf-summary,cf-body,cf-tags,cf-resource_urls'
+      && !!body && body.tagName === 'TEXTAREA' && body.rows === 8
+      && !!struct && struct.open === false
+      && ['cf-difficulty', 'cf-stages', 'cf-weeks', 'cf-prereq'].every(id => !!struct.querySelector('#' + id));
+  })()`));
+  /* 360 编辑整页可用：表单在页面内、非弹窗，正文 textarea 可见且不横向溢出 */
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+  await nav("#/me/new/route");
+  await sleep(1000);
+  rec("route_form_360", await ev(ws, `(() => {
+    const dlg = document.getElementById('dlg');
+    const form = document.querySelector('#view form');
+    const body = document.getElementById('cf-body');
+    if (!form || !body) return false;
+    const r = body.getBoundingClientRect();
+    return !(dlg && dlg.open) && document.documentElement.scrollWidth <= innerWidth + 1 && r.width > 200;
+  })()`));
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await sleep(400);
+  rec("route_body_only_save", await (async () => {
+    await setVal("cf-title", "_stub_纯正文路线");
+    await setVal("cf-body", "第一行写过程\n第二行写结论");
+    await clickText("#view", "保存草稿");
+    await sleep(1200);
+    return ev(ws, `(() => {
+      const err = document.querySelector('#view .field-error');
+      return location.hash === '#/me' && (!err || !err.textContent.trim());
+    })()`);
+  })());
+  await nav("#/me"); await sleep(800);
+  rec("me_route_edit_link", await ev(ws, `(() => {
+    const rows = Array.from(document.querySelectorAll('.me-content-list .content-row'));
+    const routeRow = rows.find(r => (r.querySelector('.type-chip') || {}).textContent === '学习路线');
+    const link = routeRow && routeRow.querySelector('a[href^="#/me/edit/"]');
+    return !!link && link.textContent.trim() === '编辑';
+  })()`));
+  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0007");
+  await sleep(1000);
+  rec("detail_author_edit", await ev(ws, `(() => {
+    const a = document.querySelector('.author-edit');
+    return !!a && a.getAttribute('href') === '#/me/edit/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0007' && a.textContent.trim() === '编辑';
+  })()`));
 
   await nav("#/me/profile");
   rec("profile_prefill_nick", (await ev(ws, `document.getElementById('pf-nickname').value`)) === "测试成员");

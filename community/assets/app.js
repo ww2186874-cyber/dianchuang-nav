@@ -211,6 +211,14 @@
     if (target) { try { target.focus({ preventScroll: true }); } catch (_) { target.focus(); } }
   }
 
+  /* 取正文首行：列表概览回退用（去首尾空白，超长截断交给 CSS） */
+  function firstLineOf(text) {
+    var t = String(text == null ? "" : text).trim();
+    if (!t) return "";
+    var i = t.indexOf("\n");
+    return i >= 0 ? t.slice(0, i).trim() : t;
+  }
+
   function fmtDate(iso) {
     if (!iso) return "—";
     var d = new Date(iso);
@@ -2215,21 +2223,33 @@
       tf("repo_url", { label: "仓库链接", required: true, type: "url", placeholder: "https://…", hint: "源码可打包成 ZIP 附在下方；仓库链接仍按原规则必填。" });
       tagsField();
     } else if (type === "route") {
+      /* 主字段：正文 + 标签 + 参考链接；结构字段收进「可选结构」折叠区（有值时默认展开） */
+      tf("body", { label: "正文（可选）", textarea: true, rows: 8, maxlength: 4000, placeholder: "纯文本，保留换行；留空则只展示摘要" });
+      tagsField();
+      listField("resource_urls", { label: "参考链接（可选）", placeholder: "每行一个 https 链接，≤10 个" });
+      var struct = el("details", { class: "cf-optional", id: "cf-structure" });
+      struct.open = !!(d.difficulty || (Array.isArray(d.stages) && d.stages.length) || d.weeks || d.prereq);
+      struct.appendChild(el("summary", { class: "cf-optional-summary" }, "可选结构（难度 / 阶段 / 周数 / 前置）"));
+      var structBody = el("div", { class: "cf-optional-body" });
       F.difficulty = makeField({
-        id: "cf-difficulty", label: "难度", required: true, disabled: disabled,
-        value: d.difficulty || "beginner",
+        id: "cf-difficulty", label: "难度（可选）", disabled: disabled,
+        value: d.difficulty || "",
         options: [
+          { value: "", label: "（不填）" },
           { value: "beginner", label: DIFF_LABEL.beginner },
           { value: "intermediate", label: DIFF_LABEL.intermediate },
           { value: "advanced", label: DIFF_LABEL.advanced }
         ]
       });
-      nodes.push(F.difficulty.root);
-      listField("stages", { label: "学习阶段", required: true, placeholder: "每行一个阶段，2–20 个，每个 ≤80 字" });
-      tf("weeks", { label: "预计周数（可选）", type: "number", min: 1, max: 52, placeholder: "1–52" });
-      tf("prereq", { label: "前置要求（可选）", textarea: true, rows: 2, maxlength: 200 });
-      listField("resource_urls", { label: "参考链接（可选）", placeholder: "每行一个 https 链接，≤10 个" });
-      tagsField();
+      structBody.appendChild(F.difficulty.root);
+      F.stages = makeField({ id: "cf-stages", label: "学习阶段（可选）", textarea: true, rows: 4, placeholder: "每行一个阶段；留空表示不写，写了需 2–20 个、每个 ≤80 字", value: Array.isArray(d.stages) ? d.stages.join("\n") : "", disabled: disabled });
+      structBody.appendChild(F.stages.root);
+      F.weeks = makeField({ id: "cf-weeks", label: "预计周数（可选）", type: "number", min: 1, max: 52, placeholder: "1–52", value: d.weeks != null ? d.weeks : "", disabled: disabled });
+      structBody.appendChild(F.weeks.root);
+      F.prereq = makeField({ id: "cf-prereq", label: "前置要求（可选）", textarea: true, rows: 2, maxlength: 200, value: d.prereq != null ? d.prereq : "", disabled: disabled });
+      structBody.appendChild(F.prereq.root);
+      struct.appendChild(structBody);
+      nodes.push(struct);
     } else if (type === "site") {
       tf("site_name", { label: "网站名称", required: true, maxlength: 60 });
       tf("site_url", { label: "网站地址", required: true, type: "url", placeholder: "https://…" });
@@ -2285,8 +2305,19 @@
       } else if (type === "driver") {
         reqText("platform", 1, 40); reqList("features", 1, 10, 60); optText("language", 20); optText("build_note", 300); optUrl("repo_url", true); tags();
       } else if (type === "route") {
-        details.difficulty = F.difficulty.getValue();
-        reqList("stages", 2, 20, 80);
+        var body = F.body.getValue().trim();
+        ok = check(F.body, body.length <= 4000, "正文不能超过 4000 字。") && ok;
+        if (body) details.body = body;
+        var diff = F.difficulty.getValue();
+        if (diff) details.difficulty = diff;
+        var stages = parseLines(F.stages.getValue());
+        if (stages.length) {
+          var stagesOk = stages.length >= 2 && stages.length <= 20 && stages.every(function (x) { return x.length <= 80; });
+          ok = check(F.stages, stagesOk, "阶段需 2–20 个，每个 ≤80 字；留空表示不写。") && ok;
+          if (stagesOk) details.stages = stages;
+        } else {
+          F.stages.setError("");
+        }
         var w = F.weeks.getValue().trim();
         if (w !== "") {
           var wn = Number(w);
@@ -3028,7 +3059,7 @@
       h3.appendChild(a);
     }
     main.appendChild(h3);
-    var desc = official ? (it.summary || "") : (r.summary || d.why || "");
+    var desc = official ? (it.summary || "") : (r.summary || firstLineOf(d.body) || d.why || "");
     if (desc) {
       var pdesc = el("p", { class: "res-desc" });
       if (tokens && tokens.length) highlightInto(pdesc, desc, tokens); else pdesc.textContent = desc;
@@ -3042,6 +3073,16 @@
       } else {
         meta.appendChild(el("span", { class: "res-author" }, author.nickname || "成员"));
       }
+    }
+    if (!official && r.kind === "route") {
+      var tagList = Array.isArray(d.tags) ? d.tags : [];
+      if (tagList.length) {
+        tagList.slice(0, 3).forEach(function (t) { meta.appendChild(el("span", { class: "res-tag" }, String(t))); });
+      } else if (d.difficulty) {
+        meta.appendChild(el("span", { class: "res-tag" }, DIFF_LABEL[d.difficulty] || d.difficulty));
+      }
+      if (Array.isArray(d.stages) && d.stages.length) meta.appendChild(el("span", { class: "res-meta-n" }, d.stages.length + " 个阶段"));
+      if (d.weeks) meta.appendChild(el("span", { class: "res-meta-n" }, d.weeks + " 周"));
     }
     if (!official) {
       var host = hostNote(d.site_url || d.url || r.url || "");
@@ -3577,13 +3618,19 @@
         article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "构建说明"), el("p", { class: "plain-value" }, d.build_note)]));
       }
     } else if (post.type === "route") {
+      if (d.body) {
+        article.appendChild(el("section", { class: "dc-section" }, [
+          el("h3", null, "正文"),
+          el("p", { class: "route-body" }, String(d.body))
+        ]));
+      }
       var overview = el("div", { class: "dc-meta" });
       if (d.difficulty) overview.appendChild(metaRowNode("难度", DIFF_LABEL[d.difficulty] || d.difficulty));
       if (Array.isArray(d.stages) && d.stages.length) overview.appendChild(metaRowNode("阶段", d.stages.length + " 个"));
       if (d.weeks) overview.appendChild(metaRowNode("预计", d.weeks + " 周"));
       if (d.prereq) overview.appendChild(metaRowNode("前置", d.prereq));
       if (overview.childNodes.length) {
-        article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "学习概览"), overview]));
+        article.appendChild(el("section", { class: "dc-section route-structure" }, [el("h3", null, "可选结构"), overview]));
       }
       if (Array.isArray(d.stages) && d.stages.length) {
         var blocks = el("div", { class: "stage-blocks" });
@@ -3735,6 +3782,10 @@
       var home = el("a", { class: "btn-quiet author-home", href: "#/u/" + encodeURIComponent(author.id), "aria-label": "查看 " + authorNick + " 的公开主页" }, "查看主页");
       home.insertBefore(svgIcon("home", 14), home.firstChild);
       authorRow.appendChild(home);
+    }
+    if (state.user && post.author_id === state.user.id) {
+      /* 作者本人编辑入口：整页编辑（不再走 80vh 弹窗） */
+      authorRow.appendChild(el("a", { class: "btn-quiet author-edit", href: "#/me/edit/" + encodeURIComponent(post.id), "aria-label": "编辑本内容" }, "编辑"));
     }
     article.appendChild(authorRow);
 
@@ -4090,10 +4141,13 @@
         var a = el("a", { class: "p-route-title", href: "#/p/" + encodeURIComponent(r.id) }, r.title);
         if (r.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
         main.appendChild(a);
-        if (r.summary) main.appendChild(el("p", { class: "p-route-summary" }, r.summary));
+        var pDesc = r.summary || firstLineOf(d.body);
+        if (pDesc) main.appendChild(el("p", { class: "p-route-summary" }, pDesc));
         var meta = el("div", { class: "p-route-meta" });
+        var pTags = Array.isArray(d.tags) ? d.tags : [];
+        if (pTags.length) pTags.slice(0, 3).forEach(function (t) { meta.appendChild(el("span", null, String(t))); });
+        else if (d.difficulty) meta.appendChild(el("span", null, "难度 · " + (DIFF_LABEL[d.difficulty] || d.difficulty)));
         if (Array.isArray(d.stages) && d.stages.length) meta.appendChild(el("span", null, d.stages.length + " 个阶段"));
-        if (d.difficulty) meta.appendChild(el("span", null, "难度 · " + (DIFF_LABEL[d.difficulty] || d.difficulty)));
         if (d.weeks) meta.appendChild(el("span", null, d.weeks + " 周"));
         if (r.published_at) meta.appendChild(el("span", null, "发布 · " + fmtDate(r.published_at)));
         meta.appendChild(commentCountChip(r));
@@ -4269,11 +4323,15 @@
       var actions = [];
       actions.push(el("button", { class: "btn-quiet", type: "button", onclick: function () { togglePreview(p); } }, expanded[p.id] ? "收起" : "查看"));
       if (p.status === "draft") {
-        actions.push(el("button", { class: "btn-quiet", type: "button", onclick: function () { openPostEditDialog(p); } }, "编辑"));
+        actions.push(p.type === "route"
+          ? el("a", { class: "btn-quiet", href: "#/me/edit/" + encodeURIComponent(p.id) }, "编辑")
+          : el("button", { class: "btn-quiet", type: "button", onclick: function () { openPostEditDialog(p); } }, "编辑"));
         actions.push(el("button", { class: "btn btn-primary btn-sm", type: "button", onclick: function () { confirmPublish(p); } }, "发布"));
         actions.push(el("button", { class: "btn-quiet", type: "button", onclick: function () { confirmDeleteDraft(p); } }, "删除"));
       } else if (p.status === "published") {
-        actions.push(el("button", { class: "btn-quiet", type: "button", onclick: function () { openPostEditDialog(p); } }, "编辑"));
+        actions.push(p.type === "route"
+          ? el("a", { class: "btn-quiet", href: "#/me/edit/" + encodeURIComponent(p.id) }, "编辑")
+          : el("button", { class: "btn-quiet", type: "button", onclick: function () { openPostEditDialog(p); } }, "编辑"));
         actions.push(el("button", { class: "btn-quiet", type: "button", onclick: function () { confirmWithdraw(p); } }, "撤回"));
       }
       var row = el("div", { class: "content-row" });

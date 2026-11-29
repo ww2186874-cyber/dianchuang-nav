@@ -1381,6 +1381,15 @@ mark {
 .res-go.is-primary { color: var(--red); }
 .res-go.is-quiet { color: var(--muted); font-size: 12px; }
 .res-host { color: var(--faint); }
+/* 路线正文：纯文本保留换行 */
+.route-body { white-space: pre-wrap; overflow-wrap: break-word; }
+/* 表单「可选结构」折叠区 */
+.cf-optional { border: 1px solid var(--rule); border-radius: 12px; padding: 0 14px; margin-top: 2px; background: var(--card); }
+.cf-optional-summary { cursor: pointer; padding: 12px 0; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.cf-optional-body { padding-bottom: 8px; }
+/* 资源库行标签 / 阶段·周数 */
+.res-tag { padding: 1px 8px; border: 1px solid var(--rule-2); border-radius: 999px; font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
+.res-meta-n { color: var(--faint); }
 /* 资源库骨架：与行 anatomy 同几何 */
 .wiki-skeleton .res-row { pointer-events: none; }
 .res-index-sk { width: 34px; height: 34px; border-radius: 8px; }
