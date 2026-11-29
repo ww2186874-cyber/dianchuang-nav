@@ -51,7 +51,7 @@
 | `supabase/functions/tests/static_checks.py` | Edge 源码静态契约（错误码/头/无外部 import/无 `select=*`/config 一致性） | `python supabase/functions/tests/static_checks.py` |
 | `supabase/functions/tests/run_pure_cases.ts` | 纯逻辑（校验/映射/CORS/状态机镜像） | `node --experimental-strip-types supabase/functions/tests/run_pure_cases.ts` |
 | `supabase/manual/edge/node_load_check.mjs` | 生成物可加载性 + CORS 预检 | `node --experimental-strip-types supabase/manual/edge/node_load_check.mjs` |
-| `community/tests/static_checks.py` | 前端静态契约（CSP/无 inline/敏感模式/vendor 校验等 127 项） | `python community/tests/static_checks.py` |
+| `community/tests/static_checks.py` | 前端静态契约（CSP/无 inline/敏感模式/vendor/根跳转等 129 项） | `python community/tests/static_checks.py` |
 | `supabase/tests/001–004` | 数据库目录级断言与事务内行为断言（只读 DO 脚本，需连 dev） | `supabase db query --remote=<ref> --yes -f <file>` |
 
 补充：
@@ -82,7 +82,7 @@
 
 - 仓库：`ww2186874-cyber/dianchuang-nav`，`main` 推送至 `52a3008`（92 个提交，含社区与正式站换版）。
 - GitHub Pages：
-  - 根正式站 `https://ww2186874-cyber.github.io/dianchuang-nav/` → **200**，HTML 资源 **?v=28**；
+  - 根正式站 `https://ww2186874-cyber.github.io/dianchuang-nav/` → **200**，HTML 资源 **?v=28**（**根站废除前记录**；现根页无 ?v，见 §C.4）；
   - 社区 `https://ww2186874-cyber.github.io/dianchuang-nav/community/` → **200**，资源 **?v=19**（首次上线，之前为 404）；
   - `tools/esp32s3-pin-planner.html` → **200**；`assets/style.css?v=28`、`community/assets/app.js?v=19` → **200**。
   - Pages run `46247865814` success（28s）。
@@ -93,15 +93,28 @@
 - CI：首次 `static-checks` run `46247867041` success（11s）。
 - 安全：未把 Auth access token、key、签名 URL 写入仓库或报告；测试账号已清理。
 
+## C.4 站点结构变更：根站废除（2026-11-29）
+
+- 当前结构：
+  - `/` = 极简跳转页（meta refresh + `location.replace('./community/')`），无三栏工作台、无根 CSS/JS；
+  - `/community/` = **主站**（成员社区 + 知识库 + 详情 + 成员中心）；
+  - `/tools/` = 独立工具页；
+  - `/data/links.js` = 社区官方资料共享数据源；
+  - `/previews/` = 原型参考，不是正式入口。
+- 删除：根专用 `assets/style.css`、`assets/app.js`。
+- 必须保留：`data/links.js`、`tools/**`、品牌资产（logo/favicon/字体/og-image/许可文件）、`previews/`、`community/`、`supabase/`、`.nojekyll`。理由：社区页通过 `../data/links.js`、`../assets/logo.png`、`../assets/favicon*`、`../../assets/title-sc.ttf` 复用；`tools/` 是共享工具入口。
+- 社区修复：`community/assets/app.js` 新增 `resolveOfficialUrl()`，把 `data/links.js` 中的 `tools/...` 归一化为 `../tools/...`，修复 `/community/` 下官方工具详情 404；`community/index.html` 删除指向 `../index.html` 的回环闸门链接；社区 `?v=20`。
+- 验证：社区静态 **129/129**；根跳转断言纳入 `community/tests/static_checks.py`（CI 会跑）。本记录为本地完成状态，Pages 上线核实另见上线报告。
+
 ## D. 缓存版本号
 
 | 资源 | 当前值 | 规则 |
 | --- | --- | --- |
-| 正式四文件（`index.html` 引用的 `style.css` / `links.js` / `app.js`） | `?v=27`（三处同值） | CSS/JS/数据任一变更 → **三处整体 +1** 并强刷验证 |
-| 社区 `community/` 资源 | `?v=10` | 与正式页独立，按自身变更整体 +1 |
-| `og-image.png` | `?v=26` | 仅图片本身变化时升级，不与上面的 N 同步 |
+| 根 `index.html` | **无 ?v** | 仅极简跳转页，不加载 CSS/JS/数据；不适用版本号 |
+| 社区 `community/` 资源 | **`?v=20`** | `community/index.html` 六处同值；CSS/JS/config/vendor/data 任一变更 → 六处整体 +1 并强刷验证 |
+| `og-image.png` | `?v=26` | 品牌资产保留；仅图片本身变化时升级，不与社区 N 同步 |
 
-注意：改站点名/副标题需同步重生成 `og-image.png`（1200×630）。
+注意：改站点名/副标题需同步重生成 `og-image.png`（1200×630）；根跳转页与社区资源版本完全独立。
 
 ---
 
@@ -184,6 +197,8 @@
 | S16 | 我的主页操作仍跳其他界面 | 已完成（E-24）：#/me 资料/内容/账号全内联；查看/编辑/撤回/公开主页预览均不跳路由；旧深链保留；`?v=18` |
 | S17 | 解释性小字/账号块冗余 | 已完成（E-25）：#/me 重排、移除账号块与红框说明；pending 内联申请；长期规则见 §C.1；`?v=19` |
 | S18 | D 线：F9 冷启动 + 轻量 CI | 已完成（D1/D2）：cleanup 首轮小批+8s/页+20s 总预算+退避重试，冷态 orphans 3 次 200；新增 `.github/workflows/ci.yml`（只读、无密钥、无 npm），本地四项检查通过；T10 关闭、边界记 K5 |
+| S19 | 根正式入口站废除 | 已完成（C-1）：根 `index.html` 只跳 `/community/`，删除根专用 `assets/style.css`/`app.js`；保留 data/tools/品牌资产供社区；规则与测试同步 |
+| S20 | 社区官方工具链接 404 | 已完成（B）：`resolveOfficialUrl()` 将 `tools/` 归一化为 `../tools/`；真实浏览器打开 `/tools/esp32s3-pin-planner.html` 200；社区 `?v=20` |
 
 ---
 

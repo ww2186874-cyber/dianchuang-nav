@@ -83,6 +83,24 @@ def main():
 
     html = read("index.html") if exists("index.html") else ""
 
+    # A2. 根站结构：根 index 只跳社区；共享 data/tools 保留
+    root_dir = os.path.dirname(ROOT)
+    root_index_path = os.path.join(root_dir, "index.html")
+    root_html = ""
+    if os.path.isfile(root_index_path):
+        with open(root_index_path, "r", encoding="utf-8") as f:
+            root_html = f.read()
+    check("A2 根 index 跳社区且共享资源保留",
+          "meta http-equiv=\"refresh\"" in root_html
+          and "url=./community/" in root_html
+          and re.search(r"location\.replace\(['\"]\./community/['\"]\)", root_html)
+          and all(x not in root_html for x in ["assets/style.css", "assets/app.js", "data/links.js", "?v="])
+          and not os.path.isfile(os.path.join(root_dir, "assets", "style.css"))
+          and not os.path.isfile(os.path.join(root_dir, "assets", "app.js"))
+          and os.path.isfile(os.path.join(root_dir, "data", "links.js"))
+          and os.path.isfile(os.path.join(root_dir, "tools", "esp32s3-pin-planner.html"))
+          and os.path.isfile(os.path.join(root_dir, "tools", "mspm0-pin-planner.html")))
+
     # B. index.html
     csp = re.search(r'http-equiv="Content-Security-Policy"\s+content="([^"]+)"', html)
     csp_val = csp.group(1) if csp else ""
