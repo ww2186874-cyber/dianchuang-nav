@@ -699,8 +699,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 .feed {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  width: min(1200px, calc(100vw - 72px));
-  margin-inline: auto;
+  width: 100%;
   justify-content: center;
   gap: 18px;
   border-top: 0;
@@ -1913,6 +1912,11 @@ a.post-title:hover { color: var(--red-deep); }
 /* ════════════════════════════════════════════════════════
    响应式：1600 / 2200 沿用原型；≤900 为社区可用的单列回退
    ════════════════════════════════════════════════════════ */
+@media (min-width: 1200px) and (max-width: 1599px) {
+  #view-explore .container,
+  #view-explore .explore-wrap { max-width: min(1280px, calc(100vw - 64px)); }
+}
+
 @media (min-width: 1600px) {
   :root { --topbar-h: 68px; --max-w: 1240px; }
   .topnav a { font-size: 15.5px; padding: 8px 16px; }
@@ -1973,7 +1977,7 @@ a.post-title:hover { color: var(--red-deep); }
   .app.is-home .footer-inner { padding: 40px 32px 44px; }
   #view-explore .container { max-width: 1700px; }
   .explore-wrap { max-width: 1700px; }
-  .feed { grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(1700px, calc(100vw - 120px)); }
+  .feed { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
   .explore-head h1 { font-size: 52px; }
   .feed-title { font-size: 18px; }
   .feed-summary { font-size: 14px; }
