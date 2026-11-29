@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=38（根页无 ?v）",
-          html.count("?v=38") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=38")
+    check("B13 community 静态资源 ?v=39（根页无 ?v）",
+          html.count("?v=39") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=39")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=38", idx.count("?v=38") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=39", idx.count("?v=39") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -424,8 +424,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=38 且旧版 v=37 不在 community 内出现",
-          html.count("?v=38") >= 6 and "?v=10" not in html and "?v=37" not in html)
+    check("P10 资源版本 ?v=39 且旧版 v=38 不在 community 内出现",
+          html.count("?v=39") >= 6 and "?v=10" not in html and "?v=38" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -486,13 +486,18 @@ def main():
           and ".wiki-main .search-box { max-width: var(--search-max);" in css_x
           and ".search-box { max-width: 760px; }" not in css_x
           and ".search-box { max-width: 680px; }" not in css_x)
-    check("P10j 无封面锚点：电路走线 + 分类大图标（板卡=芯片红系 / 驱动=代码墨绿系，不按 id）",
-          "function mediaTraceSvg" in app_js and "function exploreMediaAnchor" in app_js
-          and 'class: "media-anchor is-" + type' in app_js
+    check("P10j 无封面锚点：走线 3 套变体按 id 哈希确定性选择 + 分类大图标/分色不变",
+          "var TRACE_VARIANTS = [" in app_js and app_js.count("paths: [") == 3
+          and "function traceVariantOf(id)" in app_js
+          and "h = (h * 31 + s.charCodeAt(i)) >>> 0" in app_js
+          and "return h % TRACE_VARIANTS.length" in app_js
+          and "Math.random" not in app_js
+          and "function mediaTraceSvg(variant)" in app_js
+          and 'svg.setAttribute("data-trace", String(variant % TRACE_VARIANTS.length))' in app_js
+          and "function exploreMediaAnchor(type, id)" in app_js
+          and "mediaTraceSvg(traceVariantOf(id))" in app_js
+          and "exploreMediaAnchor(row.type, row.id)" in app_js
           and 'svgIcon(type === "board" ? "chip" : "code", 62)' in app_js
-          and 'svg.setAttribute("class", "anchor-trace")' in app_js
-          and 'class: "anchor-glyph"' in app_js
-          and 'el("div", { class: "feed-media is-" + row.type, "aria-hidden": "true" }, exploreMediaAnchor(row.type))' in app_js
           and ".media-anchor {" in css_x and ".media-anchor.is-driver" in css_x
           and "var(--red-deep)" in css_x.split(".media-anchor {")[1].split("}")[0]
           and "var(--olive-deep)" in css_x.split(".media-anchor.is-driver {")[1].split("}")[0]
@@ -582,6 +587,16 @@ def main():
           and 'el("a", { class: "btn btn-ghost btn-sm", href: "#/wiki" }, "浏览资源库")' in app_js
           and 'var act = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, cur.q ? "清除搜索" : "查看全部作品");' in app_js)
 
+    check("P10p 加载态为骨架卡（8 张、封面 16:9 + 两行标题 + meta），reduced-motion 关闭 shimmer",
+          "function exploreSkeletonCard()" in app_js and "function exploreSkeleton()" in app_js
+          and 'role: "status", "aria-busy": "true", "aria-live": "polite"' in app_js
+          and 'el("span", { class: "visually-hidden" }, "正在加载真实内容…")' in app_js
+          and "for (var i = 0; i < 8; i++) grid.appendChild(exploreSkeletonCard());" in app_js
+          and 'class: "feed-item is-skeleton"' in app_js
+          and 'class: "sk-title"' in app_js and 'class: "sk-bar sk-bar-meta"' in app_js
+          and "var loading = exploreSkeleton();" in app_js
+          and ".feed-item.is-skeleton" in css_x and ".sk-title" in css_x and "@keyframes sk-shimmer" in css_x
+          and ".sk-bar { animation: none; }" in css_x)
     # FRAME. 全站单一版心契约（2026-11-30，框架条款见 maintenance §C.5）
     footer_css = css_x.split(".footer-inner {")[1].split("}")[0] if ".footer-inner {" in css_x else ""
     section_css = css_x.split(".section {")[1].split("}")[0] if ".section {" in css_x else ""

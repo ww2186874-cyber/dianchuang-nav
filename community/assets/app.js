@@ -2474,27 +2474,52 @@
   }
 
   /* 无封面时的封面锚点：电路走线纹理 + 低透明度分类大图标。
-     形态只按分类决定（板卡=芯片、驱动=代码），不看 id；克制、低对比，不抢标题。 */
-  function mediaTraceSvg() {
+     走线每分类 3 套变体，按 id 哈希确定性选择（同 id 跨渲染稳定，不使用随机数）；
+     图标、分色与分类渐变仍只按分类决定。 */
+  var TRACE_VARIANTS = [
+    {
+      paths: ["M-8 34h34l10 10h8", "M-8 60h28l10-10h6", "M168 28h-34l-10 10h-8",
+        "M168 64h-28l-10-10h-6", "M58 -8v18", "M104 98V80"],
+      dots: [[44, 44], [36, 50], [116, 38], [124, 54], [58, 10], [104, 80]]
+    },
+    {
+      paths: ["M-8 16h38l14 14h8", "M-8 72h34l14-14h10", "M168 20h-26l-14 14h-10",
+        "M168 68h-24l-14-14h-10", "M74 -8v20", "M86 98V78"],
+      dots: [[52, 30], [50, 58], [118, 34], [120, 54], [74, 12], [86, 80]]
+    },
+    {
+      paths: ["M-8 42h42l10 10h8", "M-8 66h38l10-10h8", "M168 36h-30l-10 10h-8",
+        "M168 62h-28l-10-10h-8", "M54 -8v18", "M106 98V80"],
+      dots: [[52, 52], [48, 56], [120, 46], [122, 52], [54, 10], [106, 80]]
+    }
+  ];
+  function traceVariantOf(id) {
+    var s = String(id == null ? "" : id);
+    var h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return h % TRACE_VARIANTS.length;
+  }
+  function mediaTraceSvg(variant) {
+    var v = TRACE_VARIANTS[variant % TRACE_VARIANTS.length] || TRACE_VARIANTS[0];
     var svg = document.createElementNS(SVG_NS, "svg");
     svg.setAttribute("class", "anchor-trace");
     svg.setAttribute("viewBox", "0 0 160 90");
     svg.setAttribute("preserveAspectRatio", "xMidYMid slice");
     svg.setAttribute("aria-hidden", "true");
     svg.setAttribute("focusable", "false");
+    svg.setAttribute("data-trace", String(variant % TRACE_VARIANTS.length));
     var g = document.createElementNS(SVG_NS, "g");
     g.setAttribute("fill", "none");
     g.setAttribute("stroke", "currentColor");
     g.setAttribute("stroke-width", "1");
     g.setAttribute("stroke-linecap", "round");
     g.setAttribute("stroke-linejoin", "round");
-    ["M-8 34h34l10 10h8", "M-8 60h28l10-10h6", "M168 28h-34l-10 10h-8",
-      "M168 64h-28l-10-10h-6", "M58 -8v18", "M104 98V80"].forEach(function (d) {
+    v.paths.forEach(function (d) {
       var p = document.createElementNS(SVG_NS, "path");
       p.setAttribute("d", d);
       g.appendChild(p);
     });
-    [[44, 44], [36, 50], [116, 38], [124, 54], [58, 10], [104, 80]].forEach(function (c) {
+    v.dots.forEach(function (c) {
       var dot = document.createElementNS(SVG_NS, "circle");
       dot.setAttribute("cx", String(c[0]));
       dot.setAttribute("cy", String(c[1]));
@@ -2507,12 +2532,37 @@
     return svg;
   }
 
-  function exploreMediaAnchor(type) {
+  function exploreMediaAnchor(type, id) {
     var glyph = svgIcon(type === "board" ? "chip" : "code", 62);
     glyph.setAttribute("stroke-width", "1.15");
-    var anchor = el("div", { class: "media-anchor is-" + type }, [mediaTraceSvg()]);
+    var anchor = el("div", { class: "media-anchor is-" + type }, [mediaTraceSvg(traceVariantOf(id))]);
     anchor.appendChild(el("span", { class: "anchor-glyph" }, glyph));
     return anchor;
+  }
+
+  /* 加载态：与卡片几何一致的骨架卡（封面 16:9 + 两行标题 + meta 行），约 8 张；
+     shimmer 在 prefers-reduced-motion 下关闭；容器保留 role=status 与可见性隐藏的加载文案。 */
+  function exploreSkeletonCard() {
+    var li = el("li", { class: "feed-item is-skeleton", "aria-hidden": "true" });
+    li.appendChild(el("div", { class: "feed-media" }));
+    var body = el("div", { class: "card-body" });
+    body.appendChild(el("div", { class: "sk-title" }, [
+      el("span", { class: "sk-bar" }),
+      el("span", { class: "sk-bar sk-bar-short" })
+    ]));
+    li.appendChild(body);
+    var foot = el("div", { class: "feed-foot" });
+    foot.appendChild(el("span", { class: "sk-bar sk-bar-meta" }));
+    li.appendChild(foot);
+    return li;
+  }
+  function exploreSkeleton() {
+    var box = el("div", { class: "feed-skeleton", role: "status", "aria-busy": "true", "aria-live": "polite" });
+    box.appendChild(el("span", { class: "visually-hidden" }, "正在加载真实内容…"));
+    var grid = el("ul", { class: "feed is-skeleton", "aria-hidden": "true" });
+    for (var i = 0; i < 8; i++) grid.appendChild(exploreSkeletonCard());
+    box.appendChild(grid);
+    return box;
   }
 
   /* 评论数：只取归一后的 comment_count；0 条不渲染 */
@@ -2542,7 +2592,7 @@
       class: "feed-link", href: "#/p/" + encodeURIComponent(row.id),
       "aria-label": row.title + "，查看详情"
     });
-    var media = el("div", { class: "feed-media is-" + row.type, "aria-hidden": "true" }, exploreMediaAnchor(row.type));
+    var media = el("div", { class: "feed-media is-" + row.type, "aria-hidden": "true" }, exploreMediaAnchor(row.type, row.id));
     link.appendChild(media);
     var body = el("div", { class: "card-body" });
     var title = el("span", { class: "feed-title", title: row.title });
@@ -2727,7 +2777,7 @@
     });
 
     (async function () {
-      var loading = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在加载真实内容…"]);
+      var loading = exploreSkeleton();
       feedCol.insertBefore(loading, emptyEl);
       await loadExploreRows();
       if (state.route !== "/explore") return;

@@ -807,6 +807,30 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   opacity: .10;
 }
 .media-anchor .anchor-glyph { position: relative; display: inline-flex; opacity: .15; }
+/* 加载态骨架：与真实卡同几何（封面 16:9 + 两行标题 + meta 行），reduced-motion 下关闭 shimmer */
+.feed-skeleton { margin: 0; }
+.feed-item.is-skeleton { animation: none; pointer-events: none; }
+.feed-item.is-skeleton .feed-media {
+  background: linear-gradient(90deg, #ece5d9 25%, #f6f1e8 37%, #ece5d9 63%);
+  background-size: 400% 100%;
+  animation: sk-shimmer 1.4s ease-in-out infinite;
+}
+.sk-title { display: flex; flex-direction: column; justify-content: center; gap: 8px; min-height: calc(2 * 1.25em); }
+.sk-bar {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #ece5d9 25%, #f6f1e8 37%, #ece5d9 63%);
+  background-size: 400% 100%;
+  animation: sk-shimmer 1.4s ease-in-out infinite;
+}
+.sk-bar-short { width: 62%; }
+.sk-bar-meta { height: 21px; width: 42%; }
+@keyframes sk-shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .feed-item.is-skeleton .feed-media,
+  .sk-bar { animation: none; }
+}
 .feed-link {
   display: flex;
   flex: 1;

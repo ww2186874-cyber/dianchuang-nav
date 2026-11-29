@@ -239,6 +239,42 @@ async function main() {
   await send(ws, "Network.setCacheDisabled", { cacheDisabled: true });
   /* 注入必须先于任何应用页面导航；STUB 会拦截所有 supabase.co 请求。 */
   await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: STUB });
+  /* 骨架观察器：在文档起点记录加载态结构（骨架出现即快照，含 computed animation） */
+  const SKEL_OBS = `(function(){
+    window.__skel = [];
+    function scan(){
+      var el = document.querySelector("#view .feed-skeleton");
+      if (!el) return;
+      var bars = el.querySelectorAll(".sk-bar");
+      var first = bars[0];
+      var media = el.querySelector(".feed-item.is-skeleton .feed-media");
+      var rec = {
+        cards: el.querySelectorAll(".feed-item.is-skeleton").length,
+        media: el.querySelectorAll(".feed-item.is-skeleton .feed-media").length,
+        titleBars: el.querySelectorAll(".feed-item.is-skeleton .sk-title .sk-bar").length,
+        metaBars: el.querySelectorAll(".feed-item.is-skeleton .feed-foot .sk-bar").length,
+        role: el.getAttribute("role"), busy: el.getAttribute("aria-busy"),
+        text: el.textContent.replace(/\\s+/g, " ").trim(),
+        spinner: document.querySelectorAll("#view .feed-col .loading .spinner").length,
+        barAnim: first ? getComputedStyle(first).animationName : null,
+        mediaAnim: media ? getComputedStyle(media).animationName : null
+      };
+      var last = window.__skel[window.__skel.length - 1];
+      if (!last || last.cards !== rec.cards || last.barAnim !== rec.barAnim) window.__skel.push(rec);
+    }
+    new MutationObserver(scan).observe(document, { childList: true, subtree: true });
+  })()`;
+  const SKEL_DELAY = `(function(){
+    var of = window.fetch;
+    if (typeof of !== "function") return;
+    window.fetch = function(u, i){
+      var p = of.apply(this, arguments);
+      if (String(u).indexOf("/rest/v1/posts") < 0) return p;
+      return new Promise(function(res){ setTimeout(function(){ res(p); }, 150); });
+    };
+  })()`;
+  await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: SKEL_DELAY });
+  await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: SKEL_OBS });
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 
   /* 夹具卫生：清掉该 origin 的旧会话（真实登录态/stub 假会话）。
@@ -337,6 +373,13 @@ async function main() {
   // ── 07 探索：最终卡片版 ──
   await nav("#/explore");
   rec("explore_feed_three", await waitFor(`document.querySelectorAll('.feed-item').length === 3`));
+  rec("explore_skeleton_structure", await (async () => {
+    const log = await ev(ws, "window.__skel || []");
+    const f = log[0];
+    return !!f && f.cards === 8 && f.media === 8 && f.titleBars === 16 && f.metaBars === 8
+      && f.role === "status" && f.busy === "true" && f.text.indexOf("正在加载真实内容") >= 0
+      && f.spinner === 0 && f.barAnim !== "none";
+  })(), JSON.stringify(await ev(ws, "window.__skel || []")));
   rec("explore_page_heading", await ev(ws, `(() => {
     const h1 = document.querySelector('#explore-title');
     const sub = document.querySelector('.explore-sub');
@@ -601,6 +644,47 @@ async function main() {
       && board.color !== driver.color
       && rows.every(r => r.fills && r.traceOpacity <= 0.2 && r.glyphOpacity <= 0.25);
   })()`));
+  /* 走线变体：每分类 2–3 套、按 id 哈希稳定（同 id 跨渲染同变体）、分色仍按分类 */
+  const traceSnap = await ev(ws, `(() => {
+    const cards = Array.from(document.querySelectorAll('.feed-item'));
+    const map = {};
+    cards.forEach(c => {
+      const t = c.querySelector('.anchor-trace');
+      map[c.getAttribute('data-item')] = { v: t.getAttribute('data-trace'), type: c.querySelector('.feed-media').className, color: getComputedStyle(c.querySelector('.media-anchor')).color };
+    });
+    return map;
+  })()`);
+  rec("explore_trace_variants", (() => {
+    const rows = Object.values(traceSnap);
+    const boards = rows.filter(r => r.type.indexOf('is-board') >= 0);
+    const drivers = rows.filter(r => r.type.indexOf('is-driver') >= 0);
+    const uniq = (a) => Array.from(new Set(a));
+    const bv = uniq(boards.map(r => r.v)), dv = uniq(drivers.map(r => r.v));
+    const bc = uniq(boards.map(r => r.color)), dc = uniq(drivers.map(r => r.color));
+    return boards.length >= 1 && drivers.length >= 1
+      && bv.length >= 1 && dv.length >= 1
+      && uniq(bv.concat(dv)).length >= 2 && uniq(bv.concat(dv)).length <= 3
+      && bv.concat(dv).every(v => ['0', '1', '2'].indexOf(v) >= 0)
+      && bc.length === 1 && dc.length === 1 && bc[0] !== dc[0];
+  })(), JSON.stringify(traceSnap));
+  const traceStable = await (async () => {
+    await ev(ws, `(async () => {
+      const board = Array.from(document.querySelectorAll('#cat-filters .chip')).find(c => c.textContent.indexOf('板卡') >= 0);
+      board.click(); await new Promise(r => setTimeout(r, 600));
+      document.querySelector('#cat-filters .chip').click(); await new Promise(r => setTimeout(r, 600));
+      return 1;
+    })()`);
+    await sleep(700);
+    const after = await ev(ws, `(() => {
+      const map = {};
+      document.querySelectorAll('.feed-item').forEach(c => { map[c.getAttribute('data-item')] = c.querySelector('.anchor-trace').getAttribute('data-trace'); });
+      return map;
+    })()`);
+    const ids = Object.keys(after).filter(k => traceSnap[k]);
+    return { same: ids.length === 3 && ids.every(k => traceSnap[k].v === after[k]), n: ids.length, pairs: ids.map(k => traceSnap[k].v + '->' + after[k]) };
+  })();
+  rec("explore_trace_stable", traceStable.same, JSON.stringify(traceStable));
+
   /* 版心：标题区 / 简介 / 搜索 / 筛选 / 网格同宽同边界（1440）；计数与搜索同处一行、贴右线 */
   const sameMeasure = await ev(ws, `(() => {
     const box = (s) => { const n = document.querySelector(s); if (!n) return null; const b = n.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width), cy: Math.round(b.top + b.height / 2) }; };
@@ -1204,6 +1288,13 @@ async function main() {
   // reduced-motion + 键盘
   await send(ws, "Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await nav("#/");
+  /* reduced-motion 下骨架 shimmer 关闭（重新加载探索页触发骨架） */
+  await send(ws, "Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  currentBase = LOCAL + "?stub=" + Date.now() + "s";
+  await nav("#/explore");
+  await sleep(1500);
+  const skelRm = await ev(ws, "window.__skel || []");
+  rec("explore_skeleton_reduced_motion", skelRm.length > 0 && skelRm[skelRm.length - 1].barAnim === "none" && skelRm[skelRm.length - 1].mediaAnim === "none" && skelRm[skelRm.length - 1].cards === 8, JSON.stringify(skelRm));
   rec("reduced_motion", await ev(ws, `(() => { const s = document.createElement('div'); s.className = 'spinner'; document.body.appendChild(s); const d = getComputedStyle(s).animationDuration; s.remove(); return parseFloat(d) < 0.01; })()`));
   await send(ws, "Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "" }] });
   const focusSeq = [];
