@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=47（根页无 ?v）",
-          html.count("?v=47") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=47")
+    check("B13 community 静态资源 ?v=48（根页无 ?v）",
+          html.count("?v=48") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=48")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=47", idx.count("?v=47") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=48", idx.count("?v=48") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -407,10 +407,10 @@ def main():
           all(c in app_js for c in ["wiki-layout", "wiki-dir", "wiki-dir-nav", "wiki-dir-item",
                                     "res-row directory-row", "res-index", "res-title", "res-side",
                                     "res-type", "res-go", "res-list"]))
-    check("P6 详情/公开主页/成员中心使用 07/08 组件类",
+    check("P6 详情/公开主页/会员中心使用 07/08 组件类",
           all(c in app_js for c in ['"detail-cols"', '"detail-rail"', '"rail-card"', '"author-row"',
                                     '"comments"', '"composer"', '"member-head"', '"profile-tabs"',
-                                    '"me-head"', '"me-tabs"', '"me-panel"', '"profile-card"', '"content-row"']))
+                                    '"me-head"', '"me-tabs"', '"me-panel"', '"profile-card"', '"me-row"']))
     check("P7 CSS 设计令牌/顶栏/hero/栅格为原型值",
           (lambda c: "--bg: #f2ebdf" in c and "--red: #b02a22" in c and "--topbar-h: 64px" in c
           and "--page-max: min(1560px, calc(100vw - 96px))" in c and "position: fixed" in c and "backdrop-filter: blur(12px)" in c
@@ -428,8 +428,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=47 且旧版 v=46 不在 community 内出现",
-          html.count("?v=47") >= 6 and "?v=10" not in html and "?v=46" not in html)
+    check("P10 资源版本 ?v=48 且旧版 v=47 不在 community 内出现",
+          html.count("?v=48") >= 6 and "?v=10" not in html and "?v=47" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -755,9 +755,9 @@ def main():
           and "F.stages.setError(\"\");" in app_js)
     check("X21 编辑入口两处：详情页作者「编辑」→ #/me/edit/<id>；#/me 路线行直链编辑页（其它类型仍弹窗）",
           'class: "btn-quiet author-edit", href: "#/me/edit/" + encodeURIComponent(post.id)' in app_js
-          and 'actions.push(p.type === "route"' in app_js
-          and '? el("a", { class: "btn-quiet", href: "#/me/edit/" + encodeURIComponent(p.id) }, "编辑")' in app_js
-          and 'openPostEditDialog(p); } }, "编辑"));' in app_js)
+          and 'p.type === "route"' in app_js
+          and 'act("编辑", { href: "#/me/edit/" + encodeURIComponent(p.id) })' in app_js
+          and 'act("编辑", { onclick: function () { openPostEditDialog(p); } })' in app_js)
     check("X22 路线详情渲染正文（pre-wrap）+ legacy 结构作「可选结构」块",
           'el("p", { class: "route-body" }, String(d.body))' in app_js
           and ".route-body { white-space: pre-wrap;" in css_x
@@ -783,6 +783,34 @@ def main():
           "state.routeParams.id === state.user.id && !state.routeParams.public" not in app_js
           and 'id: "owner-edit", href: "#/me"' in app_js
           and 'id: "owner-manage", href: "#/me"' in app_js)
+
+    check("X27 会员中心左资料栏 + 右内容卡（sticky，≤900 堆叠，挂框线）",
+          'el("div", { class: "me-layout" }, [meSide, meMain])' in app_js
+          and 'class: "me-side", id: "me-side"' in app_js
+          and ".me-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr);" in css_x
+          and ".me-side { position: sticky;" in css_x
+          and "@media (max-width: 900px)" in css_x and ".me-layout { grid-template-columns: minmax(0, 1fr);" in css_x)
+    check("X28 行 anatomy 向资源页看齐：1fr+200 栅格、padding 24/12、hover 内缩圆角、meta 状态标+相对更新（title 绝对）",
+          'class: "me-row", "data-id": p.id' in app_js
+          and ".me-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 200px;" in css_x
+          and ".me-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 24px; align-items: start; padding: 24px 12px; margin: 0 -12px; border-radius: 12px;" in css_x
+          and ".me-row:hover { background: rgba(27, 24, 19, .04); }" in css_x
+          and 'class: "me-status"' in app_js
+          and 'title: absTitle }, "更新 · " + fmtRelativeDate(p.updated_at))' in app_js
+          and 'var absTitle = "更新 " + fmtDate(p.updated_at) + (p.published_at ? " · 发布 " + fmtDate(p.published_at) : "");' in app_js)
+    check("X29 侧列紧凑文本动作：已发布 查看/编辑/撤回，草稿 查看/编辑/发布/删除；route 编辑直链；预览跨整行",
+          'function act(label, opts)' in app_js
+          and 'act("编辑", { href: "#/me/edit/" + encodeURIComponent(p.id) })' in app_js
+          and 'act("发布", { primary: true' in app_js
+          and 'act("撤回"' in app_js
+          and 'act("删除"' in app_js
+          and ".me-row .content-preview { grid-column: 1 / -1; margin-top: 16px; }" in css_x
+          and ".me-action { background: none; border: 0;" in css_x)
+    check("X30 pill 计数读屏分离 + 分组头保留",
+          '"aria-label": f[1] + "，" + f[2] + " 条"' in app_js
+          and 'id: "chip-n", "aria-hidden": "true"' not in app_js
+          and 'el("span", { class: "chip-n", "aria-hidden": "true" }, String(f[2]))' in app_js
+          and 'class: "me-group-head"' in app_js)
 
     # FRAME. 全站单一版心契约（2026-11-30，框架条款见 maintenance §C.5）
     footer_css = css_x.split(".footer-inner {")[1].split("}")[0] if ".footer-inner {" in css_x else ""

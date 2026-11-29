@@ -4257,7 +4257,11 @@
     var profileSlot = el("div", { id: "me-profile" });
     var contentSlot = el("div", { class: "me-section section-card", id: "me-content" });
     var applySlot = el("div", { class: "me-section section-card", id: "me-apply" });
-    container.appendChild(profileSlot);
+    var meMain = el("div", { class: "me-main" });
+    var meSide = el("aside", { class: "me-side", id: "me-side", "aria-label": "我的资料" });
+    meSide.appendChild(profileSlot);
+    meMain.appendChild(contentSlot);
+    container.appendChild(el("div", { class: "me-layout" }, [meSide, meMain]));
     profileSlot.appendChild(el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取资料…"]));
 
     /* 公开列（bio/direction/homepage）来自 getPublicProfile；未公开/未获批时回退本人私有状态。
@@ -4322,33 +4326,42 @@
     }
 
     function meRow(p) {
+      /* 行 anatomy 向资源页看齐：主体 1fr + 侧列 200，padding 24/12 + hover 内缩圆角 */
       var actions = [];
-      actions.push(el("button", { class: "btn-quiet", type: "button", onclick: function () { togglePreview(p); } }, expanded[p.id] ? "收起" : "查看"));
-      if (p.status === "draft") {
-        actions.push(p.type === "route"
-          ? el("a", { class: "btn-quiet", href: "#/me/edit/" + encodeURIComponent(p.id) }, "编辑")
-          : el("button", { class: "btn-quiet", type: "button", onclick: function () { openPostEditDialog(p); } }, "编辑"));
-        actions.push(el("button", { class: "btn btn-primary btn-sm", type: "button", onclick: function () { confirmPublish(p); } }, "发布"));
-        actions.push(el("button", { class: "btn-quiet", type: "button", onclick: function () { confirmDeleteDraft(p); } }, "删除"));
-      } else if (p.status === "published") {
-        actions.push(p.type === "route"
-          ? el("a", { class: "btn-quiet", href: "#/me/edit/" + encodeURIComponent(p.id) }, "编辑")
-          : el("button", { class: "btn-quiet", type: "button", onclick: function () { openPostEditDialog(p); } }, "编辑"));
-        actions.push(el("button", { class: "btn-quiet", type: "button", onclick: function () { confirmWithdraw(p); } }, "撤回"));
+      function act(label, opts) {
+        opts = opts || {};
+        var cls = "me-action" + (opts.primary ? " is-primary" : "");
+        if (opts.href) return el("a", { class: cls, href: opts.href }, label);
+        return el("button", { class: cls, type: "button", onclick: opts.onclick }, label);
       }
-      var row = el("div", { class: "content-row" });
-      var main = el("div", { class: "content-main" });
-      var title = el("span", { class: "content-title" }, p.title);
+      actions.push(act(expanded[p.id] ? "收起" : "查看", { onclick: function () { togglePreview(p); } }));
+      var editAct = p.type === "route"
+        ? act("编辑", { href: "#/me/edit/" + encodeURIComponent(p.id) })
+        : act("编辑", { onclick: function () { openPostEditDialog(p); } });
+      actions.push(editAct);
+      if (p.status === "draft") {
+        actions.push(act("发布", { primary: true, onclick: function () { confirmPublish(p); } }));
+        actions.push(act("删除", { onclick: function () { confirmDeleteDraft(p); } }));
+      } else if (p.status === "published") {
+        actions.push(act("撤回", { onclick: function () { confirmWithdraw(p); } }));
+      }
+      var row = el("div", { class: "me-row", "data-id": p.id, "data-status": p.status });
+      var main = el("div", { class: "me-row-main" });
+      var title = el("div", { class: "me-row-title" }, el("span", { class: "content-title" }, p.title));
       title.appendChild(el("span", { class: "type-chip" }, TYPE_LABEL[p.type] || p.type));
       if (p.is_featured) title.appendChild(el("span", { class: "type-chip" }, "精选"));
       main.appendChild(title);
-      main.appendChild(el("div", { class: "content-meta" }, [
-        POST_STATUS_LABEL[p.status] || p.status,
-        p.updated_at ? "更新 · " + fmtDate(p.updated_at) : null,
-        p.published_at ? "发布 · " + fmtDate(p.published_at) : null
-      ].filter(Boolean).join(" · ")));
+      var meta = el("div", { class: "me-row-meta" });
+      meta.appendChild(el("span", { class: "me-status" }, POST_STATUS_LABEL[p.status] || p.status));
+      if (p.updated_at) {
+        var absTitle = "更新 " + fmtDate(p.updated_at) + (p.published_at ? " · 发布 " + fmtDate(p.published_at) : "");
+        meta.appendChild(el("span", { class: "me-updated", title: absTitle }, "更新 · " + fmtRelativeDate(p.updated_at)));
+      } else if (p.published_at) {
+        meta.appendChild(el("span", { class: "me-updated", title: "发布 " + fmtDate(p.published_at) }, "发布 · " + fmtRelativeDate(p.published_at)));
+      }
+      main.appendChild(meta);
       row.appendChild(main);
-      row.appendChild(el("div", { class: "content-actions" }, actions));
+      row.appendChild(el("div", { class: "me-row-actions" }, actions));
       if (expanded[p.id]) row.appendChild(previewNode(p));
       return row;
     }
@@ -4463,8 +4476,8 @@
       if (!approved) return;
       var filters = el("div", { class: "me-filter" });
       [["all", "全部", state.myPosts.length], ["published", "已发布", countBy("published")], ["draft", "草稿", countBy("draft")], ["hidden", "被隐藏", countBy("hidden")]].forEach(function (f) {
-        var b = el("button", { class: "chip" + (filter === f[0] ? " is-active" : ""), type: "button", "aria-pressed": filter === f[0] ? "true" : "false" }, [
-          f[1], el("span", { class: "chip-n" }, String(f[2]))
+        var b = el("button", { class: "chip" + (filter === f[0] ? " is-active" : ""), type: "button", "aria-pressed": filter === f[0] ? "true" : "false", "aria-label": f[1] + "，" + f[2] + " 条" }, [
+          f[1], el("span", { class: "chip-n", "aria-hidden": "true" }, String(f[2]))
         ]);
         b.addEventListener("click", function () { filter = f[0]; paintContent(); });
         filters.appendChild(b);
@@ -4540,7 +4553,7 @@
     }
 
     function renderApplyForm() {
-      container.appendChild(applySlot);
+      meMain.appendChild(applySlot);
       clear(applySlot);
       var p = state.profile;
       var load = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取申请资料…"]);
@@ -4603,7 +4616,7 @@
     }
 
     if (approved) {
-      container.appendChild(contentSlot);
+      meMain.appendChild(contentSlot);
       var mr = await Api.listMyPosts();
       if (state.route !== "/me") return;
       if (!mr.ok) {

@@ -1737,6 +1737,36 @@ mark {
 .me-panel { padding: 32px 0 96px; max-width: 860px; }
 .me-panel h2 { font-size: 18px; font-weight: 650; }
 .me-section { margin-top: 32px; }
+/* 会员中心：左 sticky 资料栏 + 右内容卡（≤900 堆叠）；行 anatomy 向资源页看齐 */
+.me-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 28px; align-items: start; margin-top: 24px; }
+.me-side { position: sticky; top: calc(var(--topbar-h) + 20px); }
+.me-side .page-card, .me-side .profile-card { margin: 0; }
+.me-side .profile-card { display: flex; flex-direction: column; gap: 14px; padding: 22px; }
+.me-side .profile-actions { width: 100%; }
+.me-main { min-width: 0; display: flex; flex-direction: column; gap: 24px; }
+.me-main .me-section { margin-top: 0; }
+.me-content-list { border-top: 1px solid var(--rule); }
+.me-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 24px; align-items: start; padding: 24px 12px; margin: 0 -12px; border-radius: 12px; transition: background-color .18s; }
+.me-row::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 1px; background: var(--rule); }
+.me-row:last-child::after { content: none; }
+.me-row:hover { background: rgba(27, 24, 19, .04); }
+.me-row-main { min-width: 0; }
+.me-row-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.me-row-title .content-title { font-size: 17px; font-weight: 650; }
+.me-row-meta { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 12.5px; color: var(--faint); }
+.me-status { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--rule-2); font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
+.me-updated { font-variant-numeric: tabular-nums; }
+.me-row-actions { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: flex-end; align-items: center; }
+.me-action { background: none; border: 0; padding: 0; font-size: 12.5px; color: var(--muted); cursor: pointer; text-decoration: none; }
+.me-action:hover { color: var(--red-deep); }
+.me-action.is-primary { color: var(--red); }
+.me-row .content-preview { grid-column: 1 / -1; margin-top: 16px; }
+@media (max-width: 900px) {
+  .me-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .me-side { position: static; }
+  .me-row { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .me-row-actions { justify-content: flex-start; }
+}
 .me-section > h3 { font-size: 15px; font-weight: 650; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
 .me-section .sec-n { font-size: 12px; font-weight: 400; color: var(--faint); }
 .profile-card {

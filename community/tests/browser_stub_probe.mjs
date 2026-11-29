@@ -1467,9 +1467,66 @@ async function main() {
   rec("me_content_groups", (await count(".me-group-head")) >= 1 && ((await txt(".me-group-head")) || "").indexOf("板子与驱动") >= 0);
   /* 内容行维护入口：已发布行有「编辑」（route/site 与 board/driver 共用同一编辑弹窗路径） */
   rec("me_rows_have_edit", await ev(ws, `(() => {
-    const rows = Array.from(document.querySelectorAll('.me-content-list .content-row'));
+    const rows = Array.from(document.querySelectorAll('.me-content-list .me-row'));
     if (!rows.length) return false;
-    return rows.every(r => !!Array.from(r.querySelectorAll('button')).find(b => b.textContent.trim() === '编辑'));
+    return rows.every(r => !!Array.from(r.querySelectorAll('.me-row-actions button, .me-row-actions a')).find(b => b.textContent.trim() === '编辑'));
+  })()`));
+  /* 步骤 2（布局与行）：左右两栏 + 行 anatomy 向资源页看齐 */
+  const meLayoutProbe = await ev(ws, `(() => {
+    const layout = document.querySelector('.me-layout');
+    const side = document.querySelector('.me-side');
+    const main = document.querySelector('.me-main');
+    if (!layout || !side || !main) return { ok: false, flags: { layout: !!layout, side: !!side, main: !!main } };
+    const cs = getComputedStyle(layout);
+    const flags = { display: cs.display, colCount: cs.gridTemplateColumns.split(' ').length,
+      card: !!side.querySelector('.profile-card'), content: !!main.querySelector('#me-content'),
+      sidePos: getComputedStyle(side).position };
+    return { ok: flags.display === 'grid' && flags.colCount === 2 && flags.card && flags.content && flags.sidePos === 'sticky', flags };
+  })()`);
+  rec("me_layout", !!meLayoutProbe && meLayoutProbe.ok === true, JSON.stringify(meLayoutProbe && meLayoutProbe.flags));
+  /* 360 堆叠：单列 + 资料栏非 sticky + 行单列 + 无横向溢出 */
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+  await nav("#/me"); await sleep(1000);
+  rec("me_stack_900", await ev(ws, `(() => {
+    const layout = document.querySelector('.me-layout');
+    const side = document.querySelector('.me-side');
+    const row = document.querySelector('.me-row');
+    if (!layout || !side || !row) return false;
+    return getComputedStyle(layout).gridTemplateColumns.split(' ').length === 1
+      && getComputedStyle(side).position === 'static'
+      && getComputedStyle(row).gridTemplateColumns.split(' ').length === 1
+      && document.documentElement.scrollWidth <= innerWidth + 1;
+  })()`));
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await sleep(400);
+  rec("me_rows_anatomy", await ev(ws, `(() => {
+    const rows = Array.from(document.querySelectorAll('.me-content-list .me-row'));
+    if (!rows.length) return false;
+    const first = rows[0];
+    const cs = getComputedStyle(first);
+    const cols = cs.gridTemplateColumns.split(' ');
+    const meta = first.querySelector('.me-row-meta');
+    const upd = first.querySelector('.me-updated');
+    return parseFloat(cs.paddingTop) === 24 && parseFloat(cs.paddingLeft) === 12
+      && cols.length === 2 && cols[cols.length - 1] === '200px'
+      && !!first.querySelector('.me-status') && !!meta
+      && (!upd || (upd.getAttribute('title') || '').length > 0)
+      && (meta.textContent.match(/更新 · /g) || []).length === 1;
+  })()`));
+  rec("me_row_actions", await ev(ws, `(() => {
+    const rows = Array.from(document.querySelectorAll('.me-content-list .me-row'));
+    const texts = (r) => Array.from(r.querySelectorAll('.me-row-actions button, .me-row-actions a')).map(x => x.textContent.trim()).join(',');
+    const draft = rows.find(r => r.getAttribute('data-status') === 'draft');
+    const published = rows.find(r => r.getAttribute('data-status') === 'published');
+    return !!draft && texts(draft) === '查看,编辑,发布,删除' && !!published && texts(published) === '查看,编辑,撤回';
+  })()`));
+  rec("me_pill_aria", await ev(ws, `(() => {
+    const chips = Array.from(document.querySelectorAll('.me-filter .chip'));
+    return chips.length === 4 && chips.every(c => /条$/.test(c.getAttribute('aria-label') || '') && c.querySelector('.chip-n').getAttribute('aria-hidden') === 'true');
+  })()`));
+  rec("me_preview_spans_row", await ev(ws, `(() => {
+    const row = document.querySelector('.me-content-list .me-row');
+    return getComputedStyle(row).gridTemplateColumns.split(' ').length === 2;
   })()`));
   rec("me_profile_actions", await ev(ws, `(() => { const card = document.querySelector('.profile-card'); if (!card) return false; const edit = Array.from(card.querySelectorAll('button')).find(b => b.textContent.trim() === '编辑资料'); const pub = card.querySelector('a[href^="#/u/"]'); return !!edit && !!pub && pub.textContent.trim() === '公开主页'; })()`));
   const hashBeforeView = await ev(ws, `location.hash`);
@@ -1490,10 +1547,10 @@ async function main() {
   await nav("#/u/11111111-1111-1111-1111-111111111111?public=1"); await sleep(900);
   rec("owner_public_compat", (await ev(ws, `location.hash`)).indexOf("#/u/") === 0 && (await count("#owner-banner")) === 1);
   await nav("#/me"); await sleep(800);
-  rec("me_two_rows", (await count(".me-content-list .content-row")) === 2);
+  rec("me_two_rows", (await count(".me-content-list .me-row")) === 2);
   rec("me_filter_counts", ((await txt(".me-filter")) || "").indexOf("全部2") >= 0 || ((await txt(".me-filter")) || "").indexOf("全部 2") >= 0);
   await clickText(".me-filter", "草稿"); await sleep(400);
-  rec("me_filter_draft", (await count(".me-content-list .content-row")) === 1);
+  rec("me_filter_draft", (await count(".me-content-list .me-row")) === 1);
   await clickText(".me-content-list", "发布"); await sleep(400);
   rec("publish_dialog", (await count("#dlg[open]")) === 1);
   await clickText("#dlg", "确认发布"); await sleep(700);
@@ -1508,7 +1565,7 @@ async function main() {
   await nav("#/me/new/site");
   await setVal("cf-title", "_stub_新好站"); await setVal("cf-site_name", "新站"); await setVal("cf-site_url", "https://new.example.com"); await setVal("cf-why", "推荐理由");
   await clickText("#view", "保存草稿"); await sleep(900);
-  rec("new_site_draft_created", (await count(".me-content-list .content-row")) === 3);
+  rec("new_site_draft_created", (await count(".me-content-list .me-row")) === 3);
   await nav("#/me/new/driver");
   await setVal("cf-title", "_stub_驱动无repo"); await setVal("cf-platform", "X"); await setVal("cf-features", "f1");
   await clickText("#view", "保存草稿"); await sleep(600);
@@ -1555,7 +1612,7 @@ async function main() {
   })());
   await nav("#/me"); await sleep(800);
   rec("me_route_edit_link", await ev(ws, `(() => {
-    const rows = Array.from(document.querySelectorAll('.me-content-list .content-row'));
+    const rows = Array.from(document.querySelectorAll('.me-content-list .me-row'));
     const routeRow = rows.find(r => (r.querySelector('.type-chip') || {}).textContent === '学习路线');
     const link = routeRow && routeRow.querySelector('a[href^="#/me/edit/"]');
     return !!link && link.textContent.trim() === '编辑';
