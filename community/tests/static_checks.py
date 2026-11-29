@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=42（根页无 ?v）",
-          html.count("?v=42") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=42")
+    check("B13 community 静态资源 ?v=43（根页无 ?v）",
+          html.count("?v=43") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=43")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=42", idx.count("?v=42") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=43", idx.count("?v=43") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -424,8 +424,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=42 且旧版 v=41 不在 community 内出现",
-          html.count("?v=42") >= 6 and "?v=10" not in html and "?v=41" not in html)
+    check("P10 资源版本 ?v=43 且旧版 v=42 不在 community 内出现",
+          html.count("?v=43") >= 6 and "?v=10" not in html and "?v=42" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -642,9 +642,10 @@ def main():
           and ".res-index { width: 34px; height: 34px;" in css_x
           and ".res-title { font-size: 19px;" in css_x
           and "res-go" in app_js and "res-side" in app_js)
-    check("X3 列表顶线/尾线统一（列表 border-top + 行 border-bottom）",
+    check("X3 列表顶线/尾线统一（列表 border-top + 行内缩分隔线，末行无线）",
           ".wiki-panel .res-list { border-top: 1px solid var(--rule); }" in css_x
-          and ".wiki-panel .res-row { border-bottom: 1px solid var(--rule);" in css_x)
+          and '.wiki-panel .res-row::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 1px; background: var(--rule); }' in css_x
+          and ".wiki-panel .res-row:last-child::after { content: none; }" in css_x)
     check("X4 行 hover 加强（bg ≈.04 + 标题变色 + pointer）",
           ".wiki-panel .res-row:hover { background: rgba(27, 24, 19, .04); }" in css_x
           and ".res-row:hover .res-title { color: var(--red-deep); }" in css_x
@@ -665,6 +666,11 @@ def main():
           and 'if (tokens && tokens.length) highlightInto(span, titleText, tokens); else span.textContent = titleText;' in app_js
           and 'if (tokens && tokens.length) highlightInto(pdesc, desc, tokens); else pdesc.textContent = desc;' in app_js)
     check("X8 删除 --search-max 死 token", "--search-max" not in css_x)
+    check("X10 行呼吸：常态上下留白 24、hover 内缩圆角块（左右各 12px、圆角 12）、主体/侧列沟 32、侧列行距 10",
+          ".wiki-panel .res-row { position: relative; padding: 24px 12px; margin: 0 -12px; border-bottom: 0; }" in css_x
+          and ".wiki-panel .res-row:hover { border-radius: 12px; }" in css_x
+          and "gap: 24px 32px" in css_x
+          and ".wiki-panel .res-side { gap: 10px; }" in css_x)
     check("X9 侧栏/主卡顶边与卡内左线对齐（同 padding，main 不再被 .card+.card 下压）",
           ".wiki-layout .wiki-main.page-card { margin-top: 0; }" in css_x
           and ".wiki-dir.page-card { padding: 20px 22px; border-radius: 16px; }" in css_x

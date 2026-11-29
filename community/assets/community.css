@@ -1349,7 +1349,7 @@ mark {
 .wiki-main .wiki-panel { padding: 12px 0 56px; }
 .route-grid, .tool-grid { display: block; margin-top: 4px; }
 .directory-row {
-  display: grid; grid-template-columns: 34px minmax(0, 1fr) 200px; align-items: start; gap: 18px;
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) 200px; align-items: start; gap: 24px 32px;
   padding: 20px 0; background: transparent; border: 0; border-bottom: 1px solid var(--rule);
   border-radius: 0; box-shadow: none; transform: none;
   text-decoration: none; color: inherit;
@@ -1370,7 +1370,8 @@ mark {
 .res-meta a.res-author:hover { color: var(--red-deep); }
 .res-updated, .res-meta .comment-count { color: var(--faint); font-variant-numeric: tabular-nums; }
 .res-desc { margin-top: 6px; font-size: 14px; color: var(--muted); line-height: 1.7; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: break-word; }
-.res-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: 12.5px; color: var(--faint); text-align: right; }
+.res-side { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; font-size: 12.5px; color: var(--faint); text-align: right; }
+.wiki-panel .res-side { gap: 10px; }
 .res-side .src-badge { font-size: 11.5px; }
 .res-type { padding: 1px 8px; border-radius: 999px; background: rgba(27, 24, 19, .045); color: var(--ink-2); white-space: nowrap; }
 .res-go { color: var(--red); display: inline-flex; align-items: center; gap: 4px; text-decoration: none; position: relative; z-index: 1; }
@@ -1396,8 +1397,11 @@ mark {
 .directory-side { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; font-size: 12.5px; color: var(--faint); text-align: right; }
 .route-card.directory-row, .tool-card.directory-row, .site-row.directory-row { padding: 18px 0; }
 .wiki-panel .res-list { border-top: 1px solid var(--rule); }
-.wiki-panel .res-row { border-bottom: 1px solid var(--rule); padding: 18px 0; }
-.wiki-panel .res-row:last-child { border-bottom: 0; }
+/* 行呼吸：常态上下留白 ≥24；hover 为内缩圆角块（左右各内缩 12px，不贴卡边） */
+.wiki-panel .res-row { position: relative; padding: 24px 12px; margin: 0 -12px; border-bottom: 0; }
+.wiki-panel .res-row::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 1px; background: var(--rule); }
+.wiki-panel .res-row:last-child::after { content: none; }
+.wiki-panel .res-row:hover { border-radius: 12px; }
 .route-card.directory-row .rc-title { display: inline-block; margin-top: 8px; font-size: 19px; font-weight: 650; color: var(--ink); text-decoration: none; }
 .route-card.directory-row .rc-summary { margin-top: 7px; font-size: 14px; line-height: 1.7; color: var(--muted); }
 /* 资源库索引行的信息行：来源标 / 作者 / 方向标签 / 更新时间 */

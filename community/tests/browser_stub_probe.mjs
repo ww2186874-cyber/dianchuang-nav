@@ -1197,9 +1197,21 @@ async function main() {
     if (!list) return false;
     const rows = Array.from(list.querySelectorAll('.res-row'));
     if (!rows.length) return false;
+    const line = (r) => getComputedStyle(r, '::after');
     return getComputedStyle(list).borderTopWidth === '1px'
-      && getComputedStyle(rows[0]).borderBottomWidth === '1px'
-      && getComputedStyle(rows[rows.length - 1]).borderBottomWidth === '0px';
+      && line(rows[0]).height === '1px'
+      && (line(rows[rows.length - 1]).content === 'none' || line(rows[rows.length - 1]).height === '0px');
+  })()`));
+  rec("wiki_row_breathing", await ev(ws, `(() => {
+    const card = document.querySelector('.wiki-main').getBoundingClientRect();
+    const row = document.querySelector('#wiki-panel .res-row');
+    const r = row.getBoundingClientRect();
+    const cs = getComputedStyle(row);
+    const sideGap = getComputedStyle(row.querySelector('.res-side')).rowGap;
+    return parseFloat(cs.paddingTop) >= 24 && parseFloat(cs.paddingLeft) >= 8
+      && parseFloat(cs.marginLeft) <= -8
+      && parseFloat(cs.columnGap) >= 32 && parseFloat(sideGap) >= 10
+      && r.left - card.left >= 8 && card.right - r.right >= 8;
   })()`));
   const rowPt = await ev(ws, `(() => { const r = document.querySelector('#wiki-panel .res-row').getBoundingClientRect(); return { x: Math.round(r.x + 30), y: Math.round(r.y + 12) }; })()`);
   await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: rowPt.x, y: rowPt.y });
@@ -1208,7 +1220,7 @@ async function main() {
     const r = document.querySelector('#wiki-panel .res-row');
     const s = getComputedStyle(r);
     const t = getComputedStyle(r.querySelector('.res-title'));
-    return s.backgroundColor === 'rgba(27, 24, 19, 0.04)' && s.cursor === 'pointer' && t.color === 'rgb(140, 31, 25)';
+    return s.backgroundColor === 'rgba(27, 24, 19, 0.04)' && s.cursor === 'pointer' && t.color === 'rgb(140, 31, 25)' && parseFloat(s.borderTopLeftRadius) >= 10;
   })()`));
   await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
   await sleep(200);
