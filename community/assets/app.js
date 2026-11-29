@@ -125,7 +125,9 @@
     inbox: "M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
     book: "M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20",
     download: "M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2",
-    ext: "M7 17 17 7M9 7h8v8"
+    ext: "M7 17 17 7M9 7h8v8",
+    chip: "M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2",
+    code: "m16 18 6-6-6-6M8 6l-6 6 6 6"
   };
   function svgIcon(name, size) {
     var s = size || 16;
@@ -172,6 +174,17 @@
       p2.setAttribute("d", "M5 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5");
       svg.replaceChild(circle3, path);
       svg.appendChild(p2);
+    } else if (name === "chip") {
+      /* 板卡图标：外框 + 内核 + 引脚（引脚 d 来自 ICON_PATHS.chip） */
+      var chipOuter = document.createElementNS(SVG_NS, "rect");
+      chipOuter.setAttribute("width", "16"); chipOuter.setAttribute("height", "16");
+      chipOuter.setAttribute("x", "4"); chipOuter.setAttribute("y", "4"); chipOuter.setAttribute("rx", "2");
+      var chipInner = document.createElementNS(SVG_NS, "rect");
+      chipInner.setAttribute("width", "8"); chipInner.setAttribute("height", "8");
+      chipInner.setAttribute("x", "8"); chipInner.setAttribute("y", "8"); chipInner.setAttribute("rx", "1");
+      svg.replaceChild(chipOuter, path);
+      svg.appendChild(chipInner);
+      svg.appendChild(path);
     }
     return svg;
   }
@@ -204,6 +217,24 @@
     if (isNaN(d.getTime())) return "—";
     function p(n) { return (n < 10 ? "0" : "") + n; }
     return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+
+  /* 卡片时间：30 天内用相对时间，更早回落为 MM-DD（跨年补年份）；不显示分钟 */
+  function fmtRelativeDate(iso) {
+    if (!iso) return "—";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "—";
+    var now = new Date();
+    var mins = Math.floor((now.getTime() - d.getTime()) / 60000);
+    if (mins < 1) return "刚刚";
+    if (mins < 60) return mins + " 分钟前";
+    var hours = Math.floor(mins / 60);
+    if (hours < 24) return hours + " 小时前";
+    var days = Math.floor(hours / 24);
+    if (days < 30) return days + " 天前";
+    function p(n) { return (n < 10 ? "0" : "") + n; }
+    var md = p(d.getMonth() + 1) + "-" + p(d.getDate());
+    return d.getFullYear() === now.getFullYear() ? md : d.getFullYear() + "-" + md;
   }
 
   /* ══════════ 附件上传 / 头像（阶段 3：OSS 直传 + Edge 核验） ══════════
@@ -2433,6 +2464,31 @@
     return el("span", { class: "mini-avatar", "aria-hidden": "true" }, ch);
   }
 
+  /* 探索卡类型徽章：板卡=红系芯片图标，驱动=墨绿系代码图标；叠在封面左上角，省掉一行高度 */
+  function feedTypeBadge(type) {
+    var label = FEED_TYPE_LABEL[type] || type;
+    return el("span", { class: "type-chip is-" + type }, [
+      svgIcon(type === "board" ? "chip" : "code", 12),
+      el("span", null, label)
+    ]);
+  }
+
+  /* 评论数：只取归一后的 comment_count；0 条不渲染 */
+  function feedCommentTotal(row) {
+    var n = row && row.comment_count;
+    return (typeof n === "number" && isFinite(n) && n > 0) ? Math.floor(n) : 0;
+  }
+
+  function exploreCardComment(row) {
+    var c = feedCommentTotal(row);
+    if (!c) return null;
+    return el("span", { class: "card-comments" }, [
+      svgIcon("message", 12),
+      el("span", { class: "visually-hidden" }, "评论"),
+      el("span", { class: "comment-n" }, String(c))
+    ]);
+  }
+
   function exploreCard(row, tokens, index) {
     var author = row.author || {};
     var nick = author.nickname || "成员";
@@ -2446,28 +2502,29 @@
     });
     var media = el("div", { class: "feed-media is-" + row.type, "aria-hidden": "true" });
     link.appendChild(media);
-    var meta = el("span", { class: "feed-meta" }, [
-      el("span", { class: "type-chip" }, FEED_TYPE_LABEL[row.type] || row.type)
-    ]);
-    if (row.is_featured) meta.appendChild(el("span", { class: "feat-mark" }, "精选"));
-    var body = el("div", { class: "card-body" }, [meta]);
+    var body = el("div", { class: "card-body" });
     var title = el("span", { class: "feed-title" });
     highlightInto(title, row.title, tokens);
     body.appendChild(title);
     link.appendChild(body);
     li.appendChild(link);
 
+    var flags = el("div", { class: "card-flags" }, [feedTypeBadge(row.type)]);
+    if (row.is_featured) flags.appendChild(el("span", { class: "feat-mark" }, "精选"));
+    li.appendChild(flags);
+
     var foot = el("div", { class: "feed-foot" });
     if (author.id) {
       foot.appendChild(el("a", {
         class: "author-chip", href: "#/u/" + encodeURIComponent(author.id),
         "aria-label": "查看 " + nick + " 的公开主页"
-      }, [miniAvatar(nick), el("span", null, nick)]));
+      }, [miniAvatar(nick), el("span", { class: "foot-author" }, nick)]));
     } else {
-      foot.appendChild(el("span", { class: "author-chip" }, [miniAvatar(nick), el("span", null, nick)]));
+      foot.appendChild(el("span", { class: "author-chip" }, [miniAvatar(nick), el("span", { class: "foot-author" }, nick)]));
     }
-    foot.appendChild(el("time", { class: "card-time", datetime: row.published_at || "" }, fmtDate(row.published_at)));
-    foot.appendChild(commentCountChip(row));
+    foot.appendChild(el("time", { class: "card-time", datetime: row.published_at || "" }, fmtRelativeDate(row.published_at)));
+    var cm = exploreCardComment(row);
+    if (cm) foot.appendChild(cm);
     li.appendChild(foot);
     return li;
   }
@@ -2491,19 +2548,25 @@
     var kbd = el("kbd", { class: "search-kbd", id: "search-kbd", "aria-hidden": "true", hidden: !!p.q }, "/");
     searchBox.appendChild(kbd);
     var statusEl = el("p", { class: "search-status", id: "search-status", "aria-live": "polite" });
+    var statEl = el("p", { class: "explore-stat", id: "explore-stat" });
     var chipsBox = el("div", { class: "filter-group", role: "group", "aria-label": "分类", id: "cat-filters" });
-    var shuffleBtn = el("button", { class: "btn btn-ghost btn-sm", type: "button", id: "shuffle" }, "换一批");
-    var viewBox = el("div", { class: "view-toggle", role: "group", "aria-label": "推荐 / 最新视图" }, [
-      el("button", { type: "button", id: "view-recommended", "aria-pressed": p.view === "recommended" ? "true" : "false" }, "推荐"),
-      el("button", { type: "button", id: "view-latest", "aria-pressed": p.view === "latest" ? "true" : "false" }, "最新")
+    var shuffleBtn = el("button", { class: "chip", type: "button", id: "shuffle" }, "换一批");
+    var viewBox = el("div", { class: "filter-group", id: "view-mode", role: "group", "aria-label": "推荐 / 最新视图" }, [
+      el("button", { class: "chip", type: "button", id: "view-recommended", "aria-pressed": p.view === "recommended" ? "true" : "false" }, "推荐"),
+      el("button", { class: "chip", type: "button", id: "view-latest", "aria-pressed": p.view === "latest" ? "true" : "false" }, "最新")
     ]);
     var feedEl = el("ul", { class: "feed", id: "feed", "aria-label": "内容流" });
     var emptyEl = el("div", { class: "empty-block", id: "feed-empty", hidden: true });
 
     var head = el("header", { class: "explore-head" }, [
-      el("p", { class: "eyebrow" }, [el("span", { class: "eyebrow-dot", "aria-hidden": "true" }), "大学生电子创新协会 · 社区"]),
-      heading("h1", "社区探索"),
-      el("p", { class: "explore-sub" }, "按时间浏览成员项目与开发记录；器件手册、工具与站点、课业传承与学习路线在知识库。"),
+      el("div", { class: "explore-head-top" }, [
+        el("div", { class: "explore-head-text" }, [
+          el("p", { class: "eyebrow" }, [el("span", { class: "eyebrow-dot", "aria-hidden": "true" }), "大学生电子创新协会 · 社区"]),
+          heading("h1", "社区探索"),
+          el("p", { class: "explore-sub" }, "按时间浏览成员项目与开发记录；器件手册、工具与站点、课业传承与学习路线在知识库。")
+        ]),
+        statEl
+      ]),
       searchBox,
       statusEl
     ]);
@@ -2534,35 +2597,36 @@
 
       clear(chipsBox);
       function chip(label, count, active, onClick, key, ariaLabel) {
-        var b = el("button", { class: "chip" + (active ? " is-active" : ""), type: "button", "aria-pressed": active ? "true" : "false", "data-cat": key }, [
-          label,
-          el("span", { class: "chip-n" }, String(count))
-        ]);
+        var kids = [label];
+        if (count != null) kids.push(el("span", { class: "chip-n" }, String(count)));
+        var b = el("button", { class: "chip" + (active ? " is-active" : ""), type: "button", "aria-pressed": active ? "true" : "false", "data-cat": key }, kids);
         if (ariaLabel) b.setAttribute("aria-label", ariaLabel);
         b.addEventListener("click", onClick);
         if (opts.focusChip === key) setTimeout(function () { try { b.focus({ preventScroll: true }); } catch (_) { b.focus(); } }, 0);
         return b;
       }
-      chipsBox.appendChild(chip("全部分类", data.length, !cur.cat, function () { exploreNav({ cat: "" }, { focusChip: "all" }); }, "all"));
+      /* 作品总数只在右上统计行出现一次；分类计数并入各自的筛选 chip，避免同一句话重复三遍。
+         搜索态由状态行给出命中数，统计行让位（不并列两个数字）。 */
+      chipsBox.appendChild(chip("全部分类", null, !cur.cat, function () { exploreNav({ cat: "" }, { focusChip: "all" }); }, "all"));
       EXPLORE_TYPES.forEach(function (t) {
         var n = data.filter(function (r) { return r.type === t; }).length;
         chipsBox.appendChild(chip(FEED_TYPE_LABEL[t], n, cur.cat === t, function () {
           exploreNav({ cat: cur.cat === t ? "" : t }, { focusChip: cur.cat === t ? "all" : t });
         }, t));
       });
+      statEl.textContent = (!cur.q && data.length) ? data.length + " 条成员作品" : "";
 
       var recBtn = document.getElementById("view-recommended");
       var latestBtn = document.getElementById("view-latest");
       if (recBtn) recBtn.setAttribute("aria-pressed", cur.view === "recommended" ? "true" : "false");
       if (latestBtn) latestBtn.setAttribute("aria-pressed", cur.view === "latest" ? "true" : "false");
-      shuffleBtn.disabled = cur.view === "latest";
-      shuffleBtn.title = cur.view === "latest" ? "「最新」按发布时间排序，换一批仅用于推荐" : "换一批：重新打乱推荐顺序";
+      /* 「换一批」只对推荐排序有意义；最新模式直接不出现 */
+      shuffleBtn.hidden = cur.view === "latest";
 
-      var status = cur.q
+      statusEl.textContent = cur.q
         ? (res.list.length ? "找到 " + res.list.length + " 条与「" + cur.q + "」匹配的成员作品" : "没有与「" + cur.q + "」匹配的成员作品")
-        : ((cur.view === "recommended" && !cur.cat ? "推荐 · " : "共 ") + res.list.length + " 条成员作品");
-      if (exploreCache.full) status += " · 仅加载最近 " + EXPLORE_LIMIT + " 篇";
-      statusEl.textContent = status;
+        : "";
+      if (exploreCache.full && statusEl.textContent) statusEl.textContent += " · 仅加载最近 " + EXPLORE_LIMIT + " 篇";
 
       clear(feedEl);
       clear(emptyEl);

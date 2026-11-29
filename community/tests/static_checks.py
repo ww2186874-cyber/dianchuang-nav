@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=30（根页无 ?v）",
-          html.count("?v=30") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=30")
+    check("B13 community 静态资源 ?v=31（根页无 ?v）",
+          html.count("?v=31") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=31")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=30", idx.count("?v=30") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=31", idx.count("?v=31") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -424,12 +424,12 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=30 且根页 v=30 不在 community 内出现",
-          html.count("?v=30") >= 6 and "?v=10" not in html and "?v=29" not in html)
+    check("P10 资源版本 ?v=31 且旧版 v=30 不在 community 内出现",
+          html.count("?v=31") >= 6 and "?v=10" not in html and "?v=30" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
-
+
     check("P10a 探索网格响应式列数分档",
           all(rule in read("assets/community.css") for rule in [
               "@media (max-width: 599px)", "@media (min-width: 600px)",
@@ -438,6 +438,48 @@ def main():
               "@media (min-width: 1600px)", "@media (min-width: 2100px)",
               "repeat(4, minmax(0, 1fr))", "repeat(5, minmax(0, 1fr))",
               "repeat(6, minmax(0, 1fr))"]))
+
+    # P10b–P10h：探索页版心/卡脚/徽章/控件/去重/时间（用户 6 条反馈的结构回归）
+    css_x = read("assets/community.css")
+    feed_foot_css = css_x.split(".feed-foot {")[1].split("}")[0] if ".feed-foot {" in css_x else ""
+    foot_author_css = css_x.split(".feed-foot .foot-author {")[1].split("}")[0] if ".feed-foot .foot-author {" in css_x else ""
+    check("P10b 探索页单一版心（container 定宽 + wrap 不再自带 max-width + 搜索框不再固定窄宽）",
+          "#view-explore .container { width: 100%; max-width: 934px; }" in css_x
+          and ".explore-wrap { width: 100%; max-width: none; margin: 0; }" in css_x
+          and css_x.count(".explore-wrap { max-width") == 0
+          and "#view-explore .search-box { max-width: none; }" in css_x)
+    check("P10c 卡脚固定单行 + 作者名省略号截断",
+          "flex-wrap: nowrap" in feed_foot_css
+          and "min-width: 0" in css_x.split(".feed-foot .author-chip {")[1].split("}")[0]
+          and "text-overflow: ellipsis" in foot_author_css
+          and "white-space: nowrap" in foot_author_css)
+    check("P10d 类型徽章叠在封面左上角且板卡/驱动分色 + 图标",
+          ".card-flags {" in css_x and "position: absolute" in css_x.split(".card-flags {")[1].split("}")[0]
+          and ".card-flags .type-chip.is-board" in css_x and ".card-flags .type-chip.is-driver" in css_x
+          and "var(--red-deep)" in css_x.split(".card-flags .type-chip.is-board")[1].split("}")[0]
+          and "var(--olive-deep)" in css_x.split(".card-flags .type-chip.is-driver")[1].split("}")[0]
+          and 'class: "card-flags"' in app_js
+          and 'svgIcon(type === "board" ? "chip" : "code"' in app_js
+          and 'chip: "M9 2v2' in app_js and 'code: "m16 18' in app_js)
+    check("P10e 三个控件同一套 pill：分类 / 换一批 / 推荐·最新",
+          "#view-explore .filter-bar .chip {" in css_x
+          and 'class: "chip", type: "button", id: "shuffle"' in app_js
+          and 'class: "chip", type: "button", id: "view-recommended"' in app_js
+          and 'class: "chip", type: "button", id: "view-latest"' in app_js
+          and ".view-toggle" not in css_x and "view-toggle" not in app_js)
+    check("P10f 换一批仅推荐模式出现（最新模式隐藏而非禁用）",
+          "shuffleBtn.hidden = cur.view === \"latest\";" in app_js
+          and "shuffleBtn.disabled" not in app_js and "shuffleBtn.title" not in app_js)
+    check("P10g 计数只留一处（统计行总数 + 分类 chip 计数，状态行不再重复推荐/总数）",
+          'class: "explore-stat", id: "explore-stat"' in app_js
+          and 'chip("全部分类", null' in app_js
+          and '"推荐 · "' not in app_js and '"共 "' not in app_js
+          and 'statEl.textContent = (!cur.q && data.length) ? data.length + " 条成员作品" : "";' in app_js)
+    check("P10h 卡片时间为相对时间 / MM-DD，评论数为图标+数字且 0 条不渲染",
+          "function fmtRelativeDate" in app_js and "fmtRelativeDate(row.published_at)" in app_js
+          and "fmtDate(row.published_at)" not in app_js.split("function exploreCard")[1].split("function exploreEmptyIcon")[0]
+          and 'class: "card-comments"' in app_js and 'class: "comment-n"' in app_js
+          and "var c = feedCommentTotal(row);\n    if (!c) return null;" in app_js)
 
 
     # P11–P13：独立视觉评审三项几何修复的结构回归（浏览器数值见 browser_stub_probe）

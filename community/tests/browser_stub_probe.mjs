@@ -225,6 +225,11 @@ async function main() {
   if (!page) { console.error("PROBE_ERROR no page target"); process.exit(1); }
   const ws = await connect(page.webSocketDebuggerUrl);
   await send(ws, "Page.enable");
+  /* 夹具卫生先行：清掉该 origin 的旧会话（真实登录态 / 上一轮 stub 假会话）。
+     若留到 bootstrap 之后再清，残留会话会让这一次真实页面加载向真实 Supabase 发请求，
+     401 会进入 consoleErrors 并污染后续全部断言（重复运行探针时的确定性）。 */
+  await send(ws, "DOMStorage.enable");
+  try { await send(ws, "Storage.clearDataForOrigin", { origin: ORIGIN, storageTypes: "local_storage,session_storage" }); } catch (_) {}
   /* 先把目标页切到 about:blank，丢弃可能残留的真实页面（其定时器/重试会向真实 Supabase 发请求，
      从而污染 consoleErrors）。之后才开始采集 console/network 事件。 */
   await send(ws, "Page.navigate", { url: LOCAL + "?bootstrap=" + Date.now() });
@@ -468,19 +473,129 @@ async function main() {
   await ev(ws, `document.activeElement && document.activeElement.blur()`);
   await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
   await sleep(200);
-  rec("explore_comment_counts", await (async () => {
-    const v = await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('.feed-item .comment-count')).map(n => n.textContent.trim()))`);
-    return v === '["2 条评论","0 条评论","0 条评论"]';
-  })());
+  /* 评论数：图标 + 数字（不再写「N 条评论」），0 条不渲染 */
+  rec("explore_comment_counts_icon", await ev(ws, `(() => {
+    const cards = Array.from(document.querySelectorAll('.feed-item'));
+    if (cards.length !== 3) return false;
+    const withC = cards.filter(x => x.querySelector('.card-comments'));
+    if (withC.length !== 1) return false;
+    const c = withC[0].querySelector('.card-comments');
+    return !!c.querySelector('svg') && c.querySelector('.comment-n').textContent.trim() === '2'
+      && cards.filter(x => !x.querySelector('.card-comments')).length === 2;
+  })()`));
   rec("explore_no_fake_social", ((await txt("#view")) || "").indexOf("点赞") < 0 && ((await txt("#view")) || "").indexOf("收藏") < 0);
   /* 隐藏评论不计入公开计数：stub 里 0001 共 3 行评论（2 公开 + 1 隐藏），页面只应显示 2 */
   rec("comment_count_excludes_hidden", await ev(ws, `(() => {
     const rows = (window.__stubComments || []).filter(c => c.post_id === 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001');
-    const shown = document.querySelector('.feed-item .comment-count');
+    const shown = document.querySelector('.feed-item .comment-n');
     return rows.length === 3 && rows.filter(c => c.status === 'published').length === 2
-      && !!shown && shown.textContent.trim() === '2 条评论';
+      && !!shown && shown.textContent.trim() === '2';
   })()`));
-  rec("explore_status_count", ((await txt("#search-status")) || "").indexOf("3 条成员作品") >= 0);
+  /* 卡脚：单行不换行、每排等高（作者/日期/评论同一基线） */
+  rec("explore_foot_single_line", await ev(ws, `(() => {
+    const feet = Array.from(document.querySelectorAll('.feed-item .feed-foot'));
+    if (feet.length !== 3) return false;
+    const box = feet.map(f => f.getBoundingClientRect());
+    const sameTop = Math.abs(box[0].top - box[1].top) < 1 && Math.abs(box[1].top - box[2].top) < 1;
+    const sameH = box.every(b => Math.round(b.height) === Math.round(box[0].height));
+    const noOverflow = feet.every(f => f.scrollWidth <= f.clientWidth + 1 && f.scrollHeight <= f.clientHeight + 1);
+    return sameTop && sameH && noOverflow;
+  })()`));
+  /* 作者名超长时省略号截断且不换行（临时改文案后还原，不写库） */
+  rec("explore_author_ellipsis", await ev(ws, `(() => {
+    const a = document.querySelector('.feed-item .foot-author');
+    if (!a) return false;
+    const orig = a.textContent;
+    a.textContent = '超长昵称测试ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    const cs = getComputedStyle(a);
+    const truncated = a.scrollWidth > a.clientWidth + 1;
+    const oneLine = a.getBoundingClientRect().height < 24;
+    const ell = cs.textOverflow === 'ellipsis' && cs.whiteSpace === 'nowrap';
+    a.textContent = orig;
+    return truncated && oneLine && ell;
+  })()`));
+  /* 类型徽章：叠在封面左上角、板卡/驱动不同色系且都带图标 */
+  rec("explore_type_badge_on_cover", await ev(ws, `(() => {
+    const card = document.querySelector('.feed-item');
+    const flags = card && card.querySelector('.card-flags');
+    const badges = Array.from(document.querySelectorAll('.feed-item .type-chip'));
+    if (!flags || !badges.length) return false;
+    const bk = badges.find(b => b.classList.contains('is-board'));
+    const dv = badges.find(b => b.classList.contains('is-driver'));
+    if (!bk || !dv) return false;
+    const c1 = getComputedStyle(bk), c2 = getComputedStyle(dv);
+    const fb = flags.getBoundingClientRect();
+    const media = card.querySelector('.feed-media').getBoundingClientRect();
+    return getComputedStyle(flags).position === 'absolute'
+      && c1.backgroundColor !== c2.backgroundColor && c1.color !== c2.color
+      && !!bk.querySelector('svg') && !!dv.querySelector('svg')
+      && fb.top >= media.top - 1 && fb.bottom <= media.bottom + 1 && fb.left >= media.left - 1;
+  })()`));
+  /* 精选标记同样叠在封面上（stub 0001 为精选） */
+  rec("explore_featured_badge_on_cover", await ev(ws, `(() => {
+    const f = document.querySelector('.feed-item .feat-mark');
+    if (!f) return false;
+    const flags = f.closest('.card-flags');
+    const card = f.closest('.feed-item');
+    const m = card.querySelector('.feed-media').getBoundingClientRect();
+    const r = f.getBoundingClientRect();
+    return !!flags && r.top >= m.top - 1 && r.bottom <= m.bottom + 1 && flags.querySelectorAll('.type-chip').length === 1;
+  })()`));
+  /* 版心：标题区 / 简介 / 搜索 / 筛选 / 网格同宽同边界（1440） */
+  const sameMeasure = await ev(ws, `(() => {
+    const box = (s) => { const n = document.querySelector(s); if (!n) return null; const b = n.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width) }; };
+    const head = box('.explore-head'), feed = box('.feed'), search = box('.search-box'), filter = box('.filter-bar');
+    if (!head || !feed || !search || !filter) return null;
+    return {
+      head, feed, search, filter,
+      ok: head.l === feed.l && head.r === feed.r && search.l === feed.l && search.r === feed.r
+        && filter.l === feed.l && filter.r === feed.r && Math.abs(search.w - feed.w) <= 1
+        && feed.l > 0 && feed.r < innerWidth
+    };
+  })()`);
+  rec("explore_same_measure", !!(sameMeasure && sameMeasure.ok), JSON.stringify(sameMeasure));
+  /* 统计行右对齐到网格右边界；状态行不再重复「推荐 · N 条」 */
+  rec("explore_stat_single_count", await (async () => {
+    const stat = await ev(ws, `(() => {
+      const s = document.querySelector('.explore-stat'); const f = document.querySelector('.feed');
+      if (!s || !f) return null;
+      const a = s.getBoundingClientRect(), b = f.getBoundingClientRect();
+      return { text: s.textContent.trim(), right: Math.round(a.right), feedRight: Math.round(b.right), above: a.top < b.top };
+    })()`);
+    const status = (await txt("#search-status")) || "";
+    const allChip = (await txt("#cat-filters .chip")) || "";
+    return !!stat && stat.text === "3 条成员作品" && Math.abs(stat.right - stat.feedRight) <= 1 && stat.above
+      && status === "" && allChip === "全部分类" && ((await txt("#view")) || "").indexOf("推荐 · ") < 0;
+  })());
+  /* 三个控件同一套 pill：字号/圆角/底色一致，「换一批」与分类 chip 同色 */
+  rec("explore_controls_unified", await ev(ws, `(() => {
+    const chips = Array.from(document.querySelectorAll('#cat-filters .chip, #view-mode .chip, #shuffle'));
+    const sh = document.getElementById('shuffle');
+    if (chips.length !== 6 || !sh) return false;
+    const radii = new Set(chips.map(c => getComputedStyle(c).borderRadius));
+    const fonts = new Set(chips.map(c => getComputedStyle(c).fontSize));
+    const idle = document.querySelector('#cat-filters .chip:not(.is-active)');
+    const active = document.querySelector('#view-mode .chip[aria-pressed="true"]');
+    return radii.size === 1 && radii.has('999px') && fonts.size === 1
+      && getComputedStyle(sh).backgroundColor === getComputedStyle(idle).backgroundColor
+      && getComputedStyle(active).backgroundColor === 'rgb(27, 24, 19)'
+      && document.querySelectorAll('.view-toggle').length === 0;
+  })()`));
+  /* 时间：30 天内相对时间、更早回落 MM-DD；不再出现分钟 */
+  rec("explore_time_compact", await ev(ws, `(() => {
+    const ts = Array.from(document.querySelectorAll('.feed-item .card-time')).map(n => n.textContent.trim());
+    return ts.length === 3 && ts.every(t => /^\\d{2}-\\d{2}$/.test(t) || /^(刚刚|\\d+ (分钟|小时|天)前)$/.test(t))
+      && ts.every(t => !/\\d{1,2}:\\d{2}/.test(t) && t.length <= 8);
+  })()`));
+  /* 卡脚字号与对比度：正文级 ≥12px，颜色不再是 --faint */
+  rec("explore_foot_legible", await ev(ws, `(() => {
+    const f = document.querySelector('.feed-item .feed-foot');
+    const t = document.querySelector('.feed-item .card-time');
+    if (!f || !t) return false;
+    const fs = parseFloat(getComputedStyle(f).fontSize);
+    const ts = parseFloat(getComputedStyle(t).fontSize);
+    return fs >= 12 && ts >= 12 && getComputedStyle(t).color === 'rgb(107, 97, 84)';
+  })()`));
   rec("explore_style_1440", await ev(ws, `(() => {
     const feed = getComputedStyle(document.querySelector('.feed'));
     const item = document.querySelector('.feed-item');
@@ -510,8 +625,25 @@ async function main() {
   const seed2 = await ev(ws, `document.querySelector('.feed').dataset.seed`);
   rec("explore_shuffle_seed_once", String(seed1) === "1" && String(seed2) === "2", String(seed1) + "->" + String(seed2));
   await clickText("#view", "最新"); await sleep(500);
-  rec("explore_latest_disables_shuffle", await ev(ws, `document.getElementById('shuffle').disabled === true`));
-  await clickText("#view", "推荐"); await sleep(400);
+  rec("explore_latest_hides_shuffle", await ev(ws, `(() => {
+    const b = document.getElementById('shuffle');
+    if (!b) return false;
+    return b.hidden === true && b.getBoundingClientRect().width === 0 && getComputedStyle(b).display === 'none';
+  })()`));
+  rec("explore_status_search_only", ((await txt("#search-status")) || "") === "");
+  await setVal("search-input", "ESP32"); await sleep(600);
+  rec("explore_status_search_feedback", ((await txt("#search-status")) || "").indexOf("找到 1 条") >= 0 && ((await txt("#explore-stat")) || "") === "", await txt("#search-status"));
+  await setVal("search-input", ""); await sleep(500);
+  await clickText("#view", "推荐"); await sleep(500);
+  rec("explore_recommended_shows_shuffle", await ev(ws, `(() => { const b = document.getElementById('shuffle'); return !!b && b.hidden === false && b.getBoundingClientRect().height > 0; })()`));
+  rec("explore_chip_focus_ring", await ev(ws, `(() => {
+    const b = document.getElementById('shuffle');
+    b.focus({ focusVisible: true });
+    const s = getComputedStyle(b);
+    const v = { w: s.outlineWidth, style: s.outlineStyle, off: s.outlineOffset };
+    b.blur();
+    return v.w === '2px' && v.style === 'solid' && v.off === '2px';
+  })()`));
   await nav("#/browse/driver");
   rec("legacy_browse_normalized", (await ev(ws, `location.hash`)) === "#/explore?cat=driver" && (await count(".feed-item")) === 2);
   await nav("#/featured");
