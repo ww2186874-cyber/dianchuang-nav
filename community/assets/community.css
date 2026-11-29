@@ -41,10 +41,10 @@
   --mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
   --ease-out: cubic-bezier(.22, 1, .36, 1);
   --topbar-h: 64px;
-  --max-w: 1120px;
   --search-max: 1400px;   /* 搜索框上限：宽屏不再被拉到 2000+，作品页/资源库共用 */
-  --page-pad: 32px;       /* 正文容器的左右内边距；顶栏复用同一值，保证 logo/头像挂内容左右线 */
-  --page-max-wide: min(1560px, calc(100vw - 96px));   /* 宽版正文版心（探索页）；顶栏复用同一表达式 */
+  /* 全站单一版心：页面外框只用 .container（顶栏/页脚/首页分区复用同一组 token） */
+  --page-pad: 32px;
+  --page-max: min(1560px, calc(100vw - 96px));
   /* 旧组件别名：保持真实业务界面的语义色一致 */
   --paper: var(--bg);
   --paper-2: var(--card);
@@ -115,7 +115,7 @@ h1:focus, h2:focus, h3:focus, main:focus { outline: none; }
 .main { padding-top: var(--topbar-h); min-height: calc(100vh - 140px); }
 .main.is-home { padding-top: 0; min-height: 0; }
 .view { min-height: 1px; }
-.container { max-width: var(--max-w); margin: 0 auto; padding: 0 var(--page-pad); }
+.container { max-width: var(--page-max); margin: 0 auto; padding: 0 var(--page-pad); }
 
 /* ── 顶栏（06/07/08 同版） ───────────────────────────── */
 .topbar {
@@ -134,7 +134,7 @@ h1:focus, h2:focus, h3:focus, main:focus { outline: none; }
   background: rgba(242, 235, 223, .92);
 }
 .topbar-inner {
-  max-width: min(calc(var(--max-w) + 120px), 1560px);
+  max-width: var(--page-max);
   height: 100%;
   margin: 0 auto;
   padding: 0 var(--page-pad);
@@ -248,9 +248,9 @@ h1:focus, h2:focus, h3:focus, main:focus { outline: none; }
 /* ── 页脚（07/08 默认；首页用 06 规格） ───────────────── */
 .footer { border-top: 1px solid var(--rule); }
 .footer-inner {
-  max-width: calc(var(--max-w) + 120px);
+  max-width: var(--page-max);
   margin: 0 auto;
-  padding: 26px 32px;
+  padding: 26px var(--page-pad);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -264,7 +264,7 @@ h1:focus, h2:focus, h3:focus, main:focus { outline: none; }
 .footer-note { color: var(--faint); }
 .app:not(.is-home) .footer-note { display: none; }
 .app.is-home .footer { background: linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 100%); }
-.app.is-home .footer-inner { padding: 40px 32px 44px; }
+.app.is-home .footer-inner { padding: 40px var(--page-pad) 44px; }
 
 /* ── 通用按钮（06/07/08 同语言） ─────────────────────── */
 .btn {
@@ -424,9 +424,9 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 @keyframes hint-bob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, 5px); } }
 
 .section {
-  max-width: var(--max-w);
+  max-width: var(--page-max);
   margin: 0 auto;
-  padding: 160px 32px 0;
+  padding: 160px var(--page-pad) 0;
   scroll-margin-top: calc(var(--topbar-h) + 20px);
 }
 .section-head { text-align: center; }
@@ -565,7 +565,6 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 /* ════════════════════════════════════════════════════════
    07 成员作品（最终卡片版）
    ════════════════════════════════════════════════════════ */
-#view-explore .container { width: 100%; max-width: 934px; }
 .explore-wrap { width: 100%; max-width: none; margin: 0; }
 .explore-head { padding-top: 56px; }
 .explore-head-top {
@@ -1281,9 +1280,8 @@ mark {
 /* ════════════════════════════════════════════════════════
    08 资源库：左侧目录 + 右侧目录行
    ════════════════════════════════════════════════════════ */
-#view-wiki .container { max-width: 1244px; }
-.wiki-wrap { max-width: 1180px; margin: 0 auto; }
-.profile-wrap { max-width: 860px; margin: 0 auto; }
+.wiki-wrap { margin: 0; }
+.profile-wrap { margin: 0; }
 .wiki-head { padding-top: 34px; }
 .wiki-head h1 {
   margin-top: 0;
@@ -2027,7 +2025,7 @@ a.post-title:hover { color: var(--red-deep); }
    响应式：1600 / 2200 沿用原型；≤900 为社区可用的单列回退
    ════════════════════════════════════════════════════════ */
 @media (min-width: 1600px) {
-  :root { --topbar-h: 68px; --max-w: 1240px; }
+  :root { --topbar-h: 68px; }
   .topnav a { font-size: 15.5px; padding: 8px 16px; }
   .brand-name { font-size: 22px; }
   .btn-console { font-size: 15px; padding: 9px 20px; }
@@ -2050,11 +2048,8 @@ a.post-title:hover { color: var(--red-deep); }
   .dc-summary { font-size: 18px; }
   .dc-section > h3 { font-size: 17px; }
   .dc-section p.plain-value { font-size: 16px; }
-  .me-panel { max-width: 1000px; }
   .me-head h1 { font-size: 38px; }
-  .page-panel { max-width: 860px; }
   .page-head h1 { font-size: 38px; }
-  .profile-wrap { max-width: 1000px; }
   .profile-tab, .wiki-tab { font-size: 15.5px; padding: 12px 20px; }
   .route-card.directory-row .rc-title { font-size: 19px; }
   .route-card.directory-row .rc-summary { font-size: 14px; }
@@ -2068,7 +2063,6 @@ a.post-title:hover { color: var(--red-deep); }
 }
 
 @media (min-width: 2200px) {
-  :root { --max-w: 1520px; }
   .hero h1 { font-size: 96px; }
   .hero-inner { max-width: 1280px; }
   .hero-sub { max-width: 760px; font-size: 22px; }
@@ -2080,7 +2074,7 @@ a.post-title:hover { color: var(--red-deep); }
   .entry-name { font-size: 22px; }
   .work-title { font-size: 23px; }
   .work-summary { font-size: 16.5px; }
-  .app.is-home .footer-inner { padding: 40px 32px 44px; }
+  .app.is-home .footer-inner { padding: 40px var(--page-pad) 44px; }
   .feed { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
   .explore-head h1 { font-size: 52px; }
   .feed-title { font-size: 17px; }
@@ -2089,18 +2083,14 @@ a.post-title:hover { color: var(--red-deep); }
   .detail-cols { grid-template-columns: minmax(0, 1fr) 340px; gap: 88px; }
   .detail-cols.is-08 { grid-template-columns: minmax(0, 1fr) 340px; gap: 88px; }
   .me-panel { max-width: 1200px; }
-  #view-wiki .container { max-width: 1304px; }
-  .wiki-wrap { max-width: 1240px; }
   .wiki-layout { grid-template-columns: 232px minmax(0, 1fr); gap: 44px; }
   .wiki-head h1 { font-size: 52px; }
   .directory-row { grid-template-columns: 48px minmax(0, 1fr) 220px; }
   .route-grid { grid-template-columns: none; }
-  .profile-wrap { max-width: 1240px; }
   .member-name { font-size: 30px; }
   .rc-title { font-size: 22px; }
   .site-row.directory-row .site-name { font-size: 17px; }
   .site-row.directory-row .site-why { font-size: 14px; }
-  .app:not(.is-home) .footer-inner { max-width: calc(1440px + 120px); }
 }
 
 @media (min-width: 2200px) {
@@ -2125,7 +2115,7 @@ a.post-title:hover { color: var(--red-deep); }
 }
 
 @media (max-width: 900px) {
-  :root { --page-pad: 18px; }
+  :root { --page-pad: 18px; --page-max: 100vw; }
   .topbar-inner { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 0 var(--page-pad); }
   .topnav { display: none; }
   .brand-name { font-size: 19px; }
@@ -2144,7 +2134,7 @@ a.post-title:hover { color: var(--red-deep); }
   .float-tag.pos-3 { left: 0; top: 72%; }
   .float-tag.pos-4 { left: 66%; top: 76%; }
   .scroll-hint { display: none; }
-  .section { padding: 88px 18px 0; }
+  .section { padding: 88px var(--page-pad) 0; }
   .section-head h2 { font-size: 32px; }
   .entry-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 30px; }
   .entry { padding: 20px 16px; }
@@ -2169,6 +2159,7 @@ a.post-title:hover { color: var(--red-deep); }
   .detail-top { padding-top: 24px; flex-wrap: wrap; gap: 8px; }
   .detail-crumb { margin-left: 0; }
   .detail-cols { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-bottom: 24px; }
+  .detail-cols.is-08 { grid-template-columns: minmax(0, 1fr); }
   .detail-article h1 { font-size: 30px; }
   .detail-rail { position: static; }
   .detail-bottom { padding-bottom: 48px; }
@@ -2363,11 +2354,7 @@ a.post-title:hover { color: var(--red-deep); }
 @media (min-width: 2100px) {
   .feed { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
-@media (min-width: 600px) {
-  #view-explore .container { max-width: var(--page-max-wide); }
-  /* 顶栏对齐正文版心：logo 左缘挂内容左线、右上操作右缘挂内容右线（同一 padding/max 变量） */
-  .app.is-explore .topbar-inner { max-width: var(--page-max-wide); }
-}
+/* 全站单一版心：不再有页面私有 container/wrap 宽度（顶栏与所有视图共用 --page-max/--page-pad） */
 
 
 /* 提高背景/卡片对比：统一极细描边与极浅投影；hover 略增强 */

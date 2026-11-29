@@ -1081,8 +1081,6 @@
     });
     if (publishTopEl) publishTopEl.classList.toggle("is-active", state.route === "/me/new" || state.route === "/me/edit");
     appEl.classList.toggle("is-home", state.route === "/");
-    /* 探索页顶栏与正文同宽：logo 左缘/右上操作右缘挂内容线（CSS 复用 --page-max-wide/--page-pad） */
-    appEl.classList.toggle("is-explore", state.route === "/explore");
     mainEl.classList.toggle("is-home", state.route === "/");
     clear(accountWrap);
     avatarMenu();

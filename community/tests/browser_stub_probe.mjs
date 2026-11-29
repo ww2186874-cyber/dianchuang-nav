@@ -287,11 +287,12 @@ async function main() {
       w: +r.width.toFixed(2), y: +(r.y + scrollY).toFixed(2), cx: +(r.x + r.width / 2).toFixed(2),
       parent: g.parentElement.className,
       tabs: document.querySelectorAll('.me-tabs').length, panel: document.querySelectorAll('.me-panel').length,
-      footerTop: f ? +(f.top + scrollY).toFixed(2) : null
+      footerTop: f ? +(f.top + scrollY).toFixed(2) : null,
+      frameW: (() => { const c = document.querySelector('#view .container'); if (!c) return null; const cs = getComputedStyle(c), cb = c.getBoundingClientRect(); return Math.round((cb.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) * 10) / 10; })()
     };
   })()`);
   rec("me_anon_gate_no_tabs", !!gateGeo && gateGeo.tabs === 0 && gateGeo.panel === 0 && gateGeo.parent === "container");
-  rec("me_anon_gate_width_1056", !!gateGeo && Math.abs(gateGeo.w - 1056) <= 2, gateGeo && gateGeo.w);
+  rec("me_anon_gate_width_frame", !!gateGeo && gateGeo.frameW != null && Math.abs(gateGeo.w - gateGeo.frameW) <= 2, gateGeo && (gateGeo.w + "/" + gateGeo.frameW));
   rec("me_anon_gate_center_712", !!gateGeo && Math.abs(gateGeo.cx - 712.5) <= 2, gateGeo && gateGeo.cx);
   rec("me_anon_gate_top_176", !!gateGeo && Math.abs(gateGeo.y - 176.8) <= 2, gateGeo && gateGeo.y);
   rec("me_anon_footer_short_760", !!gateGeo && Math.abs(gateGeo.footerTop - 760) <= 2, gateGeo && gateGeo.footerTop);
@@ -1164,6 +1165,50 @@ async function main() {
   focusSeq.push(await ev(ws, `document.activeElement.className || document.activeElement.tagName`));
   for (let i = 0; i < 2; i++) { await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }); await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }); await sleep(100); focusSeq.push(await ev(ws, `document.activeElement.className || document.activeElement.tagName`)); }
   rec("keyboard_focus_moves", focusSeq.length === 3 && focusSeq[0] !== focusSeq[1], focusSeq);
+
+  // ── 全站单一版心：逐路由 360/1440/2550 顶栏与主块同线 ──
+  const frameSelectors = [
+    ["home", "#/", ".entry-grid"],
+    ["explore", "#/explore", ".feed"],
+    ["wiki", "#/wiki", ".wiki-layout"],
+    ["detail", "#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001", ".detail-cols"],
+    ["k", "#/k/tacker-dap-v3", ".detail-cols"],
+    ["u", "#/u/33333333-3333-3333-3333-333333333333", ".profile-header-card"],
+    ["me", "#/me", ".me-head"]
+  ];
+  const frameAt = async (w, h, dsf, mobile) => {
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: dsf, mobile });
+    const res = {};
+    for (const [name, hash, sel] of frameSelectors) {
+      await nav(hash);
+      await sleep(500);
+      res[name] = await ev(ws, `(() => {
+        const r = (n) => { if (!n) return null; const b = n.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right) }; };
+        const c = document.querySelector('#view .container') || document.querySelector('#view .section');
+        if (!c) return { err: 'no-frame' };
+        const cs = getComputedStyle(c), cb = c.getBoundingClientRect();
+        const innerL = Math.round(cb.left + parseFloat(cs.paddingLeft));
+        const innerR = Math.round(cb.right - parseFloat(cs.paddingRight));
+        const brand = r(document.querySelector('.brand'));
+        const actions = r(document.querySelector('.top-actions'));
+        const block = r(document.querySelector('${sel}'));
+        return {
+          innerL, innerR, brandL: brand && brand.l, actionsR: actions && actions.r, block,
+          ok: !!brand && !!actions && !!block
+            && Math.abs(brand.l - innerL) <= 1 && Math.abs(actions.r - innerR) <= 1
+            && Math.abs(block.l - innerL) <= 1 && Math.abs(block.r - innerR) <= 1
+        };
+      })()`);
+    }
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(200);
+    return res;
+  };
+  for (const vp of [[1440, 900, 1, false], [2550, 1307, 1, false], [360, 800, 2, true]]) {
+    const res = await frameAt(vp[0], vp[1], vp[2], vp[3]);
+    const bad = Object.keys(res).filter(k => !res[k] || !res[k].ok);
+    rec("frame_" + vp[0], bad.length === 0, JSON.stringify({ bad, res }));
+  }
 
   // ── 管理员阶段 ──
   await ev(ws, `localStorage.setItem('dc-stub-role','admin')`);
