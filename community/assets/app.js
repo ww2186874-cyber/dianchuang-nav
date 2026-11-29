@@ -2433,33 +2433,6 @@
     return el("span", { class: "mini-avatar", "aria-hidden": "true" }, ch);
   }
 
-  /* 封面只用真实字段（main_chip / platform / language / board_size / features / tags）；
-   * 不重复标题/摘要/作者；没有类型属性时留统一视觉底。 */
-  function exploreCover(row) {
-    var d = row.details || {};
-    if (row.type === "driver") {
-      var lines = [];
-      if (d.platform) lines.push("# platform: " + d.platform);
-      if (d.language) lines.push("# language: " + d.language);
-      if (Array.isArray(d.features)) d.features.slice(0, 4).forEach(function (f) { lines.push("- " + f); });
-      var box = el("div", { class: "card-cover is-code" });
-      if (lines.length) {
-        var pre = el("pre", { class: "cover-code" });
-        pre.appendChild(el("code", null, lines.join("\n")));
-        box.appendChild(pre);
-      }
-      if (d.language) box.appendChild(el("span", { class: "cover-lang" }, d.language));
-      return box;
-    }
-    var card = el("div", { class: "card-cover is-text" });
-    var noteBits = [];
-    if (d.main_chip) noteBits.push(String(d.main_chip));
-    if (d.board_size) noteBits.push(String(d.board_size));
-    if (Array.isArray(d.tags)) noteBits = noteBits.concat(d.tags.slice(0, 2).map(String));
-    if (noteBits.length) card.appendChild(el("span", { class: "cover-note" }, noteBits.join(" · ")));
-    return card;
-  }
-
   function exploreCard(row, tokens, index) {
     var author = row.author || {};
     var nick = author.nickname || "成员";
@@ -2469,11 +2442,9 @@
     });
     var link = el("a", {
       class: "feed-link", href: "#/p/" + encodeURIComponent(row.id),
-      "aria-label": row.title + "（成员分享），查看详情"
+      "aria-label": row.title + "，查看详情"
     });
-    link.appendChild(exploreCover(row));
     var meta = el("span", { class: "feed-meta" }, [
-      el("span", { class: "src-badge is-member" }, "成员分享"),
       el("span", { class: "type-chip" }, FEED_TYPE_LABEL[row.type] || row.type)
     ]);
     if (row.is_featured) meta.appendChild(el("span", { class: "feat-mark" }, "精选"));
