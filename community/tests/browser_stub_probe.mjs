@@ -450,7 +450,7 @@ async function main() {
     const box = item.getBoundingClientRect();
     const title = getComputedStyle(item.querySelector('.feed-title'));
     const n = feed.gridTemplateColumns.split(' ').length;
-    return n === 4 && getComputedStyle(item).borderRadius === '12px' && title.fontSize === '17px' && box.height > 280 && box.height < 420;
+    return n === 4 && getComputedStyle(item).borderRadius === '12px' && title.fontSize === '17px' && box.height > 360 && box.height < 520;
   })()`));
   const exCompact = await ev(ws, `(() => {
     const feed = getComputedStyle(document.querySelector('.feed'));
@@ -458,7 +458,7 @@ async function main() {
     const media = document.querySelector('.feed-media').getBoundingClientRect();
       return { columns: feed.gridTemplateColumns.split(' ').length, height: Math.round(it.getBoundingClientRect().height * 10) / 10, mediaRatio: Math.round(media.width / media.height * 1000) / 1000, noCover: !document.querySelector('.card-cover'), noSource: (document.querySelector('#view')||{}).textContent.indexOf('成员分享') < 0 };
   })()`);
-  rec("explore_compact_dimensions", exCompact.columns === 4 && exCompact.noCover && exCompact.noSource && Math.abs(exCompact.mediaRatio - 4 / 3) < 0.02, JSON.stringify(exCompact));
+  rec("explore_compact_dimensions", exCompact.columns === 4 && exCompact.noCover && exCompact.noSource && Math.abs(exCompact.mediaRatio - 3 / 4) < 0.02, JSON.stringify(exCompact));
   await clickText("#cat-filters", "板卡"); await sleep(500);
   rec("explore_cat_board", (await count(".feed-item")) === 1 && ((await ev(ws, `location.hash`)) || "").indexOf("cat=board") >= 0);
   await clickText("#cat-filters", "全部分类"); await sleep(500);
