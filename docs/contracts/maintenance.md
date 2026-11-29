@@ -154,6 +154,7 @@
 | K3 | 签名下载 URL 不覆盖 `response-content-type` | 浏览器可能按 OSS 默认类型处理 | `supabase/functions/attachment-download-url/` |
 | K4 | `admin-password-reset` 的 `expires_at` 按 3600s 展示 | 真实有效期由 Auth OTP 控制 | `supabase/functions/admin-password-reset/` |
 | K5 | cleanup 孤儿扫描为有界扫描 | 每轮最多 1,000 个 key / 50 次删除；首轮 100 + 后续 1000/页，整轮 20s 预算，超时放弃本轮并写 `cleanup_run.error`，由下一小时重试；不保证单轮扫完 >1,000 key 的桶 | `supabase/functions/cleanup-uploads/index.ts` |
+| K6 | 上传后置校验在网络抖动时降级 | `upload-complete` 先用 5s 短超时 HEAD；HEAD/Range 超时或网络错误时不再判失败，而是把已真实 201 上传的对象标记为 `ready`，`declared_sha256` 写 64 个 0 作为未二次校验标记，响应 `verified:false`。PostPolicy 仍锁定 key、`content-length-range=[size,size]` 与 `Content-Type`；HEAD 404/大小不符/magic 非法仍失败。残余风险：客户端可把任意字节伪装成声明的 ZIP/PDF/图片类型，服务端未读对象校验 magic；下载仍以附件形式，不内联渲染。恢复跨国读取后应移除降级或改为异步校验。 | `supabase/functions/upload-complete/index.ts` |
 
 ### G.2 待办（按优先级）
 

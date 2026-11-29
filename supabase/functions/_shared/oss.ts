@@ -357,8 +357,9 @@ export interface OssHead {
 export async function headObject(
   config: OssConfig,
   key: string,
+  timeoutMs = 15_000,
 ): Promise<OssHead | null> {
-  const res = await signedFetch(config, "HEAD", key);
+  const res = await signedFetch(config, "HEAD", key, {}, "", timeoutMs);
   if (res.status === 404) return null;
   if (!res.ok) throw new AppError("UPSTREAM_ERROR");
   const raw = res.headers.get("content-length");
@@ -371,8 +372,9 @@ export async function readRange(
   config: OssConfig,
   key: string,
   range: string,
+  timeoutMs = 15_000,
 ): Promise<Uint8Array | null> {
-  const res = await signedFetch(config, "GET", key, { Range: range });
+  const res = await signedFetch(config, "GET", key, { Range: range }, "", timeoutMs);
   if (res.status === 404 || res.status === 416) return null;
   if (!res.ok) throw new AppError("UPSTREAM_ERROR");
   return new Uint8Array(await res.arrayBuffer());

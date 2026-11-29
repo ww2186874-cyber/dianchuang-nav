@@ -423,6 +423,21 @@ def main() -> int:
             if not re.search(pattern, body):
                 fail(f"{rel} missing rate-limit pattern {pattern}")
 
+    upload_complete = text("upload-complete/index.ts")
+    for needle in [
+        "HEAD_PROBE_TIMEOUT_MS = 5_000",
+        "RANGE_TIMEOUT_MS = 5_000",
+        "UNVERIFIED_SHA256",
+        "verified",
+        "declared_sha256",
+    ]:
+        if needle not in upload_complete:
+            fail(f"upload-complete missing fallback marker {needle}")
+    if "headObject(" not in upload_complete or "readRange(" not in upload_complete:
+        fail("upload-complete must still try HEAD/Range verification first")
+    if "console.error(" in upload_complete:
+        fail("upload-complete must not keep debug stage logs")
+
     stage3_required_rpcs = {
         "upload-init/index.ts": ("reserve_upload",),
         "upload-complete/index.ts": ("commit_upload",),

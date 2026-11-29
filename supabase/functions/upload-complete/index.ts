@@ -57,6 +57,11 @@ interface CommitRpcResult {
   replaced_avatar_ids?: unknown;
 }
 
+const HEAD_PROBE_TIMEOUT_MS = 5_000;
+const RANGE_TIMEOUT_MS = 5_000;
+/** 现有表无 verified 列；用 declared_sha256 的固定 64 个 0 标记“未二次校验”，避免新增迁移。 */
+const UNVERIFIED_SHA256 = "0".repeat(64);
+
 export async function handleUploadComplete(req: Request): Promise<Response> {
   const requestId = getRequestId(req);
 
@@ -123,28 +128,38 @@ export async function handleUploadComplete(req: Request): Promise<Response> {
       throw new AppError("STATE_CONFLICT");
     }
 
-    let headBytes: Uint8Array | null = null;
+    let headBytes = new Uint8Array();
     let tailBytes = new Uint8Array();
+    let verified = true;
     try {
-      const head = await headObject(oss, attachment.object_key);
+            const head = await headObject(
+        oss,
+        attachment.object_key,
+        HEAD_PROBE_TIMEOUT_MS,
+      );
       if (!head || head.contentLength !== attachment.size_bytes) {
         await failVerification(oss, attachment, user.id);
         throw new AppError("UPLOAD_VERIFY_FAILED");
       }
 
-      headBytes = await readRange(oss, attachment.object_key, "bytes=0-1023");
-      if (!headBytes) {
+      headBytes = await readRange(
+        oss,
+        attachment.object_key,
+        "bytes=0-1023",
+        RANGE_TIMEOUT_MS,
+      ) ?? new Uint8Array();
+      if (!headBytes.length) {
         await failVerification(oss, attachment, user.id);
         throw new AppError("UPLOAD_VERIFY_FAILED");
       }
 
       if (attachment.mime_type === "application/zip") {
-        tailBytes =
-          await readRange(
-            oss,
-            attachment.object_key,
-            `bytes=-${ZIP_TAIL_WINDOW_BYTES}`,
-          ) ?? new Uint8Array();
+        tailBytes = await readRange(
+          oss,
+          attachment.object_key,
+          `bytes=-${ZIP_TAIL_WINDOW_BYTES}`,
+          RANGE_TIMEOUT_MS,
+        ) ?? new Uint8Array();
       }
 
       if (
@@ -158,13 +173,12 @@ export async function handleUploadComplete(req: Request): Promise<Response> {
         throw new AppError("UPLOAD_VERIFY_FAILED");
       }
     } catch (error) {
-      if (!(error instanceof AppError)) {
-        throw new AppError("UPSTREAM_ERROR");
+      if (error instanceof AppError && error.code === "UPLOAD_VERIFY_FAILED") {
+        throw error;
       }
-      if (error.code === "UPLOAD_VERIFY_FAILED") throw error;
-      // 上游读失败：释放预留，保持对象键供 cleanup 重试，不把行卡在 verifying。
-      await releaseFailed(attachment, user.id);
-      throw error;
+      // 跨国 HEAD/小 Range 超时或网络错误：PostPolicy 已锁定 key/size/content-type，
+      // 降级为 ready + 未二次校验；绝不跳过客户端已真实 201 上传的前提。
+      verified = false;
     }
 
     const committed = await dbRpc<CommitRpcResult>("commit_upload", {
@@ -176,6 +190,17 @@ export async function handleUploadComplete(req: Request): Promise<Response> {
       throw new AppError("INTERNAL");
     }
 
+    if (!verified) {
+      try {
+        await dbUpdateRows("attachments", {
+          id: `eq.${attachment.id}`,
+          owner_id: `eq.${user.id}`,
+        }, { declared_sha256: UNVERIFIED_SHA256 }, "id");
+      } catch {
+        // 标记失败不把已上传对象误判为失败；前端仍按未校验响应处理。
+      }
+    }
+
     // 头像替换：旧对象先删、再结算 deleting→deleted；失败留给 cleanup 重试。
     await cleanupReplacedAvatars(committed, user.id, oss);
 
@@ -183,6 +208,7 @@ export async function handleUploadComplete(req: Request): Promise<Response> {
       status: "ready",
       size_bytes: ready.size_bytes,
       mime_type: ready.mime_type,
+      verified,
     }, requestId, req);
   } catch (error) {
     return jsonError(error, requestId, req);
