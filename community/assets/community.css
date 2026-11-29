@@ -723,8 +723,15 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 .feed-item:hover {
   background: var(--card);
   border-color: var(--red);
+  outline: 1px solid var(--red);
+  outline-offset: 0;
   transform: translateY(-3px);
-  box-shadow: inset 3px 0 0 var(--red), 0 10px 24px -20px rgba(27, 24, 19, .28);
+  box-shadow: 0 10px 24px -20px rgba(27, 24, 19, .28);
+}
+.feed-item:focus-within {
+  border-color: var(--red);
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
 }
 .feed-link {
   display: flex;
@@ -735,7 +742,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   margin: 0;
   text-decoration: none;
 }
-.feed-link:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
+.feed-link:focus-visible { outline: none; }
 .card-cover {
   position: relative;
   aspect-ratio: 16 / 9;

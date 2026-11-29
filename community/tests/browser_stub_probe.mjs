@@ -382,16 +382,44 @@ async function main() {
     await sleep(300); return mm;
   })();
   rec("explore_metrics_360", exMetrics360.ok, JSON.stringify(exMetrics360));
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+  await sleep(250);
+  await shot(ws, "stub-card-no-360.png");
+  const r360 = await ev(ws, `(() => { const a = document.querySelector('.feed-item'); const b = a.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + 20 }; })()`);
+  await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: r360.x, y: r360.y }); await sleep(350);
+  await shot(ws, "stub-card-hover-360.png");
+  const h360 = await ev(ws, `(() => { const s = getComputedStyle(document.querySelector('.feed-item')); return { w: s.outlineWidth, style: s.outlineStyle }; })()`);
+  rec("explore_hover_feedback_360", h360.w === "1px" && h360.style === "solid", JSON.stringify(h360));
+  await ev(ws, `document.querySelector('.feed-link').focus({ focusVisible: true })`); await sleep(250);
+  await shot(ws, "stub-card-focus-360.png");
+  const f360 = await ev(ws, `(() => { const s = getComputedStyle(document.querySelector('.feed-item')); return { w: s.outlineWidth, off: s.outlineOffset, over: document.documentElement.scrollWidth > innerWidth + 1 }; })()`);
+  rec("explore_focus_ring_360", f360.w === "2px" && f360.off === "2px" && !f360.over, JSON.stringify(f360));
+  await shot(ws, "stub-card-selected-360.png");
+  await ev(ws, `document.activeElement && document.activeElement.blur()`);
+  await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await sleep(250);
+  await shot(ws, "stub-card-no-1440.png");
   rec("explore_hover_feedback", await (async () => {
     const r = await ev(ws, `(() => { const a = document.querySelector('.feed-item'); const b = a.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + 20 }; })()`);
     await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: r.x, y: r.y });
     await sleep(350);
-    const box = await ev(ws, `getComputedStyle(document.querySelector('.feed-item')).boxShadow`);
+    await shot(ws, "stub-card-hover-1440.png");
+    const h = await ev(ws, `(() => { const s = getComputedStyle(document.querySelector('.feed-item')); return { w: s.outlineWidth, style: s.outlineStyle, off: s.outlineOffset, shadow: s.boxShadow }; })()`);
     await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
     await sleep(250);
-    const rest = await ev(ws, `getComputedStyle(document.querySelector('.feed-item')).boxShadow`);
-    return box !== "none" && box.indexOf("inset") >= 0 && rest === "none";
+    const rest = await ev(ws, `getComputedStyle(document.querySelector('.feed-item')).outlineStyle`);
+    return h.w === "1px" && h.style === "solid" && h.off === "0px" && h.shadow.indexOf("inset") < 0 && rest === "none";
   })());
+  rec("explore_focus_ring", await (async () => {
+    const v = await ev(ws, `(() => { const a = document.querySelector('.feed-link'); a.focus({ focusVisible: true }); const s = getComputedStyle(document.querySelector('.feed-item')); return { w: s.outlineWidth, style: s.outlineStyle, off: s.outlineOffset, four: s.outlineStyle !== "none" }; })()`);
+    await sleep(250); await shot(ws, "stub-card-focus-1440.png");
+    return v.w === "2px" && v.style === "solid" && v.off === "2px" && v.four;
+  })());
+  await shot(ws, "stub-card-selected-1440.png");
+  await ev(ws, `document.activeElement && document.activeElement.blur()`);
+  await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+  await sleep(200);
   rec("explore_comment_counts", await (async () => {
     const v = await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('.feed-item .comment-count')).map(n => n.textContent.trim()))`);
     return v === '["2 条评论","0 条评论","0 条评论"]';
