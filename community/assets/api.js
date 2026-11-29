@@ -387,6 +387,8 @@
     if (!client) return { ok: false, error: notConfigured() };
     var limit = opts.limit || 20;
     var offset = opts.offset || 0;
+    var timer = null;
+    var controller = null;
     try {
       var q = client.from("posts").select(POST_LIST_COLS).eq("status", "published");
       if (opts.featured) q = q.eq("is_featured", true);
@@ -397,10 +399,16 @@
       if (opts.tag) q = q.contains("details->tags", JSON.stringify([opts.tag]));
       q = q.eq("comments.status", "published"); // 嵌入筛选只作用于评论行，不影响父行
       q = q.order("published_at", { ascending: false }).range(offset, offset + limit - 1);
+      if (typeof AbortController === "function" && typeof q.abortSignal === "function") {
+        controller = new AbortController();
+        timer = setTimeout(function () { try { controller.abort(); } catch (_) { /* ignore */ } }, 15000);
+        q = q.abortSignal(controller.signal);
+      }
       var r = await q;
       if (r.error) return { ok: false, error: mapDbError(r.error) };
       return { ok: true, data: withCommentCount(r.data) };
     } catch (_) { return { ok: false, error: makeError("NETWORK", "") }; }
+    finally { if (timer) clearTimeout(timer); }
   }
 
   async function getPost(id) {
