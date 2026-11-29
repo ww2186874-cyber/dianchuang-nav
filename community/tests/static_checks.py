@@ -97,7 +97,7 @@ def main():
     # 资源引用必须本地相对路径
     refs = re.findall(r'(?:src|href)="([^"]+)"', html)
     remote_refs = [r for r in refs if re.match(r"^(https?:)?//", r)]
-    # 允许 ../index.html 与 ../assets/* 只读复用；它们不以 // 或 http 开头
+    # 允许 ../data/links.js 与 ../assets/* 只读复用；它们不以 // 或 http 开头
     check("B5 无远程 script/link 引用", not remote_refs, str(remote_refs))
     inline_scripts = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", html, flags=re.S)
     inline_nonempty = [s for s in inline_scripts if s.strip()]
@@ -109,9 +109,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=19（根正式 v=27 不动）",
-          html.count("?v=19") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=19")
+    check("B13 community 静态资源 ?v=20（根页无 ?v）",
+          html.count("?v=20") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=20")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -220,7 +220,12 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=19", idx.count("?v=19") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=20", idx.count("?v=20") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K13 官方工具链接归一化 + 闸门无回环",
+          "function resolveOfficialUrl" in app_js
+          and 'return "../" + s' in app_js
+          and "href: resolveOfficialUrl(it.url)" in app_js
+          and 'href="../index.html"' not in html)
     check("K13 公开列表显式列含 details（真实文字/代码封面；契约 §12.3 登记项）",
           'POST_LIST_COLS = "id,type,title,summary,details,published_at,is_featured,author_id,author:profiles' in api)
 
@@ -386,8 +391,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=19 且根正式页 v=27 不在 community 内出现",
-          html.count("?v=19") >= 6 and "?v=10" not in html and "?v=27" not in html)
+    check("P10 资源版本 ?v=20 且根页 v=27 不在 community 内出现",
+          html.count("?v=20") >= 6 and "?v=10" not in html and "?v=27" not in html)
     # P11–P13：独立视觉评审三项几何修复的结构回归（浏览器数值见 browser_stub_probe）
     me_branch = ""
     if "async function renderMe()" in app_js:

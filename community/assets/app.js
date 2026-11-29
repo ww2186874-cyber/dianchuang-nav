@@ -2732,6 +2732,14 @@
     var cat = navCat(catId);
     return ((cat && Array.isArray(cat.items)) ? cat.items : []).filter(navHasContent);
   }
+  function resolveOfficialUrl(url) {
+    var s = String(url || "").trim();
+    if (!s) return s;
+    if (/^https?:\/\//i.test(s) || /^\/\//.test(s)) return s;
+    if (/^tools\//.test(s)) return "../" + s;
+    if (/^\/(?!\/)/.test(s)) return ".." + s;
+    return s;
+  }
   function navFind(id) {
     var cats = navData().categories;
     for (var i = 0; i < cats.length; i++) {
@@ -3246,7 +3254,7 @@
     railCard.appendChild(el("p", { class: "rail-kicker" }, "资料链接"));
     if (it.url) {
       var primary = el("a", {
-        class: "btn btn-primary btn-block", href: it.url, target: "_blank", rel: "noopener noreferrer", id: "resource-primary"
+        class: "btn btn-primary btn-block", href: resolveOfficialUrl(it.url), target: "_blank", rel: "noopener noreferrer", id: "resource-primary"
       }, it.urlLabel || "资料下载");
       primary.appendChild(svgIcon("ext", 14));
       railCard.appendChild(primary);
