@@ -1098,20 +1098,33 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   /* S71：上传四者一致（tool 只收 .html；通用分支 14 格式；拒收文案来自真实白名单） */
   await nav("#/me/new/tool");
   await waitFor("!!document.getElementById('cf-title')", 8000);
-  const toolInput = await ev(ws, "(function(){var i=document.querySelector('.attach-add input[type=file]');return {accept:i?i.getAttribute('accept'):null,multiple:i?i.hasAttribute('multiple'):null,hint:(document.querySelector('.attach-hint')||{}).textContent||null};})()");
-  rec("tool_upload_accept", toolInput.accept === ".html" && toolInput.multiple === false && (toolInput.hint || "").indexOf("1 个 HTML 文件") >= 0, JSON.stringify(toolInput));
+  const toolInput = await ev(ws, "(function(){var i=document.querySelector('input[data-entry=file]');var hs=document.querySelectorAll('.attach-hint');return {accept:i?i.getAttribute('accept'):null,multiple:i?i.hasAttribute('multiple'):null,hint:hs.length?hs[hs.length-1].textContent:null};})()");
+  /* S73：极简表单结构——折叠区、帮助小字已删、拖拽区、必填可见 */
+  const minimal = await ev(ws, "(function(){var f=document.querySelector('form.form-minimal');if(!f)return null;var more=document.getElementById('cf-more');var drop=document.querySelector('.attach-drop');var hints=document.querySelectorAll('form.form-minimal .hint');var drops=document.querySelectorAll('.attach-drop-title');var hints2=document.querySelectorAll('.attach-hint');var title=document.getElementById('cf-title');return {hasForm:!!f, accent:f.className.indexOf('field-accent-tool')>=0, moreOpen:more?more.open:null, dropImg:drops[0]?drops[0].textContent:null, dropFile:drops[1]?drops[1].textContent:null, imgHint:hints2[0]?hints2[0].textContent:null, fileHint:hints2[1]?hints2[1].textContent:null, hintVisible:hints.length, titleVisible:!!title && title.offsetParent!==null, inputFont:title?getComputedStyle(title).fontSize:null, formW:f?Math.round(f.getBoundingClientRect().width):0};})()");
+  const minimal2 = await ev(ws, "(function(){var d=Array.from(document.querySelectorAll('.attach-drop-title')).map(function(n){return n.textContent;});var hs=Array.from(document.querySelectorAll('.attach-hint')).map(function(n){return n.textContent;});return {dropImg:d[0]||null,dropFile:d[1]||null,imgHint:hs[0]||null,fileHint:hs[1]||null,imageGrid:!!document.querySelector('.image-grid')};})()");
+  rec("minimal_form_structure", !!minimal && minimal.hasForm && minimal.moreOpen === false && minimal.hintVisible === 0
+    && minimal.titleVisible === true && minimal.inputFont === "16px" && minimal.formW <= 680, JSON.stringify(minimal));
+  rec("minimal_two_entries", (function (m) { return !!m && m.dropImg === "添加图片" && m.dropFile === "添加 HTML 文件" && m.imgHint === "JPG/PNG/WebP · 最多 9 张 · 第一张为封面" && m.fileHint === "HTML 文件 · ≤2MB"; })(minimal2), JSON.stringify(minimal2));
+  /* 展开/收起更多选项 */
+  const moreToggle = await ev(ws, "(function(){var m=document.getElementById('cf-more');var before=m.open;m.querySelector('summary').click();var afterOpen=m.open;m.querySelector('summary').click();return {before:before, afterOpen:afterOpen, afterClosed:m.open, fieldsInMore:m.querySelectorAll('.field').length};})()");
+  rec("minimal_more_toggle", moreToggle.before === false && moreToggle.afterOpen === true && moreToggle.afterClosed === false && moreToggle.fieldsInMore >= 1, JSON.stringify(moreToggle));
+  /* 必填校验：空标题提交应报错且不出现静态小字 */
+  const reqCheck = await ev(ws, "(function(){var t=document.getElementById('cf-title');t.value='';t.dispatchEvent(new Event('input',{bubbles:true}));var f=document.querySelector('form.form-minimal');f.requestSubmit();return new Promise(function(r){setTimeout(function(){var err=document.getElementById('cf-title-err');r({err:err?err.textContent:null, visible:err?err.offsetParent!==null:false});},400);});})()");
+  rec("minimal_required_error_inline", !!reqCheck && !!reqCheck.err && reqCheck.err.length > 0, JSON.stringify(reqCheck));
+
+  rec("tool_upload_accept", toolInput.accept === ".html" && toolInput.multiple === false && (toolInput.hint || "").indexOf("HTML 文件 · ≤2MB") >= 0, JSON.stringify(toolInput));
   await ev(ws, "(function(){var t=document.getElementById('cf-title');t.value='工具上传验证标题';t.dispatchEvent(new Event('input',{bubbles:true}));return 'ok';})()");
-  const toolPick = await ev(ws, "(function(){var i=document.querySelector('.attach-add input[type=file]');var dt=new DataTransfer();dt.items.add(new File(['<!doctype html><html><body>ok</body></html>'],'probe.html',{type:'text/html'}));i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));return 'picked';})()");
+  const toolPick = await ev(ws, "(function(){var all=document.querySelectorAll('input[data-entry=file]');var i=all[all.length-1];var dt=new DataTransfer();dt.items.add(new File(['<!doctype html><html><body>ok</body></html>'],'probe.html',{type:'text/html'}));i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));return 'picked';})()");
   await sleep(600);
   const toolPickState = await ev(ws, "(function(){return {rows:document.querySelectorAll('.attach-row').length, toast:(document.querySelector('.toast')||{}).textContent||null};})()");
   rec("tool_upload_html_accepted", toolPickState.rows === 1 && (toolPickState.toast || "").indexOf("不支持") < 0, JSON.stringify(toolPickState));
 
   await nav("#/me/new/model");
   await waitFor("!!document.getElementById('cf-title')", 8000);
-  const modelInput = await ev(ws, "(function(){var i=document.querySelector('.attach-add input[type=file]');return {accept:i?i.getAttribute('accept'):null,multiple:i?i.hasAttribute('multiple'):null,hint:(document.querySelector('.attach-hint')||{}).textContent||null};})()");
-  rec("generic_upload_accept", !!(modelInput.accept || "").includes(".stl") && !!(modelInput.accept || "").includes(".pdf") && modelInput.multiple === true && (modelInput.hint || "").indexOf("STL") >= 0, JSON.stringify(modelInput));
+  const modelInput = await ev(ws, "(function(){var i=document.querySelector('input[data-entry=file]');var hs=document.querySelectorAll('.attach-hint');return {accept:i?i.getAttribute('accept'):null,multiple:i?i.hasAttribute('multiple'):null,hint:hs.length?hs[hs.length-1].textContent:null};})()");
+  rec("generic_upload_accept", !!(modelInput.accept || "").includes(".stl") && !!(modelInput.accept || "").includes(".pdf") && modelInput.multiple === true && (modelInput.hint || "").indexOf("≤100MB") >= 0, JSON.stringify(modelInput));
   await ev(ws, "(function(){var t=document.getElementById('cf-title');t.value='通用上传验证标题';t.dispatchEvent(new Event('input',{bubbles:true}));return 'ok';})()");
-  await ev(ws, "(function(){var i=document.querySelector('.attach-add input[type=file]');var dt=new DataTransfer();dt.items.add(new File(['MZ'],'bad.exe',{type:'application/x-msdownload'}));i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));return 'picked';})()");
+  await ev(ws, "(function(){var all=document.querySelectorAll('input[data-entry=file]');var i=all[all.length-1];var dt=new DataTransfer();dt.items.add(new File(['MZ'],'bad.exe',{type:'application/x-msdownload'}));i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));return 'picked';})()");
   await sleep(600);
   const rejectToast = await ev(ws, "(function(){return (document.querySelector('.toast')||{}).textContent||null;})()");
   rec("generic_upload_reject_toast", (rejectToast || "").indexOf("不支持的文件类型：支持") >= 0 && (rejectToast || "").indexOf("JPG") >= 0 && (rejectToast || "").indexOf("7Z") >= 0, rejectToast);
@@ -1931,7 +1944,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   await send(ws, "Page.navigate", { url: currentBase + "#/me/new/board" }); await sleep(1400);
   await ev(ws, `window.__stubFunctions=[]`);
   /* 标题无效：只提示并聚焦，不建失败行、不发 upload-init */
-  await setFile(".attach-block input[type=file]", "1_习题(1).pdf", "application/pdf", 1024);
+  await setFile("input[data-entry=file]", "1_习题(1).pdf", "application/pdf", 1024);
   await sleep(900);
   const titleDbg = {
     rows: await count(".attach-row"),
@@ -1945,7 +1958,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
       && titleDbg.focus === "cf-title"
       && titleDbg.funcs.indexOf("upload-init") < 0, JSON.stringify(titleDbg));
   await setVal("cf-title", "_stub_附件板"); await setVal("cf-function_desc", "功能描述");
-  rec("stub_attach_file_input", await setFile(".attach-block input[type=file]", "原理图.pdf", "application/pdf", 2048));
+  rec("stub_attach_file_input", await setFile("input[data-entry=file]", "原理图.pdf", "application/pdf", 2048));
   rec("stub_upload_progress_ui", await waitFor(`!!document.querySelector('.attach-row .attach-progress')`, 3000));
   rec("stub_upload_ready", await waitFor(`document.querySelectorAll('.attach-row[data-status="ready"]').length === 1`, 8000));
   const ossInfo = await ev(ws, `(() => { const o=(window.__stubOss||[])[0]||{}; return JSON.stringify({n:(window.__stubOss||[]).length, headers:o.headers||[], fields:o.fields||[]}); })()`);
@@ -1954,16 +1967,16 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   rec("stub_oss_form_fields", ["key", "policy", "OSSAccessKeyId", "signature", "success_action_status", "Content-Type", "file"]
       .every((k) => (ossObj.fields || []).indexOf(k) >= 0), ossInfo);
   rec("stub_draft_auto_created", await ev(ws, `(() => { const u=(window.__stubUploads||[]).find(x=>x.kind==='post_file'); return !!(u && u.post_id); })()`));
-  await setFile(".attach-block input[type=file]", "源码.zip", "application/x-zip-compressed", 1024);
+  await setFile("input[data-entry=file]", "源码.zip", "application/x-zip-compressed", 1024);
   rec("stub_upload_cancel_btn", await waitFor(`document.querySelectorAll('.attach-row[data-status="uploading"]').length === 1`, 3000));
-  rec("stub_upload_cancel_click", await clickIn(".attach-block", "取消")); await sleep(600);
+  rec("stub_upload_cancel_click", await ev(ws, "(function(){var b=document.querySelector('.attach-row[data-status=uploading] .attach-remove'); if(!b) return false; b.click(); return true;})()")); await sleep(600);
   rec("stub_upload_cancel_removed", (await count(".attach-row")) === 1,
       JSON.stringify({n: await count(".attach-row"), rows: await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('.attach-row')).map(r=>({st:r.getAttribute('data-status'),t:r.textContent.replace(/\\s+/g,' ').slice(0,50)})))`) }));
   rec("stub_upload_cancel_api", await ev(ws, `(window.__stubFunctions||[]).indexOf('upload-cancel')>=0`));
-  await setFile(".attach-block input[type=file]", "bad.exe", "application/x-msdownload", 100);
+  await setFile("input[data-entry=file]", "bad.exe", "application/x-msdownload", 100);
   rec("stub_upload_reject_type", ((await txt("#toast")) || "").indexOf("不支持的文件类型") >= 0, await txt("#toast"));
-  await setFile(".attach-block input[type=file]", "其实是图片.pdf", "image/png", 100);
-  rec("stub_upload_reject_suffix", ((await txt("#toast")) || "").indexOf("后缀与类型不一致") >= 0, await txt("#toast"));
+  await setFile("input[data-entry=file]", "其实是图片.pdf", "image/png", 100);
+rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").indexOf("图片请用上方图片入口") >= 0, await txt("#toast"));
 
   await nav("#/me/profile");
   rec("stub_avatar_input", await setFile(".avatar-edit input[type=file]", "头像.png", "image/png", 70));

@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=65（根页无 ?v）",
-          html.count("?v=65") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=65")
+    check("B13 community 静态资源 ?v=67（根页无 ?v）",
+          html.count("?v=67") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=67")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=65", idx.count("?v=65") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=67", idx.count("?v=67") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -274,7 +274,7 @@ def main():
           and 'fd.append("Content-Type"' in api)
     check("K17 附件组件含进度/取消/重试/上传中禁保存/已发布只读",
           all(s in app_js for s in ["attach-progress", "uploadCancel", "retryItem",
-                                    "附件仍在上传", "attachmentReadonlyList", "readonly: !isDraft",
+                                    "文件仍在上传", "attachmentReadonlyList", "readonly: !isDraft",
                                     "attachmentIds: attachments.readyIds()"]))
     check("K18 头像与配额：真实头像列 + 静默回退 + 已用空间",
           "avatar_attachment_id" in app_js and "resolveAvatarUrl" in app_js and "avatarEditor" in app_js
@@ -430,8 +430,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=65 且旧版 v=64 不在 community 内出现",
-          html.count("?v=65") >= 6 and "?v=10" not in html and "?v=64" not in html)
+    check("P10 资源版本 ?v=67 且旧版 v=66 不在 community 内出现",
+          html.count("?v=67") >= 6 and "?v=10" not in html and "?v=66" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -1211,6 +1211,61 @@ def main():
           and "script-src 'self' 'unsafe-inline'" in tool_run
           and "style-src 'self' 'unsafe-inline'" in tool_run
           and "frame-src blob: data:" in tool_run)
+    check("S74-1 两入口：图片在前（JPG/PNG/WebP ≤9）、文件在后（14 档或 html）",
+          "function imageSection(" in app_js and "function attachmentSection(" in app_js
+          and "\"data-entry\": \"image\"" in app_js and "\"data-entry\": \"file\"" in app_js
+          and 'accept: ".jpg,.jpeg,.png,.webp"' in app_js
+          and "图片最多 9 张" in app_js
+          and "图片入口仅支持 JPG/PNG/WebP" in app_js
+          and "JPG/PNG/WebP · 最多 9 张 · 第一张为封面" in app_js
+          and "常见图片 / 文档 / 工程文件 · 单个 ≤100MB" in app_js)
+    check("S74-2 缩略图网格 + 封面标签 + 设为主图/删除",
+          ".image-grid" in css_x and "minmax(96px, 1fr)" in css_x and "object-fit: cover" in css_x
+          and ".image-cover-badge" in css_x
+          and "设为主图" in app_js and "image-cell-actions" in app_js
+          and 'items.unshift(moved)' in app_js)
+    check("S74-3 文件入口拒图片：上行提示",
+          'toast("图片请用上方图片入口")' in app_js or "图片请用上方图片入口" in app_js)
+    check("S74-4 0024：details.image_ids 有序 uuid 数组（1–9），仅成员作品类型接受",
+          (lambda m: ("_content_uuid_array_ok" in m and "image_ids" in m
+                      and "p_max integer" in m
+                      and m.count("image_ids") >= 3))(open(os.path.join(ROOT, "..", "supabase", "migrations", "0024_post_image_ids.sql"), encoding="utf-8").read()))
+    check("S74-5 卡片封面分支：有图用 img，无图保留类型色占位",
+          "function coverImageNode(" in app_js
+          and 'el("img", { class: "feed-cover"' in app_js
+          and "exploreMediaAnchor(row.type, row.id)" in app_js
+          and ".feed-media .feed-cover" in css_x)
+    check("S74-6 详情图集 + lightbox：主图 contain、缩略图 64px、计数/键盘/遮罩/Esc/回焦",
+          "function postGallery(" in app_js and "function openLightbox(" in app_js
+          and "max-height: 480px" in css_x and "width: 64px" in css_x
+          and "gallery-thumb.is-active" in css_x
+          and "aria-modal" in app_js and "lightbox-count" in app_js
+          and 'ev.key === "Escape"' in app_js and 'ev.key === "ArrowLeft"' in app_js
+          and "if (ev.target === wrap) close();" in app_js
+          and "trigger.focus({ preventScroll: true })" in app_js)
+    check("S73-1 极简表单结构与站点配色：白卡容器、16px 输入、去帮助小字、红/类型色聚焦",
+          ".form-minimal {" in css_x and "max-width: 680px" in css_x
+          and "background: var(--card);" in css_x and "border-radius: 20px" in css_x
+          and "padding: 36px 40px" in css_x
+          and "font-size: 16px" in css_x and "min-height: 48px" in css_x and "min-height: 120px" in css_x
+          and "border: 1px solid var(--rule-2);" in css_x
+          and "box-shadow: 0 0 0 3px var(--field-wash);" in css_x
+          and ".form-minimal .hint," in css_x and "display: none;" in css_x
+          and ".form-minimal.field-accent-tool { --field-accent: var(--amber);" in css_x
+          and ".form-minimal .form-actions .btn-primary" in css_x and "background: var(--red);" in css_x)
+    check("S73-2 更多选项折叠：details/summary、有值自动展开、字段分组",
+          'class: "cf-more"' in app_js and 'class: "cf-more-summary"' in app_js
+          and "更多选项 ⌄" in app_js and "intoMore(" in app_js
+          and "if (hasValue) more.open = true;" in app_js
+          and 'MEMBER_TYPES = ["board", "driver", "model", "tool", "other"]' in app_js
+          and "form form-minimal field-accent-" in app_js)
+    check("S73-3 上传区：拖拽区、单行提示、类型色行、× 移除、无 14 格式长墙",
+          'class: "attach-drop"' in app_js and "或拖拽到此处" in app_js
+          and "常见图片 / 文档 / 工程文件 · 单个 ≤100MB" in app_js
+          and "HTML 文件 · ≤2MB" in app_js
+          and "支持 JPG / PNG / WebP / PDF / ZIP / STL / STEP / IGES / 3MF / AMF / OBJ / FCStd / SCAD / G-code / 7Z，单个 ≤100 MB" not in app_js
+          and "dragenter" in app_js and "is-over" in app_js
+          and 'class: "attach-remove"' in app_js)
     check("S72-1 类型选择弹窗：五类 colored 卡的类型色/竖条/glyph 与工具·其他描述",
           ".publish-type.is-board.is-colored { border-left-color: var(--red-deep); }" in css_x
           and ".publish-type.is-driver.is-colored { border-left-color: var(--olive-deep); }" in css_x
@@ -1253,7 +1308,7 @@ def main():
           and "allow_download" not in open(os.path.join(ROOT, "..", "supabase", "functions", "attachment-download-url", "index.ts"), encoding="utf-8").read()
           and not os.path.isfile(os.path.join(ROOT, "..", "supabase", "migrations", "0023_tool_allow_download.sql")))
     check("S70-1 tool-run.html：最小脚本/样式引用 + 沙箱属性白名单（禁 same-origin/popups/top-navigation）",
-          "tool-run.js?v=65" in tool_run and "tool-run.css?v=65" in tool_run
+          "tool-run.js?v=67" in tool_run and "tool-run.css?v=67" in tool_run
           and "allow-same-origin" not in tool_run and "allow-popups" not in tool_run
           and "allow-top-navigation" not in tool_run
           and "allow-scripts allow-forms allow-modals allow-downloads" in tool_run_js

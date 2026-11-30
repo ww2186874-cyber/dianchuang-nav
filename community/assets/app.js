@@ -127,6 +127,7 @@
     "eye-off": "M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.4 5.2A9.5 9.5 0 0 1 12 5c5 0 9 4.5 9 7a12 12 0 0 1-2.2 3.2M6.2 6.2C4 7.6 3 9.6 3 12c0 2.5 4 7 9 7a9.7 9.7 0 0 0 3.8-.8",
     star: "M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17l-5.4 2.8 1.1-6.1L3.2 9.4l6.1-.8z",
     lock: "M4 10h16v11H4zM8 10V7a4 4 0 0 1 8 0v3",
+    upload: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12",
     plus: "M12 5v14M5 12h14",
     inbox: "M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
     book: "M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20",
@@ -401,6 +402,7 @@
 
   /* 单文件上传：init → OSS 直传 → complete；OSS 403（policy 过期）时带同一 attachment_id 重签一次。 */
   function uploadOneFile(o) {
+    void 0; /* 保持原签名；图片入口传入 ensurePost 由调用方串行等待 */
     var reSigned = false;
     function attempt(attachmentId) {
       return Api.uploadInit({
@@ -450,6 +452,173 @@
     return Api.friendly(err);
   }
 
+  /* 图片签名 URL 缓存（签名 120s 有效；缓存 90s 后重取，避免列表多卡重复请求） */
+  var imageUrlCache = {};
+  var IMAGE_URL_TTL = 90 * 1000;
+  function imageUrlFor(attachmentId) {
+    var key = String(attachmentId);
+    var hit = imageUrlCache[key];
+    if (hit && Date.now() < hit.expiresAt) return Promise.resolve(hit.url);
+    return Api.downloadUrl(key).then(function (r) {
+      if (!r.ok || !r.data || !r.data.url) return "";
+      imageUrlCache[key] = { url: r.data.url, expiresAt: Date.now() + IMAGE_URL_TTL };
+      return r.data.url;
+    }, function () { return ""; });
+  }
+
+  /* 图片入口：JPG/PNG/WebP，≤9 张，第一张为封面；缩略图网格 + 设为主图 / 删除。 */
+  function imageSection(o) {
+    var items = [];
+    (o.initialIds || []).forEach(function (id) {
+      if (id) items.push({ attachmentId: id, url: "", status: "ready" });
+    });
+    var grid = el("div", { class: "image-grid" });
+    var empty = el("p", { class: "attach-empty" }, "还没有图片");
+    var input = el("input", {
+      type: "file", multiple: true, hidden: true, tabindex: "-1",
+      "data-entry": "image",
+      accept: ".jpg,.jpeg,.png,.webp"
+    });
+    var drop = el("div", {
+      class: "attach-drop", role: "button", tabindex: o.readonly ? "-1" : "0",
+      "aria-label": "添加图片"
+    }, [
+      el("span", { class: "attach-drop-icon" }, svgIcon("upload", 24)),
+      el("span", { class: "attach-drop-title" }, "添加图片"),
+      el("span", { class: "attach-drop-sub" }, "或拖拽到此处")
+    ]);
+    var hint = el("p", { class: "attach-hint" }, "JPG/PNG/WebP · 最多 9 张 · 第一张为封面");
+
+    function wrap(text, node, cls) {
+      return el("div", { class: cls || "field image-field" }, [
+        el("label", { class: "image-field-label" }, text), node
+      ]);
+    }
+
+    function paint() {
+      clear(grid);
+      items.forEach(function (item, index) {
+        var cell = el("div", { class: "image-cell", "data-index": String(index) });
+        if (item.url) {
+          cell.appendChild(el("img", { class: "image-thumb", src: item.url, alt: "", loading: "lazy" }));
+        } else {
+          cell.appendChild(el("span", { class: "image-thumb image-thumb-pending" }, "…"));
+        }
+        if (index === 0) cell.appendChild(el("span", { class: "image-cover-badge" }, "封面"));
+        var actions = el("div", { class: "image-cell-actions" });
+        if (!o.readonly && index > 0) {
+          var main = el("button", { class: "image-action", type: "button" }, "设为主图");
+          main.addEventListener("click", function () {
+            var moved = items.splice(index, 1)[0];
+            items.unshift(moved);
+            paint();
+          });
+          actions.appendChild(main);
+        }
+        if (!o.readonly) {
+          var del = el("button", { class: "image-action", type: "button" }, "删除");
+          del.addEventListener("click", function () {
+            items.splice(index, 1);
+            if (item.attachmentId) {
+              Api.uploadCancel(item.attachmentId).then(function () { /* best effort */ }, function () { /* best effort */ });
+            }
+            paint();
+          });
+          actions.appendChild(del);
+        }
+        if (actions.childNodes.length) cell.appendChild(actions);
+        grid.appendChild(cell);
+      });
+      empty.hidden = items.length > 0;
+      if (o.onChange) o.onChange();
+    }
+
+    function loadUrl(item) {
+      if (!item.attachmentId || item.url) return;
+      imageUrlFor(item.attachmentId).then(function (url) {
+        if (url) { item.url = url; paint(); }
+      });
+    }
+
+    function addFiles(fileList) {
+      if (o.readonly) return;
+      var files = Array.prototype.slice.call(fileList || []);
+      if (!files.length) return;
+      if (o.precheck && !o.precheck()) return;
+      files.forEach(function (file) {
+        if (items.length >= 9) { toast("图片最多 9 张"); return; }
+        var mime = normalizeUploadMime(file);
+        if (IMAGE_MIME.indexOf(mime) < 0) { toast("图片入口仅支持 JPG/PNG/WebP"); return; }
+        if (!mimeSuffixOk(file.name, mime)) { toast("图片入口仅支持 JPG/PNG/WebP"); return; }
+        if (file.size > MAX_UPLOAD_BYTES) { toast("文件超过上限：单个附件 ≤100 MB。"); return; }
+        var item = { attachmentId: null, url: "", status: "uploading", file: file, mime: mime };
+        items.push(item);
+        paint();
+        /* post_file 必须挂在草稿帖上：先拿草稿 id 再上传（与文件入口同一 ensurePost 口径） */
+        Promise.resolve(o.ensurePost ? o.ensurePost() : null).then(function (postId) {
+          if (!postId) throw new Error("NO_DRAFT");
+          return uploadOneFile({
+            kind: "post_file",
+            postId: postId,
+            file: file,
+            mime: mime
+          });
+        }).then(function (res) {
+          if (res.ok) {
+            item.attachmentId = res.attachmentId;
+            item.status = "ready";
+            loadUrl(item);
+            paint();
+          } else {
+            var i = items.indexOf(item);
+            if (i >= 0) items.splice(i, 1);
+            paint();
+            toast(uploadErrorText(res.error));
+          }
+        }).catch(function (err) {
+          var idx2 = items.indexOf(item);
+          if (idx2 >= 0) items.splice(idx2, 1);
+          paint();
+          toast(uploadErrorText(err && err.error ? err.error : { code: "NETWORK" }));
+        });
+      });
+    }
+
+    drop.addEventListener("click", function () { if (!o.readonly) input.click(); });
+    drop.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); if (!o.readonly) input.click(); }
+    });
+    ["dragenter", "dragover"].forEach(function (name) {
+      drop.addEventListener(name, function (ev) { ev.preventDefault(); if (!o.readonly) drop.classList.add("is-over"); });
+    });
+    ["dragleave", "dragend", "drop"].forEach(function (name) {
+      drop.addEventListener(name, function (ev) { ev.preventDefault(); drop.classList.remove("is-over"); });
+    });
+    drop.addEventListener("drop", function (ev) {
+      ev.preventDefault();
+      if (ev.dataTransfer && ev.dataTransfer.files) addFiles(ev.dataTransfer.files);
+    });
+    input.addEventListener("change", function () { addFiles(input.files); input.value = ""; });
+
+    items.forEach(loadUrl);
+    paint();
+
+    return {
+      root: el("div", { class: "image-block" }, [
+        el("div", { class: "field image-field" }, [
+          el("label", { class: "image-field-label" }, "图片"), drop, hint
+        ]),
+        grid, empty, input
+      ]),
+      ids: function () {
+        return items.map(function (it) { return it.attachmentId; }).filter(Boolean);
+      },
+      hasUploading: function () {
+        return items.some(function (it) { return it.status === "uploading"; });
+      }
+    };
+  }
+
   /* 附件区（发布/编辑页）：本地预检 → 逐文件上传 → 进度 → 取消/重试/移除。 */
   function attachmentSection(o) {
     var items = [];
@@ -461,21 +630,30 @@
       });
     });
     var listHost = el("div", { class: "attach-list" });
-    var empty = el("p", { class: "attach-empty" }, "还没有附件。");
-    var addBtn = el("button", { class: "btn btn-quiet btn-sm", type: "button" }, "添加文件");
+    var empty = el("p", { class: "attach-empty" }, "还没有文件");
     var toolPost = o.postType === "tool";
+    var dropTitle = toolPost ? "添加 HTML 文件" : "添加文件";
+    var dropZone = el("div", {
+      class: "attach-drop", role: "button", tabindex: o.readonly ? "-1" : "0",
+      "aria-label": dropTitle
+    }, [
+      el("span", { class: "attach-drop-icon" }, svgIcon("upload", 24)),
+      el("span", { class: "attach-drop-title" }, dropTitle),
+      el("span", { class: "attach-drop-sub" }, "或拖拽到此处")
+    ]);
     var input = el("input", {
       type: "file", multiple: !toolPost, hidden: true, tabindex: "-1",
+      "data-entry": "file",
       accept: toolPost
         ? ".html"
         : ".jpg,.jpeg,.png,.webp,.pdf,.zip,.stl,.step,.stp,.iges,.igs,.3mf,.amf,.obj,.fcstd,.scad,.gcode,.7z"
     });
     var note = el("p", { class: "attach-hint" }, toolPost
-      ? "工具帖需要 1 个 HTML 文件（≤2MB）。"
-      : "支持 JPG / PNG / WebP / PDF / ZIP / STL / STEP / IGES / 3MF / AMF / OBJ / FCStd / SCAD / G-code / 7Z，单个 ≤100 MB；保存/发布后附件区才随帖子生效。");
+      ? "HTML 文件 · ≤2MB"
+      : "常见图片 / 文档 / 工程文件 · 单个 ≤100MB");
     if (o.readonly) {
-      addBtn.disabled = true;
-      note.textContent = "内容已发布，附件只读（如需更换请撤回草稿后再处理）。";
+      dropZone.setAttribute("aria-disabled", "true");
+      dropZone.classList.add("is-disabled");
     }
 
     function statusText(item) {
@@ -487,11 +665,10 @@
 
     function rowFor(item) {
       var row = el("div", { class: "attach-row", "data-status": item.status });
-      var isToolHtml = toolPost && String(item.mime || "") === "text/html";
-    var ico = el("span", { class: "attach-ico" }, MIME_LABEL[item.mime] || "FILE");
+      var ico = el("span", { class: "attach-ico" }, MIME_LABEL[item.mime] || "FILE");
       var main = el("div", { class: "attach-main" });
-      var name = el("div", { class: "attach-name", title: item.file_name }, item.file_name);
-      var meta = el("div", { class: "attach-meta" }, fmtBytes(item.size_bytes) + " · " + statusText(item));
+      var name = el("span", { class: "attach-name", title: item.file_name }, item.file_name);
+      var meta = el("span", { class: "attach-meta" }, fmtBytes(item.size_bytes) + (item.status === "ready" ? "" : " · " + statusText(item)));
       var barWrap = el("div", { class: "attach-progress" }, el("span", { class: "attach-bar" }));
       var pct = el("span", { class: "attach-pct" });
       item.refs = { meta: meta, bar: barWrap.firstChild, pct: pct };
@@ -508,22 +685,19 @@
       }
       var actions = el("div", { class: "attach-actions" });
       if (!o.readonly) {
-        if (item.status === "uploading") {
-          var c = el("button", { class: "btn-quiet attach-btn", type: "button" }, "取消");
-          c.addEventListener("click", function () { cancelItem(item); });
-          actions.appendChild(c);
-        } else if (item.status === "failed" && item.file) {
-          var retry = el("button", { class: "btn-quiet attach-btn", type: "button" }, "重试");
+        if (item.status === "failed" && item.file) {
+          var retry = el("button", { class: "attach-retry", type: "button" }, "重试");
           retry.addEventListener("click", function () { retryItem(item); });
-          var rm = el("button", { class: "btn-quiet attach-btn", type: "button" }, "移除");
-          rm.addEventListener("click", function () { removeItem(item); });
           actions.appendChild(retry);
-          actions.appendChild(rm);
-        } else if (item.attachmentId) {
-          var rm2 = el("button", { class: "btn-quiet attach-btn", type: "button" }, "移除");
-          rm2.addEventListener("click", function () { removeItem(item); });
-          actions.appendChild(rm2);
         }
+        var rm = el("button", {
+          class: "attach-remove", type: "button",
+          "aria-label": "移除 " + item.file_name
+        }, "×");
+        rm.addEventListener("click", function () {
+          if (item.status === "uploading") cancelItem(item); else removeItem(item);
+        });
+        actions.appendChild(rm);
       }
       row.appendChild(ico);
       row.appendChild(main);
@@ -686,6 +860,10 @@
       var added = [];
       files.forEach(function (file) {
         if (toolPost && items.length >= 1) { toast("工具帖需要 1 个 HTML 文件（≤2MB）。"); return; }
+        if (IMAGE_MIME.indexOf(normalizeUploadMime(file)) >= 0) {
+          toast("图片请用上方图片入口");
+          return;
+        }
         var v = validateUploadFile(file, false, toolPost);
         if (!v.ok) { toast(v.msg); return; }
         var item = {
@@ -700,7 +878,28 @@
       added.forEach(enqueue);
     }
 
-    addBtn.addEventListener("click", function () { input.click(); });
+    function openPicker() { if (!o.readonly) input.click(); }
+    dropZone.addEventListener("click", openPicker);
+    dropZone.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openPicker(); }
+    });
+    ["dragenter", "dragover"].forEach(function (name) {
+      dropZone.addEventListener(name, function (ev) {
+        ev.preventDefault();
+        if (!o.readonly) dropZone.classList.add("is-over");
+      });
+    });
+    ["dragleave", "dragend", "drop"].forEach(function (name) {
+      dropZone.addEventListener(name, function (ev) {
+        ev.preventDefault();
+        dropZone.classList.remove("is-over");
+      });
+    });
+    dropZone.addEventListener("drop", function (ev) {
+      if (o.readonly) return;
+      var dt = ev.dataTransfer;
+      if (dt && dt.files && dt.files.length) addFiles(dt.files);
+    });
     input.addEventListener("change", function () {
       addFiles(input.files);
       input.value = "";
@@ -708,7 +907,7 @@
 
     paint();
     return {
-      root: el("div", { class: "attach-block" }, [note, listHost, empty, el("div", { class: "attach-add" }, [addBtn, input])]),
+      root: el("div", { class: "attach-block" }, [dropZone, note, listHost, empty, input]),
       items: items,
       hasUploading: function () {
         return items.some(function (it) { return it.status === "uploading"; });
@@ -728,6 +927,106 @@
 
   /* 详情页只读附件列表（匿名可下公开帖附件；点击时才换 120 秒签名 URL）。
    * 工具帖的 html 附件：给「运行」与「下载」（下载源码默认开放）。 */
+  /* 详情图集：主图（contain，≤480px）+ 缩略图行（64px）；点缩略图换主图，点主图开 lightbox。 */
+  function postGallery(ids, title) {
+    if (!ids || !ids.length) return null;
+    var state = { index: 0, urls: [] };
+    var mainWrap = el("div", { class: "gallery-main" });
+    var mainImg = el("img", { class: "gallery-main-img", alt: title || "" });
+    mainWrap.appendChild(mainImg);
+    var thumbs = el("div", { class: "gallery-thumbs" });
+    var root = el("section", { class: "dc-section gallery", id: "gallery" }, [
+      el("h3", null, "图片（" + ids.length + "）"), mainWrap, thumbs
+    ]);
+
+    function setActive(i) {
+      state.index = i;
+      if (state.urls[i]) mainImg.src = state.urls[i];
+      Array.prototype.forEach.call(thumbs.childNodes, function (node, idx) {
+        node.classList.toggle("is-active", idx === i);
+        node.setAttribute("aria-current", idx === i ? "true" : "false");
+      });
+    }
+
+    ids.forEach(function (id, idx) {
+      var thumb = el("button", {
+        class: "gallery-thumb", type: "button", "data-index": String(idx),
+        "aria-label": "查看第 " + (idx + 1) + " 张图片"
+      }, el("span", { class: "gallery-thumb-ph" }, "…"));
+      thumb.addEventListener("click", function () { setActive(idx); });
+      thumbs.appendChild(thumb);
+      imageUrlFor(id).then(function (url) {
+        if (!url) return;
+        state.urls[idx] = url;
+        var img = el("img", { class: "gallery-thumb-img", src: url, alt: "", loading: "lazy" });
+        clear(thumb); thumb.appendChild(img);
+        if (idx === 0) setActive(0);
+      });
+    });
+
+    mainWrap.addEventListener("click", function () {
+      if (state.urls.length) openLightbox(state.urls, state.index, title);
+    });
+    mainWrap.setAttribute("role", "button");
+    mainWrap.setAttribute("tabindex", "0");
+    mainWrap.setAttribute("aria-label", "查看大图");
+    mainWrap.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openLightbox(state.urls, state.index, title); }
+    });
+    return root;
+  }
+
+  /* 全屏 lightbox：左右切换、Esc/×/点遮罩关闭、计数、焦点 trap、关闭回焦。 */
+  function openLightbox(urls, startIndex, title) {
+    var list = (urls || []).filter(Boolean);
+    if (!list.length) return;
+    var index = Math.min(startIndex || 0, list.length - 1);
+    var trigger = document.activeElement;
+    var wrap = el("div", { class: "lightbox", role: "dialog", "aria-modal": "true", "aria-label": (title || "图片") + " 大图" });
+    var img = el("img", { class: "lightbox-img", alt: title || "" });
+    var counter = el("span", { class: "lightbox-count" });
+    var closeBtn = el("button", { class: "lightbox-close", type: "button", "aria-label": "关闭" }, "×");
+    var prev = el("button", { class: "lightbox-nav lightbox-prev", type: "button", "aria-label": "上一张" }, "‹");
+    var next = el("button", { class: "lightbox-nav lightbox-next", type: "button", "aria-label": "下一张" }, "›");
+    wrap.appendChild(img); wrap.appendChild(counter);
+    wrap.appendChild(closeBtn); wrap.appendChild(prev); wrap.appendChild(next);
+    document.body.appendChild(wrap);
+    document.body.classList.add("lightbox-open");
+
+    function paint() {
+      img.src = list[index];
+      counter.textContent = (index + 1) + "/" + list.length;
+      prev.hidden = list.length < 2;
+      next.hidden = list.length < 2;
+    }
+    function close() {
+      document.removeEventListener("keydown", onKey, true);
+      document.body.classList.remove("lightbox-open");
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      if (trigger && document.contains(trigger)) { try { trigger.focus({ preventScroll: true }); } catch (_) { /* ignore */ } }
+    }
+    function onKey(ev) {
+      if (ev.key === "Escape") { ev.preventDefault(); close(); return; }
+      if (ev.key === "ArrowLeft" && list.length > 1) { index = (index - 1 + list.length) % list.length; paint(); }
+      if (ev.key === "ArrowRight" && list.length > 1) { index = (index + 1) % list.length; paint(); }
+      if (ev.key === "Tab") {
+        var focusables = [closeBtn, prev, next].filter(function (n) { return !n.hidden; });
+        var i = focusables.indexOf(document.activeElement);
+        ev.preventDefault();
+        var nextIdx = ev.shiftKey ? (i <= 0 ? focusables.length - 1 : i - 1) : (i + 1) % focusables.length;
+        focusables[nextIdx].focus();
+      }
+    }
+    prev.addEventListener("click", function (ev) { ev.stopPropagation(); index = (index - 1 + list.length) % list.length; paint(); });
+    next.addEventListener("click", function (ev) { ev.stopPropagation(); index = (index + 1) % list.length; paint(); });
+    closeBtn.addEventListener("click", function (ev) { ev.stopPropagation(); close(); });
+    img.addEventListener("click", function (ev) { ev.stopPropagation(); });
+    wrap.addEventListener("click", function (ev) { if (ev.target === wrap) close(); });
+    document.addEventListener("keydown", onKey, true);
+    paint();
+    try { closeBtn.focus({ preventScroll: true }); } catch (_) { closeBtn.focus(); }
+  }
+
   function attachmentReadonlyList(list, opts) {
     opts = opts || {};
     var isTool = opts.postType === "tool";
@@ -2368,28 +2667,57 @@
   function contentForm(type, prefill, disabled) {
     prefill = prefill || {};
     var d = prefill.details || {};
-    var title = makeField({ id: "cf-title", label: "标题", required: true, maxlength: 80, placeholder: "4–80 字", value: prefill.title || "", disabled: disabled });
-    var summary = makeField({ id: "cf-summary", label: "摘要（可选）", textarea: true, rows: 2, maxlength: 300, placeholder: "≤300 字，列表展示", value: prefill.summary || "", disabled: disabled });
+    var title = makeField({ id: "cf-title", label: "标题", required: true, maxlength: 80, placeholder: "作品名称", value: prefill.title || "", disabled: disabled });
+    var summary = makeField({ id: "cf-summary", label: "摘要", textarea: true, rows: 2, maxlength: 300, placeholder: "一句话介绍", value: prefill.summary || "", disabled: disabled });
     var F = {};
     var nodes = [title.root, summary.root];
     function tf(key, o) { F[key] = makeField(Object.assign({ id: "cf-" + key, value: d[key] != null ? d[key] : "", disabled: disabled }, o)); nodes.push(F[key].root); return F[key]; }
-    function listField(key, o, joinV) { F[key] = makeField(Object.assign({ id: "cf-" + key, textarea: true, rows: 4, value: Array.isArray(d[key]) ? d[key].join("\n") : "", disabled: disabled }, o)); nodes.push(F[key].root); return F[key]; }
-    function tagsField() { F.tags = makeField({ id: "cf-tags", label: "标签（可选）", maxlength: 200, placeholder: "逗号分隔，≤8 个，每个 ≤20 字", value: Array.isArray(d.tags) ? d.tags.join(", ") : "", disabled: disabled }); nodes.push(F.tags.root); }
+    function listField(key, o, joinV) { F[key] = makeField(Object.assign({ id: "cf-" + key, textarea: true, rows: 3, value: Array.isArray(d[key]) ? d[key].join("\n") : "", disabled: disabled }, o)); nodes.push(F[key].root); return F[key]; }
+    function tagsField() { F.tags = makeField({ id: "cf-tags", label: "标签", maxlength: 200, placeholder: "用逗号分隔", value: Array.isArray(d.tags) ? d.tags.join(", ") : "", disabled: disabled }); nodes.push(F.tags.root); }
+
+    /* 成员作品五类：核心字段可见，其余收进「更多选项」折叠区（默认收起）。
+       route / site 保持原结构不动。 */
+    var more = null;
+    function moreArea() {
+      if (more) return more;
+      more = el("details", { class: "cf-more", id: "cf-more" });
+      more.appendChild(el("summary", { class: "cf-more-summary" }, "更多选项 ⌄"));
+      var moreBody = el("div", { class: "cf-more-body" });
+      more.appendChild(moreBody);
+      more._body = moreBody;
+      /* 回填：折叠区里已有值就默认展开，避免「看不见的已填内容」 */
+      return more;
+    }
+    function intoMore(node) {
+      /* 从顶层序列里摘出来，避免 nodes 展开时把节点又挪回折叠区外 */
+      var idx = nodes.indexOf(node);
+      if (idx >= 0) nodes.splice(idx, 1);
+      moreArea()._body.appendChild(node);
+      return more;
+    }
 
     if (type === "board") {
-      tf("function_desc", { label: "功能描述", required: true, textarea: true, rows: 3, maxlength: 300, placeholder: "≤300 字" });
-      tf("main_chip", { label: "主控芯片（可选）", maxlength: 40, placeholder: "如 STM32F103C8T6" });
-      tf("board_size", { label: "板卡尺寸（可选）", maxlength: 40, placeholder: "如 50×30mm" });
-      tf("design_notes", { label: "设计说明（可选）", textarea: true, rows: 3, maxlength: 300 });
-      tf("repo_url", { label: "仓库链接（可选）", type: "url", placeholder: "https://…" });
+      tf("function_desc", { label: "功能描述", required: true, textarea: true, rows: 4, maxlength: 300, placeholder: "介绍这个作品" });
+      tf("main_chip", { label: "主控芯片", maxlength: 40, placeholder: "如 STM32F103C8T6" });
+      tf("board_size", { label: "板卡尺寸", maxlength: 40, placeholder: "如 50×30mm" });
+      tf("design_notes", { label: "设计说明", textarea: true, rows: 3, maxlength: 300, placeholder: "介绍这个作品" });
+      tf("repo_url", { label: "仓库链接", type: "url", placeholder: "https://" });
       tagsField();
+      intoMore(F.main_chip.root);
+      intoMore(F.board_size.root);
+      intoMore(F.design_notes.root);
+      intoMore(F.repo_url.root);
+      intoMore(F.tags.root);
     } else if (type === "driver") {
-      tf("platform", { label: "平台 / 芯片", required: true, maxlength: 40, placeholder: "如 ESP32-S3 / MSPM0" });
-      listField("features", { label: "特性", required: true, placeholder: "每行一条，1–10 条，每条 ≤60 字" });
-      tf("language", { label: "语言（可选）", maxlength: 20, placeholder: "如 C / Rust" });
-      tf("build_note", { label: "环境 / 构建说明（可选）", textarea: true, rows: 3, maxlength: 300 });
-      tf("repo_url", { label: "仓库链接", required: true, type: "url", placeholder: "https://…", hint: "源码可打包成 ZIP 附在下方；仓库链接仍按原规则必填。" });
+      tf("platform", { label: "平台 / 芯片", required: true, maxlength: 40, placeholder: "如 STM32F103C8T6" });
+      listField("features", { label: "特性", required: true, placeholder: "每行一条" });
+      tf("repo_url", { label: "仓库链接", required: true, type: "url", placeholder: "https://" });
+      tf("language", { label: "语言", maxlength: 20, placeholder: "如 C / Rust" });
+      tf("build_note", { label: "环境 / 构建说明", textarea: true, rows: 3, maxlength: 300, placeholder: "介绍这个作品" });
       tagsField();
+      intoMore(F.language.root);
+      intoMore(F.build_note.root);
+      intoMore(F.tags.root);
     } else if (type === "route") {
       /* 主字段：正文 + 标签 + 参考链接；结构字段收进「可选结构」折叠区（有值时默认展开） */
       tf("body", { label: "正文（可选）", textarea: true, rows: 8, maxlength: 4000, placeholder: "纯文本，保留换行；留空则只展示摘要" });
@@ -2419,21 +2747,36 @@
       struct.appendChild(structBody);
       nodes.push(struct);
     } else if (type === "tool") {
-      tf("body", { label: "正文（可选）", textarea: true, rows: 8, maxlength: 4000, placeholder: "纯文本，保留换行" });
+      tf("body", { label: "正文", textarea: true, rows: 6, maxlength: 4000, placeholder: "介绍这个作品" });
       tagsField();
+      intoMore(F.tags.root);
     } else if (type === "other") {
-      tf("body", { label: "正文（可选）", textarea: true, rows: 8, maxlength: 4000, placeholder: "纯文本，保留换行" });
+      tf("body", { label: "正文", textarea: true, rows: 6, maxlength: 4000, placeholder: "介绍这个作品" });
       tagsField();
-      listField("resource_urls", { label: "参考链接（可选）", placeholder: "每行一个 https 链接，≤10 个" });
+      listField("resource_urls", { label: "参考链接", placeholder: "https://" });
+      intoMore(F.tags.root);
+      intoMore(F.resource_urls.root);
     } else if (type === "model") {
-      tf("body", { label: "正文（可选）", textarea: true, rows: 8, maxlength: 4000, placeholder: "纯文本，保留换行；写打印参数、拼接方式或注意事项" });
+      tf("body", { label: "正文", textarea: true, rows: 6, maxlength: 4000, placeholder: "介绍这个作品" });
       tagsField();
-      listField("resource_urls", { label: "参考链接（可选）", placeholder: "每行一个 https 链接，≤10 个" });
+      listField("resource_urls", { label: "参考链接", placeholder: "https://" });
+      intoMore(F.tags.root);
+      intoMore(F.resource_urls.root);
     } else if (type === "site") {
       tf("site_name", { label: "网站名称", required: true, maxlength: 60 });
       tf("site_url", { label: "网站地址", required: true, type: "url", placeholder: "https://…" });
       tf("why", { label: "推荐理由", required: true, textarea: true, rows: 3, maxlength: 300 });
       tagsField();
+    }
+
+    var MEMBER_TYPES = ["board", "driver", "model", "tool", "other"];
+    if (MEMBER_TYPES.indexOf(type) >= 0 && more) {
+      /* 折叠区里有已填内容时默认展开，避免隐藏已填值 */
+      var hasValue = Array.prototype.some.call(more._body.querySelectorAll("input, textarea"), function (n) {
+        return String(n.value || "").trim() !== "";
+      });
+      if (hasValue) more.open = true;
+      nodes.push(more);
     }
 
     function validate() {
@@ -2997,6 +3340,23 @@
     return anchor;
   }
 
+  /* 卡片封面图：details.image_ids[0] 为封面；签名 URL 渲染时取（缓存 90s）。无封面返回 null。 */
+  function coverImageNode(row, mediaEl) {
+    var ids = row && row.details && Array.isArray(row.details.image_ids) ? row.details.image_ids : [];
+    var coverId = ids[0];
+    if (!coverId) return null;
+    var img = el("img", { class: "feed-cover", alt: "", loading: "lazy" });
+    img.addEventListener("load", function () { mediaEl.classList.add("has-cover"); });
+    img.addEventListener("error", function () {
+      if (img.parentNode) img.parentNode.removeChild(img);
+      mediaEl.classList.remove("has-cover");
+    });
+    imageUrlFor(coverId).then(function (url) {
+      if (url) img.src = url; else if (img.parentNode) img.parentNode.removeChild(img);
+    });
+    return img;
+  }
+
   /* 加载态：与卡片几何一致的骨架卡（封面 16:9 + 两行标题 + meta 行），约 8 张；
      shimmer 在 prefers-reduced-motion 下关闭；容器保留 role=status 与可见性隐藏的加载文案。 */
   function exploreSkeletonCard() {
@@ -3050,6 +3410,11 @@
       "aria-label": row.title + "，查看详情"
     });
     var media = el("div", { class: "feed-media is-" + row.type, "aria-hidden": "true" }, exploreMediaAnchor(row.type, row.id));
+    var cover = coverImageNode(row, media);
+    if (cover) {
+      clear(media);
+      media.appendChild(cover);
+    }
     link.appendChild(media);
     var body = el("div", { class: "card-body" });
     var title = el("span", { class: "feed-title", title: row.title });
@@ -4147,7 +4512,7 @@
 
   /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
   function toolRunUrl(postId) {
-    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=65";
+    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=67";
   }
 
   function redirectToToolRun() {
@@ -4263,6 +4628,10 @@
     var readyAttachments = (Array.isArray(post.attachments) ? post.attachments : []).filter(function (a) {
       return a && a.kind === "post_file" && a.status === "ready";
     });
+    var imageIds = post.details && Array.isArray(post.details.image_ids) ? post.details.image_ids : [];
+    var gallery = postGallery(imageIds, post.title);
+    if (gallery) article.appendChild(gallery);
+
     if (readyAttachments.length) {
       article.appendChild(el("section", { class: "dc-section", id: "attachments" }, [
         el("h3", null, "附件（" + readyAttachments.length + "）"),
@@ -4941,6 +5310,18 @@
         });
         return draftPromise;
       }
+      var images = imageSection({
+        ensurePost: ensureDraft,
+        precheck: function () {
+          var t = form.getTitle().trim();
+          if (t.length < 4 || t.length > 80) {
+            toast("请先填写 4–80 字标题，再添加图片。");
+            form.focusTitle();
+            return false;
+          }
+          return true;
+        }
+      });
       var attachments = attachmentSection({
         postType: type,
         ensurePost: ensureDraft,
@@ -4954,14 +5335,18 @@
           return true;
         }
       });
-      var f = el("form", { class: "form", novalidate: true }, [
-        form.nodes, attachments.root, errSlot,
+      var f = el("form", {
+        class: "form form-minimal field-accent-" + type, novalidate: true
+      }, [
+        form.nodes, images.root, attachments.root, errSlot,
         el("div", { class: "form-actions" }, submit)
       ]);
       f.addEventListener("submit", async function (ev) {
         ev.preventDefault(); clear(errSlot);
         var v = form.validate(); if (!v.ok) return;
-        if (attachments.hasUploading()) { toast("附件仍在上传，请等待完成或取消后再保存。"); return; }
+        if (attachments.hasUploading() || images.hasUploading()) { toast("文件仍在上传，请等待完成或取消后再保存。"); return; }
+        var imageIds = images.ids();
+        if (imageIds.length) v.values.details.image_ids = imageIds;
         submit.disabled = true; submit.textContent = "保存中…";
         var r = draftId
           ? await Api.updateDraft(draftId, v.values)
@@ -4997,21 +5382,29 @@
       var form = contentForm(post.type, post, !Api.configState.configured);
       var errSlot = el("div", null);
       var submit = el("button", { class: "btn btn-primary", type: "submit", disabled: !Api.configState.configured }, isDraft ? "保存草稿" : "保存已发布修改");
+      var images = imageSection({
+        initialIds: post.details && Array.isArray(post.details.image_ids) ? post.details.image_ids : [],
+        readonly: !isDraft
+      });
       var attachments = attachmentSection({
         postType: post.type,
         existing: Array.isArray(post.attachments) ? post.attachments : [],
         readonly: !isDraft,
         postId: post.id
       });
-      var f = el("form", { class: "form", novalidate: true }, [
+      var f = el("form", {
+        class: "form form-minimal field-accent-" + post.type, novalidate: true
+      }, [
         el("div", { class: "post-meta" }, [typeBadge(post.type), el("span", { class: "badge badge-type" }, POST_STATUS_LABEL[post.status] || post.status)]),
-        form.nodes, attachments.root, errSlot,
+        form.nodes, images.root, attachments.root, errSlot,
         el("div", { class: "form-actions" }, submit)
       ]);
       f.addEventListener("submit", async function (ev) {
         ev.preventDefault(); clear(errSlot);
         var v = form.validate(); if (!v.ok) return;
-        if (attachments.hasUploading()) { toast("附件仍在上传，请等待完成或取消后再保存。"); return; }
+        if (attachments.hasUploading() || images.hasUploading()) { toast("文件仍在上传，请等待完成或取消后再保存。"); return; }
+        var imageIds = images.ids();
+        if (imageIds.length) v.values.details.image_ids = imageIds;
         submit.disabled = true; submit.textContent = "保存中…";
         var r = isDraft
           ? await Api.updateDraft(post.id, v.values)

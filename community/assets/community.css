@@ -2530,3 +2530,359 @@ a.post-title:hover { color: var(--red-deep); }
   border-color: rgba(27, 24, 19, .16);
   box-shadow: var(--card-shadow-hover);
 }
+
+/* ══════════ 成员作品发布表单：站点配色 + 极简结构（S73） ══════════ */
+.form-minimal {
+  max-width: 680px;
+  margin: 0 auto;
+  background: var(--card);
+  border-radius: 20px;
+  padding: 36px 40px;
+  border: 1px solid var(--rule);
+  box-shadow: 0 18px 40px -32px rgba(27, 24, 19, .35);
+  --field-accent: var(--red);
+  --field-wash: var(--red-wash);
+}
+.form-minimal.field-accent-driver { --field-accent: var(--olive-deep); --field-wash: var(--olive-wash); }
+.form-minimal.field-accent-model { --field-accent: var(--steel); --field-wash: var(--steel-wash); }
+.form-minimal.field-accent-tool { --field-accent: var(--amber); --field-wash: #f6ede0; }
+.form-minimal.field-accent-other { --field-accent: var(--graphite); --field-wash: #eceef0; }
+
+.form-minimal .field { margin: 0 0 22px; }
+.form-minimal .field:last-child { margin-bottom: 0; }
+.form-minimal .field > label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(27, 24, 19, .55);
+  margin: 0 0 8px;
+}
+.form-minimal .field > label .req {
+  color: rgba(27, 24, 19, .35);
+  margin-left: 2px;
+  font-weight: 400;
+}
+.form-minimal input[type="text"],
+.form-minimal input[type="url"],
+.form-minimal input[type="number"],
+.form-minimal input[type="email"],
+.form-minimal input[type="password"],
+.form-minimal textarea,
+.form-minimal select {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--paper);
+  border: 1px solid var(--rule-2);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink);
+  outline: none;
+  transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+}
+.form-minimal input[type="text"],
+.form-minimal input[type="url"],
+.form-minimal input[type="number"],
+.form-minimal input[type="email"],
+.form-minimal input[type="password"],
+.form-minimal select { min-height: 48px; }
+.form-minimal textarea { min-height: 120px; resize: vertical; }
+.form-minimal input::placeholder,
+.form-minimal textarea::placeholder { color: rgba(27, 24, 19, .3); }
+.form-minimal input:focus,
+.form-minimal textarea:focus,
+.form-minimal select:focus {
+  background: var(--card);
+  border-color: var(--field-accent);
+  box-shadow: 0 0 0 3px var(--field-wash);
+}
+.form-minimal .hint,
+.form-minimal .hint-private { display: none; }
+.form-minimal .field-error { font-size: 13px; color: var(--red); margin: 6px 0 0; }
+.form-minimal .field-error:empty { display: none; }
+
+/* 更多选项折叠 */
+.form-minimal .cf-more { margin: 0 0 22px; }
+.form-minimal .cf-more > summary {
+  list-style: none;
+  cursor: pointer;
+  font-size: 13px;
+  color: rgba(27, 24, 19, .55);
+  padding: 6px 0;
+  width: fit-content;
+}
+.form-minimal .cf-more > summary::-webkit-details-marker { display: none; }
+.form-minimal .cf-more > summary:hover { color: var(--ink); }
+.form-minimal .cf-more-body { padding-top: 10px; }
+.form-minimal .cf-more-body .field { margin-bottom: 18px; }
+
+/* 上传区 */
+.form-minimal .attach-block { display: flex; flex-direction: column; gap: 12px; }
+.form-minimal .attach-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 32px;
+  border-radius: 16px;
+  border: 1.5px dashed var(--rule-2);
+  background: var(--paper);
+  cursor: pointer;
+  text-align: center;
+  transition: border-color .15s ease, background .15s ease, color .15s ease;
+}
+.form-minimal .attach-drop:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.form-minimal .attach-drop-icon { display: inline-flex; color: rgba(27, 24, 19, .45); }
+.form-minimal .attach-drop-title { font-size: 15px; font-weight: 500; color: var(--ink); }
+.form-minimal .attach-drop-sub { font-size: 13px; color: rgba(27, 24, 19, .45); }
+.form-minimal .attach-drop.is-over,
+.form-minimal .attach-drop:hover {
+  border-color: var(--field-accent);
+  background: var(--field-wash);
+}
+.form-minimal .attach-drop.is-over .attach-drop-icon,
+.form-minimal .attach-drop:hover .attach-drop-icon { color: var(--field-accent); }
+.form-minimal .attach-drop.is-disabled { opacity: .6; cursor: default; }
+.form-minimal .attach-hint { margin: 0; font-size: 12px; color: rgba(27, 24, 19, .4); }
+.form-minimal .attach-empty { margin: 0; font-size: 13px; color: rgba(27, 24, 19, .4); }
+.form-minimal .attach-list { display: flex; flex-direction: column; }
+.form-minimal .attach-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: none;
+}
+.form-minimal .attach-row:last-child { border-bottom: 0; }
+.form-minimal .attach-ico {
+  flex: none;
+  min-width: 30px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--field-accent);
+  text-align: left;
+}
+.form-minimal .attach-main { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1 1 auto; }
+.form-minimal .attach-name {
+  font-size: 14px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.form-minimal .attach-meta { flex: none; font-size: 12px; color: rgba(27, 24, 19, .4); }
+.form-minimal .attach-actions { flex: none; display: flex; align-items: center; gap: 8px; }
+.form-minimal .attach-remove {
+  border: 0; background: none; cursor: pointer;
+  font-size: 18px; line-height: 1;
+  color: rgba(27, 24, 19, .45);
+  padding: 2px 6px;
+}
+.form-minimal .attach-remove:hover { color: var(--red); }
+.form-minimal .attach-retry { border: 0; background: none; cursor: pointer; font-size: 13px; color: rgba(27, 24, 19, .55); }
+.form-minimal .attach-progress { display: none; }
+.form-minimal .attach-error { margin: 0; font-size: 13px; color: var(--red); }
+
+/* 按钮：主按钮站点红胶囊，次按钮安静文字 */
+.form-minimal .form-actions { display: flex; align-items: center; gap: 16px; margin-top: 26px; }
+.form-minimal .form-actions .btn-primary,
+.form-minimal .btn-primary {
+  border-radius: 999px;
+  background: var(--red);
+  color: #fff;
+  font-weight: 600;
+  padding: 12px 28px;
+  border: 0;
+}
+.form-minimal .form-actions .btn-primary:hover { background: var(--red-deep); }
+.form-minimal .form-actions .btn-ghost,
+.form-minimal .btn-quiet { background: none; border: 0; color: rgba(27, 24, 19, .55); padding: 8px 4px; }
+
+@media (max-width: 700px) {
+  .form-minimal { padding: 24px 20px; border-radius: 16px; }
+}
+
+/* ── 图片入口（发布/编辑页） ── */
+.form-minimal .image-block { display: flex; flex-direction: column; gap: 12px; margin-bottom: 26px; }
+.form-minimal .image-field { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.form-minimal .image-field-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(27, 24, 19, .55);
+}
+.form-minimal .image-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+}
+.form-minimal .image-cell {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--paper-3, #f1ece2);
+}
+.form-minimal .image-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: 10px;
+}
+.form-minimal .image-thumb-pending {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(27, 24, 19, .35);
+  font-size: 13px;
+}
+.form-minimal .image-cover-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: #fff;
+  background: var(--field-accent);
+}
+.form-minimal .image-cell-actions {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity .15s ease;
+  background: linear-gradient(to top, rgba(255, 255, 255, .92), rgba(255, 255, 255, 0));
+}
+.form-minimal .image-cell:hover .image-cell-actions,
+.form-minimal .image-cell:focus-within .image-cell-actions { opacity: 1; }
+.form-minimal .image-action {
+  border: 0;
+  background: rgba(255, 255, 255, .9);
+  color: var(--ink);
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.form-minimal .image-action:hover { background: #fff; color: var(--red); }
+
+/* ── 列表卡封面 ── */
+.feed-media .feed-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+/* ── 详情图集 ── */
+.gallery-main {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: var(--card);
+  border-radius: 16px;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.gallery-main:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.gallery-main-img {
+  max-width: 100%;
+  max-height: 480px;
+  object-fit: contain;
+  display: block;
+}
+.gallery-thumbs {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.gallery-thumb {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--paper-3, #f1ece2);
+  cursor: pointer;
+}
+.gallery-thumb.is-active { box-shadow: 0 0 0 2px var(--red); }
+.gallery-thumb-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gallery-thumb-ph {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 100%; color: rgba(27, 24, 19, .35); font-size: 12px;
+}
+
+/* ── Lightbox ── */
+body.lightbox-open { overflow: hidden; }
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(0, 0, 0, .85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+}
+.lightbox-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.lightbox-count {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: rgba(255, 255, 255, .8);
+  font-size: 13px;
+}
+.lightbox-close {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+.lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: rgba(255, 255, 255, .12);
+  color: #fff;
+  font-size: 28px;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.lightbox-prev { left: 18px; }
+.lightbox-next { right: 18px; }
+.lightbox-nav:hover { background: rgba(255, 255, 255, .22); }
+
+@media (max-width: 700px) {
+  .gallery-main-img { max-height: none; width: 100%; }
+}
