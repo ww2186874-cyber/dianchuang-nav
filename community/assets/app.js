@@ -39,19 +39,19 @@
     loggingOut: false
   };
 
-  var CONTENT_TYPES = ["board", "driver", "route", "site", "model", "other"];
+  var CONTENT_TYPES = ["board", "driver", "route", "site", "model", "other", "tool"];
   var TYPE_LABEL = {
     board: "板卡 / 硬件", driver: "驱动 / 固件", route: "学习路线", site: "好网站",
-    model: "模型 / 3D 打印", other: "其他"
+    model: "模型 / 3D 打印", other: "其他", tool: "工具"
   };
 
   /* 作品页只覆盖后端真实存在的两类「项目型」内容；学习路线/站点/官方资料归资源库（契约 §2/§3）。
    * 不设 devlog/discussion 分类：后端枚举里没有这两个类型，前端不造空分类也不混入演示数据。 */
-  var EXPLORE_TYPES = ["board", "driver", "model", "other"];
-  var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动", model: "模型", other: "其他" };
+  var EXPLORE_TYPES = ["board", "driver", "model", "tool", "other"];
+  var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动", model: "模型", tool: "工具", other: "其他" };
   /* 发布类型选择：只按“成员作品 / 资源分享”分组，保持最小版，不做记忆/预选。 */
   var PUBLISH_GROUPS = [
-    { key: "community", label: "成员作品", hint: "发布后进入作品页", types: ["board", "driver", "model", "other"] },
+    { key: "community", label: "成员作品", hint: "发布后进入作品页", types: ["board", "driver", "model", "tool", "other"] },
     { key: "wiki", label: "资源分享", hint: "发布后进入资源库对应栏目", types: ["route", "site"] }
   ];
   var PUBLISH_TYPE_META = {
@@ -60,7 +60,8 @@
     route: { label: "学习路线", desc: "分享从入门到进阶的阶段式学习路线。" },
     site: { label: "好网站", desc: "推荐值得收藏的网站或在线工具。" },
     model: { label: "模型 / 3D 打印", desc: "分享可打印模型、工程文件与打印参数。" },
-    other: { label: "其他", desc: "" }
+    other: { label: "其他", desc: "" },
+    tool: { label: "工具", desc: "" }
   };
   var EXPLORE_LIMIT = 50;              /* 契约公开列表上限 ≤50 */
   var EXPLORE_CACHE_TTL = 60 * 1000;   /* 公开列表缓存 60s；发布/撤回/管理等写操作会立即失效 */
@@ -431,9 +432,12 @@
     var listHost = el("div", { class: "attach-list" });
     var empty = el("p", { class: "attach-empty" }, "还没有附件。");
     var addBtn = el("button", { class: "btn btn-quiet btn-sm", type: "button" }, "添加文件");
+    var toolPost = o.postType === "tool";
     var input = el("input", {
-      type: "file", multiple: true, hidden: true, tabindex: "-1",
-      accept: ".jpg,.jpeg,.png,.webp,.pdf,.zip,.stl,.step,.stp,.iges,.igs,.3mf,.amf,.obj,.fcstd,.scad,.gcode,.7z"
+      type: "file", multiple: !toolPost, hidden: true, tabindex: "-1",
+      accept: toolPost
+        ? ".html"
+        : ".jpg,.jpeg,.png,.webp,.pdf,.zip,.stl,.step,.stp,.iges,.igs,.3mf,.amf,.obj,.fcstd,.scad,.gcode,.7z"
     });
     var note = el("p", { class: "attach-hint" }, "支持 JPG / PNG / WebP / PDF / ZIP / STL / STEP / IGES / 3MF / AMF / OBJ / FCStd / SCAD / G-code / 7Z，单个 ≤100 MB；保存/发布后附件区才随帖子生效。");
     if (o.readonly) {
@@ -450,7 +454,8 @@
 
     function rowFor(item) {
       var row = el("div", { class: "attach-row", "data-status": item.status });
-      var ico = el("span", { class: "attach-ico" }, MIME_LABEL[item.mime] || "FILE");
+      var isToolHtml = toolPost && String(item.mime || "") === "text/html";
+    var ico = el("span", { class: "attach-ico" }, MIME_LABEL[item.mime] || "FILE");
       var main = el("div", { class: "attach-main" });
       var name = el("div", { class: "attach-name", title: item.file_name }, item.file_name);
       var meta = el("div", { class: "attach-meta" }, fmtBytes(item.size_bytes) + " · " + statusText(item));
@@ -647,6 +652,10 @@
       if (o.precheck && !o.precheck()) return;
       var added = [];
       files.forEach(function (file) {
+        if (toolPost) {
+          if (items.length >= 1) { toast("工具帖需要 1 个 HTML 文件"); return; }
+          if (!/\.html$/i.test(String(file.name || ""))) { toast("工具帖需要 1 个 HTML 文件"); return; }
+        }
         var v = validateUploadFile(file, false);
         if (!v.ok) { toast(v.msg); return; }
         var item = {
@@ -1163,7 +1172,7 @@
       var sp = new URLSearchParams(qs);
       var cat = sp.get("cat") || "";
       /* 复数别名（boards/drivers/models）与单数同义，便于分享深链 */
-      var CAT_ALIAS = { boards: "board", drivers: "driver", models: "model", others: "other" };
+      var CAT_ALIAS = { boards: "board", drivers: "driver", models: "model", tools: "tool", others: "other" };
       if (CAT_ALIAS[cat]) cat = CAT_ALIAS[cat];
       state.routeParams.cat = EXPLORE_TYPES.indexOf(cat) >= 0 ? cat : "";
       state.routeParams.view = sp.get("view") === "latest" ? "latest" : "recommended";
@@ -1179,6 +1188,7 @@
       return "/explore";
     }
     if (seg[0] === "p" && seg[1]) { state.routeParams.id = seg[1]; return "/p"; }
+    if (seg[0] === "tool" && seg[1]) { state.routeParams.id = seg[1]; return "/tool"; }
     if (seg[0] === "k" && seg[1]) {
       try { state.routeParams.id = decodeURIComponent(seg[1]); } catch (_) { state.routeParams.id = seg[1]; }
       return "/k";
@@ -1233,7 +1243,7 @@
     "/": "电创导航 · 大学生电子创新协会", "/login": "电创导航 · 登录", "/register": "电创导航 · 注册并申请",
     "/status": "电创导航 · 账号与权限", "/admin": "电创导航 · 管理",
     "/explore": "电创导航 · 成员作品", "/wiki": "电创导航 · 资源库与成员主页", "/k": "电创导航 · 资料详情",
-    "/p": "电创导航 · 内容详情", "/u": "电创导航 · 成员主页",
+    "/p": "电创导航 · 内容详情", "/u": "电创导航 · 成员主页", "/tool": "电创导航 · 工具运行",
     "/me": "电创导航 · 我的主页", "/me/new": "电创导航 · 新建内容", "/me/edit": "电创导航 · 编辑内容", "/me/profile": "电创导航 · 我的资料"
   };
 
@@ -1273,6 +1283,7 @@
       case "/wiki": renderWiki(); break;
       case "/k": renderWikiDoc(); break;
       case "/p": renderPost(); break;
+    case "/tool": renderToolRun(); break;
       case "/u": renderUser(); break;
       case "/me": renderMe(); break;
       case "/me/new": renderMeNew(); break;
@@ -1304,7 +1315,7 @@
     var author = row.author || {};
     var nick = author.nickname || "成员";
     var initial = nick.trim().charAt(0).toUpperCase() || "·";
-    var typeLabel = row.type === "board" ? "板子" : (row.type === "driver" ? "驱动" : (row.type === "other" ? "其他" : "作品"));
+    var typeLabel = row.type === "board" ? "板子" : (row.type === "driver" ? "驱动" : (row.type === "tool" ? "工具" : (row.type === "other" ? "其他" : "作品")));
     var cardEl = el("a", {
       class: "work-card", href: "#/p/" + encodeURIComponent(row.id),
       "aria-label": row.title + "（成员分享），在社区查看"
@@ -2284,6 +2295,9 @@
       structBody.appendChild(F.prereq.root);
       struct.appendChild(structBody);
       nodes.push(struct);
+    } else if (type === "tool") {
+      tf("body", { label: "正文（可选）", textarea: true, rows: 8, maxlength: 4000, placeholder: "纯文本，保留换行" });
+      tagsField();
     } else if (type === "other") {
       tf("body", { label: "正文（可选）", textarea: true, rows: 8, maxlength: 4000, placeholder: "纯文本，保留换行" });
       tagsField();
@@ -2367,6 +2381,11 @@
           if (Number.isInteger(wn) && wn >= 1 && wn <= 52) details.weeks = wn;
         }
         optText("prereq", 200); optUrlList("resource_urls", 10); tags();
+      } else if (type === "tool") {
+        var tbody = F.body.getValue().trim();
+        ok = check(F.body, tbody.length <= 4000, "正文不能超过 4000 字。") && ok;
+        if (tbody) details.body = tbody;
+        tags();
       } else if (type === "other") {
         var obody = F.body.getValue().trim();
         ok = check(F.body, obody.length <= 4000, "正文不能超过 4000 字。") && ok;
@@ -2568,7 +2587,8 @@
   /* 探索卡类型徽章：板卡=红系芯片图标，驱动=墨绿系代码图标；叠在封面左上角，省掉一行高度 */
   function feedTypeBadge(type) {
     var label = FEED_TYPE_LABEL[type] || type;
-    var ico = type === "other" ? otherGlyphNode(12, 1.6) : svgIcon(type === "board" ? "chip" : "code", 12);
+    var ico = type === "other" ? otherGlyphNode(12, 1.6)
+      : (type === "tool" ? toolGlyphNode(12) : svgIcon(type === "board" ? "chip" : "code", 12));
     return el("span", { class: "type-chip is-" + type }, [
       ico,
       el("span", null, label)
@@ -2615,6 +2635,38 @@
         paths: ["M-8 58h18v-28h40v28h40v-28h40v28h38"],
         rects: [],
         dots: [[10, 30], [90, 30], [130, 58]]
+      }
+    ],
+    tool: [
+      {
+        paths: [],
+        rects: [],
+        dots: (function () {
+          var out = [];
+          for (var r = 0; r < 4; r++) for (var c = 0; c < 6; c++) out.push([16 + c * 24, 15 + r * 20, 1.8]);
+          return out;
+        })(),
+        dotR: 1.8
+      },
+      {
+        paths: [],
+        rects: [],
+        dots: (function () {
+          var out = [];
+          for (var r = 0; r < 5; r++) for (var c = 0; c < 8; c++) out.push([8 + c * 20, 10 + r * 18, 1.6]);
+          return out;
+        })(),
+        dotR: 1.6
+      },
+      {
+        paths: [],
+        rects: [],
+        dots: (function () {
+          var out = [];
+          for (var r = 0; r < 3; r++) for (var c = 0; c < 5; c++) out.push([20 + c * 28, 22 + r * 24, 2.0]);
+          return out;
+        })(),
+        dotR: 2.0
       }
     ],
     other: [
@@ -2712,7 +2764,7 @@
       var dot = document.createElementNS(SVG_NS, "circle");
       dot.setAttribute("cx", String(c[0]));
       dot.setAttribute("cy", String(c[1]));
-      dot.setAttribute("r", "2.1");
+      dot.setAttribute("r", String(c[2] != null ? c[2] : 2.1));
       dot.setAttribute("fill", "currentColor");
       dot.setAttribute("stroke", "none");
       g.appendChild(dot);
@@ -2722,6 +2774,27 @@
   }
 
   /* 模型 glyph：等轴测立方体 + 两条层线（62px 盒、stroke 2、层线 60% 同色） */
+  function toolGlyphNode(size) {
+    var px = size || 62;
+    var svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "glyph-tool");
+    svg.setAttribute("viewBox", "0 0 62 62");
+    svg.setAttribute("width", String(px));
+    svg.setAttribute("height", String(px));
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    var path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z");
+    path.setAttribute("transform", "translate(7 7) scale(2)");
+    svg.appendChild(path);
+    return svg;
+  }
+
   function otherGlyphNode(size, strokeWidth) {
     var px = size || 62;
     var sw = strokeWidth == null ? 2 : strokeWidth;
@@ -2790,6 +2863,8 @@
       glyph = modelGlyphNode();
     } else if (type === "other") {
       glyph = otherGlyphNode(62, 2);
+    } else if (type === "tool") {
+      glyph = toolGlyphNode(62);
     } else {
       glyph = svgIcon(type === "board" ? "chip" : "code", 62);
       glyph.setAttribute("stroke-width", "1.15");
@@ -2872,6 +2947,12 @@
       }, [miniAvatar(nick), el("span", { class: "foot-author" }, nick)]));
     } else {
       foot.appendChild(el("span", { class: "author-chip" }, [miniAvatar(nick), el("span", { class: "foot-author" }, nick)]));
+    }
+    if (row.type === "tool") {
+      foot.appendChild(el("a", {
+        class: "card-primary", href: "#/tool/" + encodeURIComponent(row.id),
+        "aria-label": "打开使用：" + row.title
+      }, "打开使用"));
     }
     foot.appendChild(el("time", { class: "card-time", datetime: row.published_at || "" }, fmtRelativeDate(row.published_at)));
     var cm = exploreCardComment(row);
@@ -3865,6 +3946,16 @@
         }));
         article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "参考链接"), links]));
       }
+    } else if (post.type === "tool") {
+      if (d.body) {
+        article.appendChild(el("section", { class: "dc-section" }, [
+          el("h3", null, "正文"),
+          el("p", { class: "route-body" }, String(d.body))
+        ]));
+      }
+      article.appendChild(el("p", { class: "tool-open-row" }, el("a", {
+        class: "btn btn-primary", href: "#/tool/" + encodeURIComponent(post.id)
+      }, "打开工具")));
     } else if (post.type === "other") {
       if (d.body) {
         article.appendChild(el("section", { class: "dc-section" }, [
@@ -3929,6 +4020,56 @@
     if (post.type === "site") return "访问网站";
     if (post.type === "route") return "打开参考链接";
     return "打开仓库";
+  }
+
+  /* 工具运行页：#/tool/<id> —— 头部 + tool-serve 直出的沙箱 iframe。
+   * 沙箱只给 allow-scripts/allow-forms/allow-modals/allow-downloads（禁 same-origin/popups/top-navigation）。 */
+  async function renderToolRun() {
+    var id = state.routeParams.id;
+    var view = el("section", { class: "view view-in", id: "view-tool" });
+    var host = el("div", { class: "container" });
+    view.appendChild(host);
+    appendChildren(viewEl, [view]);
+    host.appendChild(el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在加载工具…"]));
+
+    var res = await Api.getPost(id);
+    clear(host);
+    if (!res.ok || !res.data || res.data.type !== "tool") {
+      host.appendChild(el("div", { class: "page-card empty-state" }, [
+        el("p", null, "工具不存在或未发布"),
+        el("a", { class: "back-link", href: "#/explore" }, "返回作品页")
+      ]));
+      document.title = "电创导航 · 工具运行";
+      return;
+    }
+    var post = res.data;
+    var author = post.author || {};
+    var head = el("div", { class: "tool-run-head" });
+    head.appendChild(el("a", { class: "back-link", href: "#/p/" + encodeURIComponent(post.id) }, "返回详情"));
+    head.appendChild(el("h1", { class: "tool-run-title", id: "tool-run-title" }, post.title));
+    var metaRow = el("div", { class: "tool-run-meta" });
+    if (author.id) {
+      metaRow.appendChild(el("a", { class: "author-chip", href: "#/u/" + encodeURIComponent(author.id) }, [
+        miniAvatar(author.nickname || "成员"),
+        el("span", { class: "foot-author" }, author.nickname || "成员")
+      ]));
+    }
+    metaRow.appendChild(el("span", { class: "type-chip is-tool" }, [toolGlyphNode(12), el("span", null, "工具")]));
+    metaRow.appendChild(el("a", {
+      class: "btn btn-quiet btn-sm", href: Api.toolServeUrl(post.id) + "&download=1"
+    }, "下载源码"));
+    head.appendChild(metaRow);
+    host.appendChild(head);
+
+    var frame = el("div", { class: "tool-run-frame" }, el("iframe", {
+      class: "tool-run-iframe",
+      title: "工具运行沙箱",
+      src: Api.toolServeUrl(post.id),
+      sandbox: "allow-scripts allow-forms allow-modals allow-downloads",
+      referrerpolicy: "no-referrer"
+    }));
+    host.appendChild(frame);
+    document.title = "电创导航 · " + post.title;
   }
 
   async function renderPost() {
@@ -4319,11 +4460,11 @@
       state.myPosts = myPosts;
     }
     var routes = rows.filter(function (r) { return r.type === "route"; });
-    var works = rows.filter(function (r) { return r.type === "board" || r.type === "driver" || r.type === "model" || r.type === "other"; });
+    var works = rows.filter(function (r) { return r.type === "board" || r.type === "driver" || r.type === "model" || r.type === "tool" || r.type === "other"; });
     var sites = rows.filter(function (r) { return r.type === "site"; });
 
     /* 三个 tab；?tab= 非法/已删除（manage、about 等）归一为默认并清 hash */
-    var TAB_KEYS = ["routes", "boards", "drivers", "models", "others", "sites"];
+    var TAB_KEYS = ["routes", "boards", "drivers", "models", "tools", "others", "sites"];
     var TAB_ALIAS = { works: "boards" };
     var wantedTab = state.routeParams.tab || "";
     if (wantedTab && TAB_KEYS.indexOf(wantedTab) < 0) {
@@ -4338,6 +4479,7 @@
       var types = tab === "boards" ? ["board"]
         : tab === "drivers" ? ["driver"]
         : tab === "models" ? ["model"]
+        : tab === "tools" ? ["tool"]
         : tab === "others" ? ["other"]
         : [tab === "routes" ? "route" : "site"];
       return myPosts.filter(function (x) { return types.indexOf(x.type) >= 0; }).sort(function (a, b) {
@@ -4384,12 +4526,14 @@
     var boards = works.filter(function (w) { return w.type === "board"; });
     var drivers = works.filter(function (w) { return w.type === "driver"; });
     var models = works.filter(function (w) { return w.type === "model"; });
+    var tools = works.filter(function (w) { return w.type === "tool"; });
     var others = works.filter(function (w) { return w.type === "other"; });
     var TABS = [
       { key: "routes", label: "学习路线", n: ownAccount ? ownTypeList("routes").length : routes.length },
       { key: "boards", label: "板卡", n: ownAccount ? ownTypeList("boards").length : boards.length },
       { key: "drivers", label: "驱动", n: ownAccount ? ownTypeList("drivers").length : drivers.length },
       { key: "models", label: "模型", n: ownAccount ? ownTypeList("models").length : models.length },
+      { key: "tools", label: "工具", n: ownAccount ? ownTypeList("tools").length : tools.length },
       { key: "others", label: "其他", n: ownAccount ? ownTypeList("others").length : others.length },
       { key: "sites", label: "网站推荐", n: ownAccount ? ownTypeList("sites").length : sites.length }
     ];
@@ -4423,6 +4567,7 @@
       else if (key === "boards") renderBoards();
       else if (key === "drivers") renderDrivers();
       else if (key === "models") renderModels();
+      else if (key === "tools") renderTools();
       else if (key === "others") renderOthers();
       else renderSites();
     }
@@ -4595,6 +4740,13 @@
     function renderDrivers() {
       var items = ownAccount ? ownTypeList("drivers") : drivers;
       if (!items.length) { emptyState("还没有驱动"); return; }
+      var list = el("div", { class: "p-work-list" });
+      items.forEach(function (w) { list.appendChild(ownAccount ? ownerWorkRow(w) : publicWorkRow(w)); });
+      panel.appendChild(list);
+    }
+    function renderTools() {
+      var items = ownAccount ? ownTypeList("tools") : tools;
+      if (!items.length) { emptyState("还没有工具"); return; }
       var list = el("div", { class: "p-work-list" });
       items.forEach(function (w) { list.appendChild(ownAccount ? ownerWorkRow(w) : publicWorkRow(w)); });
       panel.appendChild(list);

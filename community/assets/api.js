@@ -26,6 +26,7 @@
     FORBIDDEN: "没有权限执行该操作。",
     NOT_FOUND: "内容不存在或不可见。",
     STATE_CONFLICT: "当前状态已变化，请刷新后重试。",
+  TOOL_HTML_REQUIRED: "工具帖需要 1 个 HTML 文件。",
     FILE_TOO_LARGE: "文件超过大小限制。",
     FILE_TYPE_UNSUPPORTED: "不支持的文件类型。",
     QUOTA_EXCEEDED: "配额不足。",
@@ -411,6 +412,11 @@
     finally { if (timer) clearTimeout(timer); }
   }
 
+  /* 工具运行页 iframe 源：Edge tool-serve 直出（公开，无需登录态） */
+  function toolServeUrl(postId) {
+    return String(url || "").replace(/\/$/, "") + "/functions/v1/tool-serve?post=" + encodeURIComponent(postId);
+  }
+
   async function getPost(id) {
     if (!client) return { ok: false, error: notConfigured() };
     try {
@@ -635,6 +641,7 @@
     adminReview: adminReview,
     listPublished: listPublished,
     getPost: getPost,
+  toolServeUrl: toolServeUrl,
     listComments: listComments,
     getPublicProfile: getPublicProfile,
     listMyPosts: listMyPosts,

@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=61（根页无 ?v）",
-          html.count("?v=61") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=61")
+    check("B13 community 静态资源 ?v=62（根页无 ?v）",
+          html.count("?v=62") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=62")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=61", idx.count("?v=61") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=62", idx.count("?v=62") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -313,10 +313,10 @@ def main():
               "me-gate page-card", "wiki-dir page-card", "wiki-main page-card",
               "detail-article page-card"])
           and "profile-content-card .profile-panel" in read("assets/community.css"))
-    check("K25 主页：六 tab（routes/boards/drivers/models/others/sites）、本人 #/u 不重定向、管理台独立",
+    check("K25 主页：七 tab（routes/boards/drivers/models/tools/others/sites）、本人 #/u 不重定向、管理台独立",
           'state.routeParams.redirect = "#/me"' not in app_js
           and '"管理台"' in app_js
-          and 'var TAB_KEYS = ["routes", "boards", "drivers", "models", "others", "sites"];' in app_js
+          and 'var TAB_KEYS = ["routes", "boards", "drivers", "models", "tools", "others", "sites"];' in app_js
           and 'meTabs("admin")' not in app_js
           and 'items.push({ key: "admin"' not in app_js)
     me_start = app_js.find("async function renderMe")
@@ -358,9 +358,9 @@ def main():
     check("N1 首页/探索/知识库/资料详情渲染函数与路由接入",
           all(f in app_js for f in ["async function renderHome", "function renderExplore", "async function renderWiki", "function renderWikiDoc"])
           and all(r in app_js for r in ['case "/explore"', 'case "/wiki"', 'case "/k"', "renderHome()"]))
-    check("N2 探索覆盖真实四类（board/driver/model/other）且走公开列表",
-          'var EXPLORE_TYPES = ["board", "driver", "model", "other"];' in app_js
-          and 'var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动", model: "模型", other: "其他" };' in app_js
+    check("N2 探索覆盖真实五类（board/driver/model/tool/other）且走公开列表",
+          'var EXPLORE_TYPES = ["board", "driver", "model", "tool", "other"];' in app_js
+          and 'var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动", model: "模型", tool: "工具", other: "其他" };' in app_js
           and "EXPLORE_TYPES.indexOf(row.type) >= 0" in app_js
           and "EXPLORE_TYPES.forEach(function (t) {" in app_js)
     check("N3 探索/知识库无演示图片与演示数据引用",
@@ -430,8 +430,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=61 且旧版 v=60 不在 community 内出现",
-          html.count("?v=61") >= 6 and "?v=10" not in html and "?v=60" not in html)
+    check("P10 资源版本 ?v=62 且旧版 v=61 不在 community 内出现",
+          html.count("?v=62") >= 6 and "?v=10" not in html and "?v=61" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -511,8 +511,8 @@ def main():
             and '"M31 8 52 20 31 32 10 20Z"' in app_js
             and 'svg.setAttribute("stroke-width", "2");' in app_js
             and 'path.setAttribute("stroke-opacity", "0.6");' in app_js)
-    check("S66-3 深链 cat 别名：boards/drivers/models/others 与单数同义",
-          'var CAT_ALIAS = { boards: "board", drivers: "driver", models: "model", others: "other" };' in app_js
+    check("S66-3 深链 cat 别名：boards/drivers/models/tools/others 与单数同义",
+          'var CAT_ALIAS = { boards: "board", drivers: "driver", models: "model", tools: "tool", others: "other" };' in app_js
           and "if (CAT_ALIAS[cat]) cat = CAT_ALIAS[cat];" in app_js)
     check("S66-2 分色与徽章：模型钢青 #2f5666 + 淡蓝晕 + 徽章 rgba(47,86,102,.08)",
             "--steel: #2f5666;" in css_x
@@ -792,9 +792,10 @@ def main():
           and 'history.replaceState(null, "", "#/u/" + encodeURIComponent(state.user.id));' in app_js
           and 'history.replaceState(null, "", "#/status");' in app_js
           and "applyCard" not in app_js)
-    check("X25 主页 tab＝routes/boards/drivers/models/others/sites；?tab=works→boards，manage/about/非法→routes 并清参",
-          'var TAB_KEYS = ["routes", "boards", "drivers", "models", "others", "sites"];' in app_js
+    check("X25 主页 tab＝routes/boards/drivers/models/tools/others/sites；?tab=works→boards，manage/about/非法→routes 并清参",
+          'var TAB_KEYS = ["routes", "boards", "drivers", "models", "tools", "others", "sites"];' in app_js
           and 'var TAB_ALIAS = { works: "boards" };' in app_js
+          and 'var mapped = TAB_ALIAS[watchedTab] || "routes";' not in app_js
           and 'var mapped = TAB_ALIAS[wantedTab] || "routes";' in app_js
           and 'history.replaceState(null, "", cleanHash);' in app_js
           and '"manage"' not in app_js and '"关于"' not in app_js)
@@ -1124,7 +1125,7 @@ def main():
           and "revoke all on function public._content_details_valid" in mig17)
     check("S62-4 前端 model wiring：类型表 / 发布分组 / 主页 tabs / 表单与详情分支",
           'model: "模型 / 3D 打印"' in app_js
-          and '"model"' in app_js and 'types: ["board", "driver", "model", "other"]' in app_js
+          and '"model"' in app_js and 'types: ["board", "driver", "model", "tool", "other"]' in app_js
           and '{ key: "models", label: "模型"' in app_js
           and 'type === "model"' in app_js
           and 'renderModels()' in app_js)
@@ -1170,6 +1171,58 @@ def main():
           and 'r.type === "other"' in app_js
           and 'type === "other"' in app_js
           and 'post.type === "other"' in app_js)
+
+    # S69. 工具类（type=tool）与 HTML 运行沙箱
+    mig21 = ""
+    mig22 = ""
+    for name, key in (("0021_tool_type.sql", "21"), ("0022_tool_publish_guard.sql", "22")):
+        fp = os.path.join(ROOT, "..", "supabase", "migrations", name)
+        if os.path.isfile(fp):
+            with open(fp, "r", encoding="utf-8") as fh:
+                txt = fh.read()
+            if key == "21":
+                mig21 = txt
+            else:
+                mig22 = txt
+    check("S69-1 DB：tool 类型、html 白名单/2MiB、发布校验触发器",
+          "'tool'" in mig21 and "attachments_html_size" in mig21
+          and "'text/html'" in mig21 and "attachments_ext_matches_mime" in mig21
+          and "TOOL_HTML_REQUIRED" in mig22 and "tool_post_requires_html" in mig22
+          and "tool_attachment_guard" in mig22)
+    check("S69-2 CSP：frame-src 只放行 Supabase 函数域，script-src 仍 'self'",
+          "frame-src https://dlveuxllnuydzlpmzcqn.supabase.co" in html
+          and "script-src 'self'" in html
+          and "'unsafe-inline'" not in html and "'unsafe-eval'" not in html)
+    check("S69-3 五类分色/徽章与工具视觉 token",
+          "--amber: #b06a1f;" in css_x and "--amber-wash: #f6ede0;" in css_x
+          and ".feed-media.is-tool {" in css_x
+          and ".media-anchor.is-tool { color: var(--amber); }" in css_x
+          and ".card-flags .type-chip.is-tool { color: #b06a1f; background: rgba(176, 106, 31, .08); }" in css_x
+          and ".publish-type.is-tool .publish-type-label { color: #b06a1f; }" in css_x
+          and ".dc-kicker.is-tool { color: #b06a1f; }" in css_x)
+    check("S69-4 扳手 glyph 与洞洞板点阵母题",
+          "function toolGlyphNode(size)" in app_js
+          and "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77" in app_js
+          and 'path.setAttribute("transform", "translate(7 7) scale(2)")' in app_js
+          and "tool: [" in app_js and 'hash("tool|"' not in app_js
+          and "16 + c * 24, 15 + r * 20, 1.8" in app_js
+          and "8 + c * 20, 10 + r * 18, 1.6" in app_js
+          and "20 + c * 28, 22 + r * 24, 2.0" in app_js)
+    check("S69-5 运行页：sandbox 白名单、iframe 源、下载源码、无 same-origin",
+          'sandbox: "allow-scripts allow-forms allow-modals allow-downloads"' in app_js
+          and "allow-same-origin" not in app_js
+          and "allow-popups" not in app_js and "allow-top-navigation" not in app_js
+          and 'title: "工具运行沙箱"' in app_js
+          and "toolServeUrl(post.id) + \"&download=1\"" in app_js
+          and "min-height: 72vh" in css_x)
+    check("S69-6 前端 tool 枚举与发布校验文案",
+          'tool: "工具"' in app_js and 'tools: "tool"' in app_js
+          and '{ key: "tools", label: "工具"' in app_js
+          and 'renderTools()' in app_js and 'r.type === "tool"' in app_js
+          and "工具帖需要 1 个 HTML 文件" in app_js
+          and "TOOL_HTML_REQUIRED" in open(os.path.join(ROOT, "assets", "api.js"), encoding="utf-8").read())
+    check("S69-7 Edge tool-serve 直出与 identity 读取",
+          os.path.isfile(os.path.join(ROOT, "..", "supabase", "functions", "tool-serve", "index.ts")))
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)
