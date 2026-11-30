@@ -153,7 +153,13 @@ export async function handleUploadComplete(req: Request): Promise<Response> {
         throw new AppError("UPLOAD_VERIFY_FAILED");
       }
 
-      if (attachment.mime_type === "application/zip") {
+      /* ZIP 容器类（zip / 3mf / fcstd / zip 版 amf）需要尾部窗口复核 EOCD */
+      if (
+        attachment.mime_type === "application/zip" ||
+        attachment.mime_type === "model/3mf" ||
+        attachment.mime_type === "application/x-freecad" ||
+        attachment.mime_type === "application/x-amf"
+      ) {
         tailBytes = await readRange(
           oss,
           attachment.object_key,
@@ -167,6 +173,7 @@ export async function handleUploadComplete(req: Request): Promise<Response> {
           attachment.mime_type as UploadMimeType,
           headBytes,
           tailBytes,
+          attachment.size_bytes,
         )
       ) {
         await failVerification(oss, attachment, user.id);
