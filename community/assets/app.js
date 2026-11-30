@@ -4132,7 +4132,7 @@
       state.myPosts = myPosts;
     }
     var routes = rows.filter(function (r) { return r.type === "route"; });
-    var works = rows.filter(function (r) { return r.type === "board" || r.type === "driver"; });
+    var works = rows.filter(function (r) { return r.type === "board" || r.type === "driver" || r.type === "model"; });
     var sites = rows.filter(function (r) { return r.type === "site"; });
 
     /* 三个 tab；?tab= 非法/已删除（manage、about 等）归一为默认并清 hash */
