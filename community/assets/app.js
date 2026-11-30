@@ -2681,9 +2681,11 @@
     var d = prefill.details || {};
     var title = makeField({ id: "cf-title", label: "标题", required: true, maxlength: 80, placeholder: "作品名称", value: prefill.title || "", disabled: disabled });
     title.root.classList.add("is-title");
-    var summary = makeField({ id: "cf-summary", label: "摘要", textarea: true, rows: 2, maxlength: 300, placeholder: "一句话介绍", value: prefill.summary || "", disabled: disabled });
+    /* 五个成员作品类型不再有独立「摘要」字段（摘要并入主描述）；route/site 保持原样 */
+    var MEMBER_NO_SUMMARY = ["board", "driver", "model", "tool", "other"];
+    var summary = MEMBER_NO_SUMMARY.indexOf(type) >= 0 ? null : makeField({ id: "cf-summary", label: "摘要", textarea: true, rows: 2, maxlength: 300, placeholder: "一句话介绍", value: prefill.summary || "", disabled: disabled });
     var F = {};
-    var nodes = [title.root, summary.root];
+    var nodes = summary ? [title.root, summary.root] : [title.root];
     function tf(key, o) { F[key] = makeField(Object.assign({ id: "cf-" + key, value: d[key] != null ? d[key] : "", disabled: disabled }, o)); nodes.push(F[key].root); return F[key]; }
     function listField(key, o, joinV) { F[key] = makeField(Object.assign({ id: "cf-" + key, textarea: true, rows: 3, value: Array.isArray(d[key]) ? d[key].join("\n") : "", disabled: disabled }, o)); nodes.push(F[key].root); return F[key]; }
     function tagsField() { F.tags = makeField({ id: "cf-tags", label: "标签", maxlength: 200, placeholder: "用逗号分隔", value: Array.isArray(d.tags) ? d.tags.join(", ") : "", disabled: disabled }); nodes.push(F.tags.root); }
@@ -2729,7 +2731,7 @@
     }
 
     if (type === "board") {
-      tf("function_desc", { label: "功能描述", required: true, textarea: true, rows: 4, maxlength: 300, placeholder: "这块板子做什么、怎么用" });
+      tf("function_desc", { label: "描述", required: true, textarea: true, rows: 4, maxlength: 300, placeholder: "这块板子做什么、怎么用" });
       /* 核心关键信息：主控芯片、仓库链接常显 */
       tf("main_chip", { label: "主控芯片", maxlength: 40, placeholder: "如 STM32F103C8T6" });
       tf("repo_url", { label: "仓库链接", type: "url", placeholder: "https://" });
@@ -2741,9 +2743,9 @@
       intoMore(F.design_notes.root);
       intoMore(F.tags.root);
     } else if (type === "driver") {
-      tf("platform", { label: "平台 / 芯片", required: true, maxlength: 40, placeholder: "如 STM32F103C8T6" });
-      listField("features", { label: "特性", required: true, placeholder: "每行一条特性 / 亮点" });
-      tf("repo_url", { label: "仓库链接", required: true, type: "url", placeholder: "https://" });
+      tf("platform", { label: "平台 / 芯片", maxlength: 40, placeholder: "如 STM32F103C8T6" });
+      listField("features", { label: "描述", required: true, placeholder: "这个驱动做什么、支持什么" });
+      tf("repo_url", { label: "仓库链接", type: "url", placeholder: "https://" });
       tf("language", { label: "语言", maxlength: 20, placeholder: "如 C / Rust" });
       tf("build_note", { label: "环境与构建", textarea: true, rows: 3, maxlength: 300, placeholder: "开发环境、编译 / 烧录方式" });
       tagsField();
@@ -2779,16 +2781,16 @@
       struct.appendChild(structBody);
       nodes.push(struct);
     } else if (type === "tool") {
-      tf("body", { label: "正文", textarea: true, rows: 6, maxlength: 4000, placeholder: "这个工具做什么、怎么用" });
+      tf("body", { label: "描述", required: true, textarea: true, rows: 6, maxlength: 4000, placeholder: "这个工具做什么、怎么用" });
       tagsField();
       intoMore(F.tags.root);
     } else if (type === "other") {
-      tf("body", { label: "正文", textarea: true, rows: 6, maxlength: 4000, placeholder: "写清楚分享内容" });
+      tf("body", { label: "描述", required: true, textarea: true, rows: 6, maxlength: 4000, placeholder: "写清楚分享内容" });
       listField("resource_urls", { label: "参考链接", placeholder: "https://" });
       tagsField();
       intoMore(F.tags.root);
     } else if (type === "model") {
-      tf("body", { label: "正文", textarea: true, rows: 6, maxlength: 4000, placeholder: "打印参数、拼接方式、注意事项" });
+      tf("body", { label: "描述", required: true, textarea: true, rows: 6, maxlength: 4000, placeholder: "打印参数、拼接方式、注意事项" });
       listField("resource_urls", { label: "参考链接", placeholder: "https://" });
       tagsField();
       intoMore(F.tags.root);
@@ -2814,8 +2816,10 @@
       var ok = true;
       var t = title.getValue().trim();
       ok = check(title, t.length >= 4 && t.length <= 80, "标题需 4–80 字。") && ok;
-      var sm = summary.getValue().trim();
-      ok = check(summary, sm.length <= 300, "摘要不能超过 300 字。") && ok;
+      if (summary) {
+        var sm = summary.getValue().trim();
+        ok = check(summary, sm.length <= 300, "摘要不能超过 300 字。") && ok;
+      }
       var details = {};
       function optText(key, max) {
         var v = F[key].getValue().trim();
@@ -2854,7 +2858,7 @@
       if (type === "board") {
         reqText("function_desc", 1, 300); optText("main_chip", 40); optText("board_size", 40); optText("design_notes", 300); optUrl("repo_url", false); tags();
       } else if (type === "driver") {
-        reqText("platform", 1, 40); reqList("features", 1, 10, 60); optText("language", 20); optText("build_note", 300); optUrl("repo_url", true); tags();
+        optText("platform", 40); reqList("features", 1, 10, 60); optText("language", 20); optText("build_note", 300); optUrl("repo_url", false); tags();
       } else if (type === "route") {
         var body = F.body.getValue().trim();
         ok = check(F.body, body.length <= 4000, "正文不能超过 4000 字。") && ok;
@@ -2877,19 +2881,13 @@
         }
         optText("prereq", 200); optUrlList("resource_urls", 10); tags();
       } else if (type === "tool") {
-        var tbody = F.body.getValue().trim();
-        ok = check(F.body, tbody.length <= 4000, "正文不能超过 4000 字。") && ok;
-        if (tbody) details.body = tbody;
+        reqText("body", 1, 4000);
         tags();
       } else if (type === "other") {
-        var obody = F.body.getValue().trim();
-        ok = check(F.body, obody.length <= 4000, "正文不能超过 4000 字。") && ok;
-        if (obody) details.body = obody;
+        reqText("body", 1, 4000);
         optUrlList("resource_urls", 10); tags();
       } else if (type === "model") {
-        var mbody = F.body.getValue().trim();
-        ok = check(F.body, mbody.length <= 4000, "正文不能超过 4000 字。") && ok;
-        if (mbody) details.body = mbody;
+        reqText("body", 1, 4000);
         optUrlList("resource_urls", 10); tags();
       } else if (type === "site") {
         reqText("site_name", 1, 60); optUrl("site_url", true); reqText("why", 1, 300); tags();
@@ -2902,7 +2900,7 @@
       moreNode: more,
       validate: validate,
       getTitle: function () { return title.getValue(); },
-      getSummary: function () { return summary.getValue(); },
+      getSummary: function () { return summary ? summary.getValue() : ""; },
       focusTitle: function () {
         try {
           title.input.focus();
@@ -3028,10 +3026,30 @@
     return out;
   }
 
+  /* 主描述键（按类型）：板卡 function_desc / 驱动 features / 模型·工具·其他 body */
+  function primaryDescOf(row) {
+    var d = row.details || {};
+    if (d.body) return String(d.body);
+    if (d.function_desc) return String(d.function_desc);
+    if (Array.isArray(d.features) && d.features.length) return d.features.join("；");
+    return "";
+  }
+
+  /* 卡片 teaser：旧帖 details.summary 优先 → 主描述前 100 字 → 标题兜底；截断补省略号 */
+  function teaserOf(row) {
+    var d = row.details || {};
+    var text = String(d.summary || "").trim();
+    if (!text) text = primaryDescOf(row).replace(/\s+/g, " ").trim();
+    if (!text) return "";
+    if (text.length <= 100) return text;
+    return text.slice(0, 100).replace(/[，。、；：,.\s]+$/, "") + "…";
+  }
+
   function exploreHaystack(row) {
     var d = row.details || {};
-    var bits = [row.title, row.summary, TYPE_LABEL[row.type], (d.tags || []).join(" "),
-      d.main_chip, d.platform, d.language, (d.features || []).join(" "), (row.author && row.author.nickname) || ""];
+    var bits = [row.title, row.summary, d.summary, TYPE_LABEL[row.type], (d.tags || []).join(" "),
+      primaryDescOf(row), d.main_chip, d.platform, d.language,
+      (d.features || []).join(" "), d.repo_url, (row.author && row.author.nickname) || ""];
     return bits.filter(function (x) { return x != null && x !== ""; }).join(" ").toLowerCase();
   }
 
@@ -3450,6 +3468,13 @@
     var title = el("span", { class: "feed-title", title: row.title });
     highlightInto(title, row.title, tokens);
     body.appendChild(title);
+    /* teaser：旧帖 details.summary 优先 → 主描述前 100 字 → 无则只显示标题 */
+    var teaser = teaserOf(row);
+    if (teaser) {
+      var teaserNode = el("span", { class: "feed-teaser", title: teaser });
+      highlightInto(teaserNode, teaser, tokens);
+      body.appendChild(teaserNode);
+    }
     link.appendChild(body);
     li.appendChild(link);
 
@@ -4542,7 +4567,7 @@
 
   /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
   function toolRunUrl(postId) {
-    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=73";
+    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=74";
   }
 
   function redirectToToolRun() {
@@ -5324,7 +5349,7 @@
         if (draftId) return Promise.resolve(draftId);
         if (draftPromise) return draftPromise;
         var t = form.getTitle().trim();
-        var s = form.getSummary().trim();
+        var s = (form.getSummary() || "").trim();
         if (t.length < 4 || t.length > 80) {
           toast("请先填写 4–80 字标题，再添加附件。");
           form.focusTitle();
@@ -5408,7 +5433,7 @@
         activeBtn.textContent = wantPublish ? "发布中…" : "保存中…";
         var r = draftId
           ? await Api.updateDraft(draftId, v.values)
-          : await Api.createDraft({ type: type, title: v.values.title, summary: v.values.summary, details: v.values.details });
+          : await Api.createDraft({ type: type, title: v.values.title, summary: v.values.summary || null, details: v.values.details });
         var postId = (r.ok && r.data && r.data.id) ? r.data.id : draftId;
         if (r.ok && wantPublish && postId) {
           var pub = await Api.postMutation(postId, "publish");
@@ -5501,7 +5526,7 @@
           ? await Api.updateDraft(post.id, v.values)
           : await Api.postUpdatePublished(post.id, {
             title: v.values.title,
-            summary: v.values.summary,
+            summary: v.values.summary || null,
             details: v.values.details,
             attachmentIds: attachments.readyIds()
           });

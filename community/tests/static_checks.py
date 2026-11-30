@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=73（根页无 ?v）",
-          html.count("?v=73") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", html) is None,
-          "community 资源版本不是 v=73")
+    check("B13 community 静态资源 ?v=74（根页无 ?v）",
+          html.count("?v=74") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", html) is None,
+          "community 资源版本不是 v=74")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -227,7 +227,7 @@ def main():
     check("K4 app.js 新版公开/成员路由齐全", all(r in app_js for r in [
         '"/explore"', '"/wiki"', '"/k"', '"/p"', '"/u"', '"/me/new"', '"/me/edit"', '"/me/profile"']))
     check("K5 评论拒绝 < > 且 1–2000", 'indexOf("<")' in app_js and "2000" in app_js)
-    check("K6 driver 本阶段 repo_url 必填", 'optUrl("repo_url", true)' in app_js)
+    check("K6 driver repo_url 改为选填（S81 用户调整：仅标题+描述必填）", 'optUrl("repo_url", false)' in app_js)
     check("K7 资料编辑走 updateMyProfile 而非 account-apply",
           "Api.updateMyProfile" in app_js and "不走 account-apply" in app_js)
     check("K8 撤回走 postMutation withdraw 并刷新探索/资源库", "postMutation(p.id, \"withdraw\")" in app_js
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=73", idx.count("?v=73") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", idx) is None)
+    check("K12 社区资源版本 v=74", idx.count("?v=74") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", idx) is None)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -430,8 +430,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=73 且旧版 v=69 不在 community 内出现",
-          html.count("?v=73") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
+    check("P10 资源版本 ?v=74 且旧版 v=69 不在 community 内出现",
+          html.count("?v=74") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -1216,6 +1216,41 @@ def main():
           and '"更多选项"' in app_js
           and "display: inline-flex;" in css_x
           and "align-items: center;" in css_x)
+    check("S81-4 描述命名统一（五类型 label=描述、必填、多行、各自占位）",
+          'tf("function_desc", { label: "描述", required: true, textarea: true' in app_js
+          and 'listField("features", { label: "描述", required: true, placeholder: "这个驱动做什么、支持什么" })' in app_js
+          and 'placeholder: "打印参数、拼接方式、注意事项"' in app_js
+          and 'placeholder: "这个工具做什么、怎么用"' in app_js
+          and 'placeholder: "写清楚分享内容"' in app_js
+          and app_js.count('label: "描述", required: true') >= 3)
+    check("S81-5 驱动减必填：平台/芯片与仓库链接选填（客户端），校验走 optText/optUrl(false)",
+          'tf("platform", { label: "平台 / 芯片", maxlength: 40' in app_js
+          and 'tf("repo_url", { label: "仓库链接", type: "url"' in app_js
+          and 'optText("platform", 40); reqList("features", 1, 10, 60);' in app_js
+          and 'optUrl("repo_url", false);' in app_js)
+    check("S81-6 0025：五类型描述键必填、driver platform 放开为选填",
+          (lambda m: ("function_desc" in m and "_content_string_array_ok(p_details -> 'features', 1, 10, 60)" in m
+                      and "_content_text_ok(p_details ->> 'body', 1, 4000)" in m
+                      and "p_details ? 'platform'" in m
+                      and "-- 描述（features）必填；平台 / 芯片改为选填" in m))(open(os.path.join(ROOT, "..", "supabase", "migrations", "0025_description_required.sql"), encoding="utf-8").read()))
+    check("S81-1 五类型表单无独立摘要字段（route/site 保留）",
+          'var MEMBER_NO_SUMMARY = ["board", "driver", "model", "tool", "other"];' in app_js
+          and 'var summary = MEMBER_NO_SUMMARY.indexOf(type) >= 0 ? null : makeField' in app_js
+          and "var nodes = summary ? [title.root, summary.root] : [title.root];" in app_js
+          and 'getSummary: function () { return summary ? summary.getValue() : ""; }' in app_js)
+    check("S81-2 卡片 teaser 三档：details.summary → 主描述前 100 字 → 标题兜底（含省略号与两行截断）",
+          "function teaserOf(row)" in app_js
+          and 'var text = String(d.summary || "").trim();' in app_js
+          and "if (!text) text = primaryDescOf(row)" in app_js
+          and 'return text.slice(0, 100).replace(/[，。、；：,.\\s]+$/, "") + "…";' in app_js
+          and "function primaryDescOf(row)" in app_js
+          and "if (d.body) return String(d.body);" in app_js
+          and "if (d.function_desc) return String(d.function_desc);" in app_js
+          and "Array.isArray(d.features)" in app_js
+          and ".feed-teaser {" in css_x and "-webkit-line-clamp: 2;" in css_x)
+    check("S81-3 搜索覆盖描述：haystack 含主描述与新写摘要",
+          "primaryDescOf(row)" in app_js.split("function exploreHaystack")[1][:400]
+          and "d.summary" in app_js.split("function exploreHaystack")[1][:400])
     check("S80-1 发布 + 保存草稿 双按钮，发布走 postMutation(publish)",
           'publishBtn = el("button", { class: "btn btn-primary", type: "button" }, "发布")' in app_js
           and 'async function saveOnly(wantPublish, activeBtn)' in app_js
@@ -1233,7 +1268,7 @@ def main():
           'placeholder: "这块板子做什么、怎么用"' in app_js
           and 'label: "设计思路"' in app_js
           and 'placeholder: "选型、布局、踩坑等设计考量"' in app_js
-          and 'placeholder: "每行一条特性 / 亮点"' in app_js
+          and 'placeholder: "这个驱动做什么、支持什么"' in app_js
           and 'label: "环境与构建"' in app_js
           and 'placeholder: "开发环境、编译 / 烧录方式"' in app_js
           and 'placeholder: "打印参数、拼接方式、注意事项"' in app_js
@@ -1405,7 +1440,7 @@ def main():
           and "allow_download" not in open(os.path.join(ROOT, "..", "supabase", "functions", "attachment-download-url", "index.ts"), encoding="utf-8").read()
           and not os.path.isfile(os.path.join(ROOT, "..", "supabase", "migrations", "0023_tool_allow_download.sql")))
     check("S70-1 tool-run.html：最小脚本/样式引用 + 沙箱属性白名单（禁 same-origin/popups/top-navigation）",
-          "tool-run.js?v=73" in tool_run and "tool-run.css?v=73" in tool_run
+          "tool-run.js?v=74" in tool_run and "tool-run.css?v=74" in tool_run
           and "allow-same-origin" not in tool_run and "allow-popups" not in tool_run
           and "allow-top-navigation" not in tool_run
           and "allow-scripts allow-forms allow-modals allow-downloads" in tool_run_js
