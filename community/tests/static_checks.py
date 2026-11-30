@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=51（根页无 ?v）",
-          html.count("?v=51") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=51")
+    check("B13 community 静态资源 ?v=52（根页无 ?v）",
+          html.count("?v=52") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=52")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -231,14 +231,15 @@ def main():
     check("K6 driver 本阶段 repo_url 必填", 'optUrl("repo_url", true)' in app_js)
     check("K7 资料编辑走 updateMyProfile 而非 account-apply",
           "Api.updateMyProfile" in app_js and "不走 account-apply" in app_js)
-    check("K8 撤回本地取消精选", "is_featured = false" in app_js)
+    check("K8 撤回走 postMutation withdraw 并刷新探索/资源库", "postMutation(p.id, \"withdraw\")" in app_js
+          and "invalidateExplore(); invalidateWiki(); toast(\"已撤回为草稿\")" in app_js)
     check("K9 管理 moderate reason 必填", "openModerateDialog" in app_js and "必须填写原因" in app_js)
     check("K10 精选与根 data/links.js 隔离说明", "data/links.js" in app_js)
     check("K11 附件上传 UI 真实接线（file input + upload 端点，无假上传）",
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=51", idx.count("?v=51") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=52", idx.count("?v=52") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -306,26 +307,24 @@ def main():
     check("K24 页面白卡底座：主页/成员中心/知识库/详情 + 空态在卡内",
           ".page-card" in read("assets/community.css") and ".section-card" in read("assets/community.css")
           and all(x in app_js for x in ["page-card profile-header-card",
-              "page-card profile-content-card", "manage-panel",
+              "page-card profile-content-card", "owner-row",
               "me-gate page-card", "wiki-dir page-card", "wiki-main page-card",
               "detail-article page-card"])
           and "profile-content-card .profile-panel" in read("assets/community.css"))
-    check("K25 主页合并：owner 内容管理 tab、本人 #/u 不重定向、管理台独立",
+    check("K25 主页合并：三 tab（routes/works/sites）、本人 #/u 不重定向、管理台独立",
           'state.routeParams.redirect = "#/me"' not in app_js
-          and 'state.routeParams.redirect = "#/me"' not in app_js
           and '"管理台"' in app_js
-          and 'me-group-head' in app_js and '"板子与驱动"' in app_js
-          and app_js.count('meTabs("admin")') == 0
+          and 'var TAB_KEYS = ["routes", "works", "sites"];' in app_js
+          and 'meTabs("admin")' not in app_js
           and 'items.push({ key: "admin"' not in app_js)
     me_start = app_js.find("async function renderMe")
     me_end = app_js.find("视图：新建 / 编辑内容", me_start if me_start >= 0 else 0)
     me_inline = app_js[me_start:me_end] if me_start >= 0 and me_end > me_start else ""
     me_inline_code = strip_js_comments(me_inline)
-    check("K26 内容管理面板：预览/非路线编辑内联；路线编辑跳整页；无独立账号块（S52 起）",
-          "function managePanel(opts)" in app_js
-          and 'p.type === "route"' in app_js
-          and 'href: "#/me/edit/" + encodeURIComponent(p.id)' in app_js
-          and "openPostEditDialog" in app_js and "content-preview" in app_js
+    check("K26 主页 owner 行动作走确认弹窗；无独立账号块/公开主页预览弹窗（S54 起）",
+          "function ownerActions(p)" in app_js and "function ownerPublish(p)" in app_js
+          and "function ownerWithdraw(p)" in app_js and "function ownerDelete(p)" in app_js
+          and "openConfirmDialog" in app_js
           and "renderAccountSection" not in app_js and "me-account" not in app_js
           and "openPublicPreview" not in app_js)
 
@@ -406,7 +405,7 @@ def main():
     check("P6 详情/公开主页/会员中心使用 07/08 组件类",
           all(c in app_js for c in ['"detail-cols"', '"detail-rail"', '"rail-card"', '"author-row"',
                                     '"comments"', '"composer"', '"member-head"', '"profile-tabs"',
-                                    '"me-head"', '"me-tabs"', '"me-panel"', '"manage-panel"', '"me-row"']))
+                                    '"me-head"', '"me-tabs"', '"me-panel"', '"owner-row"', '"p-route"']))
     check("P7 CSS 设计令牌/顶栏/hero/栅格为原型值",
           (lambda c: "--bg: #f2ebdf" in c and "--red: #b02a22" in c and "--topbar-h: 64px" in c
           and "--page-max: min(1560px, calc(100vw - 96px))" in c and "position: fixed" in c and "backdrop-filter: blur(12px)" in c
@@ -424,8 +423,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=51 且旧版 v=50 不在 community 内出现",
-          html.count("?v=51") >= 6 and "?v=10" not in html and "?v=50" not in html)
+    check("P10 资源版本 ?v=52 且旧版 v=51 不在 community 内出现",
+          html.count("?v=52") >= 6 and "?v=10" not in html and "?v=51" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -566,15 +565,12 @@ def main():
           and 'class: "res-updated"' in app_js
           and ".src-badge.is-official" in css_x
           and ".res-updated" in css_x)
-    check("S4 成员主页保留路线/好站区块，我的主页保留 route/site 维护入口",
-          '{ key: "routes", label: "学习路线", n: routes.length }' in app_js
-          and '{ key: "sites", label: "网站推荐", n: sites.length }' in app_js
+    check("S4 成员主页保留路线/好站区块；owner 行带编辑入口与状态标",
+          '{ key: "routes", label: "学习路线"' in app_js
+          and '{ key: "sites", label: "网站推荐"' in app_js
           and 'id: "profile-tab-" + t.key' in app_js
-          and '{ label: "学习路线", types: ["route"] }' in app_js
-          and '{ label: "网站推荐", types: ["site"] }' in app_js
-          and "openPostEditDialog(p)" in app_js
-          and 'ownerEdit("#/me/edit/" + encodeURIComponent(r.id))' in app_js
-          and 'ownerEdit("#/me/edit/" + encodeURIComponent(s.id))' in app_js)
+          and 'act("编辑", { href: "#/me/edit/" + encodeURIComponent(p.id) })' in app_js
+          and "owner-status" in app_js)
 
     check("P10n 卡片标题带 title 属性（完整标题，截断时仍可得全文）",
           'class: "feed-title", title: row.title' in app_js)
@@ -749,11 +745,10 @@ def main():
           and "if (stages.length) {" in app_js
           and "stagesOk = stages.length >= 2 && stages.length <= 20 && stages.every(function (x) { return x.length <= 80; })" in app_js
           and "F.stages.setError(\"\");" in app_js)
-    check("X21 编辑入口两处：详情页作者「编辑」→ #/me/edit/<id>；#/me 路线行直链编辑页（其它类型仍弹窗）",
+    check("X21 作者编辑链：详情页作者「编辑」→ #/me/edit/<id>；owner 行「编辑」直链编辑页；公开行「查看路线/查看详情」",
           'class: "btn-quiet author-edit", href: "#/me/edit/" + encodeURIComponent(post.id)' in app_js
-          and 'p.type === "route"' in app_js
           and 'act("编辑", { href: "#/me/edit/" + encodeURIComponent(p.id) })' in app_js
-          and 'act("编辑", { onclick: function () { openPostEditDialog(p); } })' in app_js)
+          and '"查看路线"' in app_js and '"查看详情"' in app_js)
     check("X22 路线详情渲染正文（pre-wrap）+ legacy 结构作「可选结构」块",
           'el("p", { class: "route-body" }, String(d.body))' in app_js
           and ".route-body { white-space: pre-wrap;" in css_x
@@ -762,56 +757,53 @@ def main():
           "function firstLineOf(text)" in app_js
           and 'var desc = official ? (it.summary || "") : (r.summary || firstLineOf(d.body) || d.why || "");' in app_js
           and 'tagList.slice(0, 3).forEach(function (t) { meta.appendChild(el("span", { class: "res-tag" }, String(t))); });' in app_js
-          and '} else if (d.difficulty) {' in app_js
           and 'var pDesc = r.summary || firstLineOf(d.body);' in app_js
           and ".res-tag {" in css_x)
-
-    check("X24 #/me 未登录保留 gate（我的主页口径）；获批后 replaceState 到 #/u/<自己>?tab=manage",
+    check("X24 #/me 未登录保留 gate（我的主页口径）；获批后 replaceState 到 #/u/<自己>（不带 tab）",
           'var h1 = heading("h1", "我的主页");' in app_js
           and 'el("h2", null, "登录后进入我的主页")' in app_js
-          and 'history.replaceState(null, "", "#/u/" + encodeURIComponent(state.user.id) + "?tab=manage");' in app_js
+          and 'history.replaceState(null, "", "#/u/" + encodeURIComponent(state.user.id));' in app_js
           and "applyCard(container);" in app_js)
-    check("X25 主页 owner 增「内容管理」tab：计数=本人全部帖、默认 manage、?tab= 优先；?public=1 已废弃并清参",
-          'if (ownAccount) TABS.push({ key: "manage", label: "内容管理", n: myPosts.length });' in app_js
-          and 'var initialTab = TABS.map(function (t) { return t.key; }).indexOf(wantedTab) >= 0' in app_js
-          and ': (ownAccount ? "manage" : "routes");' in app_js
-          and "state.routeParams.public" not in app_js
-          and 'if (uParams.has("public")) {' in app_js
-          and 'setTab(initialTab);' in app_js
-          and 'state.routeParams.tab = uParams.get("tab") || "";' in app_js)
-    check("X26 内容管理＝原 #/me 内容区（独立 managePanel）：pill/分组/行/预览；无左栏资料卡",
-          "function managePanel(opts)" in app_js
-          and 'panel.appendChild(managePanel({ quota: quotaLineNode() }));' in app_js
-          and 'el("div", { class: "me-content-tools" }, [filters, opts.quota || el("span", { class: "me-quota" }, "")])' in app_js
-          and ".me-layout {" not in css_x and ".me-side {" not in css_x
-          and "managePanel(" in app_js)
-    check("X27 owner 行：我的 badge + 编辑资料（既有弹窗）；无 owner banner",
-          'el("span", { class: "my-badge", id: "owner-badge" }, "我的")' in app_js
-          and 'id: "owner-edit", onclick: openProfileDialog' in app_js
-          and 'id: "member-owner", id: "owner-banner"' not in app_js
-          and 'id: "owner-banner"' not in app_js)
-    check("X28 行 anatomy 向资源页看齐：1fr+200 栅格、padding 24/12、hover 内缩圆角、meta 状态标+相对更新（title 绝对）",
-          'class: "me-row", "data-id": p.id' in app_js
-          and ".me-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 200px;" in css_x
-          and ".me-row:hover { background: rgba(27, 24, 19, .04); }" in css_x
-          and 'class: "me-status"' in app_js
-          and 'title: absTitle }, "更新 · " + fmtRelativeDate(p.updated_at))' in app_js
-          and 'var absTitle = "更新 " + fmtDate(p.updated_at) + (p.published_at ? " · 发布 " + fmtDate(p.published_at) : "");' in app_js)
-    check("X29 侧列紧凑文本动作：已发布 查看/编辑/撤回，草稿 查看/编辑/发布/删除；route 编辑直链；预览跨整行",
-          'function act(label, o)' in app_js
-          and 'act("编辑", { href: "#/me/edit/" + encodeURIComponent(p.id) })' in app_js
-          and 'act("发布", { primary: true' in app_js
-          and 'act("撤回", { danger: true' in app_js
-          and 'act("删除", { danger: true' in app_js
-          and ".me-row .content-preview { grid-column: 1 / -1; margin-top: 16px; }" in css_x
-          and ".me-action { background: none; border: 0;" in css_x)
-    check("X30 pill 计数读屏分离 + 分组头保留",
-          '"aria-label": f[1] + "，" + f[2] + " 条"' in app_js
-          and 'el("span", { class: "chip-n", "aria-hidden": "true" }, String(f[2]))' in app_js
-          and 'class: "me-group-head"' in app_js)
-    check("X31 唯一常驻发布入口＝顶栏「发布内容」；面板内仅空态给发布链接，无主 CTA",
+    check("X25 主页 tab 仅 routes/works/sites；?tab=manage|about|非法 → replaceState 归一默认",
+          'var TAB_KEYS = ["routes", "works", "sites"];' in app_js
+          and 'if (wantedTab && TAB_KEYS.indexOf(wantedTab) < 0) {' in app_js
+          and 'history.replaceState(null, "", "#/u/" + encodeURIComponent(id));' in app_js
+          and '"manage"' not in app_js and '"关于"' not in app_js)
+    check("X26 owner 行三状态：本人该类型全部帖按 updated 降序；状态标 owner-only；标题链按状态",
+          "function ownTypeList(tab) {" in app_js
+          and "return bv.localeCompare(av);" in app_js
+          and "function statusChip(status) {" in app_js
+          and 'class: "me-status owner-status"' in app_js
+          and "function titleHref(p) {" in app_js
+          and '? "#/p/" + encodeURIComponent(p.id)' in app_js
+          and ': "#/me/edit/" + encodeURIComponent(p.id);' in app_js)
+    check("X27 owner 行动作：已发布=编辑/撤回；草稿=编辑/发布/删除；被隐藏=编辑/删除（不给自助重发）",
+          "function ownerActions(p) {" in app_js
+          and 'if (p.status === "published") {' in app_js
+          and 'box.appendChild(act("撤回", { danger: true' in app_js
+          and 'box.appendChild(act("发布", { primary: true' in app_js
+          and '} else if (p.status === "hidden") {' in app_js
+          and 'box.appendChild(act("删除", { danger: true' in app_js
+          and "ownerPublish(p);" in app_js and "ownerWithdraw(p);" in app_js and "ownerDelete(p);" in app_js)
+    check("X28 公开行仅 published、无状态标；侧动作「查看路线/查看详情」",
+          'list.appendChild(publicRouteRow(r, i));' in app_js
+          and "function publicRouteRow(r, i) {" in app_js
+          and "function publicWorkRow(w) {" in app_js
+          and "function publicSiteRow(s) {" in app_js
+          and '"查看路线"' in app_js and '"查看详情"' in app_js)
+    check("X29 owner 头部：配额淡字行 owner-only；返回链＝返回资源库 #/wiki（无「会员中心」残留）",
+          'var quotaP = el("p", { class: "member-quota", id: "owner-quota" }, quotaLineNode());' in app_js
+          and ".member-quota { margin: 6px 0 0; font-size: 12.5px; color: var(--faint);" in css_x
+          and 'href: "#/wiki" }, "返回资源库"' in app_js
+          and "会员中心" not in app_js)
+    check("X30 无 manage/about 残留：无 managePanel/me-content/me-row/分组头/pill/内联预览",
+          "managePanel" not in app_js and "me-content" not in app_js
+          and "me-row" not in app_js and "me-group-head" not in app_js
+          and "togglePreview" not in app_js and "me-filter" not in app_js
+          and ".me-row {" not in css_x and ".manage-panel" not in css_x)
+    check("X31 发布入口仅顶栏；owner 页无发布 CTA/空态发布按钮",
           'el("button", { class: "btn btn-dark btn-sm", type: "button", onclick: openPublishEntry }, "发布内容")' not in app_js
-          and 'el("button", { class: "me-empty-link", type: "button", onclick: openPublishEntry }, "发布内容")' in app_js
+          and "me-empty-link" not in app_js
           and 'id="publish-top"' in html and "openPublishEntry" in app_js)
     check("X32 行动作色语言：查看/编辑 ink、hover red-deep、撤回/删除 muted+hover red、focus-visible 环",
           ".me-action { background: none; border: 0; padding: 0; font-size: 12.5px; color: var(--ink);" in css_x
@@ -824,10 +816,11 @@ def main():
           'addLink("我的主页", "#/u/" + encodeURIComponent(state.user.id), "menu-profile")' in app_js
           and '"menu-public"' not in app_js
           and 'if (isAdminHint()) menu.appendChild(addLink("管理台", "#/admin", "menu-admin"));' in app_js)
-    check("X34 分组节奏：pill 行与首组 10px、组间 26px（同资源页）",
-          ".me-content-tools { margin-bottom: 10px; }" in css_x
-          and ".me-group-head { margin: 26px 0 0; }" in css_x
-          and ".me-group-head:first-of-type { margin-top: 0; }" in css_x)
+    check("X34 owner 行确认弹窗保留（发布/撤回/删除），成功后 onRoute 刷新",
+          'title: "发布内容", okLabel: "确认发布"' in app_js
+          and 'title: "撤回内容", okLabel: "确认撤回", okClass: "btn-danger"' in app_js
+          and 'title: "删除", okLabel: "删除", okClass: "btn-danger"' in app_js
+          and app_js.count("onRoute(); },") >= 2 and 'toast("已删除"); onRoute();' in app_js)
 
     # FRAME. 全站单一版心契约（2026-11-30，框架条款见 maintenance §C.5）
     footer_css = css_x.split(".footer-inner {")[1].split("}")[0] if ".footer-inner {" in css_x else ""

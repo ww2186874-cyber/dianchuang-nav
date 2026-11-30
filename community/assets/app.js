@@ -3988,261 +3988,6 @@
     document.title = "电创导航 · " + post.title;
   }
 
-  /* ══════════ 内容管理面板（主页「内容管理」tab；原 #/me 内容区） ══════════ */
-  function managePanel(opts) {
-    opts = opts || {};
-    var root = el("div", { class: "manage-panel", id: "me-content" });
-    var filter = "all";
-    var expanded = {};
-    var previewCache = {};
-    var myPosts = [];
-
-    function countBy(status) {
-      return myPosts.filter(function (p) { return p.status === status; }).length;
-    }
-
-    function meRow(p) {
-      /* 行 anatomy 向资源页看齐：主体 1fr + 侧列 200，padding 24/12 + hover 内缩圆角 */
-      var actions = [];
-      function act(label, o) {
-        o = o || {};
-        var cls = "me-action" + (o.primary ? " is-primary" : "") + (o.danger ? " is-danger" : "");
-        if (o.href) return el("a", { class: cls, href: o.href }, label);
-        return el("button", { class: cls, type: "button", onclick: o.onclick }, label);
-      }
-      actions.push(act(expanded[p.id] ? "收起" : "查看", { onclick: function () { togglePreview(p); } }));
-      actions.push(p.type === "route"
-        ? act("编辑", { href: "#/me/edit/" + encodeURIComponent(p.id) })
-        : act("编辑", { onclick: function () { openPostEditDialog(p); } }));
-      if (p.status === "draft") {
-        actions.push(act("发布", { primary: true, onclick: function () { confirmPublish(p); } }));
-        actions.push(act("删除", { danger: true, onclick: function () { confirmDeleteDraft(p); } }));
-      } else if (p.status === "published") {
-        actions.push(act("撤回", { danger: true, onclick: function () { confirmWithdraw(p); } }));
-      }
-      var row = el("div", { class: "me-row", "data-id": p.id, "data-status": p.status });
-      var main = el("div", { class: "me-row-main" });
-      var title = el("div", { class: "me-row-title" }, el("span", { class: "content-title" }, p.title));
-      title.appendChild(el("span", { class: "type-chip" }, TYPE_LABEL[p.type] || p.type));
-      if (p.is_featured) title.appendChild(el("span", { class: "type-chip" }, "精选"));
-      main.appendChild(title);
-      var meta = el("div", { class: "me-row-meta" });
-      meta.appendChild(el("span", { class: "me-status" }, POST_STATUS_LABEL[p.status] || p.status));
-      if (p.updated_at) {
-        var absTitle = "更新 " + fmtDate(p.updated_at) + (p.published_at ? " · 发布 " + fmtDate(p.published_at) : "");
-        meta.appendChild(el("span", { class: "me-updated", title: absTitle }, "更新 · " + fmtRelativeDate(p.updated_at)));
-      } else if (p.published_at) {
-        meta.appendChild(el("span", { class: "me-updated", title: "发布 " + fmtDate(p.published_at) }, "发布 · " + fmtRelativeDate(p.published_at)));
-      }
-      main.appendChild(meta);
-      row.appendChild(main);
-      row.appendChild(el("div", { class: "me-row-actions" }, actions));
-      if (expanded[p.id]) row.appendChild(previewNode(p));
-      return row;
-    }
-
-    function togglePreview(p) {
-      if (expanded[p.id]) { delete expanded[p.id]; paint(); return; }
-      expanded[p.id] = true;
-      paint();
-      if (!previewCache[p.id] || !previewCache[p.id].loaded) loadPreview(p);
-    }
-
-    function loadPreview(p) {
-      if (previewCache[p.id] && previewCache[p.id].loading) return;
-      previewCache[p.id] = { loading: true };
-      paint();
-      var jobs = [Api.getMyPost(p.id)];
-      if (p.status === "published") jobs.push(Api.listComments(p.id));
-      Promise.all(jobs).then(function (res) {
-        if (!root.isConnected) return;
-        var detail = res[0];
-        var comments = res[1];
-        previewCache[p.id] = {
-          loaded: true,
-          post: detail && detail.ok ? detail.data : null,
-          comments: comments && comments.ok && Array.isArray(comments.data) ? comments.data : null,
-          error: detail && !detail.ok ? detail.error : null
-        };
-        paint();
-      }, function () {
-        if (!root.isConnected) return;
-        previewCache[p.id] = { loaded: true, post: null, comments: null, error: Api.makeError("NETWORK", "") };
-        paint();
-      });
-    }
-
-    function previewNode(p) {
-      var box = el("div", { class: "content-preview" });
-      var cache = previewCache[p.id];
-      box.appendChild(el("p", { class: "content-preview-meta" }, "就地预览 · " + (TYPE_LABEL[p.type] || p.type) + " · " + (POST_STATUS_LABEL[p.status] || p.status)));
-      if (!cache || cache.loading) {
-        box.appendChild(el("p", { class: "muted small" }, "正在读取预览…"));
-        return box;
-      }
-      if (cache.error || !cache.post) {
-        box.appendChild(el("p", { class: "muted small" }, "预览读取失败；可稍后重试。"));
-        return box;
-      }
-      var full = cache.post;
-      box.appendChild(el("p", { class: "content-preview-title" }, full.title || "（无标题）"));
-      if (full.summary) box.appendChild(el("p", { class: "content-preview-summary" }, full.summary));
-      var detail = el("div", { class: "content-preview-detail" });
-      renderTypeDetail(detail, full);
-      box.appendChild(detail);
-      var atts = (Array.isArray(full.attachments) ? full.attachments : []).filter(function (a) { return a && a.status === "ready" && a.kind === "post_file"; });
-      if (atts.length) {
-        box.appendChild(el("p", { class: "content-preview-meta" }, "附件（" + atts.length + "）"));
-        box.appendChild(attachmentReadonlyList(atts));
-      }
-      if (cache.comments) box.appendChild(el("p", { class: "content-preview-meta" }, "评论 " + cache.comments.length + " 条"));
-      return box;
-    }
-
-    function openPostEditDialog(p) {
-      Api.getMyPost(p.id).then(function (r) {
-        if (!r.ok) { toast("无法读取该内容，暂不能编辑。"); return; }
-        var full = r.data || {};
-        var fields = contentForm(p.type, full, !Api.configState.configured);
-        var errSlot = el("div");
-        var save = el("button", { class: "btn btn-primary", type: "button" }, "保存修改");
-        var cancel = el("button", { class: "btn btn-ghost", type: "button", onclick: function () { dlg.close(); } }, "取消");
-        var formEl = el("form", { class: "form", novalidate: true }, fields.nodes);
-        formEl.addEventListener("submit", function (ev) { ev.preventDefault(); save.click(); });
-        save.addEventListener("click", function () {
-          var v = fields.validate();
-          if (!v.ok) return;
-          save.disabled = true; save.textContent = "保存中…";
-          var req;
-          if (p.status === "draft") req = Api.updateDraft(p.id, v.values);
-          else {
-            var ids = (Array.isArray(full.attachments) ? full.attachments : []).filter(function (a) { return a && a.status === "ready"; }).map(function (a) { return a.id; });
-            req = Api.postUpdatePublished(p.id, { title: v.values.title, summary: v.values.summary, details: v.values.details, attachmentIds: ids });
-          }
-          req.then(function (res) {
-            save.disabled = false; save.textContent = "保存修改";
-            if (!res.ok) { clear(errSlot); errSlot.appendChild(errorBox(res.error)); return; }
-            try { dlg.close(); } catch (_) { /* ignore */ }
-            toast("已保存修改");
-            delete previewCache[p.id];
-            reload();
-          });
-        });
-        openDialog("编辑内容", [formEl, errSlot], [cancel, save]);
-        dlg.style.maxHeight = "80vh";
-        var first = dlg.querySelector("#cf-title");
-        if (first) { try { first.focus({ preventScroll: true }); } catch (_) { first.focus(); } }
-      });
-    }
-
-    function reload() {
-      Api.listMyPosts().then(function (r) {
-        if (!r.ok) return;
-        myPosts = Array.isArray(r.data) ? r.data : [];
-        state.myPosts = myPosts;
-        paint();
-      });
-    }
-
-    function paint() {
-      clear(root);
-      var filters = el("div", { class: "me-filter" });
-      [["all", "全部", myPosts.length], ["published", "已发布", countBy("published")], ["draft", "草稿", countBy("draft")], ["hidden", "被隐藏", countBy("hidden")]].forEach(function (f) {
-        var b = el("button", { class: "chip" + (filter === f[0] ? " is-active" : ""), type: "button", "aria-pressed": filter === f[0] ? "true" : "false", "aria-label": f[1] + "，" + f[2] + " 条" }, [
-          f[1], el("span", { class: "chip-n", "aria-hidden": "true" }, String(f[2]))
-        ]);
-        b.addEventListener("click", function () { filter = f[0]; paint(); });
-        filters.appendChild(b);
-      });
-      /* 工具行：左 pill、右配额文本（发布入口只留顶栏常驻按钮） */
-      root.appendChild(el("div", { class: "me-content-tools" }, [filters, opts.quota || el("span", { class: "me-quota" }, "")]));
-      renderRows(root);
-    }
-
-    function renderRows(target) {
-      var rows = myPosts.filter(function (p) {
-        return filter === "all" || p.status === filter;
-      });
-      if (!rows.length) {
-        var emptyWrap = el("div", { class: "me-empty" });
-        emptyWrap.appendChild(document.createTextNode(filter === "draft" ? "还没有草稿。" : (filter === "all" ? "还没有内容。" : "暂无" + (POST_STATUS_LABEL[filter] || "") + "内容。")));
-        emptyWrap.appendChild(document.createTextNode(" "));
-        emptyWrap.appendChild(el("button", { class: "me-empty-link", type: "button", onclick: openPublishEntry }, "发布内容"));
-        target.appendChild(emptyWrap);
-        return;
-      }
-      var list = el("div", { class: "me-content-list" });
-      var groups = [
-        { label: "板子与驱动", types: ["board", "driver"] },
-        { label: "学习路线", types: ["route"] },
-        { label: "网站推荐", types: ["site"] }
-      ];
-      groups.forEach(function (g) {
-        var subset = rows.filter(function (p) { return g.types.indexOf(p.type) >= 0; });
-        if (!subset.length) return;
-        list.appendChild(el("h3", { class: "me-group-head" }, [g.label, el("span", { class: "sec-n" }, subset.length + " 条")]));
-        subset.forEach(function (p) { list.appendChild(meRow(p)); });
-      });
-      target.appendChild(list);
-    }
-
-    function confirmPublish(p) {
-      openConfirmDialog({
-        title: "发布内容", okLabel: "确认发布",
-        body: [el("p", null, "发布后「" + p.title + "」立即公开，无预审；管理员可事后隐藏。")],
-        onRun: function () { return Api.postMutation(p.id, "publish"); },
-        onSuccess: function (data) {
-          p.status = "published"; p.published_at = data.published_at || p.published_at;
-          invalidateExplore(); invalidateWiki();
-          paint(); toast("已发布，内容已公开");
-        },
-        onConflict: function () { onRoute(); }
-      });
-    }
-
-    function confirmWithdraw(p) {
-      openConfirmDialog({
-        title: "撤回内容", okLabel: "确认撤回", okClass: "btn-danger",
-        body: [el("p", null, "撤回后「" + p.title + "」回到草稿并取消精选，不再公开。")],
-        onRun: function () { return Api.postMutation(p.id, "withdraw"); },
-        onSuccess: function () {
-          p.status = "draft"; p.is_featured = false;
-          invalidateExplore(); invalidateWiki();
-          delete previewCache[p.id];
-          paint(); toast("已撤回为草稿");
-        },
-        onConflict: function () { onRoute(); }
-      });
-    }
-
-    function confirmDeleteDraft(p) {
-      openConfirmDialog({
-        title: "删除草稿", okLabel: "删除", okClass: "btn-danger",
-        body: [el("p", null, "确定删除草稿「" + p.title + "」？删除后不可恢复。")],
-        onRun: function () { return Api.callFunction("post-delete", { post_id: p.id }); },
-        onSuccess: function () {
-          myPosts = myPosts.filter(function (x) { return x.id !== p.id; });
-          state.myPosts = myPosts;
-          delete previewCache[p.id];
-          paint(); toast("草稿已删除");
-        }
-      });
-    }
-
-    Api.listMyPosts().then(function (r) {
-      if (!r.ok) {
-        clear(root);
-        if (maybeHandleAuthError(r.error)) return;
-        root.appendChild(errorBox(r.error, function () { onRoute(); }));
-        return;
-      }
-      myPosts = Array.isArray(r.data) ? r.data : [];
-      state.myPosts = myPosts;
-      paint();
-    });
-    return root;
-  }
-
   /* 申请表单卡（未获批用户从 #/me 进入） */
   function applyCard(host) {
     var p = state.profile;
@@ -4327,6 +4072,36 @@
     return div;
   }
 
+  /* 主页行内动作（owner）：确认弹窗保留；成功后整页重取数据 */
+  function ownerPublish(p) {
+    openConfirmDialog({
+      title: "发布内容", okLabel: "确认发布",
+      body: [el("p", null, "发布后「" + p.title + "」立即公开，无预审；管理员可事后隐藏。")],
+      onRun: function () { return Api.postMutation(p.id, "publish"); },
+      onSuccess: function () { invalidateExplore(); invalidateWiki(); toast("已发布，内容已公开"); onRoute(); },
+      onConflict: function () { onRoute(); }
+    });
+  }
+
+  function ownerWithdraw(p) {
+    openConfirmDialog({
+      title: "撤回内容", okLabel: "确认撤回", okClass: "btn-danger",
+      body: [el("p", null, "撤回后「" + p.title + "」回到草稿并取消精选，不再公开。")],
+      onRun: function () { return Api.postMutation(p.id, "withdraw"); },
+      onSuccess: function () { invalidateExplore(); invalidateWiki(); toast("已撤回为草稿"); onRoute(); },
+      onConflict: function () { onRoute(); }
+    });
+  }
+
+  function ownerDelete(p) {
+    openConfirmDialog({
+      title: "删除", okLabel: "删除", okClass: "btn-danger",
+      body: [el("p", null, "确定删除「" + p.title + "」？删除后不可恢复。")],
+      onRun: function () { return Api.callFunction("post-delete", { post_id: p.id }); },
+      onSuccess: function () { invalidateExplore(); invalidateWiki(); toast("已删除"); onRoute(); }
+    });
+  }
+
   async function renderUser() {
     var id = state.routeParams.id;
     var loadSlot = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在加载成员主页…"]);
@@ -4348,14 +4123,9 @@
       clear(viewEl);
       var nfWrap = el("div", { class: "container" });
       var nfCard = el("div", { class: "page-card profile-header-card" });
-      nfCard.appendChild(el("div", { class: "profile-top" }, [
-        (function () {
-          var a = el("a", { class: "back-link", href: ownAccount ? "#/me" : "#/wiki" }, ownAccount ? "返回会员中心" : "返回资源库");
-          a.insertBefore(svgIcon("arrow-left", 15), a.firstChild);
-          return a;
-        })(),
-        el("span", { class: "profile-crumb" }, "成员主页")
-      ]));
+      var nfBack = el("a", { class: "back-link", href: "#/wiki" }, "返回资源库");
+      nfBack.insertBefore(svgIcon("arrow-left", 15), nfBack.firstChild);
+      nfCard.appendChild(el("div", { class: "profile-top" }, [nfBack, el("span", { class: "profile-crumb" }, "成员主页")]));
       nfCard.appendChild(emptyBlock({
         icon: "inbox", title: "该成员主页不可访问",
         text: "可能不存在，或该账号当前未公开。公开主页只展示已获批成员主动公开的资料。",
@@ -4383,11 +4153,29 @@
     var works = rows.filter(function (r) { return r.type === "board" || r.type === "driver"; });
     var sites = rows.filter(function (r) { return r.type === "site"; });
 
+    /* 三个 tab；?tab= 非法/已删除（manage、about 等）归一为默认并清 hash */
+    var TAB_KEYS = ["routes", "works", "sites"];
+    var wantedTab = state.routeParams.tab || "";
+    if (wantedTab && TAB_KEYS.indexOf(wantedTab) < 0) {
+      try { history.replaceState(null, "", "#/u/" + encodeURIComponent(id)); } catch (_) { /* ignore */ }
+      wantedTab = "";
+    }
+    var initialTab = TAB_KEYS.indexOf(wantedTab) >= 0 ? wantedTab : "routes";
+
+    function ownTypeList(tab) {
+      var types = tab === "works" ? ["board", "driver"] : [tab === "routes" ? "route" : "site"];
+      return myPosts.filter(function (x) { return types.indexOf(x.type) >= 0; }).sort(function (a, b) {
+        var av = String(a.updated_at || a.published_at || "");
+        var bv = String(b.updated_at || b.published_at || "");
+        return bv.localeCompare(av);
+      });
+    }
+
     clear(viewEl);
     var container = el("div", { class: "container" });
     var wrap = el("div", { class: "profile-wrap" });
     var top = el("div", { class: "profile-top" });
-    var back = el("a", { class: "back-link", id: "profile-back", href: ownAccount ? "#/me" : "#/wiki" }, ownAccount ? "返回会员中心" : "返回资源库");
+    var back = el("a", { class: "back-link", id: "profile-back", href: "#/wiki" }, "返回资源库");
     back.insertBefore(svgIcon("arrow-left", 15), back.firstChild);
     top.appendChild(back);
     top.appendChild(el("span", { class: "profile-crumb" }, "成员主页 / " + nick));
@@ -4412,6 +4200,8 @@
     }
     if (ownAccount) {
       name.appendChild(el("span", { class: "my-badge", id: "owner-badge" }, "我的"));
+      var quotaP = el("p", { class: "member-quota", id: "owner-quota" }, quotaLineNode());
+      main.appendChild(quotaP);
       main.appendChild(el("div", { class: "member-owner", id: "owner-row" }, [
         el("button", { class: "btn btn-ghost btn-sm", type: "button", id: "owner-edit", onclick: openProfileDialog }, "编辑资料")
       ]));
@@ -4421,23 +4211,16 @@
     wrap.appendChild(headerCard);
 
     var TABS = [
-      { key: "routes", label: "学习路线", n: routes.length },
-      { key: "works", label: "板子与驱动", n: works.length },
-      { key: "sites", label: "网站推荐", n: sites.length },
-      { key: "about", label: "关于", n: null }
+      { key: "routes", label: "学习路线", n: ownAccount ? ownTypeList("routes").length : routes.length },
+      { key: "works", label: "板子与驱动", n: ownAccount ? ownTypeList("works").length : works.length },
+      { key: "sites", label: "网站推荐", n: ownAccount ? ownTypeList("sites").length : sites.length }
     ];
-    /* 本人多一个「内容管理」tab（= 原 #/me 内容区）；?tab= 优先，否则本人默认 manage */
-    if (ownAccount) TABS.push({ key: "manage", label: "内容管理", n: myPosts.length });
-    var wantedTab = state.routeParams.tab || "";
-    var initialTab = TABS.map(function (t) { return t.key; }).indexOf(wantedTab) >= 0
-      ? wantedTab
-      : (ownAccount ? "manage" : "routes");
     var tablist = el("div", { class: "profile-tabs", role: "tablist", "aria-label": "成员主页视图" });
     var panel = el("div", { class: "profile-panel", id: "profile-panel", role: "tabpanel" });
     var buttons = {};
     TABS.forEach(function (t) {
       var b = el("button", { class: "profile-tab", type: "button", role: "tab", id: "profile-tab-" + t.key, "data-tab": t.key }, t.label);
-      if (t.n != null) b.appendChild(el("span", { class: "tab-n" }, String(t.n)));
+      b.appendChild(el("span", { class: "tab-n" }, String(t.n)));
       b.addEventListener("click", function () { setTab(t.key); });
       buttons[t.key] = b;
       tablist.appendChild(b);
@@ -4453,116 +4236,193 @@
         buttons[t.key].setAttribute("aria-selected", on ? "true" : "false");
         buttons[t.key].tabIndex = on ? 0 : -1;
       });
+      /* tab 进 hash（默认 routes 不带参），刷新/操作后仍停留同一 tab */
+      var wantHash = "#/u/" + encodeURIComponent(id) + (key !== "routes" ? "?tab=" + key : "");
+      if (location.hash !== wantHash) { try { history.replaceState(null, "", wantHash); } catch (_) { /* ignore */ } }
       panel.setAttribute("aria-labelledby", "profile-tab-" + key);
       clear(panel);
       if (key === "routes") renderRoutes();
       else if (key === "works") renderWorks();
-      else if (key === "sites") renderSites();
-      else if (key === "manage") renderManage();
-      else renderAbout();
+      else renderSites();
     }
     function emptyP(text) { panel.appendChild(el("p", { class: "p-empty" }, text)); }
-    function ownerEdit(href) {
-      if (!ownAccount) return null;
-      return el("div", { class: "p-route-actions" }, el("a", { class: "btn-quiet", href: href }, "编辑"));
+
+    function act(label, o) {
+      o = o || {};
+      var cls = "me-action" + (o.primary ? " is-primary" : "") + (o.danger ? " is-danger" : "");
+      if (o.href) return el("a", { class: cls, href: o.href }, label);
+      return el("button", { class: cls, type: "button", onclick: o.onclick }, label);
     }
+    function statusChip(status) {
+      return el("span", { class: "me-status owner-status" }, POST_STATUS_LABEL[status] || status);
+    }
+    function updatedNode(p) {
+      var absTitle = "更新 " + fmtDate(p.updated_at) + (p.published_at ? " · 发布 " + fmtDate(p.published_at) : "");
+      return el("span", { class: "me-updated", title: absTitle }, "更新 · " + fmtRelativeDate(p.updated_at || p.published_at));
+    }
+    function titleHref(p) {
+      return p.status === "published"
+        ? "#/p/" + encodeURIComponent(p.id)
+        : "#/me/edit/" + encodeURIComponent(p.id);
+    }
+    function ownerActions(p) {
+      var box = el("div", { class: "p-route-actions owner-actions" });
+      box.appendChild(act("编辑", { href: "#/me/edit/" + encodeURIComponent(p.id) }));
+      if (p.status === "published") {
+        box.appendChild(act("撤回", { danger: true, onclick: function () { ownerWithdraw(p); } }));
+      } else if (p.status === "draft") {
+        box.appendChild(act("发布", { primary: true, onclick: function () { ownerPublish(p); } }));
+        box.appendChild(act("删除", { danger: true, onclick: function () { ownerDelete(p); } }));
+      } else if (p.status === "hidden") {
+        box.appendChild(act("删除", { danger: true, onclick: function () { ownerDelete(p); } }));
+      }
+      return box;
+    }
+
     function renderRoutes() {
-      var toolbar = el("div", { class: "profile-toolbar" }, [
-        el("h2", null, ["学习路线", el("span", { class: "sec-n" }, routes.length + " 条")])
-      ]);
-      panel.appendChild(toolbar);
+      var items = ownAccount ? ownTypeList("routes") : routes;
+      panel.appendChild(el("div", { class: "profile-toolbar" }, [
+        el("h2", null, ["学习路线", el("span", { class: "sec-n" }, items.length + " 条")])
+      ]));
       panel.appendChild(el("p", { class: "about-note" }, "这些路线由作者本人维护，代表作者个人经验，不是官方统一课程。"));
-      if (!routes.length) { emptyP("还没有学习路线。获批成员可在自己的主页创建并维护路线。"); return; }
+      if (!items.length) { emptyP("还没有学习路线。获批成员可在自己的主页创建并维护路线。"); return; }
       var list = el("div", { class: "p-route-list" });
-      routes.forEach(function (r, i) {
-        var d = r.details || {};
-        var row = el("div", { class: "p-route", "data-route": r.id, "data-i": String(Math.min(i, 8)) });
-        var main = el("div", { class: "p-route-main" });
-        var a = el("a", { class: "p-route-title", href: "#/p/" + encodeURIComponent(r.id) }, r.title);
-        if (r.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
-        main.appendChild(a);
-        var pDesc = r.summary || firstLineOf(d.body);
-        if (pDesc) main.appendChild(el("p", { class: "p-route-summary" }, pDesc));
-        var meta = el("div", { class: "p-route-meta" });
-        var pTags = Array.isArray(d.tags) ? d.tags : [];
-        if (pTags.length) pTags.slice(0, 3).forEach(function (t) { meta.appendChild(el("span", null, String(t))); });
-        else if (d.difficulty) meta.appendChild(el("span", null, "难度 · " + (DIFF_LABEL[d.difficulty] || d.difficulty)));
-        if (Array.isArray(d.stages) && d.stages.length) meta.appendChild(el("span", null, d.stages.length + " 个阶段"));
-        if (d.weeks) meta.appendChild(el("span", null, d.weeks + " 周"));
-        if (r.published_at) meta.appendChild(el("span", null, "发布 · " + fmtDate(r.published_at)));
-        meta.appendChild(commentCountChip(r));
-        main.appendChild(meta);
-        row.appendChild(main);
-        var edit = ownerEdit("#/me/edit/" + encodeURIComponent(r.id));
-        if (edit) row.appendChild(edit);
-        list.appendChild(row);
+      items.forEach(function (r, i) {
+        if (ownAccount) { list.appendChild(ownerRouteRow(r)); return; }
+        list.appendChild(publicRouteRow(r, i));
       });
       panel.appendChild(list);
+    }
+    function ownerRouteRow(r) {
+      var d = r.details || {};
+      var row = el("div", { class: "p-route owner-row", "data-id": r.id, "data-status": r.status });
+      var main = el("div", { class: "p-route-main" });
+      var a = el("a", { class: "p-route-title", href: titleHref(r) }, r.title);
+      if (r.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
+      main.appendChild(a);
+      var desc = r.summary || firstLineOf(d.body);
+      if (desc) main.appendChild(el("p", { class: "p-route-summary" }, desc));
+      var meta = el("div", { class: "p-route-meta" });
+      meta.appendChild(statusChip(r.status));
+      if (r.updated_at || r.published_at) meta.appendChild(updatedNode(r));
+      main.appendChild(meta);
+      row.appendChild(main);
+      row.appendChild(ownerActions(r));
+      return row;
+    }
+    function publicRouteRow(r, i) {
+      var d = r.details || {};
+      var row = el("div", { class: "p-route", "data-route": r.id, "data-i": String(Math.min(i, 8)) });
+      var main = el("div", { class: "p-route-main" });
+      var a = el("a", { class: "p-route-title", href: "#/p/" + encodeURIComponent(r.id) }, r.title);
+      if (r.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
+      main.appendChild(a);
+      var pDesc = r.summary || firstLineOf(d.body);
+      if (pDesc) main.appendChild(el("p", { class: "p-route-summary" }, pDesc));
+      var meta = el("div", { class: "p-route-meta" });
+      var pTags = Array.isArray(d.tags) ? d.tags : [];
+      if (pTags.length) pTags.slice(0, 3).forEach(function (t) { meta.appendChild(el("span", null, String(t))); });
+      else if (d.difficulty) meta.appendChild(el("span", null, "难度 · " + (DIFF_LABEL[d.difficulty] || d.difficulty)));
+      if (Array.isArray(d.stages) && d.stages.length) meta.appendChild(el("span", null, d.stages.length + " 个阶段"));
+      if (d.weeks) meta.appendChild(el("span", null, d.weeks + " 周"));
+      if (r.published_at) meta.appendChild(el("span", null, "发布 · " + fmtDate(r.published_at)));
+      meta.appendChild(commentCountChip(r));
+      main.appendChild(meta);
+      row.appendChild(main);
+      var go = el("div", { class: "p-route-actions" }, el("a", { class: "btn-quiet", href: "#/p/" + encodeURIComponent(r.id) }, "查看路线"));
+      row.appendChild(go);
+      return row;
     }
     function renderWorks() {
+      var items = ownAccount ? ownTypeList("works") : works;
       panel.appendChild(el("div", { class: "profile-toolbar" }, [
-        el("h2", null, ["板子与驱动", el("span", { class: "sec-n" }, works.length + " 条")])
+        el("h2", null, ["板子与驱动", el("span", { class: "sec-n" }, items.length + " 条")])
       ]));
       panel.appendChild(el("p", { class: "about-note" }, "板子与驱动的完整详情在作品页查看；这里只做主页入口。"));
-      if (!works.length) { emptyP("还没有板子或驱动分享。"); return; }
+      if (!items.length) { emptyP("还没有板子或驱动分享。"); return; }
       var list = el("div", { class: "p-work-list" });
-      works.forEach(function (w) {
-        var row = el("div", { class: "p-work" });
-        var main = el("div", { class: "p-work-main" });
-        var a = el("a", { class: "p-work-title", href: "#/p/" + encodeURIComponent(w.id) }, w.title);
-        if (w.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
-        a.appendChild(svgIcon("arrow-right", 13));
-        main.appendChild(a);
-        var meta = el("div", { class: "p-work-meta" }, (TYPE_LABEL[w.type] || "作品") + (w.published_at ? " · 发布 " + fmtDate(w.published_at) : ""));
-        meta.appendChild(commentCountChip(w));
-        main.appendChild(meta);
-        if (w.summary) main.appendChild(el("p", { class: "p-work-why" }, w.summary));
-        row.appendChild(main);
-        var edit = ownerEdit("#/me/edit/" + encodeURIComponent(w.id));
-        if (edit) row.appendChild(edit);
-        list.appendChild(row);
+      items.forEach(function (w) {
+        if (ownAccount) { list.appendChild(ownerWorkRow(w)); return; }
+        list.appendChild(publicWorkRow(w));
       });
       panel.appendChild(list);
+    }
+    function ownerWorkRow(w) {
+      var row = el("div", { class: "p-work owner-row", "data-id": w.id, "data-status": w.status });
+      var main = el("div", { class: "p-work-main" });
+      var a = el("a", { class: "p-work-title", href: titleHref(w) }, w.title);
+      a.appendChild(el("span", { class: "type-chip" }, TYPE_LABEL[w.type] || "作品"));
+      if (w.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
+      main.appendChild(a);
+      var meta = el("div", { class: "p-work-meta" });
+      meta.appendChild(statusChip(w.status));
+      if (w.updated_at || w.published_at) meta.appendChild(updatedNode(w));
+      main.appendChild(meta);
+      if (w.summary) main.appendChild(el("p", { class: "p-work-why" }, w.summary));
+      row.appendChild(main);
+      row.appendChild(ownerActions(w));
+      return row;
+    }
+    function publicWorkRow(w) {
+      var row = el("div", { class: "p-work" });
+      var main = el("div", { class: "p-work-main" });
+      var a = el("a", { class: "p-work-title", href: "#/p/" + encodeURIComponent(w.id) }, w.title);
+      if (w.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
+      a.appendChild(svgIcon("arrow-right", 13));
+      main.appendChild(a);
+      var meta = el("div", { class: "p-work-meta" }, (TYPE_LABEL[w.type] || "作品") + (w.published_at ? " · 发布 " + fmtDate(w.published_at) : ""));
+      meta.appendChild(commentCountChip(w));
+      main.appendChild(meta);
+      if (w.summary) main.appendChild(el("p", { class: "p-work-why" }, w.summary));
+      row.appendChild(main);
+      var go = el("div", { class: "p-route-actions" }, el("a", { class: "btn-quiet", href: "#/p/" + encodeURIComponent(w.id) }, "查看详情"));
+      row.appendChild(go);
+      return row;
     }
     function renderSites() {
+      var items = ownAccount ? ownTypeList("sites") : sites;
       panel.appendChild(el("div", { class: "profile-toolbar" }, [
-        el("h2", null, ["网站推荐", el("span", { class: "sec-n" }, sites.length + " 条")])
+        el("h2", null, ["网站推荐", el("span", { class: "sec-n" }, items.length + " 条")])
       ]));
-      if (!sites.length) { emptyP("还没有分享网站。作者分享的站点会进入资源库「工具与站点」。"); return; }
+      if (!items.length) { emptyP("还没有分享网站。作者分享的站点会进入资源库「工具与站点」。"); return; }
       var list = el("div", { class: "p-work-list" });
-      sites.forEach(function (s) {
-        var d = s.details || {};
-        var row = el("div", { class: "p-work" });
-        var main = el("div", { class: "p-work-main" });
-        var a = el("a", { class: "p-work-title", href: "#/p/" + encodeURIComponent(s.id) }, s.title);
-        a.appendChild(svgIcon("arrow-right", 13));
-        main.appendChild(a);
-        var meta = el("div", { class: "p-work-meta" }, [d.site_name || "", hostNote(d.site_url), "站内详情"].filter(Boolean).join(" · "));
-        meta.appendChild(commentCountChip(s));
-        main.appendChild(meta);
-        if (d.why) main.appendChild(el("p", { class: "p-work-why" }, d.why));
-        row.appendChild(main);
-        var edit = ownerEdit("#/me/edit/" + encodeURIComponent(s.id));
-        if (edit) row.appendChild(edit);
-        list.appendChild(row);
+      items.forEach(function (s) {
+        if (ownAccount) { list.appendChild(ownerSiteRow(s)); return; }
+        list.appendChild(publicSiteRow(s));
       });
       panel.appendChild(list);
     }
-    function renderAbout() {
-      var block = el("div", { class: "about-block" });
-      block.appendChild(el("h2", null, "公开资料"));
-      var meta = el("div", { class: "about-meta" }, [
-        profileMetaRow("昵称", nick),
-        profileMetaRow("方向", p.direction || "—"),
-        profileMetaRow("账号状态", "已获批"),
-        profileMetaRow("公开内容", rows.length + " 条")
-      ]);
-      block.appendChild(meta);
-      if (p.bio) block.appendChild(el("p", { class: "about-note" }, p.bio));
-      panel.appendChild(block);
+    function ownerSiteRow(s) {
+      var d = s.details || {};
+      var row = el("div", { class: "p-work owner-row", "data-id": s.id, "data-status": s.status });
+      var main = el("div", { class: "p-work-main" });
+      var a = el("a", { class: "p-work-title", href: titleHref(s) }, s.title);
+      a.appendChild(el("span", { class: "type-chip" }, TYPE_LABEL[s.type] || "站点"));
+      main.appendChild(a);
+      var meta = el("div", { class: "p-work-meta" });
+      meta.appendChild(statusChip(s.status));
+      if (s.updated_at || s.published_at) meta.appendChild(updatedNode(s));
+      main.appendChild(meta);
+      if (d.why) main.appendChild(el("p", { class: "p-work-why" }, d.why));
+      row.appendChild(main);
+      row.appendChild(ownerActions(s));
+      return row;
     }
-    function renderManage() {
-      panel.appendChild(managePanel({ quota: quotaLineNode() }));
+    function publicSiteRow(s) {
+      var d = s.details || {};
+      var row = el("div", { class: "p-work" });
+      var main = el("div", { class: "p-work-main" });
+      var a = el("a", { class: "p-work-title", href: "#/p/" + encodeURIComponent(s.id) }, s.title);
+      a.appendChild(svgIcon("arrow-right", 13));
+      main.appendChild(a);
+      var meta = el("div", { class: "p-work-meta" }, [d.site_name || "", hostNote(d.site_url), "站内详情"].filter(Boolean).join(" · "));
+      meta.appendChild(commentCountChip(s));
+      main.appendChild(meta);
+      if (d.why) main.appendChild(el("p", { class: "p-work-why" }, d.why));
+      row.appendChild(main);
+      var go = el("div", { class: "p-route-actions" }, el("a", { class: "btn-quiet", href: "#/p/" + encodeURIComponent(s.id) }, "查看详情"));
+      row.appendChild(go);
+      return row;
     }
 
     if (!postsR.ok) {
@@ -4609,7 +4469,7 @@
     state.profileStatusHint = pr.data ? pr.data.status : null;
     if (pr.data && pr.data.status === "approved") {
       /* 获批后「我的主页」就是公开主页 + 内容管理 tab（replaceState，不留 #/me 历史项） */
-      history.replaceState(null, "", "#/u/" + encodeURIComponent(state.user.id) + "?tab=manage");
+      history.replaceState(null, "", "#/u/" + encodeURIComponent(state.user.id));
       onRoute();
       return;
     }

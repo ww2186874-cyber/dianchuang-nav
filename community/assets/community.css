@@ -1737,19 +1737,8 @@ mark {
 .me-panel { padding: 32px 0 96px; max-width: 860px; }
 .me-panel h2 { font-size: 18px; font-weight: 650; }
 .me-section { margin-top: 32px; }
-/* 主页「内容管理」tab：行 anatomy 向资源页看齐（原 #/me 左栏已并入主页） */
-.me-content-list { border-top: 1px solid var(--rule); }
-.me-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 24px; align-items: start; padding: 24px 12px; margin: 0 -12px; border-radius: 12px; transition: background-color .18s; }
-.me-row::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 1px; background: var(--rule); }
-.me-row:last-child::after { content: none; }
-.me-row:hover { background: rgba(27, 24, 19, .04); }
-.me-row-main { min-width: 0; }
-.me-row-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.me-row-title .content-title { font-size: 17px; font-weight: 650; }
-.me-row-meta { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 12.5px; color: var(--faint); }
 .me-status { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--rule-2); font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
 .me-updated { font-variant-numeric: tabular-nums; }
-.me-row-actions { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: flex-end; align-items: center; }
 .me-action { background: none; border: 0; padding: 0; font-size: 12.5px; color: var(--ink); cursor: pointer; text-decoration: none; }
 .me-action:hover { color: var(--red-deep); }
 .me-action:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; border-radius: 4px; }
@@ -1757,24 +1746,22 @@ mark {
 .me-action.is-danger { color: var(--muted); }
 .me-action.is-danger:hover { color: var(--red); }
 /* 本人主页头像行：我的 badge + 编辑资料（原 owner banner 已删） */
+.member-quota { margin: 6px 0 0; font-size: 12.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.member-quota .profile-quota { color: inherit; }
+.owner-row { align-items: flex-start; }
+.owner-actions { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: flex-end; align-items: center; }
+.owner-status { margin-right: 0; }
 .my-badge { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--red-line); color: var(--red); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 #owner-row { margin-top: 4px; }
 #owner-row .btn { padding: 5px 12px; font-size: 12.5px; }
 /* 内容管理工具行：右侧配额文本（发布入口只留顶栏） */
-.me-quota { font-size: 12.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
-.me-empty-link { background: none; border: 0; padding: 0; font-size: 14px; color: var(--red); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .me-empty-link:hover { color: var(--red-deep); }
-.manage-panel { padding-top: 2px; }
 /* 主 CTA 与顶栏「发布内容」同语言：黑实心 */
 /* 分组头节奏：pill 行与首组 10px，组间 26px（同资源页 .global-group） */
 .me-content-tools { margin-bottom: 10px; }
 .me-group-head { margin: 26px 0 0; }
 .me-group-head:first-of-type { margin-top: 0; }
-.me-row .content-preview { grid-column: 1 / -1; margin-top: 16px; }
-@media (max-width: 900px) {
-  .me-row { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .me-row-actions { justify-content: flex-start; }
-}
+
 .me-section > h3 { font-size: 15px; font-weight: 650; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
 .me-section .sec-n { font-size: 12px; font-weight: 400; color: var(--faint); }
 .profile-card {
@@ -1823,8 +1810,6 @@ mark {
 .content-actions { display: flex; gap: 8px; flex: none; flex-wrap: wrap; }
 .me-empty { padding: 28px 0; font-size: 14px; color: var(--faint); line-height: 1.75; }
 .me-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.me-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 10px; }
-.me-filter .chip { font-size: 12.5px; padding: 5px 11px; }
 .me-content-list { border-top: 1px solid var(--rule); }
 .me-content-list .content-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; padding: 18px 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; background: transparent; box-shadow: none; }
 .me-content-list .content-title { font-size: 17px; }
@@ -2343,10 +2328,7 @@ a.post-title:hover { color: var(--red-deep); }
 
 /* 合并后的「我的主页」：资料操作与内容类型分组（E-23） */
 .profile-card .profile-actions { margin-top: 14px; }
-.me-group-head {
-  display: flex; align-items: center; gap: 8px;
-  margin: 18px 0 0; font-size: 15px; font-weight: 650;
-}
+
 .me-group-head:first-child { margin-top: 0; }
 .me-group-head .sec-n { font-size: 12px; font-weight: 400; color: var(--faint); }
 
@@ -2372,8 +2354,6 @@ a.post-title:hover { color: var(--red-deep); }
 
 /* E-25 我的主页重排：资料卡操作靠右、内容工具行；不再有账号说明块 */
 .profile-card .profile-actions { margin: 0 0 0 auto; align-self: flex-start; flex: none; }
-.me-content-tools { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
-.me-content-tools .me-filter { margin: 0; }
 @media (max-width: 900px) {
   .profile-card .profile-actions { margin-left: 0; width: 100%; }
 }

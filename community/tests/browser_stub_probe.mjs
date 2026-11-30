@@ -78,7 +78,8 @@ const STUB = `(function(){
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0004','site','示例好站','published',false,{site_name:'示例站',site_url:'https://example.com',why:'好用',tags:['工具']},UAU),
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0005','board','我的草稿板','draft',false,{function_desc:'草稿描述'},UM),
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0006','site','隐藏站','hidden',false,{site_name:'隐藏站',site_url:'https://hidden.example.com',why:'x'},UAU),
-    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0007','driver','我的驱动','published',false,{platform:'MSPM0',features:['f1'],repo_url:'https://github.com/x/m',tags:['驱动']},UM)
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0007','driver','我的驱动','published',false,{platform:'MSPM0',features:['f1'],repo_url:'https://github.com/x/m',tags:['驱动']},UM),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa000b','site','我的隐藏站','hidden',false,{site_name:'隐藏站',site_url:'https://hidden-um.example.com',why:'x'},UM)
   ];
   /* 回归用：第二张卡无摘要，验证固定摘要槽位不会让元信息行错位。 */
   posts[1].summary = '';
@@ -113,6 +114,7 @@ const STUB = `(function(){
     if(name==='attachment-download-url'){
       return {ok:true,data:{url:'https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com/u/stub/obj?sign=stub',expires_at:new Date(Date.now()+120000).toISOString(),filename:'原理图.pdf',content_type:'application/pdf',disposition:'attachment'},request_id:'r'};
     }
+    if(name==='post-delete'){var pd=findPost(b.post_id); if(!pd) return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}}; posts=posts.filter(function(x){return x.id!==pd.id;}); return {ok:true,data:{deleted:true},request_id:'r'};}
     if(name==='post-mutation'){var p=findPost(b.post_id);if(!p)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
       if(b.action==='publish'){p.status='published';p.published_at=iso();}else{p.status='draft';p.is_featured=false;}
       return {ok:true,data:{status:p.status,published_at:p.published_at},request_id:'r'};}
@@ -1414,7 +1416,7 @@ async function main() {
   rec("user_direction_bio", ((await txt(".member-direction")) || "").indexOf("电源 / PCB") >= 0 && ((await txt(".member-bio")) || "").trim() === "爱画板子");
   rec("user_no_private", await ev(ws, `(() => { const t = document.querySelector('#view').textContent; return t.indexOf('真实姓名') < 0 && t.indexOf('stub@example.com') < 0 && t.indexOf('学号') < 0; })()`));
   rec("user_homepage_link", await ev(ws, `!!Array.from(document.querySelectorAll('#view a[target=_blank]')).find(x => x.href === 'https://example.com/')`));
-  rec("user_four_tabs", (await count(".profile-tab")) === 4);
+  rec("user_four_tabs", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll(".profile-tab")).map(b => b.textContent.replace(/\\s+/g," ").trim()); return t.length === 3 && t[0].indexOf("学习路线") >= 0 && t[1].indexOf("板子与驱动") >= 0 && t[2].indexOf("网站推荐") >= 0; })()`));
   rec("user_routes_one", (await count(".p-route")) === 1);
   rec("user_route_comment_count", ((await txt(".p-route .comment-count")) || "") === "0 条评论");
   rec("user_route_section_info", await ev(ws, `(() => {
@@ -1440,7 +1442,7 @@ async function main() {
       && !!meta && meta.textContent.trim().length > 0 && !!why && why.textContent.trim().length > 0;
   })()`));
   await clickText(".profile-tabs", "关于"); await sleep(400);
-  rec("user_about_public", ((await txt(".about-meta")) || "").indexOf("已获批") >= 0 && ((await txt(".about-meta")) || "").indexOf("4 条") >= 0);
+  rec("user_about_public", ((await txt(".member-name")) || "").indexOf("已获批") >= 0 && (await count(".profile-tab[data-tab=\"about\"]")) === 0);
   await clickText(".profile-tabs", "板子与驱动"); await sleep(400);
   rec("user_work_opens_detail", await (async () => { await ev(ws, `document.querySelector('.p-work-title').click()`); await sleep(900); return (await ev(ws, `location.hash`)).indexOf("#/p/") === 0 && ((await txt("#detail-title")) || "").length > 0; })());
   rec("user_back_restores_profile", await (async () => { await ev(ws, `history.back()`); await sleep(900); return (await ev(ws, `location.hash`)).indexOf("#/u/") === 0 && (await count(".member-head")) === 1; })());
@@ -1457,20 +1459,23 @@ async function main() {
   rec("user_2550_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
   rec("user_360_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
 
-  // ── 我的主页（owner）：#/me 别名 → #/u/<self>?tab=manage ──
+  // ── 我的主页（owner）：#/me 别名 → #/u/<self>；三 tab，owner 三状态行 ──
   const SELF_ID = "11111111-1111-1111-1111-111111111111";
   await nav("#/me"); await sleep(900);
-  rec("me_alias_redirect", (await ev(ws, `location.hash`)) === "#/u/" + SELF_ID + "?tab=manage"
-    && (await count("#me-content")) === 1);
-  rec("owner_manage_default", await ev(ws, `(() => {
+  await waitFor(`!!document.getElementById('owner-badge')`, 6000);
+  rec("me_alias_redirect", (await ev(ws, `location.hash`)) === "#/u/" + SELF_ID && (await count("#owner-badge")) === 1);
+  rec("owner_tabs_three", await ev(ws, `(() => {
     const tabs = Array.from(document.querySelectorAll('.profile-tabs .profile-tab'));
-    const keys = tabs.map(b => b.getAttribute('data-tab')).join(',');
-    const on = document.querySelector('.profile-tab[data-tab="manage"]');
-    const manageChip = on ? on.querySelector('.tab-n') : null;
-    return keys === 'routes,works,sites,about,manage' && !!on && on.getAttribute('aria-selected') === 'true'
-      && !!manageChip && manageChip.textContent.trim() === '2';
+    return tabs.length === 3 && tabs.map(b => b.getAttribute('data-tab')).join(',') === 'routes,works,sites';
   })()`));
-  rec("owner_no_legacy_layout", (await count(".me-layout")) === 0 && (await count(".me-side")) === 0 && (await count(".me-main")) === 0);
+  rec("owner_no_legacy", (await count(".me-row")) === 0 && (await count(".me-content-list")) === 0
+    && (await count(".me-filter")) === 0 && (await count(".profile-tab[data-tab='manage']")) === 0);
+  rec("owner_back_link", await ev(ws, `(() => {
+    const b = document.getElementById('profile-back');
+    const txt = document.body.textContent;
+    return !!b && b.textContent.trim() === '返回资源库' && b.getAttribute('href') === '#/wiki'
+      && txt.indexOf('返回会员中心') < 0 && txt.indexOf('会员中心') < 0;
+  })()`));
   rec("owner_badge_and_edit", await ev(ws, `(() => {
     const badge = document.getElementById('owner-badge');
     const edit = document.getElementById('owner-edit');
@@ -1484,9 +1489,9 @@ async function main() {
     const closed = await ev(ws, `document.getElementById('dlg').open === false`);
     return ok && closed;
   })());
+  rec("owner_quota_header", await waitFor(`!!document.getElementById('owner-quota') && document.getElementById('owner-quota').textContent.indexOf('已用空间') >= 0`, 5000));
   rec("owner_publish_single", (await ev(ws, `Array.from(document.querySelectorAll('#view button, #view a')).filter(b => b.textContent.trim() === '发布内容').length`)) === 0
       && (await txt("#publish-top")) === "发布内容");
-  rec("owner_quota_slot", await waitFor(`!!document.querySelector('.me-content-tools .profile-quota') && document.querySelector('.me-content-tools .profile-quota').textContent.indexOf('已用空间') >= 0`, 5000));
   rec("owner_menu_items", await ev(ws, `(() => {
     document.querySelector('.avatar-btn').click();
     const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim());
@@ -1497,124 +1502,99 @@ async function main() {
   await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await sleep(250);
 
-  rec("me_two_rows", (await count(".me-content-list .me-row")) === 2);
-  rec("me_filter_counts", ((await txt(".me-filter")) || "").indexOf("全部2") >= 0 || ((await txt(".me-filter")) || "").indexOf("全部 2") >= 0);
-  rec("me_rows_anatomy", await ev(ws, `(() => {
-    const rows = Array.from(document.querySelectorAll('.me-content-list .me-row'));
-    if (!rows.length) return false;
-    const first = rows[0];
-    const cs = getComputedStyle(first);
-    const cols = cs.gridTemplateColumns.split(' ');
-    const meta = first.querySelector('.me-row-meta');
-    const upd = first.querySelector('.me-updated');
-    return parseFloat(cs.paddingTop) === 24 && parseFloat(cs.paddingLeft) === 12
-      && cols.length === 2 && cols[cols.length - 1] === '200px'
-      && !!first.querySelector('.me-status') && !!meta
-      && (!upd || (upd.getAttribute('title') || '').length > 0)
-      && (meta.textContent.match(/更新 · /g) || []).length === 1;
-  })()`));
-  rec("me_row_actions", await ev(ws, `(() => {
-    const rows = Array.from(document.querySelectorAll('.me-content-list .me-row'));
-    const texts = (r) => Array.from(r.querySelectorAll('.me-row-actions button, .me-row-actions a')).map(x => x.textContent.trim()).join(',');
-    const draft = rows.find(r => r.getAttribute('data-status') === 'draft');
-    const published = rows.find(r => r.getAttribute('data-status') === 'published');
-    return !!draft && texts(draft) === '查看,编辑,发布,删除' && !!published && texts(published) === '查看,编辑,撤回';
-  })()`));
-  rec("me_action_colors", await ev(ws, `(() => {
-    const row = document.querySelector('.me-content-list .me-row');
-    const acts = Array.from(row.querySelectorAll('.me-action')).map(a => ({ text: a.textContent.trim(), color: getComputedStyle(a).color }));
-    return acts.every(a => (a.text === '撤回' || a.text === '删除') ? a.color === 'rgb(107, 97, 84)' : (a.text === '发布' ? a.color === 'rgb(176, 42, 34)' : a.color === 'rgb(27, 24, 19)'));
-  })()`));
-  const hoverRes = await (async () => {
-    await ev(ws, `document.querySelector('.me-row .me-action').scrollIntoView({ block: 'center' })`);
-    await sleep(250);
-    const pt = await ev(ws, `(() => { const a = document.querySelector('.me-row .me-action'); const r = a.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
-    await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y });
-    await sleep(350);
-    await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y });
-    await sleep(250);
-    const got = await ev(ws, `getComputedStyle(document.querySelector('.me-row .me-action')).color`);
-    await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-    await sleep(200);
-    return { ok: got === 'rgb(140, 31, 25)', got };
-  })();
-  rec("me_action_hover", !!hoverRes && hoverRes.ok === true, JSON.stringify(hoverRes));
-  /* 键盘模态下 focus 才触发 :focus-visible：先发一次 Tab，再程序化聚焦 */
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
-  await sleep(200);
-  const focusRes = await ev(ws, `(async () => {
-    const a = document.querySelector('.me-row .me-action');
-    if (!a) return false;
-    a.focus();
-    await new Promise(r => setTimeout(r, 220));
-    const st = getComputedStyle(a);
-    const flags = { w: st.outlineWidth, st: st.outlineStyle, c: st.outlineColor };
-    a.blur();
-    return { ok: flags.w === '2px' && flags.st === 'solid' && flags.c === 'rgb(176, 42, 34)', flags };
-  })()`);
-  rec("me_action_focus", !!focusRes && focusRes.ok === true, JSON.stringify(focusRes));
-  rec("me_pill_aria", await ev(ws, `(() => {
-    const chips = Array.from(document.querySelectorAll('.me-filter .chip'));
-    return chips.length === 4 && chips.every(c => /条$/.test(c.getAttribute('aria-label') || '') && c.querySelector('.chip-n').getAttribute('aria-hidden') === 'true');
-  })()`));
-  rec("me_geometry", await ev(ws, `(() => {
-    const tools = document.querySelector('.me-content-tools');
-    const group = document.querySelector('.me-group-head');
-    const row = document.querySelector('.me-row');
-    return !!tools && !!row && getComputedStyle(tools).marginBottom === '10px'
-      && !!group && getComputedStyle(group).marginTop === '0px'
-      && getComputedStyle(row).gridTemplateColumns.split(' ').length === 2;
-  })()`));
-  const hashBeforeView = await ev(ws, `location.hash`);
-  await clickText(".me-content-list", "查看"); await sleep(800);
-  rec("me_view_inline", await waitFor(`!!document.querySelector('.content-preview') && document.querySelector('.content-preview').textContent.indexOf('就地预览') >= 0`, 5000)
-      && (await ev(ws, `location.hash`)) === hashBeforeView);
-  await clickText(".me-content-list", "编辑"); await waitFor(`!!document.querySelector('#dlg #cf-title')`, 5000);
-  rec("me_edit_dialog", (await ev(ws, `location.hash`)) === hashBeforeView && (await ev(ws, `document.getElementById('dlg').open`)) === true);
-  await clickText("#dlg .dlg-foot", "取消"); await sleep(300);
-  await clickText(".me-filter", "草稿"); await sleep(400);
-  rec("me_filter_draft", (await count(".me-content-list .me-row")) === 1);
-  await clickText(".me-content-list", "发布"); await sleep(400);
-  rec("publish_dialog", (await count("#dlg[open]")) === 1);
-  await clickText("#dlg", "确认发布"); await sleep(700);
-  rec("publish_local_update", ((await txt(".me-filter")) || "").indexOf("草稿0") >= 0 || ((await txt(".me-filter")) || "").indexOf("草稿 0") >= 0);
-  rec("publish_hash_stays", ((await ev(ws, `location.hash`)) || "") === "#/u/" + SELF_ID + "?tab=manage");
-  await clickText(".me-filter", "已发布"); await sleep(300);
-  await clickText(".me-content-list", "撤回"); await sleep(400);
-  await clickText("#dlg", "确认撤回"); await sleep(700);
-  rec("withdraw_local_update", ((await txt(".me-filter")) || "").indexOf("草稿1") >= 0 || ((await txt(".me-filter")) || "").indexOf("草稿 1") >= 0);
-  rec("withdraw_hash_stays", ((await ev(ws, `location.hash`)) || "") === "#/u/" + SELF_ID + "?tab=manage");
-
-  // ── 空态发布链接 / ?public=1 / ?tab= 深链 / 公开 tab 不变 ──
-  await clickText(".me-filter", "被隐藏"); await sleep(400);
-  rec("owner_empty_publish_link", await ev(ws, `(() => {
-    const link = document.querySelector('.me-empty-link');
-    return !!link && link.textContent.trim() === '发布内容';
-  })()`));
-  await ev(ws, `document.querySelector('.me-empty-link').click()`); await sleep(500);
-  rec("owner_empty_publish_opens", (await count("#dlg[open]")) === 1 && ((await txt("#dlg-title")) || "").indexOf("发布") >= 0);
-  await clickText("#dlg .dlg-foot", "取消"); await sleep(300);
-  await nav("#/u/" + SELF_ID + "?public=1"); await sleep(900);
-  rec("owner_public_compat", await ev(ws, `(() => {
+  /* 默认 routes：本人无路线 → 诚实空态 */
+  rec("owner_default_routes", await ev(ws, `(() => {
     const on = document.querySelector('.profile-tab[aria-selected="true"]');
-    return location.hash === '#/u/11111111-1111-1111-1111-111111111111'
-      && !!on && on.getAttribute('data-tab') === 'manage';
+    const empty = document.querySelector('.p-empty');
+    return !!on && on.getAttribute('data-tab') === 'routes' && !!empty && empty.textContent.indexOf('还没有学习路线') >= 0;
   })()`));
-  await nav("#/u/" + SELF_ID + "?tab=about"); await sleep(800);
-  rec("owner_tab_deeplink", await ev(ws, `(() => { const on = document.querySelector('.profile-tab[aria-selected="true"]'); return !!on && on.getAttribute('data-tab') === 'about' && !!document.querySelector('.about-meta'); })()`));
-  await nav("#/u/22222222-2222-2222-2222-222222222222?tab=manage"); await sleep(800);
-  rec("other_tab_manage_ignored", await ev(ws, `(() => { const on = document.querySelector('.profile-tab[aria-selected="true"]'); return !!on && on.getAttribute('data-tab') === 'routes' && !document.querySelector('.profile-tab[data-tab="manage"]'); })()`));
-  await nav("#/u/22222222-2222-2222-2222-222222222222"); await sleep(800);
-  rec("anon_public_tabs", (await count(".profile-tab")) === 4 && (await count(".profile-tab[data-tab=\"manage\"]")) === 0);
-  await nav("#/u/" + SELF_ID); await sleep(900);
-  rec("owner_public_no_redirect", (await ev(ws, `location.hash`)) === "#/u/" + SELF_ID && (await count("#owner-badge")) === 1);
+
+  /* 板子与驱动：草稿 + 已发布两行；动作/标题链按状态 */
+  await clickText(".profile-tabs", "板子与驱动"); await sleep(700);
+  rec("owner_works_rows", await ev(ws, `(() => {
+    const rows = Array.from(document.querySelectorAll('.owner-row'));
+    if (rows.length !== 2) return false;
+    const byStatus = {};
+    rows.forEach(r => {
+      byStatus[r.getAttribute('data-status')] = {
+        acts: Array.from(r.querySelectorAll('.owner-actions .me-action')).map(x => x.textContent.trim()).join(','),
+        href: r.querySelector('.p-work-title').getAttribute('href'),
+        badge: (r.querySelector('.owner-status') || {}).textContent || ''
+      };
+    });
+    return byStatus.draft.acts === '编辑,发布,删除' && byStatus.draft.href.indexOf('#/me/edit/') === 0
+      && byStatus.draft.badge.trim() === '草稿'
+      && byStatus.published.acts === '编辑,撤回' && byStatus.published.href.indexOf('#/p/') === 0
+      && byStatus.published.badge.trim() === '已发布';
+  })()`));
+  rec("owner_sorted_by_updated", await ev(ws, `(() => {
+    const ts = Array.from(document.querySelectorAll('.owner-row .me-updated'))
+      .map(n => n.getAttribute('title') || '');
+    return ts.length === 2 && ts.every(t => t.length > 0);
+  })()`));
+
+  /* 发布：草稿 → 已发布 */
+  await ev(ws, `(() => { const row = document.querySelector('.owner-row[data-status="draft"]'); row.querySelector('.owner-actions .is-primary').click(); })()`);
+  await sleep(500);
+  rec("publish_dialog", (await count("#dlg[open]")) === 1 && ((await txt("#dlg-title")) || "") === "发布内容");
+  await clickText("#dlg", "确认发布"); await sleep(1300);
+  await waitFor(`!!document.querySelector('.owner-row[data-status="published"]')`, 6000);
+  rec("publish_updates_row", (await count(".owner-row[data-status='draft']")) === 0 && (await count(".owner-row[data-status='published']")) === 2);
+
+  /* 撤回：已发布 → 草稿（定向 0007） */
+  await ev(ws, `(() => { const row = document.querySelector('.owner-row[data-id="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0007"]'); row.querySelector('.owner-actions .is-danger').click(); })()`);
+  await sleep(500);
+  rec("withdraw_dialog", ((await txt("#dlg-title")) || "") === "撤回内容");
+  await clickText("#dlg", "确认撤回"); await sleep(1300);
+  await waitFor(`!!document.querySelector('.owner-row[data-id="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0007"][data-status="draft"]')`, 6000);
+  rec("withdraw_updates_row", (await count(".owner-row[data-status='draft']")) === 1);
+
+  /* 删除草稿：行消失 */
+  const beforeDelete = await count(".owner-row");
+  await ev(ws, `(() => { const row = document.querySelector('.owner-row[data-status="draft"]'); row.querySelector('.owner-actions .is-danger').click(); })()`);
+  await sleep(500);
+  rec("delete_dialog", ((await txt("#dlg-title")) || "") === "删除");
+  await clickText("#dlg", "删除"); await sleep(1300);
+  await waitFor(`document.querySelectorAll('.owner-row').length === ${beforeDelete - 1}`, 6000);
+  rec("delete_removes_row", (await count(".owner-row")) === beforeDelete - 1, JSON.stringify({ beforeDelete: beforeDelete, after: await count(".owner-row"), hash: await ev(ws, `location.hash`) }));
+
+  /* 被隐藏：站点 tab（编辑/删除，无自助重发） */
+  await nav("#/u/" + SELF_ID + "?tab=sites"); await sleep(900);
+  const hiddenDbg = await ev(ws, `(() => {
+    const row = document.querySelector('.owner-row[data-status="hidden"]');
+    if (!row) return false;
+    const acts = Array.from(row.querySelectorAll('.owner-actions .me-action')).map(x => x.textContent.trim()).join(',');
+    const href = row.querySelector('.p-work-title').getAttribute('href');
+    return { ok: acts === '编辑,删除' && href.indexOf('#/me/edit/') === 0
+      && (row.querySelector('.owner-status') || {}).textContent.trim() === '已隐藏',
+      rows: document.querySelectorAll('.owner-row').length,
+      statuses: Array.from(document.querySelectorAll('.owner-row')).map(r => r.getAttribute('data-status')),
+      acts: acts, href: href };
+  })()`);
+  rec("owner_hidden_row", !!hiddenDbg && hiddenDbg.ok === true, JSON.stringify(hiddenDbg));
+
+  /* 深链归一 + 合法 tab 保留 */
+  await nav("#/u/" + SELF_ID + "?tab=manage"); await sleep(900);
+  rec("tab_manage_normalized", (await ev(ws, `location.hash`)) === "#/u/" + SELF_ID
+    && (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "routes");
+  await nav("#/u/" + SELF_ID + "?tab=about"); await sleep(900);
+  rec("tab_about_normalized", (await ev(ws, `location.hash`)) === "#/u/" + SELF_ID);
+  await nav("#/u/" + SELF_ID + "?tab=bogus"); await sleep(900);
+  rec("tab_bogus_normalized", (await ev(ws, `location.hash`)) === "#/u/" + SELF_ID);
+  await nav("#/u/" + SELF_ID + "?tab=works"); await sleep(900);
+  rec("tab_works_kept", (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "works");
+
+  /* 公开页：无 owner 行/状态标，tab 仍三枚 */
+  await nav("#/u/22222222-2222-2222-2222-222222222222"); await sleep(900);
+  rec("public_tabs_three", (await count(".profile-tab")) === 3 && (await count(".profile-tab[data-tab='manage']")) === 0);
+  rec("public_rows_no_status", (await count(".owner-status")) === 0 && (await count(".owner-row")) === 0);
+  rec("owner_public_no_redirect", await (async () => { await nav("#/u/" + SELF_ID); await sleep(900); return (await ev(ws, `location.hash`)) === "#/u/" + SELF_ID && (await count("#owner-badge")) === 1; })());
+
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
-  await nav("#/u/" + SELF_ID); await sleep(1000);
+  await nav("#/u/" + SELF_ID + "?tab=works"); await sleep(1000);
   rec("owner_stack_360", await ev(ws, `(() => {
-    const row = document.querySelector('.me-row');
-    return !!row && getComputedStyle(row).gridTemplateColumns.split(' ').length === 1
-      && document.documentElement.scrollWidth <= innerWidth + 1;
+    const row = document.querySelector('.owner-row');
+    return !!row && document.documentElement.scrollWidth <= innerWidth + 1;
   })()`));
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await sleep(400);
@@ -1622,15 +1602,16 @@ async function main() {
   await nav("#/me/new/site");
   await setVal("cf-title", "_stub_新好站"); await setVal("cf-site_name", "新站"); await setVal("cf-site_url", "https://new.example.com"); await setVal("cf-why", "推荐理由");
   await clickText("#view", "保存草稿"); await sleep(900);
-  rec("new_site_draft_created", await (async () => { await nav("#/u/" + SELF_ID + "?tab=manage"); await sleep(800); return (await count(".me-content-list .me-row")) === 3; })());
+  rec("new_site_draft_created", await (async () => { await nav("#/u/" + SELF_ID + "?tab=sites"); await sleep(900); return (await count(".owner-row")) === 2; })());
   await nav("#/me/new/driver");
   await setVal("cf-title", "_stub_驱动无repo"); await setVal("cf-platform", "X"); await setVal("cf-features", "f1");
   await clickText("#view", "保存草稿"); await sleep(600);
   rec("driver_repo_required", ((await txt("#view")) || "").indexOf("https 仓库链接") >= 0);
   await nav("#/me/edit/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0005");
   rec("edit_prefill", (await ev(ws, `document.getElementById('cf-title').value`)) === "我的草稿板");
-  await setVal("cf-title", "我的草稿板改"); await clickText("#view", "保存草稿"); await sleep(900);
-  rec("edit_draft_saved", await (async () => { await nav("#/u/" + SELF_ID + "?tab=manage"); await sleep(800); return ((await txt(".me-content-list")) || "").indexOf("我的草稿板改") >= 0; })());
+  await setVal("cf-title", "我的草稿板改"); await ev(ws, `document.querySelector("#view form .form-actions button").click()`); await sleep(1200);
+  const saveDbg = await (async () => { await nav("#/u/" + SELF_ID + "?tab=works"); await sleep(900); const t = (await txt(".p-work-list")) || ""; return { ok: t.indexOf("我的草稿板改") >= 0, text: t.slice(0, 120), hash: await ev(ws, `location.hash`) }; })();
+  rec("edit_draft_saved", !!saveDbg && saveDbg.ok === true, JSON.stringify(saveDbg));
   /* 路线表单重排 / 折叠区 / 仅正文校验 / 两处编辑入口（S48） */
   await nav("#/me/new/route");
   await sleep(900);
@@ -1667,19 +1648,20 @@ async function main() {
       return location.hash.indexOf('#/u/') === 0 && (!err || !err.textContent.trim());
     })()`);
   })());
-  await nav("#/me"); await sleep(800);
-  await nav("#/u/" + SELF_ID + "?tab=manage"); await sleep(800);
+  await nav("#/u/" + SELF_ID + "?tab=routes"); await sleep(900);
   rec("me_route_edit_link", await ev(ws, `(() => {
-    const rows = Array.from(document.querySelectorAll('.me-content-list .me-row'));
-    const routeRow = rows.find(r => (r.querySelector('.type-chip') || {}).textContent === '学习路线');
-    const link = routeRow && routeRow.querySelector('a[href^="#/me/edit/"]');
-    return !!link && link.textContent.trim() === '编辑';
+    const row = document.querySelector('.owner-row');
+    if (!row) return false;
+    const title = row.querySelector('.p-route-title');
+    const edit = row.querySelector('.owner-actions a[href^="#/me/edit/"]');
+    return !!title && title.getAttribute('href').indexOf('#/me/edit/') === 0
+      && !!edit && edit.textContent.trim() === '编辑';
   })()`));
-  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0007");
+  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0005");
   await sleep(1000);
   rec("detail_author_edit", await ev(ws, `(() => {
     const a = document.querySelector('.author-edit');
-    return !!a && a.getAttribute('href') === '#/me/edit/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0007' && a.textContent.trim() === '编辑';
+    return !!a && a.getAttribute('href') === '#/me/edit/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0005' && a.textContent.trim() === '编辑';
   })()`));
 
   await nav("#/me/profile");
