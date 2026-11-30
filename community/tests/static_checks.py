@@ -1224,13 +1224,15 @@ def main():
           and "function modelGlyphNode(" in app_js and "function toolGlyphNode(size)" in app_js
           and "分享自己写的小工具，上传一个 HTML 文件，大家即可在线使用。" in app_js
           and "分享教程、经验、求助、资料与社团事务等。" in app_js)
-    check("S72-2 滚动锁与遮罩关闭：body overflow 锁定 + 滚动条补偿 + 点背景关闭",
+    check("S72-2 滚动锁与遮罩关闭：body overflow 锁定 + 滚动条补偿 + 委托式遮罩/Esc 关闭",
           "function lockScroll()" in app_js and "document.body.style.overflow = \"hidden\";" in app_js
           and "document.body.style.paddingRight = sbw + \"px\";" in app_js
           and "function unlockScroll()" in app_js
-          and 'dlg.addEventListener("click", function (ev) {' in app_js
-          and "if (ev.target !== dlg) return;" in app_js
-          and "if (!inside) { try { dlg.close(); }" in app_js
+          and 'document.addEventListener("close", onDialogClosed, true);' in app_js
+          and 'document.addEventListener("cancel", onDialogCancel, true);' in app_js
+          and 'if (ev.key !== "Escape") return;' in app_js
+          and "if (!inside) { try { node.close(); }" in app_js
+          and "new MutationObserver" in app_js
           and "lockScroll();" in app_js and "unlockScroll();" in app_js)
     check("S71-1 上传四者一致：accept / 客户端校验 / 拒绝 toast / 帮助文案 = 14 档 + html",
           "var UPLOAD_MIME = [" in app_js
