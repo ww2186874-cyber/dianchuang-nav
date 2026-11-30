@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=60（根页无 ?v）",
-          html.count("?v=60") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=60")
+    check("B13 community 静态资源 ?v=61（根页无 ?v）",
+          html.count("?v=61") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=61")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=60", idx.count("?v=60") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=61", idx.count("?v=61") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -313,10 +313,10 @@ def main():
               "me-gate page-card", "wiki-dir page-card", "wiki-main page-card",
               "detail-article page-card"])
           and "profile-content-card .profile-panel" in read("assets/community.css"))
-    check("K25 主页：五 tab（routes/boards/drivers/models/sites）、本人 #/u 不重定向、管理台独立",
+    check("K25 主页：六 tab（routes/boards/drivers/models/others/sites）、本人 #/u 不重定向、管理台独立",
           'state.routeParams.redirect = "#/me"' not in app_js
           and '"管理台"' in app_js
-          and 'var TAB_KEYS = ["routes", "boards", "drivers", "models", "sites"];' in app_js
+          and 'var TAB_KEYS = ["routes", "boards", "drivers", "models", "others", "sites"];' in app_js
           and 'meTabs("admin")' not in app_js
           and 'items.push({ key: "admin"' not in app_js)
     me_start = app_js.find("async function renderMe")
@@ -358,9 +358,9 @@ def main():
     check("N1 首页/探索/知识库/资料详情渲染函数与路由接入",
           all(f in app_js for f in ["async function renderHome", "function renderExplore", "async function renderWiki", "function renderWikiDoc"])
           and all(r in app_js for r in ['case "/explore"', 'case "/wiki"', 'case "/k"', "renderHome()"]))
-    check("N2 探索覆盖真实三类（board/driver/model）且走公开列表",
-          'var EXPLORE_TYPES = ["board", "driver", "model"];' in app_js
-          and 'var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动", model: "模型" };' in app_js
+    check("N2 探索覆盖真实四类（board/driver/model/other）且走公开列表",
+          'var EXPLORE_TYPES = ["board", "driver", "model", "other"];' in app_js
+          and 'var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动", model: "模型", other: "其他" };' in app_js
           and "EXPLORE_TYPES.indexOf(row.type) >= 0" in app_js
           and "EXPLORE_TYPES.forEach(function (t) {" in app_js)
     check("N3 探索/知识库无演示图片与演示数据引用",
@@ -430,8 +430,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=60 且旧版 v=59 不在 community 内出现",
-          html.count("?v=60") >= 6 and "?v=10" not in html and "?v=59" not in html)
+    check("P10 资源版本 ?v=61 且旧版 v=60 不在 community 内出现",
+          html.count("?v=61") >= 6 and "?v=10" not in html and "?v=60" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -511,8 +511,8 @@ def main():
             and '"M31 8 52 20 31 32 10 20Z"' in app_js
             and 'svg.setAttribute("stroke-width", "2");' in app_js
             and 'path.setAttribute("stroke-opacity", "0.6");' in app_js)
-    check("S66-3 深链 cat 别名：boards/drivers/models 与单数同义",
-          'var CAT_ALIAS = { boards: "board", drivers: "driver", models: "model" };' in app_js
+    check("S66-3 深链 cat 别名：boards/drivers/models/others 与单数同义",
+          'var CAT_ALIAS = { boards: "board", drivers: "driver", models: "model", others: "other" };' in app_js
           and "if (CAT_ALIAS[cat]) cat = CAT_ALIAS[cat];" in app_js)
     check("S66-2 分色与徽章：模型钢青 #2f5666 + 淡蓝晕 + 徽章 rgba(47,86,102,.08)",
             "--steel: #2f5666;" in css_x
@@ -792,8 +792,8 @@ def main():
           and 'history.replaceState(null, "", "#/u/" + encodeURIComponent(state.user.id));' in app_js
           and 'history.replaceState(null, "", "#/status");' in app_js
           and "applyCard" not in app_js)
-    check("X25 主页 tab＝routes/boards/drivers/models/sites；?tab=works→boards，manage/about/非法→routes 并清参",
-          'var TAB_KEYS = ["routes", "boards", "drivers", "models", "sites"];' in app_js
+    check("X25 主页 tab＝routes/boards/drivers/models/others/sites；?tab=works→boards，manage/about/非法→routes 并清参",
+          'var TAB_KEYS = ["routes", "boards", "drivers", "models", "others", "sites"];' in app_js
           and 'var TAB_ALIAS = { works: "boards" };' in app_js
           and 'var mapped = TAB_ALIAS[wantedTab] || "routes";' in app_js
           and 'history.replaceState(null, "", cleanHash);' in app_js
@@ -1124,7 +1124,7 @@ def main():
           and "revoke all on function public._content_details_valid" in mig17)
     check("S62-4 前端 model wiring：类型表 / 发布分组 / 主页 tabs / 表单与详情分支",
           'model: "模型 / 3D 打印"' in app_js
-          and '"model"' in app_js and 'types: ["board", "driver", "model"]' in app_js
+          and '"model"' in app_js and 'types: ["board", "driver", "model", "other"]' in app_js
           and '{ key: "models", label: "模型"' in app_js
           and 'type === "model"' in app_js
           and 'renderModels()' in app_js)
@@ -1134,6 +1134,42 @@ def main():
           and 'accept: ".jpg,.jpeg,.png,.webp", hidden: true' in app_js)
     check("S62-6 下载 disposition：仅图片 inline，CAD/文本/压缩一律 attachment",
           'const mode = IMAGE_MIME_TYPES.includes(mimeType) ? "inline" : "attachment";' in edge_policy)
+
+    # S67. 第四类「其他」（type=other）
+    mig20 = ""
+    m20 = os.path.join(ROOT, "..", "supabase", "migrations", "0020_other_type.sql")
+    if os.path.isfile(m20):
+        with open(m20, "r", encoding="utf-8") as fh:
+            mig20 = fh.read()
+    check("S67-1 DB：posts_type_check 含 other，_content_details_valid 有 other 最简分支",
+          "'other'" in mig20 and "posts_type_check" in mig20
+          and "elsif p_type = 'other' then" in mig20
+          and "revoke all on function public._content_details_valid" in mig20)
+    check("S67-2 分色：石墨 #5a5f66 / 淡灰晕 #eceef0 / 徽章 rgba(90,95,102,.08)",
+          "--graphite: #5a5f66;" in css_x
+          and "--graphite-wash: #eceef0;" in css_x
+          and ".feed-media.is-other {" in css_x
+          and "var(--graphite-wash), transparent 55%" in css_x
+          and ".media-anchor.is-other { color: var(--graphite); }" in css_x
+          and ".card-flags .type-chip.is-other { color: #5a5f66; background: rgba(90, 95, 102, .08); }" in css_x
+          and ".publish-type.is-other .publish-type-label { color: #5a5f66; }" in css_x
+          and ".dc-kicker.is-other { color: #5a5f66; }" in css_x)
+    check("S67-3 收纳盒 glyph（62px/stroke2/两 path + 把手 rect）与散落方块母题",
+          "function otherGlyphNode(size, strokeWidth)" in app_js
+          and '"M8 18H54V26H8Z"' in app_js and '"M12 26V50H50V26"' in app_js
+          and 'rect.setAttribute("width", "12")' in app_js
+          and 'rect.setAttribute("height", "5")' in app_js
+          and 'rect.setAttribute("rx", "2.5")' in app_js
+          and "other: [" in app_js
+          and "rotate(45 64 40)" in app_js)
+    check("S67-4 前端 other 枚举与页面：tab others / 公开筛选 / 表单与详情 / 别名",
+          'other: "其他"' in app_js
+          and 'others: "other"' in app_js
+          and '{ key: "others", label: "其他"' in app_js
+          and 'renderOthers()' in app_js
+          and 'r.type === "other"' in app_js
+          and 'type === "other"' in app_js
+          and 'post.type === "other"' in app_js)
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)

@@ -32,6 +32,8 @@
   --red-wash: #f6e7e2;
   --olive-wash: #edf0e7;
   --steel: #2f5666;
+  --graphite: #5a5f66;
+  --graphite-wash: #eceef0;
   --steel-wash: #e7eef1;
   --olive: #5a6b4a;
   --olive-deep: #455436;
@@ -795,6 +797,11 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
     radial-gradient(circle at 82% 18%, var(--steel-wash), transparent 55%),
     linear-gradient(145deg, var(--paper-3), var(--paper-2));
 }
+.feed-media.is-other {
+  background:
+    radial-gradient(circle at 82% 18%, var(--graphite-wash), transparent 55%),
+    linear-gradient(145deg, var(--paper-3), var(--paper-2));
+}
 .feed-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
 /* 无封面锚点：电路走线纹理 + 低透明度分类大图标（板卡=芯片红系 / 驱动=代码墨绿系）。
    只作视觉锚点，不新增文案，也不改分类渐变与左上角类型徽章。 */
@@ -808,6 +815,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 }
 .media-anchor.is-driver { color: var(--olive-deep); }
 .media-anchor.is-model { color: var(--steel); }
+.media-anchor.is-other { color: var(--graphite); }
 .media-anchor .anchor-trace {
   position: absolute;
   inset: 0;
@@ -818,7 +826,9 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 }
 .media-anchor .anchor-glyph { position: relative; display: inline-flex; opacity: .15; }
 .publish-type.is-model .publish-type-label { color: #2f5666; }
+.publish-type.is-other .publish-type-label { color: #5a5f66; }
 .dc-kicker.is-model { color: #2f5666; }
+.dc-kicker.is-other { color: #5a5f66; }
 /* 加载态骨架：与真实卡同几何（封面 16:9 + 两行标题 + meta 行），reduced-motion 下关闭 shimmer */
 .feed-skeleton { margin: 0; }
 .feed-item.is-skeleton { animation: none; pointer-events: none; }
@@ -940,6 +950,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 .card-flags .type-chip.is-board { color: var(--red-deep); background: #fbeae6; }
 .card-flags .type-chip.is-driver { color: var(--olive-deep); background: #e8ede1; }
 .card-flags .type-chip.is-model { color: #2f5666; background: rgba(47, 86, 102, .08); }
+.card-flags .type-chip.is-other { color: #5a5f66; background: rgba(90, 95, 102, .08); }
 .card-flags .feat-mark { color: var(--red-deep); background: #fff8f5; padding: 3px 9px; }
 .card-flags svg { flex: none; }
 .src-badge {
