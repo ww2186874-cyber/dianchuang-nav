@@ -1161,6 +1161,9 @@
     if (seg[0] === "explore") {
       var sp = new URLSearchParams(qs);
       var cat = sp.get("cat") || "";
+      /* 复数别名（boards/drivers/models）与单数同义，便于分享深链 */
+      var CAT_ALIAS = { boards: "board", drivers: "driver", models: "model" };
+      if (CAT_ALIAS[cat]) cat = CAT_ALIAS[cat];
       state.routeParams.cat = EXPLORE_TYPES.indexOf(cat) >= 0 ? cat : "";
       state.routeParams.view = sp.get("view") === "latest" ? "latest" : "recommended";
       state.routeParams.q = sp.get("q") || "";
@@ -2026,7 +2029,7 @@
       var grid = el("div", { class: "publish-type-grid" });
       group.types.forEach(function (type) {
         var meta = PUBLISH_TYPE_META[type];
-        var b = el("button", { class: "publish-type", type: "button" }, [
+        var b = el("button", { class: "publish-type is-" + type, type: "button" }, [
           el("span", { class: "publish-type-label" }, meta.label),
           el("span", { class: "publish-type-desc" }, meta.desc)
         ]);
@@ -2564,38 +2567,98 @@
   /* 无封面时的封面锚点：电路走线纹理 + 低透明度分类大图标。
      走线每分类 3 套变体，按 id 哈希确定性选择（同 id 跨渲染稳定，不使用随机数）；
      图标、分色与分类渐变仍只按分类决定。 */
-  var TRACE_VARIANTS = [
-    {
-      paths: ["M-8 34h34l10 10h8", "M-8 60h28l10-10h6", "M168 28h-34l-10 10h-8",
-        "M168 64h-28l-10-10h-6", "M58 -8v18", "M104 98V80"],
-      dots: [[44, 44], [36, 50], [116, 38], [124, 54], [58, 10], [104, 80]]
-    },
-    {
-      paths: ["M-8 16h38l14 14h8", "M-8 72h34l14-14h10", "M168 20h-26l-14 14h-10",
-        "M168 68h-24l-14-14h-10", "M74 -8v20", "M86 98V78"],
-      dots: [[52, 30], [50, 58], [118, 34], [120, 54], [74, 12], [86, 80]]
-    },
-    {
-      paths: ["M-8 42h42l10 10h8", "M-8 66h38l10-10h8", "M168 36h-30l-10 10h-8",
-        "M168 62h-28l-10-10h-8", "M54 -8v18", "M106 98V80"],
-      dots: [[52, 52], [48, 56], [120, 46], [122, 52], [54, 10], [106, 80]]
-    }
-  ];
-  function traceVariantOf(id) {
-    var s = String(id == null ? "" : id);
+  /* 无封面锚点母题（S66 重设计）：每类 3 套确定性变体，按 id 哈希取模；不用随机数。
+     板卡＝平行总线（3 条带 45° jog 的平行线 + 右侧 2×3 焊盘阵）
+     驱动＝方波信号（2 周期阶梯方波 + 3 个边沿节点）
+     模型＝切片轮廓（3 圈同心圆角矩形 + 左侧 45° 斜线带 + 4 个角节点） */
+  var MOTIFS = {
+    board: [
+      {
+        paths: ["M-8 20h66l8 8h102", "M-8 45h54l8 8h114", "M-8 70h70l8 8h98"],
+        rects: [[128, 14, 12, 10], [146, 14, 12, 10], [128, 38, 12, 10], [146, 38, 12, 10], [128, 62, 12, 10], [146, 62, 12, 10]],
+        dots: []
+      },
+      {
+        paths: ["M-8 20h66l8-8h102", "M-8 45h54l8-8h114", "M-8 70h70l8-8h98"],
+        rects: [[120, 14, 12, 10], [138, 14, 12, 10], [120, 38, 12, 10], [138, 38, 12, 10], [120, 62, 12, 10], [138, 62, 12, 10]],
+        dots: []
+      },
+      {
+        paths: ["M-8 23h68l8 8h110", "M-8 48h56l8 8h104", "M-8 73h72l8 8h96"],
+        rects: [[134, 17, 12, 10], [152, 17, 12, 10], [134, 41, 12, 10], [152, 41, 12, 10], [134, 65, 12, 10], [152, 65, 12, 10]],
+        dots: []
+      }
+    ],
+    driver: [
+      {
+        paths: ["M-8 64h22v-30h32v30h32v-30h32v30h58"],
+        rects: [],
+        dots: [[14, 34], [78, 34], [110, 64]]
+      },
+      {
+        paths: ["M-8 66h30v-28h32v28h32v-28h32v28h50"],
+        rects: [],
+        dots: [[22, 38], [86, 38], [118, 66]]
+      },
+      {
+        paths: ["M-8 58h18v-28h40v28h40v-28h40v28h38"],
+        rects: [],
+        dots: [[10, 30], [90, 30], [130, 58]]
+      }
+    ],
+    model: [
+      {
+        paths: [
+          "M34 14h92a8 8 0 0 1 8 8v46a8 8 0 0 1-8 8H34a8 8 0 0 1-8-8V22a8 8 0 0 1 8-8z",
+          "M44 24h72a6 6 0 0 1 6 6v30a6 6 0 0 1-6 6H44a6 6 0 0 1-6-6V30a6 6 0 0 1 6-6z",
+          "M54 34h52a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H54a4 4 0 0 1-4-4V38a4 4 0 0 1 4-4z",
+          "M20 22 8 34", "M20 34 8 46", "M20 46 8 58", "M20 58 8 70"
+        ],
+        rects: [],
+        dots: [[26, 14], [134, 14], [26, 76], [134, 76]]
+      },
+      {
+        paths: [
+          "M34 14h92a8 8 0 0 1 8 8v46a8 8 0 0 1-8 8H34a8 8 0 0 1-8-8V22a8 8 0 0 1 8-8z",
+          "M44 24h72a6 6 0 0 1 6 6v30a6 6 0 0 1-6 6H44a6 6 0 0 1-6-6V30a6 6 0 0 1 6-6z",
+          "M54 34h52a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H54a4 4 0 0 1-4-4V38a4 4 0 0 1 4-4z",
+          "M140 22 152 34", "M140 34 152 46", "M140 46 152 58", "M140 58 152 70"
+        ],
+        rects: [],
+        dots: [[26, 14], [134, 14], [26, 76], [134, 76]]
+      },
+      {
+        paths: [
+          "M38 18h92a8 8 0 0 1 8 8v42a8 8 0 0 1-8 8H38a8 8 0 0 1-8-8V26a8 8 0 0 1 8-8z",
+          "M48 28h72a6 6 0 0 1 6 6v26a6 6 0 0 1-6 6H48a6 6 0 0 1-6-6V34a6 6 0 0 1 6-6z",
+          "M58 38h52a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H58a4 4 0 0 1-4-4V42a4 4 0 0 1 4-4z",
+          "M22 26 10 38", "M22 38 10 50", "M22 50 10 62", "M22 62 10 74"
+        ],
+        rects: [],
+        dots: [[30, 18], [138, 18], [30, 80], [138, 80]]
+      }
+    ]
+  };
+
+  function traceVariantOf(type, id) {
+    var s = String(type || "") + "|" + String(id == null ? "" : id);
     var h = 0;
     for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-    return h % TRACE_VARIANTS.length;
+    return h % 3;
   }
-  function mediaTraceSvg(variant) {
-    var v = TRACE_VARIANTS[variant % TRACE_VARIANTS.length] || TRACE_VARIANTS[0];
+
+  function mediaTraceSvg(type, variant) {
+    var list = MOTIFS[type] || MOTIFS.board;
+    var idx = ((variant % list.length) + list.length) % list.length;
+    var v = list[idx];
     var svg = document.createElementNS(SVG_NS, "svg");
     svg.setAttribute("class", "anchor-trace");
     svg.setAttribute("viewBox", "0 0 160 90");
     svg.setAttribute("preserveAspectRatio", "xMidYMid slice");
     svg.setAttribute("aria-hidden", "true");
     svg.setAttribute("focusable", "false");
-    svg.setAttribute("data-trace", String(variant % TRACE_VARIANTS.length));
+    svg.setAttribute("data-trace", String(idx));
+    svg.setAttribute("data-trace-type", type);
     var g = document.createElementNS(SVG_NS, "g");
     g.setAttribute("fill", "none");
     g.setAttribute("stroke", "currentColor");
@@ -2603,9 +2666,18 @@
     g.setAttribute("stroke-linecap", "round");
     g.setAttribute("stroke-linejoin", "round");
     v.paths.forEach(function (d) {
-      var p = document.createElementNS(SVG_NS, "path");
-      p.setAttribute("d", d);
-      g.appendChild(p);
+      var path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute("d", d);
+      g.appendChild(path);
+    });
+    (v.rects || []).forEach(function (r) {
+      var rect = document.createElementNS(SVG_NS, "rect");
+      rect.setAttribute("x", String(r[0]));
+      rect.setAttribute("y", String(r[1]));
+      rect.setAttribute("width", String(r[2]));
+      rect.setAttribute("height", String(r[3]));
+      rect.setAttribute("rx", "1.5");
+      g.appendChild(rect);
     });
     v.dots.forEach(function (c) {
       var dot = document.createElementNS(SVG_NS, "circle");
@@ -2620,10 +2692,48 @@
     return svg;
   }
 
+  /* 模型 glyph：等轴测立方体 + 两条层线（62px 盒、stroke 2、层线 60% 同色） */
+  function modelGlyphNode() {
+    var svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "glyph-model");
+    svg.setAttribute("viewBox", "0 0 62 62");
+    svg.setAttribute("width", "62");
+    svg.setAttribute("height", "62");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    var solid = [
+      "M31 8 52 20 31 32 10 20Z",
+      "M10 20V42", "M52 20V42", "M31 32V54",
+      "M10 42 31 54 52 42"
+    ];
+    solid.forEach(function (d) {
+      var path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute("d", d);
+      svg.appendChild(path);
+    });
+    ["M10 28 31 40 52 28", "M10 35 31 47 52 35"].forEach(function (d) {
+      var path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute("d", d);
+      path.setAttribute("stroke-opacity", "0.6");
+      svg.appendChild(path);
+    });
+    return svg;
+  }
+
   function exploreMediaAnchor(type, id) {
-    var glyph = svgIcon(type === "board" ? "chip" : "code", 62);
-    glyph.setAttribute("stroke-width", "1.15");
-    var anchor = el("div", { class: "media-anchor is-" + type }, [mediaTraceSvg(traceVariantOf(id))]);
+    var glyph;
+    if (type === "model") {
+      glyph = modelGlyphNode();
+    } else {
+      glyph = svgIcon(type === "board" ? "chip" : "code", 62);
+      glyph.setAttribute("stroke-width", "1.15");
+    }
+    var anchor = el("div", { class: "media-anchor is-" + type }, [mediaTraceSvg(type, traceVariantOf(type, id))]);
     anchor.appendChild(el("span", { class: "anchor-glyph" }, glyph));
     return anchor;
   }
@@ -3806,7 +3916,7 @@
     var rail = el("aside", { class: "detail-rail", "aria-label": "操作与信息" });
 
     var head = el("header");
-    head.appendChild(el("p", { class: "dc-kicker" }, "MEMBER / " + String(post.type).toUpperCase() + " · " + typeLabel));
+    head.appendChild(el("p", { class: "dc-kicker is-" + post.type }, "MEMBER / " + String(post.type).toUpperCase() + " · " + typeLabel));
     var flags = el("div", { class: "dc-flags" }, [el("span", { class: "src-badge is-member" }, "成员分享")]);
     var statusCls = post.status === "published" ? "badge badge-approved" : (post.status === "draft" ? "badge badge-pending" : "badge badge-disabled");
     flags.appendChild(el("span", { class: statusCls }, POST_STATUS_LABEL[post.status] || post.status));

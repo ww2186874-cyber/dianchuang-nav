@@ -463,6 +463,37 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   const exTxt = (await txt("#view")) || "";
   rec("explore_excludes_route_site", exTxt.indexOf("入门路线") < 0 && exTxt.indexOf("示例好站") < 0);
   rec("explore_four_chips", (await count("#cat-filters .chip")) === 4);
+  /* S66：三类锚点分色 / glyph 签名 / 母题签名 / 模型徽章 */
+  const anchorSig = await ev(ws, "JSON.stringify((function(){function sig(card){var a=card.querySelector('.media-anchor');if(!a)return null;var t=a.querySelector('.anchor-trace');var g=a.querySelector('.anchor-glyph');return {type:a.className.replace('media-anchor is-',''),color:getComputedStyle(a).color,motif:Array.from(t.querySelectorAll('path,rect,circle')).map(function(n){return n.getAttribute('d')||n.getAttribute('x')||n.getAttribute('cx')||'';}).join('|'),glyph:Array.from(g.querySelectorAll('path')).map(function(n){return n.getAttribute('d');}).join('|'),variant:t.getAttribute('data-trace'),traceType:t.getAttribute('data-trace-type')};}var out={};document.querySelectorAll('.feed-item').forEach(function(c){var x=sig(c);if(x&&!out[x.type])out[x.type]=x;});var chip=document.querySelector('.type-chip.is-model');return {byType:out,badge:chip?{color:getComputedStyle(chip).color,bg:getComputedStyle(chip).backgroundColor}:null};})())");
+  const sigObj = JSON.parse(anchorSig);
+  rec("anchor_colors_distinct", await ev(ws, "(function(){var b=getComputedStyle(document.querySelector('.media-anchor.is-board')).color;var d=getComputedStyle(document.querySelector('.media-anchor.is-driver')).color;var m=getComputedStyle(document.querySelector('.media-anchor.is-model')).color;return b!==d&&d!==m&&b!==m;})()"), anchorSig.slice(0, 200));
+  rec("anchor_model_color_steel", !!sigObj.byType.model && sigObj.byType.model.color === "rgb(47, 86, 102)");
+  rec("anchor_board_driver_colors", !!sigObj.byType.board && !!sigObj.byType.driver
+    && sigObj.byType.board.color === "rgb(140, 31, 25)" && sigObj.byType.driver.color === "rgb(69, 84, 54)");
+  rec("anchor_motifs_distinct", !!sigObj.byType.board && !!sigObj.byType.driver && !!sigObj.byType.model
+    && sigObj.byType.board.motif !== sigObj.byType.driver.motif
+    && sigObj.byType.driver.motif !== sigObj.byType.model.motif
+    && sigObj.byType.board.motif !== sigObj.byType.model.motif);
+  rec("anchor_glyphs_distinct", !!sigObj.byType.board && !!sigObj.byType.driver && !!sigObj.byType.model
+    && sigObj.byType.board.glyph !== sigObj.byType.driver.glyph
+    && sigObj.byType.driver.glyph !== sigObj.byType.model.glyph
+    && sigObj.byType.board.glyph !== sigObj.byType.model.glyph);
+  rec("anchor_model_glyph_cube", !!sigObj.byType.model && sigObj.byType.model.glyph.indexOf("M31 8 52 20 31 32 10 20Z") >= 0
+    && sigObj.byType.model.glyph.indexOf("M10 28 31 40 52 28") >= 0);
+  rec("model_badge_blue", !!sigObj.badge && sigObj.badge.color === "rgb(47, 86, 102)"
+    && sigObj.badge.bg === "rgba(47, 86, 102, 0.08)", JSON.stringify(sigObj.badge));
+  /* 变体稳定性：重新渲染同一卡片，data-trace 不变；且 trace 类型与卡片类型一致 */
+  /* 变体稳定性：同一 id 重渲染后 data-trace 不变（按 id 比对，不依赖卡片顺序） */
+  const variantBeforeMap = await ev(ws, "JSON.stringify((function(){var m={};document.querySelectorAll('.feed-item').forEach(function(c){var t=c.querySelector('.anchor-trace');var a=c.querySelector('.media-anchor');if(t&&a&&a.className.indexOf('is-model')>=0)m[c.getAttribute('data-item')]=t.getAttribute('data-trace');});return m;})())");
+  const beforeObj = JSON.parse(variantBeforeMap);
+  const modelIds = Object.keys(beforeObj);
+  await nav("#/explore");
+  await waitFor("document.querySelectorAll('.feed-item').length === 4", 8000);
+  const variantAfterMap = await ev(ws, "JSON.stringify((function(){var m={};document.querySelectorAll('.feed-item').forEach(function(c){var t=c.querySelector('.anchor-trace');var a=c.querySelector('.media-anchor');if(t&&a&&a.className.indexOf('is-model')>=0)m[c.getAttribute('data-item')]=t.getAttribute('data-trace');});return m;})())");
+  const afterObj = JSON.parse(variantAfterMap);
+  rec("anchor_variant_stable", modelIds.length >= 1 && modelIds.every(function (k) { return afterObj[k] === beforeObj[k]; }), JSON.stringify({ before: beforeObj, after: afterObj }));
+  rec("anchor_variant_matches_type", await ev(ws, "(function(){return Array.from(document.querySelectorAll('.feed-item')).every(function(c){var a=c.querySelector('.media-anchor');var t=c.querySelector('.anchor-trace');if(!a||!t)return false;return t.getAttribute('data-trace-type')===a.className.replace('media-anchor is-','');});})()"));
+
   rec("explore_no_cover", (await count(".card-cover")) === 0 && (await count(".feed-item img")) === 0 && (await count(".feed-media")) === 4 && (await count(".feed-summary")) === 0
     && ((await txt("#view")) || "").indexOf("成员分享") < 0
     && ((await txt("#view")) || "").indexOf("# platform") < 0
@@ -1498,7 +1529,13 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   rec("user_about_public", ((await txt(".member-name")) || "").indexOf("已获批") >= 0 && (await count(".profile-tab[data-tab=\"about\"]")) === 0);
   await clickText(".profile-tabs", "板子与驱动"); await sleep(400);
   rec("user_work_opens_detail", await (async () => { await ev(ws, `document.querySelector('.p-work-title').click()`); await sleep(900); return (await ev(ws, `location.hash`)).indexOf("#/p/") === 0 && ((await txt("#detail-title")) || "").length > 0; })());
-  rec("user_back_restores_profile", await (async () => { await ev(ws, `history.back()`); await sleep(900); return (await ev(ws, `location.hash`)).indexOf("#/u/") === 0 && (await count(".member-head")) === 1; })());
+  rec("user_back_restores_profile", await (async () => {
+    await ev(ws, `history.back()`);
+    await waitFor(`location.hash.indexOf("#/u/") === 0`, 8000);
+    await waitFor(`!!document.querySelector('.member-head')`, 8000);
+    await sleep(300);
+    return (await ev(ws, `location.hash`)).indexOf("#/u/") === 0 && (await count(".member-head")) === 1;
+  })());
   await nav("#/u/22222222-2222-2222-2222-222222222222");
   rec("user_empty_honest", ((await txt(".p-empty")) || "").indexOf("还没有学习路线") >= 0 && (await count(".me-empty-link")) === 0);
   rec("user_empty_in_card", await ev(ws, `(() => { const e = document.querySelector('.p-empty'); return !!e && !!e.closest('.page-card'); })()`));

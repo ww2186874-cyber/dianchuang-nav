@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=59（根页无 ?v）",
-          html.count("?v=59") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=59")
+    check("B13 community 静态资源 ?v=60（根页无 ?v）",
+          html.count("?v=60") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=60")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=59", idx.count("?v=59") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=60", idx.count("?v=60") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -430,8 +430,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=59 且旧版 v=58 不在 community 内出现",
-          html.count("?v=59") >= 6 and "?v=10" not in html and "?v=58" not in html)
+    check("P10 资源版本 ?v=60 且旧版 v=59 不在 community 内出现",
+          html.count("?v=60") >= 6 and "?v=10" not in html and "?v=59" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -490,22 +490,42 @@ def main():
           and "margin: 0 auto" not in search_block
           and ".search-box { max-width: 760px; }" not in css_x
           and ".search-box { max-width: 680px; }" not in css_x)
-    check("P10j 无封面锚点：走线 3 套变体按 id 哈希确定性选择 + 分类大图标/分色不变",
-          "var TRACE_VARIANTS = [" in app_js and app_js.count("paths: [") == 3
-          and "function traceVariantOf(id)" in app_js
-          and "h = (h * 31 + s.charCodeAt(i)) >>> 0" in app_js
-          and "return h % TRACE_VARIANTS.length" in app_js
-          and "Math.random" not in app_js
-          and "function mediaTraceSvg(variant)" in app_js
-          and 'svg.setAttribute("data-trace", String(variant % TRACE_VARIANTS.length))' in app_js
-          and "function exploreMediaAnchor(type, id)" in app_js
-          and "mediaTraceSvg(traceVariantOf(id))" in app_js
-          and "exploreMediaAnchor(row.type, row.id)" in app_js
-          and 'svgIcon(type === "board" ? "chip" : "code", 62)' in app_js
-          and ".media-anchor {" in css_x and ".media-anchor.is-driver" in css_x
-          and "var(--red-deep)" in css_x.split(".media-anchor {")[1].split("}")[0]
-          and "var(--olive-deep)" in css_x.split(".media-anchor.is-driver {")[1].split("}")[0]
-          and ".media-anchor .anchor-trace" in css_x and ".media-anchor .anchor-glyph" in css_x)
+    check("P10j 无封面锚点：三类母题各 3 套确定性变体（按 id+type 哈希）",
+            "var MOTIFS = {" in app_js
+            and app_js.count("        paths: [") >= 3
+            and "function traceVariantOf(type, id)" in app_js
+            and "h = (h * 31 + s.charCodeAt(i)) >>> 0" in app_js
+            and "return h % 3;" in app_js
+            and "Math.random" not in app_js
+            and "function mediaTraceSvg(type, variant)" in app_js
+            and 'svg.setAttribute("data-trace-type", type)' in app_js
+            and "function exploreMediaAnchor(type, id)" in app_js
+            and "mediaTraceSvg(type, traceVariantOf(type, id))" in app_js
+            and "exploreMediaAnchor(row.type, row.id)" in app_js)
+    check("S66-1 三类母题与 glyph 齐备：平行总线 / 方波信号 / 切片轮廓 + 等轴测立方体",
+            "board: [" in app_js and "driver: [" in app_js and "model: [" in app_js
+            and "rects: [[128, 14, 12, 10]" in app_js
+            and "dots: [[14, 34], [78, 34], [110, 64]]" in app_js
+            and "M54 34h52a4 4 0 0 1 4 4v14" in app_js
+            and "function modelGlyphNode()" in app_js
+            and '"M31 8 52 20 31 32 10 20Z"' in app_js
+            and 'svg.setAttribute("stroke-width", "2");' in app_js
+            and 'path.setAttribute("stroke-opacity", "0.6");' in app_js)
+    check("S66-3 深链 cat 别名：boards/drivers/models 与单数同义",
+          'var CAT_ALIAS = { boards: "board", drivers: "driver", models: "model" };' in app_js
+          and "if (CAT_ALIAS[cat]) cat = CAT_ALIAS[cat];" in app_js)
+    check("S66-2 分色与徽章：模型钢青 #2f5666 + 淡蓝晕 + 徽章 rgba(47,86,102,.08)",
+            "--steel: #2f5666;" in css_x
+            and "--steel-wash: #e7eef1;" in css_x
+            and ".feed-media.is-model {" in css_x
+            and "var(--steel-wash), transparent 55%" in css_x
+            and ".media-anchor.is-model { color: var(--steel); }" in css_x
+            and ".card-flags .type-chip.is-model { color: #2f5666; background: rgba(47, 86, 102, .08); }" in css_x
+            and ".publish-type.is-model .publish-type-label { color: #2f5666; }" in css_x
+            and ".dc-kicker.is-model { color: #2f5666; }" in css_x
+            and ".media-anchor .anchor-trace" in css_x and "opacity: .10;" in css_x
+            and ".media-anchor .anchor-glyph { position: relative; display: inline-flex; opacity: .15; }" in css_x)
+
     check("P10k 计数移到搜索行右侧（同一行左搜索右计数、垂直居中，窄屏整行换行）",
           'class: "explore-search-row"' in app_js
           and 'el("div", { class: "explore-search-row" }, [searchBox, statEl])' in app_js
