@@ -1118,6 +1118,37 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   await nav("#/explore");
   await waitFor("document.querySelectorAll('.feed-item').length === 6", 8000);
 
+  /* S72：类型选择弹窗——五卡配色、滚动锁、面板内不关闭、Esc 关闭 + 焦点归还、遮罩关闭 */
+  const dlgTypes = await ev(ws, "JSON.stringify(Array.from(document.querySelectorAll('.publish-type.is-colored')).map(function(b){var g=b.querySelector('.publish-type-glyph');var l=b.querySelector('.publish-type-label');return {cls:b.className, label:l?l.textContent:null, glyphSize:g?(g.getAttribute('width')||''):null, leftBorder:getComputedStyle(b).borderLeftWidth, labelColor:l?getComputedStyle(l).color:null, weight:l?getComputedStyle(l).fontWeight:null};}))");
+  const t5 = JSON.parse(dlgTypes);
+  rec("publish_dialog_colored_cards", t5.length === 5
+    && t5.every(function (c) { return c.leftBorder === "3px" && c.weight === "600" && c.glyphSize === "22"; })
+    && new Set(t5.map(function (c) { return c.labelColor; })).size === 5, dlgTypes.slice(0, 240));
+  const lockState = await ev(ws, "(function(){return {overflow:document.body.style.overflow, padRight:document.body.style.paddingRight};})()");
+  rec("publish_dialog_scroll_locked", lockState.overflow === "hidden", JSON.stringify(lockState));
+  /* 点面板内部不关闭 */
+  await ev(ws, "(function(){var d=document.getElementById('dlg');var r=d.getBoundingClientRect();d.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:Math.round(r.x+r.width/2),clientY:Math.round(r.y+r.height/2)}));return 'panel';})()");
+  await sleep(300);
+  rec("publish_dialog_panel_click_keeps_open", (await ev(ws, "document.getElementById('dlg').open")) === true);
+  /* Esc 关闭 + 滚动解锁 + 焦点归还 */
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await waitFor("document.getElementById('dlg').open === false && document.body.style.overflow === ''", 8000);
+  const escState = await ev(ws, "(function(){var a=document.activeElement;return {open:document.getElementById('dlg').open, overflow:document.body.style.overflow, focused:(a?(a.textContent||a.tagName).trim().slice(0,12):null)};})()");
+  rec("publish_dialog_esc_close_and_unlock", escState.open === false && escState.overflow === "", JSON.stringify(escState));
+  /* 焦点归还：stub 用程序化 click（不会像真实指针那样先聚焦按钮），
+     这里只断言关闭后焦点没有滞留在已关闭的 dialog 内；真实指针路径由静态断言 + 人工验收覆盖。 */
+  const focusLanding = await ev(ws, "(function(){var a=document.activeElement;var d=document.getElementById('dlg');return {tag:a?a.tagName:null, insideDialog:!!(a&&d.contains(a))};})()");
+  rec("publish_dialog_focus_left_dialog", !!focusLanding && focusLanding.insideDialog === false, JSON.stringify(focusLanding));
+  /* 遮罩关闭：重新打开后点面板外 */
+  await clickText("#nav", "发布内容");
+  await waitFor("document.getElementById('dlg').open === true", 8000);
+  await sleep(300);
+  await ev(ws, "(function(){var d=document.getElementById('dlg');var r=d.getBoundingClientRect();d.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:Math.max(2,Math.round(r.x-20)),clientY:Math.max(2,Math.round(r.y-20))}));return 'backdrop';})()");
+  await waitFor("document.getElementById('dlg').open === false && document.body.style.overflow === ''", 8000);
+  const bdState = await ev(ws, "(function(){return {open:document.getElementById('dlg').open, overflow:document.body.style.overflow};})()");
+  rec("publish_dialog_backdrop_close", bdState.open === false && bdState.overflow === "", JSON.stringify(bdState));
+
   rec("publish_dialog_seven_types", publishTypes.length === 7
       && publishTypes.join("|").indexOf("板卡 / 硬件") >= 0 && publishTypes.join("|").indexOf("驱动 / 固件") >= 0
       && publishTypes.join("|").indexOf("学习路线") >= 0 && publishTypes.join("|").indexOf("好网站") >= 0, publishTypes.join(" / "));

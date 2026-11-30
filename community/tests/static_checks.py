@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=64（根页无 ?v）",
-          html.count("?v=64") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=64")
+    check("B13 community 静态资源 ?v=65（根页无 ?v）",
+          html.count("?v=65") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=65")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=64", idx.count("?v=64") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=65", idx.count("?v=65") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -430,8 +430,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=64 且旧版 v=63 不在 community 内出现",
-          html.count("?v=64") >= 6 and "?v=10" not in html and "?v=63" not in html)
+    check("P10 资源版本 ?v=65 且旧版 v=64 不在 community 内出现",
+          html.count("?v=65") >= 6 and "?v=10" not in html and "?v=64" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -1211,6 +1211,27 @@ def main():
           and "script-src 'self' 'unsafe-inline'" in tool_run
           and "style-src 'self' 'unsafe-inline'" in tool_run
           and "frame-src blob: data:" in tool_run)
+    check("S72-1 类型选择弹窗：五类 colored 卡的类型色/竖条/glyph 与工具·其他描述",
+          ".publish-type.is-board.is-colored { border-left-color: var(--red-deep); }" in css_x
+          and ".publish-type.is-driver.is-colored { border-left-color: var(--olive-deep); }" in css_x
+          and ".publish-type.is-model.is-colored { border-left-color: var(--steel); }" in css_x
+          and ".publish-type.is-tool.is-colored { border-left-color: var(--amber); }" in css_x
+          and ".publish-type.is-other.is-colored { border-left-color: var(--graphite); }" in css_x
+          and ".publish-type.is-tool.is-colored:hover { background: #f6ede0;" in css_x
+          and ".publish-type.is-other.is-colored:hover { background: #eceef0;" in css_x
+          and ".publish-type.is-colored .publish-type-label { font-weight: 600; }" in css_x
+          and "function publishTypeGlyph(type)" in app_js
+          and "function modelGlyphNode(" in app_js and "function toolGlyphNode(size)" in app_js
+          and "分享自己写的小工具，上传一个 HTML 文件，大家即可在线使用。" in app_js
+          and "分享教程、经验、求助、资料与社团事务等。" in app_js)
+    check("S72-2 滚动锁与遮罩关闭：body overflow 锁定 + 滚动条补偿 + 点背景关闭",
+          "function lockScroll()" in app_js and "document.body.style.overflow = \"hidden\";" in app_js
+          and "document.body.style.paddingRight = sbw + \"px\";" in app_js
+          and "function unlockScroll()" in app_js
+          and 'dlg.addEventListener("click", function (ev) {' in app_js
+          and "if (ev.target !== dlg) return;" in app_js
+          and "if (!inside) { try { dlg.close(); }" in app_js
+          and "lockScroll();" in app_js and "unlockScroll();" in app_js)
     check("S71-1 上传四者一致：accept / 客户端校验 / 拒绝 toast / 帮助文案 = 14 档 + html",
           "var UPLOAD_MIME = [" in app_js
           and '"model/stl", "application/step", "model/iges", "model/3mf", "application/x-amf"' in app_js
@@ -1230,7 +1251,7 @@ def main():
           and "allow_download" not in open(os.path.join(ROOT, "..", "supabase", "functions", "attachment-download-url", "index.ts"), encoding="utf-8").read()
           and not os.path.isfile(os.path.join(ROOT, "..", "supabase", "migrations", "0023_tool_allow_download.sql")))
     check("S70-1 tool-run.html：最小脚本/样式引用 + 沙箱属性白名单（禁 same-origin/popups/top-navigation）",
-          "tool-run.js?v=64" in tool_run and "tool-run.css?v=64" in tool_run
+          "tool-run.js?v=65" in tool_run and "tool-run.css?v=65" in tool_run
           and "allow-same-origin" not in tool_run and "allow-popups" not in tool_run
           and "allow-top-navigation" not in tool_run
           and "allow-scripts allow-forms allow-modals allow-downloads" in tool_run_js

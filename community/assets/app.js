@@ -60,8 +60,8 @@
     route: { label: "学习路线", desc: "分享从入门到进阶的阶段式学习路线。" },
     site: { label: "好网站", desc: "推荐值得收藏的网站或在线工具。" },
     model: { label: "模型 / 3D 打印", desc: "分享可打印模型、工程文件与打印参数。" },
-    other: { label: "其他", desc: "" },
-    tool: { label: "工具", desc: "" }
+    other: { label: "其他", desc: "分享教程、经验、求助、资料与社团事务等。" },
+    tool: { label: "工具", desc: "分享自己写的小工具，上传一个 HTML 文件，大家即可在线使用。" }
   };
   var EXPLORE_LIMIT = 50;              /* 契约公开列表上限 ≤50 */
   var EXPLORE_CACHE_TTL = 60 * 1000;   /* 公开列表缓存 60s；发布/撤回/管理等写操作会立即失效 */
@@ -2067,31 +2067,107 @@
 
   /* ══════════ 对话框（原生 dialog） ══════════ */
   var lastFocused = null;
-  dlg.addEventListener("close", function () {
+  /* 弹窗打开时锁背景滚动（补偿滚动条宽度防布局跳动），关闭时恢复 */
+  function lockScroll() {
+    var sbw = window.innerWidth - document.documentElement.clientWidth;
+    document.body.style.overflow = "hidden";
+    if (sbw > 0) document.body.style.paddingRight = sbw + "px";
+  }
+  function unlockScroll() {
+    document.body.style.overflow = "";
+    document.body.style.paddingRight = "";
+  }
+  /* 对话框关闭：解锁滚动 + 焦点归还。用 document 级捕获委托，
+     避免 #dlg 在视图重建后被替换成新节点导致监听失效。 */
+  function onDialogClosed(ev) {
+    var node = ev.target;
+    if (!node || node.id !== "dlg") return;
+    unlockScroll();
     if (lastFocused && document.contains(lastFocused)) { try { lastFocused.focus({ preventScroll: true }); } catch (_) { /* ignore */ } }
     lastFocused = null;
-  });
+  }
+  document.addEventListener("close", onDialogClosed, true);
+  /* 兜底：任何路径让 dialog 失去 open 属性（含非 modal 回退、程序化移除）都解锁滚动 */
+  try {
+    var dlgOpenObserver = new MutationObserver(function () {
+      var node = document.getElementById("dlg");
+      if (node && !node.hasAttribute("open")) unlockScroll();
+    });
+    dlgOpenObserver.observe(document.documentElement, {
+      subtree: true, attributes: true, attributeFilter: ["open"]
+    });
+  } catch (_) { /* 老浏览器忽略 */ }
+  /* Esc 关闭：原生 cancel + 显式 keydown 双保险（统一走 close，确保解锁与焦点归还） */
+  function onDialogCancel(ev) {
+    var node = ev.target;
+    if (!node || node.id !== "dlg") return;
+    ev.preventDefault();
+    try { node.close(); } catch (_) { /* ignore */ }
+  }
+  document.addEventListener("cancel", onDialogCancel, true);
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key !== "Escape") return;
+    var open = document.querySelector('dialog#dlg[open]');
+    if (!open) return;
+    ev.preventDefault();
+    try { open.close(); } catch (_) { /* ignore */ }
+  }, true);
+  /* 点遮罩关闭：点面板内部不关闭（面板事件不冒泡到 dialog 的空白区域判定） */
+  document.addEventListener("click", function (ev) {
+    var node = ev.target;
+    if (!node || node.id !== "dlg" || !node.open) return;
+    var r = node.getBoundingClientRect();
+    var inside = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+    if (!inside) { try { node.close(); } catch (_) { /* ignore */ } }
+  }, true);
 
-  function openDialog(title, bodyNodes, footNodes) {
-    lastFocused = document.activeElement;
+  function openDialog(title, bodyNodes, footNodes, trigger) {
+    /* 回焦目标：优先显式传入的触发元素（程序化 click 不会自动聚焦按钮） */
+    lastFocused = trigger || document.activeElement;
     clear(dlg);
     dlg.appendChild(el("div", { class: "dlg-head" }, el("h2", { id: "dlg-title" }, title)));
     dlg.appendChild(el("div", { class: "dlg-body" }, bodyNodes));
     dlg.appendChild(el("div", { class: "dlg-foot" }, footNodes));
+    lockScroll();
     try { dlg.showModal(); } catch (_) { dlg.setAttribute("open", ""); }
   }
 
+  /* 类型选择卡上的 22px 徽标：复用各类型的现有 glyph 绘制函数 */
+  function publishTypeGlyph(type) {
+    var node;
+    if (type === "model") {
+      node = modelGlyphNode();
+      node.setAttribute("width", "22");
+      node.setAttribute("height", "22");
+    }
+    else if (type === "tool") node = toolGlyphNode(22);
+    else if (type === "other") node = otherGlyphNode(22, 1.6);
+    else node = svgIcon(type === "board" ? "chip" : "code", 22);
+    node.setAttribute("class", "publish-type-glyph " + (node.getAttribute("class") || ""));
+    return node;
+  }
+
   /* 发布类型选择（最小版）：4 个按钮分两组；选完才进对应表单。 */
-  function openPublishDialog() {
+  function openPublishDialog(trigger) {
     var intro = el("p", { class: "muted small" }, "选择要发布的内容类型；发布后可在成员中心继续编辑或撤回。");
     var sections = PUBLISH_GROUPS.map(function (group) {
       var grid = el("div", { class: "publish-type-grid" });
+      var colored = group.key === "community";
       group.types.forEach(function (type) {
         var meta = PUBLISH_TYPE_META[type];
-        var b = el("button", { class: "publish-type is-" + type, type: "button" }, [
-          el("span", { class: "publish-type-label" }, meta.label),
-          el("span", { class: "publish-type-desc" }, meta.desc)
-        ]);
+        var kids = [];
+        if (colored) {
+          kids.push(el("span", { class: "publish-type-head" }, [
+            publishTypeGlyph(type),
+            el("span", { class: "publish-type-label" }, meta.label)
+          ]));
+        } else {
+          kids.push(el("span", { class: "publish-type-label" }, meta.label));
+        }
+        kids.push(el("span", { class: "publish-type-desc" }, meta.desc));
+        var b = el("button", {
+          class: "publish-type is-" + type + (colored ? " is-colored" : ""), type: "button"
+        }, kids);
         b.addEventListener("click", function () {
           try { dlg.close(); } catch (_) { /* ignore */ }
           navigate("/me/new/" + type);
@@ -2106,20 +2182,20 @@
     });
     openDialog("发布内容", [intro].concat(sections), [
       el("button", { class: "btn btn-ghost", type: "button", onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } } }, "取消")
-    ]);
+    ], trigger);
     var first = dlg.querySelector(".publish-type");
     if (first) { try { first.focus({ preventScroll: true }); } catch (_) { first.focus(); } }
   }
 
   /* 顶栏/成员中心共用入口：未登录去登录，未获批去看状态，其余弹类型选择。 */
-  function openPublishEntry() {
+  function openPublishEntry(trigger) {
     if (!state.session) {
       state.loginNotice = "发布内容需要先登录并获批。";
       navigate("/login");
       return;
     }
     if (state.profile && state.profile.status !== "approved") { navigate("/status"); return; }
-    openPublishDialog();
+    openPublishDialog(trigger);
   }
 
   function afterReviewSuccess(msg, row) {
@@ -4071,7 +4147,7 @@
 
   /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
   function toolRunUrl(postId) {
-    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=64";
+    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=65";
   }
 
   function redirectToToolRun() {
@@ -5265,7 +5341,7 @@
     if (publishTopEl) {
       publishTopEl.addEventListener("click", function (ev) {
         ev.preventDefault();
-        openPublishEntry();
+        openPublishEntry(ev.currentTarget || ev.target);
       });
     }
 

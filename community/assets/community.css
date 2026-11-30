@@ -2468,6 +2468,32 @@ a.post-title:hover { color: var(--red-deep); }
 .publish-type:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .publish-type-label { font-size: 14.5px; font-weight: 650; }
 .publish-type-desc { font-size: 13px; line-height: 1.6; color: var(--muted); }
+/* 成员作品组类型卡：左边 3px 类型色竖条 + 类型色 label + 22px glyph；hover 用同族淡晕。
+   资源分享组不加 .is-colored，样式保持原样。 */
+.publish-type.is-colored { border-left: 3px solid var(--rule-2); padding-left: 12px; }
+.publish-type-head { display: inline-flex; align-items: center; gap: 8px; }
+.publish-type-glyph { flex: none; }
+.publish-type.is-colored .publish-type-label { font-weight: 600; }
+.publish-type.is-board.is-colored { border-left-color: var(--red-deep); }
+.publish-type.is-board.is-colored .publish-type-label,
+.publish-type.is-board.is-colored .publish-type-glyph { color: var(--red-deep); }
+.publish-type.is-board.is-colored:hover { background: var(--red-wash); border-color: rgba(140, 31, 25, .28); }
+.publish-type.is-driver.is-colored { border-left-color: var(--olive-deep); }
+.publish-type.is-driver.is-colored .publish-type-label,
+.publish-type.is-driver.is-colored .publish-type-glyph { color: var(--olive-deep); }
+.publish-type.is-driver.is-colored:hover { background: var(--olive-wash); border-color: rgba(69, 84, 54, .28); }
+.publish-type.is-model.is-colored { border-left-color: var(--steel); }
+.publish-type.is-model.is-colored .publish-type-label,
+.publish-type.is-model.is-colored .publish-type-glyph { color: var(--steel); }
+.publish-type.is-model.is-colored:hover { background: var(--steel-wash); border-color: rgba(47, 86, 102, .28); }
+.publish-type.is-tool.is-colored { border-left-color: var(--amber); }
+.publish-type.is-tool.is-colored .publish-type-label,
+.publish-type.is-tool.is-colored .publish-type-glyph { color: var(--amber); }
+.publish-type.is-tool.is-colored:hover { background: #f6ede0; border-color: rgba(176, 106, 31, .28); }
+.publish-type.is-other.is-colored { border-left-color: var(--graphite); }
+.publish-type.is-other.is-colored .publish-type-label,
+.publish-type.is-other.is-colored .publish-type-glyph { color: var(--graphite); }
+.publish-type.is-other.is-colored:hover { background: #eceef0; border-color: rgba(90, 95, 102, .28); }
 @media (max-width: 520px) { .publish-type-grid { grid-template-columns: 1fr; } }
 
 
