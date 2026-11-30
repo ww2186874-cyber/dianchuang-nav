@@ -1188,7 +1188,7 @@
       return "/explore";
     }
     if (seg[0] === "p" && seg[1]) { state.routeParams.id = seg[1]; return "/p"; }
-    if (seg[0] === "tool" && seg[1]) { state.routeParams.id = seg[1]; return "/tool"; }
+    if (seg[0] === "tool" && seg[1]) { state.routeParams.toolId = seg[1]; return "/tool"; }
     if (seg[0] === "k" && seg[1]) {
       try { state.routeParams.id = decodeURIComponent(seg[1]); } catch (_) { state.routeParams.id = seg[1]; }
       return "/k";
@@ -1283,7 +1283,7 @@
       case "/wiki": renderWiki(); break;
       case "/k": renderWikiDoc(); break;
       case "/p": renderPost(); break;
-    case "/tool": renderToolRun(); break;
+    case "/tool": redirectToToolRun(); break;
       case "/u": renderUser(); break;
       case "/me": renderMe(); break;
       case "/me/new": renderMeNew(); break;
@@ -2950,7 +2950,7 @@
     }
     if (row.type === "tool") {
       foot.appendChild(el("a", {
-        class: "card-primary", href: "#/tool/" + encodeURIComponent(row.id),
+        class: "card-primary", href: toolRunUrl(row.id),
         "aria-label": "打开使用：" + row.title
       }, "打开使用"));
     }
@@ -3954,7 +3954,7 @@
         ]));
       }
       article.appendChild(el("p", { class: "tool-open-row" }, el("a", {
-        class: "btn btn-primary", href: "#/tool/" + encodeURIComponent(post.id)
+        class: "btn btn-primary", href: toolRunUrl(post.id)
       }, "打开工具")));
     } else if (post.type === "other") {
       if (d.body) {
@@ -4022,54 +4022,15 @@
     return "打开仓库";
   }
 
-  /* 工具运行页：#/tool/<id> —— 头部 + tool-serve 直出的沙箱 iframe。
-   * 沙箱只给 allow-scripts/allow-forms/allow-modals/allow-downloads（禁 same-origin/popups/top-navigation）。 */
-  async function renderToolRun() {
-    var id = state.routeParams.id;
-    var view = el("section", { class: "view view-in", id: "view-tool" });
-    var host = el("div", { class: "container" });
-    view.appendChild(host);
-    appendChildren(viewEl, [view]);
-    host.appendChild(el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在加载工具…"]));
+  /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
+  function toolRunUrl(postId) {
+    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=63";
+  }
 
-    var res = await Api.getPost(id);
-    clear(host);
-    if (!res.ok || !res.data || res.data.type !== "tool") {
-      host.appendChild(el("div", { class: "page-card empty-state" }, [
-        el("p", null, "工具不存在或未发布"),
-        el("a", { class: "back-link", href: "#/explore" }, "返回作品页")
-      ]));
-      document.title = "电创导航 · 工具运行";
-      return;
-    }
-    var post = res.data;
-    var author = post.author || {};
-    var head = el("div", { class: "tool-run-head" });
-    head.appendChild(el("a", { class: "back-link", href: "#/p/" + encodeURIComponent(post.id) }, "返回详情"));
-    head.appendChild(el("h1", { class: "tool-run-title", id: "tool-run-title" }, post.title));
-    var metaRow = el("div", { class: "tool-run-meta" });
-    if (author.id) {
-      metaRow.appendChild(el("a", { class: "author-chip", href: "#/u/" + encodeURIComponent(author.id) }, [
-        miniAvatar(author.nickname || "成员"),
-        el("span", { class: "foot-author" }, author.nickname || "成员")
-      ]));
-    }
-    metaRow.appendChild(el("span", { class: "type-chip is-tool" }, [toolGlyphNode(12), el("span", null, "工具")]));
-    metaRow.appendChild(el("a", {
-      class: "btn btn-quiet btn-sm", href: Api.toolServeUrl(post.id) + "&download=1"
-    }, "下载源码"));
-    head.appendChild(metaRow);
-    host.appendChild(head);
-
-    var frame = el("div", { class: "tool-run-frame" }, el("iframe", {
-      class: "tool-run-iframe",
-      title: "工具运行沙箱",
-      src: Api.toolServeUrl(post.id),
-      sandbox: "allow-scripts allow-forms allow-modals allow-downloads",
-      referrerpolicy: "no-referrer"
-    }));
-    host.appendChild(frame);
-    document.title = "电创导航 · " + post.title;
+  function redirectToToolRun() {
+    var id = state.routeParams.toolId || "";
+    if (!id) { location.replace("tool-run.html"); return; }
+    location.replace(toolRunUrl(id));
   }
 
   async function renderPost() {

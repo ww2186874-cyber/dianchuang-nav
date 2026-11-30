@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=62（根页无 ?v）",
-          html.count("?v=62") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=62")
+    check("B13 community 静态资源 ?v=63（根页无 ?v）",
+          html.count("?v=63") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=63")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=62", idx.count("?v=62") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=63", idx.count("?v=63") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -430,8 +430,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=62 且旧版 v=61 不在 community 内出现",
-          html.count("?v=62") >= 6 and "?v=10" not in html and "?v=61" not in html)
+    check("P10 资源版本 ?v=63 且旧版 v=62 不在 community 内出现",
+          html.count("?v=63") >= 6 and "?v=10" not in html and "?v=62" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -1184,15 +1184,44 @@ def main():
                 mig21 = txt
             else:
                 mig22 = txt
+    tool_run = ""
+    trp = os.path.join(ROOT, "tool-run.html")
+    if os.path.isfile(trp):
+        with open(trp, "r", encoding="utf-8") as fh:
+            tool_run = fh.read()
+    tool_run_js = ""
+    trjs = os.path.join(ROOT, "assets", "tool-run.js")
+    if os.path.isfile(trjs):
+        with open(trjs, "r", encoding="utf-8") as fh:
+            tool_run_js = fh.read()
+    tool_run_css = ""
+    trcss = os.path.join(ROOT, "assets", "tool-run.css")
+    if os.path.isfile(trcss):
+        with open(trcss, "r", encoding="utf-8") as fh:
+            tool_run_css = fh.read()
     check("S69-1 DB：tool 类型、html 白名单/2MiB、发布校验触发器",
           "'tool'" in mig21 and "attachments_html_size" in mig21
           and "'text/html'" in mig21 and "attachments_ext_matches_mime" in mig21
           and "TOOL_HTML_REQUIRED" in mig22 and "tool_post_requires_html" in mig22
           and "tool_attachment_guard" in mig22)
-    check("S69-2 CSP：frame-src 只放行 Supabase 函数域，script-src 仍 'self'",
-          "frame-src https://dlveuxllnuydzlpmzcqn.supabase.co" in html
-          and "script-src 'self'" in html
-          and "'unsafe-inline'" not in html and "'unsafe-eval'" not in html)
+    check("S69-2 主站 CSP 不放宽：script-src 仍 'self' 且无 frame-src；作用域放宽只在 tool-run.html",
+          "script-src 'self'" in html
+          and "'unsafe-inline'" not in html
+          and "frame-src" not in html
+          and "script-src 'self' 'unsafe-inline'" in tool_run
+          and "style-src 'self' 'unsafe-inline'" in tool_run
+          and "frame-src blob: data:" in tool_run)
+    check("S70-1 tool-run.html：最小脚本/样式引用 + 沙箱属性白名单（禁 same-origin/popups/top-navigation）",
+          "tool-run.js?v=63" in tool_run and "tool-run.css?v=63" in tool_run
+          and "allow-same-origin" not in tool_run and "allow-popups" not in tool_run
+          and "allow-top-navigation" not in tool_run
+          and "allow-scripts allow-forms allow-modals allow-downloads" in tool_run_js
+          and '"工具运行沙箱"' in tool_run_js)
+    check("S70-2 tool-run.js 代码纪律：消息只认自帧、blob 加载、2 MiB 上限、无 innerHTML 赋值",
+          "e.source !== frame.contentWindow" in tool_run_js
+          and "createObjectURL" in tool_run_js
+          and "MAX_HTML_BYTES = 2 * 1024 * 1024" in tool_run_js
+          and ".innerHTML =" not in tool_run_js)
     check("S69-3 五类分色/徽章与工具视觉 token",
           "--amber: #b06a1f;" in css_x and "--amber-wash: #f6ede0;" in css_x
           and ".feed-media.is-tool {" in css_x
@@ -1208,21 +1237,18 @@ def main():
           and "16 + c * 24, 15 + r * 20, 1.8" in app_js
           and "8 + c * 20, 10 + r * 18, 1.6" in app_js
           and "20 + c * 28, 22 + r * 24, 2.0" in app_js)
-    check("S69-5 运行页：sandbox 白名单、iframe 源、下载源码、无 same-origin",
-          'sandbox: "allow-scripts allow-forms allow-modals allow-downloads"' in app_js
-          and "allow-same-origin" not in app_js
-          and "allow-popups" not in app_js and "allow-top-navigation" not in app_js
-          and 'title: "工具运行沙箱"' in app_js
-          and "toolServeUrl(post.id) + \"&download=1\"" in app_js
-          and "min-height: 72vh" in css_x)
+    check("S69-5 SPA 不再内嵌运行页：无 tool-serve 依赖，运行页交给 tool-run.html",
+          "toolServeUrl" not in app_js
+          and "tool-run-frame" not in app_js
+          and "min-height: 72vh" in tool_run_css)
     check("S69-6 前端 tool 枚举与发布校验文案",
           'tool: "工具"' in app_js and 'tools: "tool"' in app_js
           and '{ key: "tools", label: "工具"' in app_js
           and 'renderTools()' in app_js and 'r.type === "tool"' in app_js
           and "工具帖需要 1 个 HTML 文件" in app_js
           and "TOOL_HTML_REQUIRED" in open(os.path.join(ROOT, "assets", "api.js"), encoding="utf-8").read())
-    check("S69-7 Edge tool-serve 直出与 identity 读取",
-          os.path.isfile(os.path.join(ROOT, "..", "supabase", "functions", "tool-serve", "index.ts")))
+    check("S69-7 Edge 侧不再有 tool-serve（网关降级，已废弃）",
+          not os.path.isdir(os.path.join(ROOT, "..", "supabase", "functions", "tool-serve")))
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)
