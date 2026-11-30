@@ -1644,14 +1644,18 @@ mark {
 }
 .profile-tab .tab-n { font-size: 12px; font-weight: 400; color: var(--faint); margin-left: 5px; }
 .profile-panel { padding: 28px 0 96px; }
-.p-route-list { margin-top: 0; }
+.p-route-list { margin-top: 0; display: flex; flex-direction: column; gap: 12px; }
 .p-route {
   display: block;
-  padding: 22px 4px;
-  border-bottom: 1px solid var(--rule);
+  padding: 22px 12px;
+  margin: 0 -12px;
+  border-radius: 12px;
+  border-bottom: 0;
+  transition: background-color .18s;
   animation: item-in .4s var(--ease-out) both;
   animation-delay: calc(var(--i, 0) * 45ms);
 }
+.p-route:hover { background: rgba(27, 24, 19, .04); }
 .p-route.is-viewed { box-shadow: inset 3px 0 0 var(--red); }
 .p-row-head { display: flex; align-items: flex-start; gap: 16px; }
 .p-row-head .p-route-title, .p-row-head .p-work-title { flex: 1; min-width: 0; }
@@ -1670,12 +1674,16 @@ mark {
 .p-route-meta { margin-top: 8px; font-size: 12.5px; color: var(--faint); display: flex; flex-wrap: wrap; gap: 6px 12px; }
 .p-route-actions { flex: none; display: flex; gap: 8px; padding-top: 3px; margin-left: auto; }
 .p-empty { padding: 28px 4px; font-size: 14px; color: var(--faint); line-height: 1.75; margin-top: 0; }
-.p-work-list { margin-top: 0; }
+.p-work-list { margin-top: 0; display: flex; flex-direction: column; gap: 12px; }
 .p-work {
   display: block;
-  padding: 18px 4px;
-  border-bottom: 1px solid var(--rule);
+  padding: 18px 12px;
+  margin: 0 -12px;
+  border-radius: 12px;
+  border-bottom: 0;
+  transition: background-color .18s;
 }
+.p-work:hover { background: rgba(27, 24, 19, .04); }
 
 .p-work-title {
   display: inline-flex;
@@ -1742,7 +1750,6 @@ mark {
 .owner-row { align-items: flex-start; }
 .owner-actions { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: flex-end; align-items: center; }
 .owner-status { margin-right: 0; }
-.my-badge { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--red-line); color: var(--red); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 #owner-row { margin-top: 4px; }
 #owner-row .btn { padding: 5px 12px; font-size: 12.5px; }
 /* 内容管理工具行：右侧配额文本（发布入口只留顶栏） */

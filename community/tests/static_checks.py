@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=54（根页无 ?v）",
-          html.count("?v=54") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=54")
+    check("B13 community 静态资源 ?v=55（根页无 ?v）",
+          html.count("?v=55") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=55")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -239,7 +239,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=54", idx.count("?v=54") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=55", idx.count("?v=55") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -425,8 +425,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=54 且旧版 v=53 不在 community 内出现",
-          html.count("?v=54") >= 6 and "?v=10" not in html and "?v=53" not in html)
+    check("P10 资源版本 ?v=55 且旧版 v=54 不在 community 内出现",
+          html.count("?v=55") >= 6 and "?v=10" not in html and "?v=54" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -835,11 +835,19 @@ def main():
           and ".member-id { display: flex; gap: 18px;" in css_x
           and ".member-aside { flex: none; display: flex; flex-direction: column; align-items: flex-end;" in css_x
           and "  .member-head { flex-direction: column; gap: 14px;" in css_x)
-    check("X38 tablist 底部只留一条线（列表/空态不再画顶线）",
+    check("X38 tablist 底部只留一条线；行间 12px 间隙、无发丝线（hover 内缩圆角块作边界）",
           ".profile-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 28px; border-bottom: 1px solid var(--rule); }" in css_x
-          and ".p-route-list { margin-top: 0; }" in css_x
-          and ".p-work-list { margin-top: 0; }" in css_x
-          and ".p-empty { padding: 28px 4px; font-size: 14px; color: var(--faint); line-height: 1.75; margin-top: 0; }" in css_x)
+          and ".p-route-list { margin-top: 0; display: flex; flex-direction: column; gap: 12px; }" in css_x
+          and ".p-work-list { margin-top: 0; display: flex; flex-direction: column; gap: 12px; }" in css_x
+          and ".p-route:hover { background: rgba(27, 24, 19, .04); }" in css_x
+          and ".p-work:hover { background: rgba(27, 24, 19, .04); }" in css_x
+          and "border-bottom: 1px solid var(--rule);\n  animation: item-in" not in css_x)
+    check("X40 无「我的」badge；已发布行动作＝编辑/撤回/删除；删除确认含不可恢复提示",
+          "owner-badge" not in app_js and "my-badge" not in app_js and ".my-badge" not in css_x
+          and 'box.appendChild(act("撤回", { danger: true' in app_js
+          and 'box.appendChild(act("删除", { danger: true' in app_js
+          and 'title: "删除", okLabel: "删除", okClass: "btn-danger"' in app_js
+          and "删除后不可恢复" in app_js)
     check("X39 meta 置底：状态标 owner-only + 更新相对时间 + title 绝对；公开行也有相对更新时间",
           'function ownerMeta(p) {' in app_js and 'function publicMeta(p) {' in app_js
           and 'meta.appendChild(statusChip(p.status));' in app_js

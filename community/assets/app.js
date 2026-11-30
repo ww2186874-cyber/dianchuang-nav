@@ -4184,7 +4184,6 @@
     name.className = "member-name";
     name.id = "profile-title";
     name.appendChild(el("span", { class: "approved-chip" }, "已获批"));
-    if (ownAccount) name.appendChild(el("span", { class: "my-badge", id: "owner-badge" }, "我的"));
     main.appendChild(name);
     if (p.direction) main.appendChild(el("div", { class: "member-direction" }, String(p.direction)));
     if (p.bio) main.appendChild(el("p", { class: "member-bio" }, String(p.bio)));
@@ -4270,6 +4269,7 @@
       box.appendChild(act("编辑", { href: "#/me/edit/" + encodeURIComponent(p.id) }));
       if (p.status === "published") {
         box.appendChild(act("撤回", { danger: true, onclick: function () { ownerWithdraw(p); } }));
+        box.appendChild(act("删除", { danger: true, onclick: function () { ownerDelete(p); } }));
       } else if (p.status === "draft") {
         box.appendChild(act("发布", { primary: true, onclick: function () { ownerPublish(p); } }));
         box.appendChild(act("删除", { danger: true, onclick: function () { ownerDelete(p); } }));
