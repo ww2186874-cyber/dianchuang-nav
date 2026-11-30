@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=67（根页无 ?v）",
-          html.count("?v=67") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=67")
+    check("B13 community 静态资源 ?v=68（根页无 ?v）",
+          html.count("?v=68") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=68")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=67", idx.count("?v=67") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=67", idx.count("?v=68") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -430,8 +430,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=67 且旧版 v=66 不在 community 内出现",
-          html.count("?v=67") >= 6 and "?v=10" not in html and "?v=66" not in html)
+    check("P10 资源版本 ?v=68 且旧版 v=66 不在 community 内出现",
+          html.count("?v=68") >= 6 and "?v=10" not in html and "?v=66" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -1211,6 +1211,34 @@ def main():
           and "script-src 'self' 'unsafe-inline'" in tool_run
           and "style-src 'self' 'unsafe-inline'" in tool_run
           and "frame-src blob: data:" in tool_run)
+    check("S75-1 图片入口置顶 + 文件入口在按钮前：顺序断言",
+          "var mergedNodes = [images.root].concat(form.nodes);" in app_js
+          and app_js.count("mergedNodes, attachments.root, errSlot,") >= 2
+          and app_js.count("var mergedNodes = [images.root]") >= 2)
+    check("S75-2 去嵌套：卡片无描边 + 字段浅填充透明边（不再框中框）",
+          "border: 0;\n  border-radius: 18px;\n  padding: 24px;" in css_x
+          and "background: var(--paper-3);\n  border: 1px solid transparent;" in css_x
+          and ".form-minimal .attach-drop {" in css_x and "border: 1px solid transparent;" in css_x
+          and "border: 1.5px dashed" not in css_x)
+    check("S75-3 三层对比：页面暖纸 / 卡纯白 / 字段浅填充",
+          "--bg: #f2ebdf;" in css_x and "--card: #ffffff;" in css_x and "--paper-3: #f6f1e7;" in css_x
+          and "background: var(--card);" in css_x and "background: var(--paper-3);" in css_x)
+    check("S75-4 更多选项描边胶囊 + 箭头旋转；次按钮描边",
+          ".form-minimal .cf-more > summary {" in css_x
+          and "border: 1px solid var(--rule-2);" in css_x
+          and "border-radius: 999px;\n  padding: 6px 14px;" in css_x.replace("padding: 6px 14px;\n  width: fit-content;", "border-radius: 999px;\n  padding: 6px 14px;")
+          and "transition: transform .18s ease;" in css_x
+          and ".cf-more[open] > summary::after { transform: rotate(180deg); }" in css_x
+          and ".form-minimal .form-actions .btn-ghost," in css_x)
+    check("S75-5 必填红星用站点红 + 标题权重提升",
+          ".form-minimal .field > label .req { color: var(--red);" in css_x
+          and ".form-minimal .field.is-title input { font-size: 20px; font-weight: 600;" in css_x
+          and 'title.root.classList.add("is-title");' in app_js)
+    check("S75-6 缩略图常显 × 与点击语义（封面预览 / 非封面设主图）",
+          'class: "image-remove", type: "button"' in app_js
+          and "openLightbox([item.url], 0, \"封面预览\")" in app_js
+          and "items.unshift(moved);" in app_js
+          and "ev.stopPropagation();" in app_js)
     check("S74-1 两入口：图片在前（JPG/PNG/WebP ≤9）、文件在后（14 档或 html）",
           "function imageSection(" in app_js and "function attachmentSection(" in app_js
           and "\"data-entry\": \"image\"" in app_js and "\"data-entry\": \"file\"" in app_js
@@ -1219,11 +1247,11 @@ def main():
           and "图片入口仅支持 JPG/PNG/WebP" in app_js
           and "JPG/PNG/WebP · 最多 9 张 · 第一张为封面" in app_js
           and "常见图片 / 文档 / 工程文件 · 单个 ≤100MB" in app_js)
-    check("S74-2 缩略图网格 + 封面标签 + 设为主图/删除",
+    check("S74-2 缩略图网格 + 封面标签 + 点非封面设主图 + 常显 × 删除",
           ".image-grid" in css_x and "minmax(96px, 1fr)" in css_x and "object-fit: cover" in css_x
-          and ".image-cover-badge" in css_x
-          and "设为主图" in app_js and "image-cell-actions" in app_js
-          and 'items.unshift(moved)' in app_js)
+          and ".image-cover-badge" in css_x and ".image-remove" in css_x
+          and "设为主图" in app_js and 'aria-label": "删除这张图片"' in app_js
+          and "items.unshift(moved)" in app_js and "openLightbox([item.url], 0, \"封面预览\")" in app_js)
     check("S74-3 文件入口拒图片：上行提示",
           'toast("图片请用上方图片入口")' in app_js or "图片请用上方图片入口" in app_js)
     check("S74-4 0024：details.image_ids 有序 uuid 数组（1–9），仅成员作品类型接受",
@@ -1243,12 +1271,12 @@ def main():
           and 'ev.key === "Escape"' in app_js and 'ev.key === "ArrowLeft"' in app_js
           and "if (ev.target === wrap) close();" in app_js
           and "trigger.focus({ preventScroll: true })" in app_js)
-    check("S73-1 极简表单结构与站点配色：白卡容器、16px 输入、去帮助小字、红/类型色聚焦",
+    check("S73-1 极简表单结构与站点配色：白卡容器、16px 输入、去帮助小字、类型色聚焦",
           ".form-minimal {" in css_x and "max-width: 680px" in css_x
-          and "background: var(--card);" in css_x and "border-radius: 20px" in css_x
-          and "padding: 36px 40px" in css_x
-          and "font-size: 16px" in css_x and "min-height: 48px" in css_x and "min-height: 120px" in css_x
-          and "border: 1px solid var(--rule-2);" in css_x
+          and "background: var(--card);" in css_x and "border-radius: 18px" in css_x
+          and "padding: 24px;" in css_x and "box-shadow: var(--card-shadow);" in css_x
+          and "font-size: 16px;" in css_x and "min-height: 120px" in css_x
+          and "background: var(--paper-3);" in css_x
           and "box-shadow: 0 0 0 3px var(--field-wash);" in css_x
           and ".form-minimal .hint," in css_x and "display: none;" in css_x
           and ".form-minimal.field-accent-tool { --field-accent: var(--amber);" in css_x
@@ -1308,7 +1336,7 @@ def main():
           and "allow_download" not in open(os.path.join(ROOT, "..", "supabase", "functions", "attachment-download-url", "index.ts"), encoding="utf-8").read()
           and not os.path.isfile(os.path.join(ROOT, "..", "supabase", "migrations", "0023_tool_allow_download.sql")))
     check("S70-1 tool-run.html：最小脚本/样式引用 + 沙箱属性白名单（禁 same-origin/popups/top-navigation）",
-          "tool-run.js?v=67" in tool_run and "tool-run.css?v=67" in tool_run
+          "tool-run.js?v=68" in tool_run and "tool-run.css?v=68" in tool_run
           and "allow-same-origin" not in tool_run and "allow-popups" not in tool_run
           and "allow-top-navigation" not in tool_run
           and "allow-scripts allow-forms allow-modals allow-downloads" in tool_run_js

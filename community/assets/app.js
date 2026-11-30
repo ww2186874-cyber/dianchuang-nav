@@ -498,35 +498,47 @@
     function paint() {
       clear(grid);
       items.forEach(function (item, index) {
-        var cell = el("div", { class: "image-cell", "data-index": String(index) });
+        var cell = el("div", {
+          class: "image-cell", "data-index": String(index), role: "button", tabindex: "0",
+          "aria-label": index === 0 ? "预览封面图" : "设为主图"
+        });
         if (item.url) {
           cell.appendChild(el("img", { class: "image-thumb", src: item.url, alt: "", loading: "lazy" }));
         } else {
           cell.appendChild(el("span", { class: "image-thumb image-thumb-pending" }, "…"));
         }
         if (index === 0) cell.appendChild(el("span", { class: "image-cover-badge" }, "封面"));
-        var actions = el("div", { class: "image-cell-actions" });
-        if (!o.readonly && index > 0) {
-          var main = el("button", { class: "image-action", type: "button" }, "设为主图");
-          main.addEventListener("click", function () {
-            var moved = items.splice(index, 1)[0];
-            items.unshift(moved);
-            paint();
-          });
-          actions.appendChild(main);
-        }
+        /* 点封面=预览；点非封面=设为主图；× 常显（不依赖 hover，触屏可用） */
+        cell.addEventListener("click", function () {
+          if (index === 0) {
+            if (item.url) openLightbox([item.url], 0, "封面预览");
+            return;
+          }
+          if (o.readonly) return;
+          var moved = items.splice(index, 1)[0];
+          items.unshift(moved);
+          paint();
+        });
+        cell.addEventListener("keydown", function (ev) {
+          if (ev.key !== "Enter" && ev.key !== " ") return;
+          ev.preventDefault();
+          cell.click();
+        });
         if (!o.readonly) {
-          var del = el("button", { class: "image-action", type: "button" }, "删除");
-          del.addEventListener("click", function () {
+          var del = el("button", {
+            class: "image-remove", type: "button",
+            "aria-label": "删除这张图片"
+          }, "×");
+          del.addEventListener("click", function (ev) {
+            ev.stopPropagation();
             items.splice(index, 1);
             if (item.attachmentId) {
               Api.uploadCancel(item.attachmentId).then(function () { /* best effort */ }, function () { /* best effort */ });
             }
             paint();
           });
-          actions.appendChild(del);
+          cell.appendChild(del);
         }
-        if (actions.childNodes.length) cell.appendChild(actions);
         grid.appendChild(cell);
       });
       empty.hidden = items.length > 0;
@@ -2668,6 +2680,7 @@
     prefill = prefill || {};
     var d = prefill.details || {};
     var title = makeField({ id: "cf-title", label: "标题", required: true, maxlength: 80, placeholder: "作品名称", value: prefill.title || "", disabled: disabled });
+    title.root.classList.add("is-title");
     var summary = makeField({ id: "cf-summary", label: "摘要", textarea: true, rows: 2, maxlength: 300, placeholder: "一句话介绍", value: prefill.summary || "", disabled: disabled });
     var F = {};
     var nodes = [title.root, summary.root];
@@ -4512,7 +4525,7 @@
 
   /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
   function toolRunUrl(postId) {
-    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=67";
+    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=68";
   }
 
   function redirectToToolRun() {
@@ -5310,7 +5323,12 @@
         });
         return draftPromise;
       }
-      var images = imageSection({
+      var MEMBER_TYPES_NEW = ["board", "driver", "model", "tool", "other"];
+      var images = MEMBER_TYPES_NEW.indexOf(type) < 0 ? {
+        root: el("div", { class: "image-block", hidden: true }),
+        ids: function () { return []; },
+        hasUploading: function () { return false; }
+      } : imageSection({
         ensurePost: ensureDraft,
         precheck: function () {
           var t = form.getTitle().trim();
@@ -5335,10 +5353,12 @@
           return true;
         }
       });
+      /* 顺序：图片（视觉锚点） → 标题/摘要/主描述 → 更多选项 → 文件入口 → 按钮 */
+      var mergedNodes = MEMBER_TYPES_NEW.indexOf(type) < 0 ? form.nodes : [images.root].concat(form.nodes);
       var f = el("form", {
         class: "form form-minimal field-accent-" + type, novalidate: true
       }, [
-        form.nodes, images.root, attachments.root, errSlot,
+        mergedNodes, attachments.root, errSlot,
         el("div", { class: "form-actions" }, submit)
       ]);
       f.addEventListener("submit", async function (ev) {
@@ -5382,7 +5402,12 @@
       var form = contentForm(post.type, post, !Api.configState.configured);
       var errSlot = el("div", null);
       var submit = el("button", { class: "btn btn-primary", type: "submit", disabled: !Api.configState.configured }, isDraft ? "保存草稿" : "保存已发布修改");
-      var images = imageSection({
+      var MEMBER_TYPES_EDIT = ["board", "driver", "model", "tool", "other"];
+      var images = MEMBER_TYPES_EDIT.indexOf(post.type) < 0 ? {
+        root: el("div", { class: "image-block", hidden: true }),
+        ids: function () { return []; },
+        hasUploading: function () { return false; }
+      } : imageSection({
         initialIds: post.details && Array.isArray(post.details.image_ids) ? post.details.image_ids : [],
         readonly: !isDraft
       });
@@ -5392,11 +5417,12 @@
         readonly: !isDraft,
         postId: post.id
       });
+      var mergedNodes = MEMBER_TYPES_EDIT.indexOf(post.type) < 0 ? form.nodes : [images.root].concat(form.nodes);
       var f = el("form", {
         class: "form form-minimal field-accent-" + post.type, novalidate: true
       }, [
         el("div", { class: "post-meta" }, [typeBadge(post.type), el("span", { class: "badge badge-type" }, POST_STATUS_LABEL[post.status] || post.status)]),
-        form.nodes, images.root, attachments.root, errSlot,
+        mergedNodes, attachments.root, errSlot,
         el("div", { class: "form-actions" }, submit)
       ]);
       f.addEventListener("submit", async function (ev) {
