@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=70（根页无 ?v）",
-          html.count("?v=70") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", html) is None,
-          "community 资源版本不是 v=70")
+    check("B13 community 静态资源 ?v=71（根页无 ?v）",
+          html.count("?v=71") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", html) is None,
+          "community 资源版本不是 v=71")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=70", idx.count("?v=70") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", idx) is None)
+    check("K12 社区资源版本 v=71", idx.count("?v=71") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", idx) is None)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -430,8 +430,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=70 且旧版 v=69 不在 community 内出现",
-          html.count("?v=70") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
+    check("P10 资源版本 ?v=71 且旧版 v=69 不在 community 内出现",
+          html.count("?v=71") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -1219,6 +1219,23 @@ def main():
           and "align-items: center;" in css_x
           and "transform-origin: center;" in css_x
           and ".cf-more[open] > summary::after { transform: rotate(180deg); }" in css_x)
+    check("S78-1 更多选项按钮加强：类型淡晕底 + 40% 类型色描边 + 类型色字 600 / 14px / 8px 16px",
+          "background: var(--field-wash);" in css_x
+          and "border: 1px solid var(--field-accent-weak);" in css_x
+          and "color: var(--field-accent);" in css_x
+          and "font-size: 14px;" in css_x
+          and "font-weight: 600;" in css_x
+          and "padding: 8px 16px;" in css_x
+          and "--field-accent-weak: rgba(69, 84, 54, .4);" in css_x
+          and "--field-accent-weak: rgba(139, 109, 59, .4);" in css_x
+          and ".form-minimal .cf-more[open] > summary::after { transform: rotate(180deg); }" in css_x)
+    check("S77-3 展开区与核心字段可区分：3px 类型色竖条 + 16px 缩进 + 「补充信息」标签；收起即隐藏",
+          'el("p", { class: "cf-more-label" }, "补充信息")' in app_js
+          and ".form-minimal .cf-more-body {" in css_x
+          and "border-left: 3px solid var(--field-accent);" in css_x
+          and "padding: 14px 0 2px 16px;" in css_x
+          and ".form-minimal .cf-more-label {" in css_x
+          and "font-size: 12px;" in css_x and "color: var(--field-accent);" in css_x)
     check("S77-1 输入框/textarea 恢复实线边 + 拖拽区恢复虚线边（底色仍是 --paper-3）",
           "background: var(--paper-3);\n  border: 1px solid var(--rule-2);" in css_x
           and "border: 1.5px dashed var(--rule-2);\n  background: var(--paper-3);" in css_x
@@ -1245,10 +1262,9 @@ def main():
     check("S75-3 三层对比：页面暖纸 / 卡纯白 / 字段浅填充",
           "--bg: #f2ebdf;" in css_x and "--card: #ffffff;" in css_x and "--paper-3: #f6f1e7;" in css_x
           and "background: var(--card);" in css_x and "background: var(--paper-3);" in css_x)
-    check("S75-4 更多选项描边胶囊 + 箭头旋转；次按钮描边",
+    check("S75-4 更多选项为胶囊按钮（箭头旋转）+ 次按钮描边",
           ".form-minimal .cf-more > summary {" in css_x
-          and "border: 1px solid var(--rule-2);" in css_x
-          and "border-radius: 999px;\n  padding: 6px 14px;" in css_x.replace("padding: 6px 14px;\n  width: fit-content;", "border-radius: 999px;\n  padding: 6px 14px;")
+          and "border-radius: 999px;" in css_x
           and "transition: transform .18s ease;" in css_x
           and ".cf-more[open] > summary::after { transform: rotate(180deg); }" in css_x
           and ".form-minimal .form-actions .btn-ghost," in css_x)
@@ -1358,7 +1374,7 @@ def main():
           and "allow_download" not in open(os.path.join(ROOT, "..", "supabase", "functions", "attachment-download-url", "index.ts"), encoding="utf-8").read()
           and not os.path.isfile(os.path.join(ROOT, "..", "supabase", "migrations", "0023_tool_allow_download.sql")))
     check("S70-1 tool-run.html：最小脚本/样式引用 + 沙箱属性白名单（禁 same-origin/popups/top-navigation）",
-          "tool-run.js?v=70" in tool_run and "tool-run.css?v=70" in tool_run
+          "tool-run.js?v=71" in tool_run and "tool-run.css?v=71" in tool_run
           and "allow-same-origin" not in tool_run and "allow-popups" not in tool_run
           and "allow-top-navigation" not in tool_run
           and "allow-scripts allow-forms allow-modals allow-downloads" in tool_run_js

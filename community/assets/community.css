@@ -2545,11 +2545,12 @@ a.post-title:hover { color: var(--red-deep); }
   box-shadow: none;
   --field-accent: var(--red);
   --field-wash: var(--red-wash, #f6ede0);
+  --field-accent-weak: rgba(176, 42, 34, .4);
 }
-.form-minimal.field-accent-driver { --field-accent: var(--olive-deep); --field-wash: var(--olive-wash, #eef0e6); }
-.form-minimal.field-accent-model { --field-accent: var(--steel); --field-wash: var(--steel-wash, #e8eef0); }
-.form-minimal.field-accent-tool { --field-accent: var(--amber); --field-wash: #f6ede0; }
-.form-minimal.field-accent-other { --field-accent: var(--graphite); --field-wash: #eceef0; }
+.form-minimal.field-accent-driver { --field-accent: var(--olive-deep); --field-wash: var(--olive-wash, #eef0e6); --field-accent-weak: rgba(69, 84, 54, .4); }
+.form-minimal.field-accent-model { --field-accent: var(--steel); --field-wash: var(--steel-wash, #e8eef0); --field-accent-weak: rgba(47, 86, 102, .4); }
+.form-minimal.field-accent-tool { --field-accent: var(--amber); --field-wash: #f6ede0; --field-accent-weak: rgba(139, 109, 59, .4); }
+.form-minimal.field-accent-other { --field-accent: var(--graphite); --field-wash: #eceef0; --field-accent-weak: rgba(90, 95, 102, .4); }
 
 .form-minimal .field { display: flex; flex-direction: column; gap: 6px; margin: 0 0 16px; }
 .form-minimal .field:last-child { margin-bottom: 0; }
@@ -2606,13 +2607,15 @@ a.post-title:hover { color: var(--red-deep); }
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
-  color: var(--ink-2);
-  border: 1px solid var(--rule-2);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--field-accent);
+  background: var(--field-wash);
+  border: 1px solid var(--field-accent-weak);
   border-radius: 999px;
-  padding: 6px 14px;
+  padding: 8px 16px;
   width: fit-content;
-  transition: border-color .15s ease, color .15s ease;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
 }
 .form-minimal .cf-more > summary::-webkit-details-marker { display: none; }
 .form-minimal .cf-more > summary::after {
@@ -2626,10 +2629,21 @@ a.post-title:hover { color: var(--red-deep); }
   transform-origin: center;
   transition: transform .18s ease;
 }
-.form-minimal .cf-more[open] > summary { color: var(--ink); border-color: var(--rule-strong); }
+.form-minimal .cf-more[open] > summary { border-color: var(--field-accent); }
 .form-minimal .cf-more[open] > summary::after { transform: rotate(180deg); }
-.form-minimal .cf-more > summary:hover { color: var(--ink); border-color: var(--rule-strong); }
-.form-minimal .cf-more-body { padding-top: 12px; }
+.form-minimal .cf-more > summary:hover { border-color: var(--field-accent); filter: brightness(.97); }
+/* 展开区：左侧 3px 类型色竖条 + 16px 缩进 + 「补充信息」标签（无独立底/边/圆角，避免再次嵌套） */
+.form-minimal .cf-more-body {
+  margin-top: 12px;
+  padding: 14px 0 2px 16px;
+  border-left: 3px solid var(--field-accent);
+}
+.form-minimal .cf-more-label {
+  margin: 0 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--field-accent);
+}
 .form-minimal .cf-more-body .field { margin-bottom: 16px; }
 
 /* 上传区：浅填充面（无粗虚线），dragover 转类型色淡晕 */
