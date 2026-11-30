@@ -8,7 +8,12 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const DEBUG = "http://127.0.0.1:9222";
+import { startEdge } from "./edge_harness.mjs";
+
+/* 浏览器由 ./edge_harness.mjs 启停：每轮唯一 profile + 唯一调试端口，结束精确清理。
+ * 如需复用已有浏览器：DC_DEBUG_URL=http://127.0.0.1:<port> node browser_stub_probe.mjs */
+let DEBUG = process.env.DC_DEBUG_URL || "";
+let HARNESS = null;
 const LOCAL = "http://127.0.0.1:8123/community/index.html";
 /* 夹具用的同源 origin：角色/会话状态直接经 CDP DOMStorage 写入该 origin 的 localStorage，
    不加载任何中间页面（避免中间页触发 favicon 或应用脚本请求，污染 consoleErrors）。 */
@@ -217,6 +222,10 @@ const R = {};
 function rec(name, ok, detail) { R[name] = { ok: !!ok, detail: detail === undefined ? "" : detail }; }
 
 async function main() {
+  if (!DEBUG) {
+    HARNESS = await startEdge();
+    DEBUG = HARNESS.debugUrl;
+  }
   const targets = await (await fetch(DEBUG + "/json/list")).json();
   /* 只取真正的页面目标：优先 about:blank / 本地夹具 origin 的空白页，
      避开 Edge 首次启动可能出现的 edge:// 提示页与扩展后台页。 */
@@ -308,18 +317,32 @@ async function main() {
   const setStubRole = (role) => ev(ws, `(() => { localStorage.setItem('dc-stub-role', ${JSON.stringify(role)}); return localStorage.getItem('dc-stub-role'); })()`);
 
   let currentBase = LOCAL + "?stub=" + Date.now();
-  const nav = async (hash) => { await send(ws, "Page.navigate", { url: currentBase + hash }); await sleep(900); };
+  /* nav：等 load + 等页面骨架退场 + 短沉降，避免冷启动（无 HTTP 缓存）时断言抢跑 */
+  const nav = async (hash) => {
+    await send(ws, "Page.navigate", { url: currentBase + hash });
+    await waitFor(`document.readyState === "complete"`, 15000);
+    await waitFor(`!document.querySelector('#view .is-skeleton, #view .skeleton, #view .sk-card, #view .sk-row')`, 15000);
+    /* 等视图文本稳定（骨架退场后仍有短暂空壳/加载行） */
+    await waitFor(`!!document.getElementById('view') && document.getElementById('view').textContent.trim().length > 40`, 15000);
+    await sleep(300);
+  };
   const txt = (sel) => ev(ws, `(() => { const n = document.querySelector(${JSON.stringify(sel)}); return n ? n.textContent.replace(/\\s+/g,' ').trim() : null; })()`);
   const count = (sel) => ev(ws, `document.querySelectorAll(${JSON.stringify(sel)}).length`);
-  const clickText = (scope, text) => ev(ws, `(() => {
-    const root = document.querySelector(${JSON.stringify(scope)}) || document;
-    const bs = Array.from(root.querySelectorAll('button, a'));
-    const b = bs.find(x => x.textContent.trim() === ${JSON.stringify(text)}) || bs.find(x => x.textContent.trim().indexOf(${JSON.stringify(text)}) >= 0);
-    if (b) { b.click(); return true; } return false;
-  })()`);
+  const clickText = async (scope, text) => {
+    const ok = await ev(ws, `(() => {
+      const root = document.querySelector(${JSON.stringify(scope)}) || document;
+      const bs = Array.from(root.querySelectorAll('button, a'));
+      const b = bs.find(x => x.textContent.trim() === ${JSON.stringify(text)}) || bs.find(x => x.textContent.trim().indexOf(${JSON.stringify(text)}) >= 0);
+      if (b) { b.click(); return true; } return false;
+    })()`);
+    await sleep(120);
+    return ok;
+  };
   const setVal = (id, v) => ev(ws, `(() => { const n = document.getElementById(${JSON.stringify(id)}); if (!n) return false; n.value = ${JSON.stringify(v)}; n.dispatchEvent(new Event('input', { bubbles: true })); n.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   const overflow = () => ev(ws, `(() => { const de = document.documentElement; return { w: window.innerWidth, sw: de.scrollWidth, over: de.scrollWidth > window.innerWidth + 1 }; })()`);
   const waitFor = async (expr, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(ws, expr)) return true; await sleep(150); } return false; };
+  /* 冷启动预热：先等应用壳渲染，后续断言不抢跑 */
+  await nav("#/");
   const css = (sel, props) => ev(ws, `(() => { const n = document.querySelector(${JSON.stringify(sel)}); if (!n) return null; const c = getComputedStyle(n); const o = {}; for (const p of ${JSON.stringify(props)}) o[p] = c.getPropertyValue(p); return o; })()`);
 
   // ── 匿名阶段：成员中心 gate / 短页 footer 几何（独立评审三项修复的回归） ──
@@ -1376,6 +1399,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
 
   // ── 详情 + 评论 ──
   await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
+  await waitFor(`!!document.querySelector("#detail-title") && document.querySelectorAll(".detail-article.page-card").length === 1`, 8000);
   rec("detail_page_card", (await count(".detail-article.page-card")) === 1
       && (await ev(ws, `!!document.querySelector('.detail-article.page-card #comments')`)));
   rec("post_detail_title", ((await txt("#detail-title")) || "") === "STM32 最小系统板");
@@ -1590,7 +1614,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   rec("delete_removes_row", (await count(".owner-row")) === beforeDelete - 1, JSON.stringify({ beforeDelete: beforeDelete, after: await count(".owner-row"), hash: await ev(ws, `location.hash`) }));
 
   /* 被隐藏：站点 tab（编辑/删除，无自助重发） */
-  await nav("#/u/" + SELF_ID + "?tab=sites"); await sleep(900);
+  await nav("#/u/" + SELF_ID + "?tab=sites"); await sleep(600); await waitFor(`!!document.querySelector('.owner-row')`, 8000);
   const hiddenDbg = await ev(ws, `(() => {
     const row = document.querySelector('.owner-row[data-status="hidden"]');
     if (!row) return false;
@@ -1605,7 +1629,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   rec("owner_hidden_row", !!hiddenDbg && hiddenDbg.ok === true, JSON.stringify(hiddenDbg));
 
   /* 深链归一 + 合法 tab 保留 */
-  await nav("#/u/" + SELF_ID + "?tab=manage"); await sleep(900);
+  await nav("#/u/" + SELF_ID + "?tab=manage"); await sleep(600); await waitFor(`!!document.querySelector('.profile-tab[aria-selected="true"]')`, 8000);
   rec("tab_manage_normalized", (await ev(ws, `location.hash`)) === "#/u/" + SELF_ID
     && (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "routes");
   await nav("#/u/" + SELF_ID + "?tab=about"); await sleep(900);
@@ -1641,7 +1665,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   await nav("#/me/new/site");
   await setVal("cf-title", "_stub_新好站"); await setVal("cf-site_name", "新站"); await setVal("cf-site_url", "https://new.example.com"); await setVal("cf-why", "推荐理由");
   await clickText("#view", "保存草稿"); await sleep(900);
-  rec("new_site_draft_created", await (async () => { await nav("#/u/" + SELF_ID + "?tab=sites"); await sleep(900); return (await count(".owner-row")) === 2; })());
+  rec("new_site_draft_created", await (async () => { await nav("#/u/" + SELF_ID + "?tab=sites"); await sleep(600); await waitFor(`document.querySelectorAll('.owner-row').length === 2`, 8000); return (await count(".owner-row")) === 2; })());
   await nav("#/me/new/driver");
   await setVal("cf-title", "_stub_驱动无repo"); await setVal("cf-platform", "X"); await setVal("cf-features", "f1");
   await clickText("#view", "保存草稿"); await sleep(600);
@@ -1740,6 +1764,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   })()`);
 
   await nav("#/me");
+  await waitFor(`!!document.querySelector(".profile-quota")`, 8000);
   rec("stub_quota_line", ((await txt(".profile-quota")) || "").indexOf("已用空间") >= 0
       && ((await txt(".profile-quota")) || "").indexOf("500.0 MB") >= 0, await txt(".profile-quota"));
 
@@ -1889,9 +1914,11 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   await clickText("#dlg", "确认"); await sleep(400);
   rec("moderate_reason_required", ((await txt("#dlg")) || "").indexOf("必须填写原因") >= 0);
   await setVal("mod-reason", "违规内容"); await clickText("#dlg", "确认"); await sleep(900);
+  await waitFor(`(document.getElementById("view")||{}).textContent && document.getElementById("view").textContent.indexOf("隐藏站") >= 0`, 8000);
   rec("moderate_hide_applied", ((await txt("#view")) || "").indexOf("隐藏站") >= 0);
   await clickText("#view", "精选"); await sleep(400);
   await setVal("mod-reason", "优质内容"); await clickText("#dlg", "确认"); await sleep(900);
+  await waitFor(`document.querySelectorAll(".badge-approved").length >= 1`, 8000);
   rec("moderate_feature_applied", (await count(".badge-approved")) >= 1);
   await shot(ws, "stub-admin-content-1440.png");
   await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
@@ -1906,6 +1933,12 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   console.log(JSON.stringify(R, null, 2));
   console.log("FAILED=" + JSON.stringify(failed));
   ws.close();
+  if (HARNESS) { try { await HARNESS.stop(); } catch (_) { /* ignore */ } }
   process.exit(failed.length || consoleErrors.length || exceptions.length ? 1 : 0);
 }
-main().catch((e) => { console.error("PROBE_ERROR", e.message); console.log(JSON.stringify(R, null, 2)); process.exit(1); });
+main().catch(async (e) => {
+  console.error("PROBE_ERROR", e.message);
+  try { if (HARNESS) await HARNESS.stop(); } catch (_) { /* ignore */ }
+  console.log(JSON.stringify(R, null, 2));
+  process.exit(1);
+});

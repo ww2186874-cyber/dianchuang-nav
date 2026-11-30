@@ -1004,6 +1004,37 @@ def main():
         print("[SKIP] H node --check（未找到 node，跳过语法检查）")
 
     print("=" * 64)
+    # S. 测试卫生：Edge harness（唯一 profile/端口，禁止按名杀）
+    harness_path = "tests/edge_harness.mjs"
+    harness = read(harness_path) if exists(harness_path) else ""
+    probe_src = read("tests/browser_stub_probe.mjs") if exists("tests/browser_stub_probe.mjs") else ""
+    readme_src = read("README.md") if exists("README.md") else ""
+    maint_path = os.path.join(ROOT, "..", "docs", "contracts", "maintenance.md")
+    maint_src = ""
+    if os.path.isfile(maint_path):
+        with open(maint_path, "r", encoding="utf-8") as fh:
+            maint_src = fh.read()
+    check("S60-1 harness 存在且导出 startEdge/stopEdge/listProcesses（唯一 profile + mkdtemp）",
+          "export async function startEdge" in harness
+          and "export async function stopEdge" in harness
+          and "export function listProcesses" in harness
+          and "mkdtempSync" in harness)
+    check("S60-2 harness 只按本轮 profile 归属精确清理（有 /PID、无 /IM、无按名杀）",
+          "taskkill" in harness and "/PID" in harness
+          and '"/IM"' not in harness and "'/IM'" not in harness
+          and "Get-Process msedge" not in harness
+          and "Stop-Process" not in harness)
+    check("S60-3 stub 探针经 harness 启动，不再硬编码 9222",
+          'from "./edge_harness.mjs"' in probe_src
+          and "startEdge()" in probe_src
+          and "127.0.0.1:9222" not in probe_src)
+    check("S60-4 README 不再给固定共享 profile；指向 harness；无 /IM",
+          "dc-edge-profile" not in readme_src
+          and "edge_harness.mjs" in readme_src
+          and "taskkill /IM" not in readme_src)
+    check("S60-5 maintenance 规定进程清理必须经 harness（禁止临时杀进程命令）",
+          "必须经" in maint_src and "edge_harness.mjs" in maint_src and "/IM" in maint_src)
+
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)
     print(f"合计 {total} 项，通过 {total - len(failed)}，失败 {len(failed)}。")

@@ -67,7 +67,8 @@ community/
     ├── admin_parallel_cache_probe.mjs   初始 profile/list 并行、详情缓存、局部刷新、非 admin 探针
     ├── status_optimization_probe.mjs    profile/private 并行 + private 失败安全浏览器探针
     ├── status_approved_ignores_private_probe.mjs  approved 并行读 private 但忽略结果的浏览器探针
-    └── auth_visibility_probe.mjs       同用户 SIGNED_IN/TOKEN_REFRESHED/focus 不清空管理页探针
+    ├── auth_visibility_probe.mjs       同用户 SIGNED_IN/TOKEN_REFRESHED/focus 不清空管理页探针
+    └── edge_harness.mjs                唯一临时 profile/端口的 Edge 启停器（唯一允许的进程清理入口）
 ```
 
 ## 4. 本地预览（已配置，会连接真实 dev）
@@ -100,24 +101,29 @@ node "community\tests\browser_stub_probe.mjs"
 
 断言条数以脚本输出为准（最近一次结果见 [maintenance §G](../docs/contracts/maintenance.md)），通过时 console/exception 为空：新版首页（hero/三入口/真实作品卡/无图片/无演示文案/1440 无溢出）、探索（真实类型卡片/排除路线与站点/三分类 chip/无图片无伪造计数/分类筛选/搜索命中与高亮/排除类型空态/换一批 seed 只加一次/最新禁用换一批/旧 browse·featured 规范化/详情返回保留状态）、顶栏（四项 + 发布内容 + 头像菜单开合与 Esc、无旧导航项）、知识库（四目录/成员路线链 #/p/、官方链 #/k/、工具与站点混合、官方资料页真实外链、2550 无溢出）、详情 https 链接与评论本地追加/自删、公开主页（开放头部/方向/简介/主页链接/作品计数与精选/隐藏与草稿不出现/点作品进真实详情/后退回主页/空态/统一不可用/长昵称与长简介 1440、2550、360 无溢出）、我的内容发布/撤回本地更新、新建 site/driver repo 必填校验、编辑草稿预填/保存、资料编辑独立表单、成员访问 admin guard、不存在详情空态、reduced-motion、键盘焦点、管理员 tabs/内容管理 hide/feature/restore/reason 必填/评论隐藏本地移除。精确移植轮另覆盖 06 首页 hero/四入口/页脚 DOM、07 最终卡片与 08 左侧目录 + 右侧目录行、详情/公开主页/成员中心组件类与 `?v=9`。几何修复轮新增 11 项：匿名成员中心 gate 宽度 1056 / 中心 712.5 / 顶部 176.8 且无 tabs、匿名短页 footer 760、登录后 tabs 保持、wiki 短页 footer 760、wiki sticky 滚动保持、公开主页 `.profile-top` 61.25 与 `.member-head` 151.25、返回链可点。P3 轮新增 12 项：夹具 bootstrap 与「首次应用导航前无 console 错误」、首页/探索真实评论数、列表查询形状（含 `comments(id)` 与 `comments.status=eq.published`）、隐藏评论不计入公开计数、知识库路线与成员站点计数、公开主页路线/作品/站点计数（原「探索无伪造计数」断言被真实计数断言取代）。
 
-真实浏览器探针（可选，需本机 Edge/Chrome 与 Node ≥ 21，无 npm）：
+真实浏览器探针（可选，需本机 Edge 与 Node ≥ 21，无 npm）：
 
 ```powershell
 # 1. 从仓库根启动本地静态服务器（见第 4 节）
-# 2. 启动 headless Edge 并开调试端口（示例）
-& "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" `
-  --headless=new --disable-gpu --no-first-run --remote-debugging-port=9222 `
-  --user-data-dir="$env:TEMP\dc-edge-profile" --window-size=1440,900 `
-  "http://127.0.0.1:8123/community/"
-# 3. 运行探针
+# 2. 直接用 harness 跑探针：每轮自动开唯一 profile + 随机空闲调试端口，结束精确清理
+node "community\tests\browser_stub_probe.mjs"
 node "community\tests\browser_probe.mjs" "community\index.html"
-# P0/P1/P3 DOM 探针（复用同一 9222；内部用 API stub，不需要管理员凭据）
 node "community\tests\admin_no_refetch_probe.mjs"
 node "community\tests\admin_parallel_cache_probe.mjs"
 node "community\tests\status_optimization_probe.mjs"
 node "community\tests\status_approved_ignores_private_probe.mjs"
 node "community\tests\auth_visibility_probe.mjs"
 ```
+
+**不要手工固定共享 profile 或固定 9222 端口**（会触发 Edge 单例转发，导致杀错/杀不掉）。需要复用一个已开的浏览器时，只传临时端口：
+
+```powershell
+$env:DC_DEBUG_URL = "http://127.0.0.1:<本轮端口>"; node "community\tests\browser_stub_probe.mjs"
+```
+
+- `community/tests/edge_harness.mjs` 是唯一的浏览器启停器：`mkdtemp` 唯一 profile、随机空闲端口、只按「命令行含本轮 profile 目录」精确清理，禁止 `/IM` 按名杀、禁止读取历史 `.pid`。
+- 异常退出后的兜底：`node "community\tests\edge_harness.mjs" --kill`（只终止命令行含 `%TEMP%\dc-edge-` 的残留进程，不动目录）。
+- 需要人肉看画面：`node "community\tests\edge_harness.mjs" --live` 会打印本轮 `debugUrl`/`profile`，Ctrl+C 时清理。
 
 探针截图保存到系统临时目录（`%TEMP%\dc-community-shots`，**不入库**）。`browser_probe.mjs` 在导航前会先清掉该 origin 的 localStorage/sessionStorage（避免上一轮 stub 假会话在真实视角下刷出 401）。当前已配置页面探针通过：1440/360 无横向溢出、配置横幅隐藏、注册/登录按钮可用、匿名 `#/status`/`#/admin` guard 正常、`file://` 闸门正常、console 无社区页面错误。**不代表真实注册/审批业务通过。**
 
