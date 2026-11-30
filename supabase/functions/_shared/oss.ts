@@ -309,6 +309,8 @@ export interface DownloadUrlInput {
   key: string;
   ttlSeconds: number;
   disposition: string;
+  /** 需覆盖响应 Content-Type 时传（工具 HTML 直出 text/html；其他类型不传，行为不变） */
+  contentType?: string;
   now?: Date;
 }
 
@@ -327,6 +329,9 @@ export function signDownloadUrl(
     "response-cache-control": "private, no-store",
     "response-content-disposition": input.disposition,
   };
+  if (input.contentType) {
+    responseParams["response-content-type"] = input.contentType;
+  }
   const sorted = Object.keys(responseParams).sort();
   const canonicalSubresources = sorted
     .map((name) => `${name}=${responseParams[name]}`)

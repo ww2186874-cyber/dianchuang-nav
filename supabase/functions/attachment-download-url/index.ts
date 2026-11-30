@@ -128,10 +128,14 @@ export async function handleAttachmentDownloadUrl(
     });
     if (!allowed) throw new AppError("NOT_FOUND");
 
-    const disposition = buildDownloadDisposition(
-      attachment.mime_type,
-      attachment.file_name,
-    );
+    /* 工具 HTML：对象存储的 Content-Type 已由 PostPolicy 锁定为 text/html；
+       OSS 对已设置 Content-Type 的对象拒绝 response-content-type 覆盖
+       （实测 400 InvalidRequest: Can not override response header on content-type），
+       因此这里只重签 disposition=inline，让浏览器内联渲染而不是下载。 */
+    const isHtml = attachment.mime_type === "text/html";
+    const disposition = isHtml
+      ? "inline"
+      : buildDownloadDisposition(attachment.mime_type, attachment.file_name);
     const signed = signDownloadUrl(getOssConfig(), {
       key: attachment.object_key,
       ttlSeconds: DOWNLOAD_URL_TTL_SECONDS,

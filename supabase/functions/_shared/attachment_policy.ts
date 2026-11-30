@@ -8,6 +8,7 @@ import { AppError } from "./errors.ts";
 
 export const MAX_UPLOAD_BYTES = 104_857_600; // 100 MiB（S62 由 50 MiB 扩容）
 export const MAX_AVATAR_BYTES = 2_097_152; // 2 MiB
+export const MAX_HTML_BYTES = 2_097_152; // 2 MiB（工具单文件 HTML；DB 0021 同值约束）
 export const MAX_FILE_NAME_LENGTH = 200;
 export const ZIP_TAIL_WINDOW_BYTES = 65_558; // 64 KiB 注释 + 22 字节 EOCD
 
@@ -26,6 +27,7 @@ export const UPLOAD_MIME_TYPES = [
   "application/x-freecad",
   "text/plain",
   "application/x-7z-compressed",
+  "text/html",
 ] as const;
 
 export type UploadMimeType = (typeof UPLOAD_MIME_TYPES)[number];
@@ -47,6 +49,7 @@ const MIME_EXTENSIONS: Record<UploadMimeType, string> = {
   "application/x-freecad": "fcstd",
   "text/plain": "scad",
   "application/x-7z-compressed": "7z",
+  "text/html": "html",
 };
 
 /** 扩展名 → canonical MIME；同一 MIME 的多扩展名在此收口（step/stp、iges/igs、scad/gcode）。 */
@@ -69,6 +72,7 @@ const EXTENSION_MIME: Record<string, UploadMimeType> = {
   scad: "text/plain",
   gcode: "text/plain",
   "7z": "application/x-7z-compressed",
+  html: "text/html",
 };
 
 const IMAGE_MIME_TYPES: readonly string[] = [
@@ -189,6 +193,9 @@ export function validateUploadInitInput(
   }
   if (sizeBytes > MAX_UPLOAD_BYTES) throw new AppError("FILE_TOO_LARGE");
   if (kind === "avatar" && sizeBytes > MAX_AVATAR_BYTES) {
+    throw new AppError("FILE_TOO_LARGE");
+  }
+  if (mimeType === "text/html" && sizeBytes > MAX_HTML_BYTES) {
     throw new AppError("FILE_TOO_LARGE");
   }
   if (kind === "avatar" && !IMAGE_MIME_TYPES.includes(mimeType)) {
@@ -379,6 +386,17 @@ export function isMagicBytesValid(
     }
     case "application/x-7z-compressed":
       return startsWithBytes(head, SEVEN_Z_MAGIC);
+    case "text/html": {
+      /* HTML 无魔数：前 512 字节去掉 BOM/空白后必须以 <!doctype html / <html / <!-- 开头 */
+      const window = head.subarray(0, Math.min(head.length, 512));
+      const text = new TextDecoder("utf-8", { fatal: false }).decode(window)
+        .replace(/^﻿/, "")
+        .trimStart()
+        .toLowerCase();
+      return text.startsWith("<!doctype html") ||
+        text.startsWith("<html") ||
+        text.startsWith("<!--");
+    }
     default:
       return false;
   }
