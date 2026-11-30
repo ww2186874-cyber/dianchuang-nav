@@ -1212,9 +1212,10 @@ def main():
           and "style-src 'self' 'unsafe-inline'" in tool_run
           and "frame-src blob: data:" in tool_run)
     check("S75-1 图片入口置顶 + 文件入口在按钮前：顺序断言",
-          "var mergedNodes = [images.root].concat(form.nodes);" in app_js
+          "[images.root].concat(form.nodes)" in app_js
           and app_js.count("mergedNodes, attachments.root, errSlot,") >= 2
-          and app_js.count("var mergedNodes = [images.root]") >= 2)
+          and app_js.count("[images.root].concat(form.nodes)") >= 2
+          and "MEMBER_TYPES_NEW" in app_js and "MEMBER_TYPES_EDIT" in app_js)
     check("S75-2 去嵌套：卡片无描边 + 字段浅填充透明边（不再框中框）",
           "border: 0;\n  border-radius: 18px;\n  padding: 24px;" in css_x
           and "background: var(--paper-3);\n  border: 1px solid transparent;" in css_x
