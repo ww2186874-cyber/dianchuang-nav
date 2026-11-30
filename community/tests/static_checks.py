@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=68（根页无 ?v）",
-          html.count("?v=68") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=68")
+    check("B13 community 静态资源 ?v=69（根页无 ?v）",
+          html.count("?v=69") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=69")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=67", idx.count("?v=68") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=67", idx.count("?v=69") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -430,8 +430,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=68 且旧版 v=66 不在 community 内出现",
-          html.count("?v=68") >= 6 and "?v=10" not in html and "?v=66" not in html)
+    check("P10 资源版本 ?v=69 且旧版 v=66 不在 community 内出现",
+          html.count("?v=69") >= 6 and "?v=10" not in html and "?v=66" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -1211,16 +1211,25 @@ def main():
           and "script-src 'self' 'unsafe-inline'" in tool_run
           and "style-src 'self' 'unsafe-inline'" in tool_run
           and "frame-src blob: data:" in tool_run)
+    check("S76-1 单层容器：表单自身无底色/描边/投影/圆角，字段直接坐在外层 .card 上",
+          ".form-minimal {" in css_x
+          and "background: none;" in css_x
+          and "box-shadow: none;" in css_x
+          and "border-radius: 0;" in css_x
+          and "border: 0;" in css_x
+          and "padding: 0;" in css_x
+          and "form form-minimal field-accent-" in app_js
+          and "card(f)" in app_js)
     check("S75-1 图片入口置顶 + 文件入口在按钮前：顺序断言",
           "[images.root].concat(form.nodes)" in app_js
           and app_js.count("mergedNodes, attachments.root, errSlot,") >= 2
           and app_js.count("[images.root].concat(form.nodes)") >= 2
           and "MEMBER_TYPES_NEW" in app_js and "MEMBER_TYPES_EDIT" in app_js)
-    check("S75-2 去嵌套：卡片无描边 + 字段浅填充透明边（不再框中框）",
-          "border: 0;\n  border-radius: 18px;\n  padding: 24px;" in css_x
-          and "background: var(--paper-3);\n  border: 1px solid transparent;" in css_x
+    check("S75-2 去嵌套：拖拽区与字段改浅填充透明边（不再框中框）",
+          "background: var(--paper-3);\n  border: 1px solid transparent;" in css_x
           and ".form-minimal .attach-drop {" in css_x and "border: 1px solid transparent;" in css_x
-          and "border: 1.5px dashed" not in css_x)
+          and "border: 1.5px dashed" not in css_x
+          and "background: none;\n  border: 0;\n  border-radius: 0;\n  padding: 0;\n  box-shadow: none;" in css_x)
     check("S75-3 三层对比：页面暖纸 / 卡纯白 / 字段浅填充",
           "--bg: #f2ebdf;" in css_x and "--card: #ffffff;" in css_x and "--paper-3: #f6f1e7;" in css_x
           and "background: var(--card);" in css_x and "background: var(--paper-3);" in css_x)
@@ -1337,7 +1346,7 @@ def main():
           and "allow_download" not in open(os.path.join(ROOT, "..", "supabase", "functions", "attachment-download-url", "index.ts"), encoding="utf-8").read()
           and not os.path.isfile(os.path.join(ROOT, "..", "supabase", "migrations", "0023_tool_allow_download.sql")))
     check("S70-1 tool-run.html：最小脚本/样式引用 + 沙箱属性白名单（禁 same-origin/popups/top-navigation）",
-          "tool-run.js?v=68" in tool_run and "tool-run.css?v=68" in tool_run
+          "tool-run.js?v=69" in tool_run and "tool-run.css?v=69" in tool_run
           and "allow-same-origin" not in tool_run and "allow-popups" not in tool_run
           and "allow-top-navigation" not in tool_run
           and "allow-scripts allow-forms allow-modals allow-downloads" in tool_run_js

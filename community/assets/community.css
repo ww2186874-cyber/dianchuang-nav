@@ -2535,13 +2535,14 @@ a.post-title:hover { color: var(--red-deep); }
    三层：页面 --bg(#f2ebdf) → 表单卡 #fff(--card + --card-shadow) → 字段 --paper-3(#f6f1e7)
    字号阶 16/14/13/12.5，圆角阶 18(卡)/12(输入)/999(胶囊)，间距阶 16(字段)/6(label→控件)/24(卡内边距)。 */
 .form-minimal {
+  /* 单层容器：外层 .card 是唯一可见边界，表单本身不画底、不画边、不投影、不圆角 */
   max-width: 680px;
   margin: 0 auto;
-  background: var(--card);
+  background: none;
   border: 0;
-  border-radius: 18px;
-  padding: 24px;
-  box-shadow: var(--card-shadow);
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
   --field-accent: var(--red);
   --field-wash: var(--red-wash, #f6ede0);
 }
@@ -2753,7 +2754,7 @@ a.post-title:hover { color: var(--red-deep); }
 .form-minimal .image-remove:hover { color: var(--red); }
 
 @media (max-width: 700px) {
-  .form-minimal { padding: 20px 16px; border-radius: 16px; }
+  .form-minimal { padding: 0; border-radius: 0; }
 }
 
 /* ── 列表卡封面（S74） ── */
