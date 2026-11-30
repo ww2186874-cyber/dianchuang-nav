@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=74（根页无 ?v）",
-          html.count("?v=74") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", html) is None,
-          "community 资源版本不是 v=74")
+    check("B13 community 静态资源 ?v=75（根页无 ?v）",
+          html.count("?v=75") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", html) is None,
+          "community 资源版本不是 v=75")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=74", idx.count("?v=74") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", idx) is None)
+    check("K12 社区资源版本 v=75", idx.count("?v=75") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", idx) is None)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -316,7 +316,7 @@ def main():
     check("K25 主页：七 tab（routes/boards/drivers/models/tools/others/sites）、本人 #/u 不重定向、管理台独立",
           'state.routeParams.redirect = "#/me"' not in app_js
           and '"管理台"' in app_js
-          and 'var TAB_KEYS = ["routes", "boards", "drivers", "models", "tools", "others", "sites"];' in app_js
+          and 'var TAB_KEYS = ["all", "boards", "drivers", "models", "tools", "others", "routes", "sites"];' in app_js
           and 'meTabs("admin")' not in app_js
           and 'items.push({ key: "admin"' not in app_js)
     me_start = app_js.find("async function renderMe")
@@ -430,8 +430,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=74 且旧版 v=69 不在 community 内出现",
-          html.count("?v=74") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
+    check("P10 资源版本 ?v=75 且旧版 v=69 不在 community 内出现",
+          html.count("?v=75") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -792,11 +792,11 @@ def main():
           and 'history.replaceState(null, "", "#/u/" + encodeURIComponent(state.user.id));' in app_js
           and 'history.replaceState(null, "", "#/status");' in app_js
           and "applyCard" not in app_js)
-    check("X25 主页 tab＝routes/boards/drivers/models/tools/others/sites；?tab=works→boards，manage/about/非法→routes 并清参",
-          'var TAB_KEYS = ["routes", "boards", "drivers", "models", "tools", "others", "sites"];' in app_js
-          and 'var TAB_ALIAS = { works: "boards" };' in app_js
-          and 'var mapped = TAB_ALIAS[watchedTab] || "routes";' not in app_js
-          and 'var mapped = TAB_ALIAS[wantedTab] || "routes";' in app_js
+    check("X25 主页 tab＝all/boards/drivers/models/tools/others/routes/sites（owner 追加 drafts）；works→boards，非法→all 并清参",
+          'var TAB_KEYS = ["all", "boards", "drivers", "models", "tools", "others", "routes", "sites"];' in app_js
+          and 'var TAB_ALIAS = { works: "boards", drafts: "drafts" };' in app_js
+          and 'var mapped = TAB_ALIAS[wantedTab] || "all";' in app_js
+          and 'if (ownAccount) TAB_KEYS = TAB_KEYS.concat(["drafts"]);' in app_js
           and 'history.replaceState(null, "", cleanHash);' in app_js
           and '"manage"' not in app_js and '"关于"' not in app_js)
     check("X26 owner 行三状态：本人该类型全部帖按 updated 降序；状态标 owner-only；标题链按状态",
@@ -821,20 +821,20 @@ def main():
           and "function publicWorkRow(w) {" in app_js
           and "function publicSiteRow(s) {" in app_js
           and '"查看路线"' in app_js and '"查看详情"' in app_js)
-    check("X29 owner 头部 band：aside 内含编辑资料 + 配额淡字行；无返回链/会员中心残留",
+    check("X29 owner 头部：编辑资料在 aside、配额移到底部；无返回链/会员中心残留",
           'aside.appendChild(el("button", { class: "btn btn-ghost btn-sm", type: "button", id: "owner-edit", onclick: openProfileDialog }, "编辑资料"));' in app_js
-          and 'aside.appendChild(el("p", { class: "member-quota", id: "owner-quota" }, quotaLineNode()));' in app_js
-          and ".member-quota { margin: 6px 0 0; font-size: 12.5px; color: var(--faint);" in css_x
+          and 'head.appendChild(el("p", { class: "member-quota", id: "owner-quota" }, quotaLineNode()));' in app_js
+          and ".profile-header-card .member-quota {" in css_x
           and "返回资源库" not in user_block and "profile-back" not in app_js
           and "会员中心" not in app_js)
-    check("X30 无 manage/about 残留：无 managePanel/me-content/me-row/分组头/pill/内联预览",
-          "managePanel" not in app_js and "me-content" not in app_js
-          and "me-row" not in app_js and "me-group-head" not in app_js
-          and "togglePreview" not in app_js and "me-filter" not in app_js
+    check("X30 无 manage/about 残留：无 managePanel/me-content/分组头/pill/内联预览",
+          "managePanel" not in app_js and '"me-content"' not in app_js
+          and '"me-row"' not in app_js and '"me-group-head"' not in app_js
+          and "togglePreview" not in app_js and '"me-filter"' not in app_js
           and ".me-row {" not in css_x and ".manage-panel" not in css_x)
-    check("X31 常驻发布入口仅顶栏；owner 空态给「发布内容」文字链（公开空态无动作）",
+    check("X31 常驻发布入口仅顶栏；owner 空态给「发布内容」按钮（公开空态无动作）",
           'el("button", { class: "btn btn-dark btn-sm", type: "button", onclick: openPublishEntry }, "发布内容")' not in app_js
-          and 'el("button", { class: "me-empty-link", type: "button", onclick: openPublishEntry }, "发布内容")' in app_js
+          and 'el("button", { class: "btn btn-primary btn-sm", type: "button", onclick: openPublishEntry }, "发布内容")' in app_js
           and 'id="publish-top"' in html and "openPublishEntry" in app_js)
     check("X32 行动作色语言：查看/编辑 ink、hover red-deep、撤回/删除 muted+hover red、focus-visible 环",
           ".me-action { background: none; border: 0; padding: 0; font-size: 12.5px; color: var(--ink);" in css_x
@@ -887,12 +887,12 @@ def main():
           and 'meta.appendChild(statusChip(p.status));' in app_js
           and 'title: "更新 " + fmtDate(t) }, "更新 · " + fmtRelativeDate(t)' in app_js
           and 'title: absTitle }, "更新 · " + fmtRelativeDate(p.updated_at || p.published_at)' in app_js)
-    check("X35 /u 路由顶栏无选中；无组头（名称+N 条）与解释性小字；空态一句 + owner 发布链",
+    check("X35 /u 路由顶栏无选中；空态居中带 glyph + owner 发布按钮",
           '(state.route === "/wiki" || state.route === "/k") ? "wiki" : "";' in app_js
           and '"profile-toolbar"' not in app_js and '"about-note"' not in app_js
           and "这些路线" not in app_js and "完整详情在作品页" not in app_js and "作者分享的站点" not in app_js
-          and "function emptyState(text) {" in app_js
-          and 'el("button", { class: "me-empty-link", type: "button", onclick: openPublishEntry }, "发布内容")' in app_js)
+          and "function emptyState(text, glyphType) {" in app_js
+          and 'el("button", { class: "btn btn-primary btn-sm", type: "button", onclick: openPublishEntry }, "发布内容")' in app_js)
     check("X34 owner 行确认弹窗保留（发布/撤回/删除），成功后 onRoute 刷新",
           'title: "发布内容", okLabel: "确认发布"' in app_js
           and 'title: "撤回内容", okLabel: "确认撤回", okClass: "btn-danger"' in app_js
@@ -910,7 +910,7 @@ def main():
           "#view-explore .container" not in css_x
           and "#view-wiki .container" not in css_x
           and ".wiki-wrap { max-width" not in css_x
-          and ".profile-wrap { max-width" not in css_x
+          and ".profile-wrap { max-width: 960px;" in css_x
           and "max-width: var(--max-w)" not in css_x
           and "--max-w" not in css_x)
     check("FRAME3 各视图主块都挂在同一个 .container 上（首页分区用 .section 版心）",
@@ -1233,6 +1233,36 @@ def main():
                       and "_content_text_ok(p_details ->> 'body', 1, 4000)" in m
                       and "p_details ? 'platform'" in m
                       and "-- 描述（features）必填；平台 / 芯片改为选填" in m))(open(os.path.join(ROOT, "..", "supabase", "migrations", "0025_description_required.sql"), encoding="utf-8").read()))
+    check("S82-1 主页头部：h1 独立（徽章不拼进标题）、bio、方向 chip、加入时间、作品数",
+          'nameRow.appendChild(el("span", {' in app_js
+          and 'class: "member-badge" + (ownAccount ? " is-owner" : "")' in app_js
+          and 'main.appendChild(el("p", { class: "member-bio" }, String(p.bio)));' in app_js
+          and 'class: "member-chip is-direction"' in app_js
+          and 'member-joined"' in app_js and '" 年加入"' in app_js
+          and '"作品 " + publishedCount' in app_js
+          and "created_at" in ("id,nickname,avatar_attachment_id,bio,direction,homepage_url,status,created_at"))
+    check("S82-2 tab：all 默认 + 顺序 + 横滑 + 草稿仅 owner + 深链归一",
+          'var TAB_KEYS = ["all", "boards", "drivers", "models", "tools", "others", "routes", "sites"];' in app_js
+          and 'if (ownAccount) TAB_KEYS = TAB_KEYS.concat(["drafts"]);' in app_js
+          and '{ key: "drafts", label: "草稿", n: draftList().length }' in app_js
+          and "overflow-x: auto;" in css_x and "flex-wrap: nowrap;" in css_x
+          and 'if (!ownAccount && wantedTab === "drafts") wantedTab = "all";' in app_js)
+    check("S82-3 作品行：封面 64 + 标题/teaser/meta + 紧凑图标操作 + hairline + hover",
+          "function workRow(w)" in app_js and "function workCoverNode(w)" in app_js
+          and "function ownerIconActions(w)" in app_js and 'class: "icon-btn"' in app_js
+          and "grid-template-columns: 64px minmax(0, 1fr) auto;" in css_x
+          and ".work-row:hover { background: var(--paper-3); }" in css_x
+          and "border-bottom: 1px solid var(--rule);" in css_x)
+    check("S82-4 空态居中带 glyph；公开视角无 owner 操作与内部徽章",
+          'class: "p-empty is-centered"' in app_js and 'class: "p-empty-glyph"' in app_js
+          and "if (ownAccount) row.appendChild(ownerIconActions(w));" in app_js
+          and 'ownAccount ? "已获批" : "成员"' in app_js
+          and "if (ownAccount) head.appendChild(el(\"p\", { class: \"member-quota\"" in app_js)
+    check("S82-5 token 对齐：列宽 960、卡片 18 圆角与 --card-shadow、字号 14/15/13/12.5",
+          ".profile-wrap { max-width: 960px;" in css_x
+          and ".profile-header-card { padding: 24px; border-radius: 18px; box-shadow: var(--card-shadow); }" in css_x
+          and ".work-row-title {" in css_x and "font-size: 15px; font-weight: 600;" in css_x
+          and ".work-row-teaser {" in css_x and "font-size: 13px;" in css_x)
     check("S81-1 五类型表单无独立摘要字段（route/site 保留）",
           'var MEMBER_NO_SUMMARY = ["board", "driver", "model", "tool", "other"];' in app_js
           and 'var summary = MEMBER_NO_SUMMARY.indexOf(type) >= 0 ? null : makeField' in app_js
@@ -1440,7 +1470,7 @@ def main():
           and "allow_download" not in open(os.path.join(ROOT, "..", "supabase", "functions", "attachment-download-url", "index.ts"), encoding="utf-8").read()
           and not os.path.isfile(os.path.join(ROOT, "..", "supabase", "migrations", "0023_tool_allow_download.sql")))
     check("S70-1 tool-run.html：最小脚本/样式引用 + 沙箱属性白名单（禁 same-origin/popups/top-navigation）",
-          "tool-run.js?v=74" in tool_run and "tool-run.css?v=74" in tool_run
+          "tool-run.js?v=75" in tool_run and "tool-run.css?v=75" in tool_run
           and "allow-same-origin" not in tool_run and "allow-popups" not in tool_run
           and "allow-top-navigation" not in tool_run
           and "allow-scripts allow-forms allow-modals allow-downloads" in tool_run_js

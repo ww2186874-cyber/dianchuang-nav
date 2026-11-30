@@ -4567,7 +4567,7 @@
 
   /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
   function toolRunUrl(postId) {
-    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=74";
+    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=75";
   }
 
   function redirectToToolRun() {
@@ -4971,17 +4971,20 @@
     var works = rows.filter(function (r) { return r.type === "board" || r.type === "driver" || r.type === "model" || r.type === "tool" || r.type === "other"; });
     var sites = rows.filter(function (r) { return r.type === "site"; });
 
-    /* 三个 tab；?tab= 非法/已删除（manage、about 等）归一为默认并清 hash */
-    var TAB_KEYS = ["routes", "boards", "drivers", "models", "tools", "others", "sites"];
-    var TAB_ALIAS = { works: "boards" };
+    /* tab：全部 / 五类成员作品 / 学习路线 / 网站推荐（owner 额外草稿）；
+       ?tab= 非法（manage、about 等）归一为「全部」并清 hash */
+    var TAB_KEYS = ["all", "boards", "drivers", "models", "tools", "others", "routes", "sites"];
+    if (ownAccount) TAB_KEYS = TAB_KEYS.concat(["drafts"]);
+    var TAB_ALIAS = { works: "boards", drafts: "drafts" };
     var wantedTab = state.routeParams.tab || "";
     if (wantedTab && TAB_KEYS.indexOf(wantedTab) < 0) {
-      var mapped = TAB_ALIAS[wantedTab] || "routes";
-      var cleanHash = "#/u/" + encodeURIComponent(id) + (mapped !== "routes" ? "?tab=" + mapped : "");
+      var mapped = TAB_ALIAS[wantedTab] || "all";
+      var cleanHash = "#/u/" + encodeURIComponent(id) + (mapped !== "all" ? "?tab=" + mapped : "");
       try { history.replaceState(null, "", cleanHash); } catch (_) { /* ignore */ }
       wantedTab = mapped;
     }
-    var initialTab = TAB_KEYS.indexOf(wantedTab) >= 0 ? wantedTab : "routes";
+    if (!ownAccount && wantedTab === "drafts") wantedTab = "all";
+    var initialTab = TAB_KEYS.indexOf(wantedTab) >= 0 ? wantedTab : "all";
 
     function ownTypeList(tab) {
       var types = tab === "boards" ? ["board"]
@@ -5006,21 +5009,33 @@
     var idBox = el("div", { class: "member-id" });
     idBox.appendChild(avatarNode(p.avatar_attachment_id, "member-avatar", nick));
     var main = el("div", { class: "member-main" });
+    /* h1 只放昵称；徽章是独立节点（不再拼进标题，读屏不再连读） */
+    var nameRow = el("div", { class: "member-name-row" });
     var name = heading("h1", nick);
     name.className = "member-name";
     name.id = "profile-title";
-    name.appendChild(el("span", { class: "approved-chip" }, "已获批"));
-    main.appendChild(name);
-    if (p.direction) main.appendChild(el("div", { class: "member-direction" }, String(p.direction)));
+    nameRow.appendChild(name);
+    nameRow.appendChild(el("span", {
+      class: "member-badge" + (ownAccount ? " is-owner" : "")
+    }, ownAccount ? "已获批" : "成员"));
+    main.appendChild(nameRow);
     if (p.bio) main.appendChild(el("p", { class: "member-bio" }, String(p.bio)));
+    var metaRow = el("div", { class: "member-meta" });
+    if (p.direction) metaRow.appendChild(el("span", { class: "member-chip is-direction" }, String(p.direction)));
+    var joined = p.created_at ? String(p.created_at).slice(0, 4) : "";
+    if (joined) metaRow.appendChild(el("span", { class: "member-joined" }, joined + " 年加入"));
+    /* 作品数：owner 用本人已发布总数（含草稿外的全部），公开视角用公开列表长度 */
+    var publishedCount = ownAccount
+      ? myPosts.filter(function (x) { return x.status === "published"; }).length
+      : rows.length;
+    metaRow.appendChild(el("span", { class: "member-count" }, "作品 " + publishedCount));
+    if (metaRow.childNodes.length) main.appendChild(metaRow);
     idBox.appendChild(main);
     head.appendChild(idBox);
 
-    /* 右侧 aside：本人＝编辑资料 + 配额淡字；公开＝站点链（有则显示） */
     var aside = el("div", { class: "member-aside", id: "member-aside" });
     if (ownAccount) {
       aside.appendChild(el("button", { class: "btn btn-ghost btn-sm", type: "button", id: "owner-edit", onclick: openProfileDialog }, "编辑资料"));
-      aside.appendChild(el("p", { class: "member-quota", id: "owner-quota" }, quotaLineNode()));
     } else if (p.homepage_url) {
       var hp = el("p", { class: "member-site", id: "member-site" }, "作品主页 · ");
       if (isHttps(p.homepage_url)) hp.appendChild(safeLink(p.homepage_url));
@@ -5028,6 +5043,7 @@
       aside.appendChild(hp);
     }
     if (aside.childNodes.length) head.appendChild(aside);
+    if (ownAccount) head.appendChild(el("p", { class: "member-quota", id: "owner-quota" }, quotaLineNode()));
     headerCard.appendChild(head);
     wrap.appendChild(headerCard);
 
@@ -5036,15 +5052,28 @@
     var models = works.filter(function (w) { return w.type === "model"; });
     var tools = works.filter(function (w) { return w.type === "tool"; });
     var others = works.filter(function (w) { return w.type === "other"; });
+    function draftList() {
+      return myPosts.filter(function (x) { return x.status === "draft"; }).sort(function (a, b) {
+        return String(b.updated_at || "").localeCompare(String(a.updated_at || ""));
+      });
+    }
+    function allWorksList() {
+      var base = ownAccount ? myPosts.filter(function (x) { return x.status === "published"; }) : works;
+      return base.slice().sort(function (a, b) {
+        return String(b.updated_at || b.published_at || "").localeCompare(String(a.updated_at || a.published_at || ""));
+      });
+    }
     var TABS = [
-      { key: "routes", label: "学习路线", n: ownAccount ? ownTypeList("routes").length : routes.length },
+      { key: "all", label: "全部", n: allWorksList().length },
       { key: "boards", label: "板卡", n: ownAccount ? ownTypeList("boards").length : boards.length },
       { key: "drivers", label: "驱动", n: ownAccount ? ownTypeList("drivers").length : drivers.length },
       { key: "models", label: "模型", n: ownAccount ? ownTypeList("models").length : models.length },
       { key: "tools", label: "工具", n: ownAccount ? ownTypeList("tools").length : tools.length },
       { key: "others", label: "其他", n: ownAccount ? ownTypeList("others").length : others.length },
+      { key: "routes", label: "学习路线", n: ownAccount ? ownTypeList("routes").length : routes.length },
       { key: "sites", label: "网站推荐", n: ownAccount ? ownTypeList("sites").length : sites.length }
     ];
+    if (ownAccount) TABS.push({ key: "drafts", label: "草稿", n: draftList().length });
     var tablist = el("div", { class: "profile-tabs", role: "tablist", "aria-label": "成员主页视图" });
     var panel = el("div", { class: "profile-panel", id: "profile-panel", role: "tabpanel" });
     var buttons = {};
@@ -5066,12 +5095,14 @@
         buttons[t.key].setAttribute("aria-selected", on ? "true" : "false");
         buttons[t.key].tabIndex = on ? 0 : -1;
       });
-      /* tab 进 hash（默认 routes 不带参），刷新/操作后仍停留同一 tab */
-      var wantHash = "#/u/" + encodeURIComponent(id) + (key !== "routes" ? "?tab=" + key : "");
+      /* tab 进 hash（默认 all 不带参），刷新/操作后仍停留同一 tab */
+      var wantHash = "#/u/" + encodeURIComponent(id) + (key !== "all" ? "?tab=" + key : "");
       if (location.hash !== wantHash) { try { history.replaceState(null, "", wantHash); } catch (_) { /* ignore */ } }
       panel.setAttribute("aria-labelledby", "profile-tab-" + key);
       clear(panel);
-      if (key === "routes") renderRoutes();
+      if (key === "all") renderAll();
+      else if (key === "drafts") renderDrafts();
+      else if (key === "routes") renderRoutes();
       else if (key === "boards") renderBoards();
       else if (key === "drivers") renderDrivers();
       else if (key === "models") renderModels();
@@ -5114,12 +5145,107 @@
       return box;
     }
 
-    function emptyState(text) {
-      var box = el("div", { class: "p-empty" });
-      box.appendChild(document.createTextNode(text));
+    /* ── 统一作品行（owner / 公开共用） ── */
+    var TYPE_GLYPH_CACHE = {};
+    function typeGlyphNode(type, size) {
+      var key = type + ":" + size;
+      if (TYPE_GLYPH_CACHE[key]) return TYPE_GLYPH_CACHE[key].cloneNode(true);
+      var node;
+      if (type === "model") { node = modelGlyphNode(); node.setAttribute("width", String(size)); node.setAttribute("height", String(size)); }
+      else if (type === "tool") node = toolGlyphNode(size);
+      else if (type === "other") node = otherGlyphNode(size, 1.6);
+      else node = svgIcon(type === "board" ? "chip" : type === "driver" ? "code" : "star", size);
+      node.classList.add("row-glyph");
+      TYPE_GLYPH_CACHE[key] = node;
+      return node.cloneNode(true);
+    }
+
+    function workCoverNode(w) {
+      var d = w.details || {};
+      var ids = Array.isArray(d.image_ids) ? d.image_ids : [];
+      var box = el("span", { class: "work-row-cover is-" + w.type });
+      if (ids[0]) {
+        var img = el("img", { class: "work-row-cover-img", alt: "", loading: "lazy" });
+        imageUrlFor(ids[0]).then(function (url) {
+          if (!url) { box.appendChild(typeGlyphNode(w.type, 28)); return; }
+          img.src = url;
+          box.appendChild(img);
+        });
+      } else {
+        box.appendChild(typeGlyphNode(w.type, 28));
+      }
+      return box;
+    }
+
+    function ownerIconActions(w) {
+      var box = el("div", { class: "work-row-actions" });
+      function iconBtn(iconName, label, onClick, danger) {
+        var b = el("button", {
+          class: "icon-btn" + (danger ? " is-danger" : ""), type: "button",
+          "aria-label": label, title: label
+        }, svgIcon(iconName, 16));
+        if (onClick) b.addEventListener("click", onClick);
+        return b;
+      }
+      var edit = el("a", {
+        class: "icon-btn", href: "#/me/edit/" + encodeURIComponent(w.id),
+        "aria-label": "编辑", title: "编辑"
+      }, svgIcon("edit", 16));
+      box.appendChild(edit);
+      if (w.status === "published") {
+        box.appendChild(iconBtn("undo", "撤回", function () { ownerWithdraw(w); }, true));
+        box.appendChild(iconBtn("x", "删除", function () { ownerDelete(w); }, true));
+      } else if (w.status === "draft") {
+        box.appendChild(iconBtn("check", "发布", function () { ownerPublish(w); }));
+        box.appendChild(iconBtn("x", "删除", function () { ownerDelete(w); }, true));
+      } else {
+        box.appendChild(iconBtn("x", "删除", function () { ownerDelete(w); }, true));
+      }
+      return box;
+    }
+
+    function workRow(w) {
+      var row = el("div", {
+        class: "work-row is-" + w.type, "data-id": w.id, "data-status": w.status || "",
+        "data-type": w.type
+      });
+      row.appendChild(workCoverNode(w));
+      var main = el("div", { class: "work-row-main" });
+      var head = el("div", { class: "work-row-head" });
+      var href = w.status === "published" || !ownAccount
+        ? "#/p/" + encodeURIComponent(w.id)
+        : "#/me/edit/" + encodeURIComponent(w.id);
+      var title = el("a", { class: "work-row-title", href: href, title: w.title }, w.title);
+      head.appendChild(title);
+      if (w.is_featured) head.appendChild(el("span", { class: "type-chip" }, "精选"));
+      main.appendChild(head);
+      var teaser = teaserOf(w);
+      if (teaser) main.appendChild(el("p", { class: "work-row-teaser" }, teaser));
+      var meta = el("div", { class: "work-row-meta" });
+      meta.appendChild(feedTypeBadge(w.type));
+      if (w.status && w.status !== "published") meta.appendChild(statusChip(w.status));
+      if (w.updated_at || w.published_at) meta.appendChild(updatedNode(w));
+      main.appendChild(meta);
+      row.appendChild(main);
+      if (ownAccount) row.appendChild(ownerIconActions(w));
+      return row;
+    }
+
+    function renderWorkList(items, emptyText, emptyType) {
+      if (!items.length) { emptyState(emptyText, emptyType); return; }
+      var list = el("div", { class: "work-rows" });
+      items.forEach(function (w) { list.appendChild(workRow(w)); });
+      panel.appendChild(list);
+    }
+    function renderAll() { renderWorkList(allWorksList(), "还没有作品", "board"); }
+    function renderDrafts() { renderWorkList(draftList(), "还没有草稿", "other"); }
+
+    function emptyState(text, glyphType) {
+      var box = el("div", { class: "p-empty is-centered" });
+      box.appendChild(el("span", { class: "p-empty-glyph" }, typeGlyphNode(glyphType || "other", 48)));
+      box.appendChild(el("p", { class: "p-empty-text" }, text));
       if (ownAccount) {
-        box.appendChild(document.createTextNode(" "));
-        box.appendChild(el("button", { class: "me-empty-link", type: "button", onclick: openPublishEntry }, "发布内容"));
+        box.appendChild(el("button", { class: "btn btn-primary btn-sm", type: "button", onclick: openPublishEntry }, "发布内容"));
       }
       panel.appendChild(box);
     }
@@ -5238,27 +5364,9 @@
       return row;
     }
 
-    function renderBoards() {
-      var items = ownAccount ? ownTypeList("boards") : boards;
-      if (!items.length) { emptyState("还没有板卡"); return; }
-      var list = el("div", { class: "p-work-list" });
-      items.forEach(function (w) { list.appendChild(ownAccount ? ownerWorkRow(w) : publicWorkRow(w)); });
-      panel.appendChild(list);
-    }
-    function renderDrivers() {
-      var items = ownAccount ? ownTypeList("drivers") : drivers;
-      if (!items.length) { emptyState("还没有驱动"); return; }
-      var list = el("div", { class: "p-work-list" });
-      items.forEach(function (w) { list.appendChild(ownAccount ? ownerWorkRow(w) : publicWorkRow(w)); });
-      panel.appendChild(list);
-    }
-    function renderTools() {
-      var items = ownAccount ? ownTypeList("tools") : tools;
-      if (!items.length) { emptyState("还没有工具"); return; }
-      var list = el("div", { class: "p-work-list" });
-      items.forEach(function (w) { list.appendChild(ownAccount ? ownerWorkRow(w) : publicWorkRow(w)); });
-      panel.appendChild(list);
-    }
+    function renderBoards() { renderWorkList(ownAccount ? ownTypeList("boards") : boards, "还没有板卡", "board"); }
+    function renderDrivers() { renderWorkList(ownAccount ? ownTypeList("drivers") : drivers, "还没有驱动", "driver"); }
+    function renderTools() { renderWorkList(ownAccount ? ownTypeList("tools") : tools, "还没有工具", "tool"); }
     function renderOthers() {
       var items = ownAccount ? ownTypeList("others") : others;
       if (!items.length) { emptyState("还没有其他作品"); return; }
@@ -5266,13 +5374,7 @@
       items.forEach(function (w) { list.appendChild(ownAccount ? ownerWorkRow(w) : publicWorkRow(w)); });
       panel.appendChild(list);
     }
-    function renderModels() {
-      var items = ownAccount ? ownTypeList("models") : models;
-      if (!items.length) { emptyState("还没有模型"); return; }
-      var list = el("div", { class: "p-work-list" });
-      items.forEach(function (w) { list.appendChild(ownAccount ? ownerWorkRow(w) : publicWorkRow(w)); });
-      panel.appendChild(list);
-    }
+    function renderModels() { renderWorkList(ownAccount ? ownTypeList("models") : models, "还没有模型", "model"); }
     function renderSites() {
       var items = ownAccount ? ownTypeList("sites") : sites;
       if (!items.length) { emptyState("还没有网站推荐"); return; }

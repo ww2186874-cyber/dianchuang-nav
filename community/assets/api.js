@@ -347,7 +347,7 @@
   var MY_POST_COLS = "id,type,title,summary,details,status,published_at,updated_at,is_featured,author_id";
   var MY_POST_DETAIL_COLS = MY_POST_COLS + ",attachments(" + ATTACHMENT_COLS + ")";
   var COMMENT_COLS = "id,body,created_at,author_id,author:profiles(id,nickname)";
-  var PUBLIC_PROFILE_COLS = "id,nickname,avatar_attachment_id,bio,direction,homepage_url,status";
+  var PUBLIC_PROFILE_COLS = "id,nickname,avatar_attachment_id,bio,direction,homepage_url,status,created_at";
 
   async function requireUid() {
     var session = await getSession();
