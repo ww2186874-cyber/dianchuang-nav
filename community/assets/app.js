@@ -4330,7 +4330,7 @@
       var actions = [];
       function act(label, opts) {
         opts = opts || {};
-        var cls = "me-action" + (opts.primary ? " is-primary" : "");
+        var cls = "me-action" + (opts.primary ? " is-primary" : "") + (opts.danger ? " is-danger" : "");
         if (opts.href) return el("a", { class: cls, href: opts.href }, label);
         return el("button", { class: cls, type: "button", onclick: opts.onclick }, label);
       }
@@ -4341,9 +4341,9 @@
       actions.push(editAct);
       if (p.status === "draft") {
         actions.push(act("发布", { primary: true, onclick: function () { confirmPublish(p); } }));
-        actions.push(act("删除", { onclick: function () { confirmDeleteDraft(p); } }));
+        actions.push(act("删除", { danger: true, onclick: function () { confirmDeleteDraft(p); } }));
       } else if (p.status === "published") {
-        actions.push(act("撤回", { onclick: function () { confirmWithdraw(p); } }));
+        actions.push(act("撤回", { danger: true, onclick: function () { confirmWithdraw(p); } }));
       }
       var row = el("div", { class: "me-row", "data-id": p.id, "data-status": p.status });
       var main = el("div", { class: "me-row-main" });
@@ -4482,7 +4482,7 @@
         b.addEventListener("click", function () { filter = f[0]; paintContent(); });
         filters.appendChild(b);
       });
-      var topRow = el("div", { class: "me-content-tools" }, [filters, el("button", { class: "btn btn-primary btn-sm", type: "button", onclick: openPublishEntry }, "发布内容")]);
+      var topRow = el("div", { class: "me-content-tools" }, [filters, el("button", { class: "btn btn-dark btn-sm", type: "button", onclick: openPublishEntry }, "发布内容")]);
       contentSlot.appendChild(topRow);
       renderRows(contentSlot);
     }

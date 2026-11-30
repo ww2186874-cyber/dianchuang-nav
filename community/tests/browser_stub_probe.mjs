@@ -1472,6 +1472,59 @@ async function main() {
     return rows.every(r => !!Array.from(r.querySelectorAll('.me-row-actions button, .me-row-actions a')).find(b => b.textContent.trim() === '编辑'));
   })()`));
   /* 步骤 2（布局与行）：左右两栏 + 行 anatomy 向资源页看齐 */
+  const meGeo = await ev(ws, `(() => {
+    const side = document.querySelector('.me-side'), main = document.querySelector('.me-main');
+    const cardS = document.querySelector('.me-side .profile-card'), cardM = document.querySelector('#me-content');
+    const row = document.querySelector('.me-row');
+    const cta = document.querySelector('.me-content-tools .btn');
+    const group = document.querySelector('.me-group-head');
+    const pill = document.querySelector('.me-filter');
+    const acts = row ? Array.from(row.querySelectorAll('.me-action')) : [];
+    const cs = (n) => n ? getComputedStyle(n) : null;
+    return {
+      sideTop: side ? Math.round(side.getBoundingClientRect().top) : null,
+      mainTop: main ? Math.round(main.getBoundingClientRect().top) : null,
+      cardLeftS: cardS ? Math.round(cardS.getBoundingClientRect().left) : null,
+      cardLeftM: cardM ? Math.round(cardM.getBoundingClientRect().left) : null,
+      cardTopS: cardS ? Math.round(cardS.getBoundingClientRect().top) : null,
+      cardTopM: cardM ? Math.round(cardM.getBoundingClientRect().top) : null,
+      padS: cardS ? cs(cardS).padding : null, padM: cardM ? cs(cardM).padding : null,
+      marginS: cardS ? cs(cardS).margin : null, marginM: cardM ? cs(cardM).margin : null,
+      rowLeft: row ? Math.round(row.getBoundingClientRect().left) : null,
+      rowPad: row ? cs(row).padding : null,
+      sidePos: side ? cs(side).position : null, sideTopCss: side ? cs(side).top : null,
+      actions: acts.map(a => ({ text: a.textContent.trim(), color: cs(a).color })),
+      ctaBg: cta ? cs(cta).backgroundColor : null,
+      groupMt: group ? cs(group).marginTop : null, pillMb: pill ? cs(pill).marginBottom : null,
+      group2Mt: document.querySelectorAll('.me-group-head').length > 1 ? cs(document.querySelectorAll('.me-group-head')[1]).marginTop : null,
+      toolsMb: cs(document.querySelector('.me-content-tools')).marginBottom,
+      actColors: acts.map(a => cs(a).color)
+    };
+  })()`);
+  rec("me_geometry", !!meGeo && meGeo.cardTopS === meGeo.cardTopM && meGeo.padS === meGeo.padM
+    && meGeo.sideTopCss === '84px'
+    && meGeo.actions.every(a => (a.text === '撤回' || a.text === '删除') ? a.color === 'rgb(107, 97, 84)' : (a.text === '发布' ? a.color === 'rgb(176, 42, 34)' : a.color === 'rgb(27, 24, 19)'))
+    && meGeo.ctaBg === 'rgb(27, 24, 19)'
+    && meGeo.toolsMb === '10px' && meGeo.groupMt === '0px' && (meGeo.group2Mt === '26px' || meGeo.group2Mt === null),
+    JSON.stringify(meGeo));
+  const actPt = await ev(ws, `(() => { const a = document.querySelector('.me-row .me-action'); if (!a) return null; const r = a.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+  if (actPt) {
+    await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: actPt.x, y: actPt.y });
+    await sleep(320);
+    rec("me_action_hover", (await ev(ws, `getComputedStyle(document.querySelector('.me-row .me-action')).color`)) === 'rgb(140, 31, 25)');
+    await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+    await sleep(200);
+  }
+  rec("me_action_focus", await ev(ws, `(async () => {
+    const a = document.querySelector('.me-row .me-action');
+    if (!a) return false;
+    a.focus({ focusVisible: true });
+    await new Promise(r => setTimeout(r, 220));
+    const s = getComputedStyle(a);
+    const ok = s.outlineWidth === '2px' && s.outlineStyle === 'solid' && s.outlineColor === 'rgb(176, 42, 34)';
+    a.blur();
+    return ok;
+  })()`));
   const meLayoutProbe = await ev(ws, `(() => {
     const layout = document.querySelector('.me-layout');
     const side = document.querySelector('.me-side');

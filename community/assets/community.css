@@ -1757,9 +1757,19 @@ mark {
 .me-status { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--rule-2); font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
 .me-updated { font-variant-numeric: tabular-nums; }
 .me-row-actions { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: flex-end; align-items: center; }
-.me-action { background: none; border: 0; padding: 0; font-size: 12.5px; color: var(--muted); cursor: pointer; text-decoration: none; }
+.me-action { background: none; border: 0; padding: 0; font-size: 12.5px; color: var(--ink); cursor: pointer; text-decoration: none; }
 .me-action:hover { color: var(--red-deep); }
+.me-action:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; border-radius: 4px; }
 .me-action.is-primary { color: var(--red); }
+.me-action.is-danger { color: var(--muted); }
+.me-action.is-danger:hover { color: var(--red); }
+/* 主 CTA 与顶栏「发布内容」同语言：黑实心 */
+.btn-dark { background: var(--ink); color: #fbf8f2; border-color: transparent; box-shadow: 0 1px 2px rgba(27, 24, 19, .25), 0 10px 24px -10px rgba(27, 24, 19, .35); }
+.btn-dark:hover { background: #000; transform: translateY(-1px); }
+/* 分组头节奏：pill 行与首组 10px，组间 26px（同资源页 .global-group） */
+.me-content-tools { margin-bottom: 10px; }
+.me-group-head { margin: 26px 0 0; }
+.me-group-head:first-of-type { margin-top: 0; }
 .me-row .content-preview { grid-column: 1 / -1; margin-top: 16px; }
 @media (max-width: 900px) {
   .me-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; }
@@ -2397,7 +2407,9 @@ a.post-title:hover { color: var(--red-deep); }
 
 /* 成员中心：资料卡保持原样；内容区/空态进分区卡；匿名与未获批 gate 也进卡 */
 .me-gate.page-card { padding: 64px 24px; }
-.me-section.section-card { padding: 22px 24px; margin-top: 18px; }
+/* 顶边对齐：主卡不再被 .me-section.section-card 的 margin-top 下压（同 wiki 口径）；两卡内边距统一 22 */
+.me-section.section-card { padding: 22px; margin-top: 0; }
+.me-main .me-section.section-card { margin-top: 0; }
 .me-section.section-card .me-toolbar { margin-top: 0; }
 
 /* 资源库：左目录卡 + 右侧内容卡（搜索/列表/空态都在卡内） */
@@ -2416,7 +2428,7 @@ a.post-title:hover { color: var(--red-deep); }
   .profile-content-card { margin-top: 14px; }
   .profile-content-card .profile-panel { padding: 18px 0 4px; }
   .me-gate.page-card { padding: 44px 18px; }
-  .me-section.section-card { padding: 18px; margin-top: 14px; }
+  .me-section.section-card { padding: 18px; margin-top: 0; }
   .wiki-dir.page-card { padding: 14px; }
   .wiki-main.page-card { padding: 16px; }
   .detail-article.page-card { padding: 18px; }

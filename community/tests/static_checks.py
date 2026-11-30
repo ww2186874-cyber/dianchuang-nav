@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=48（根页无 ?v）",
-          html.count("?v=48") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=48")
+    check("B13 community 静态资源 ?v=49（根页无 ?v）",
+          html.count("?v=49") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=49")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=48", idx.count("?v=48") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=49", idx.count("?v=49") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -428,8 +428,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=48 且旧版 v=47 不在 community 内出现",
-          html.count("?v=48") >= 6 and "?v=10" not in html and "?v=47" not in html)
+    check("P10 资源版本 ?v=49 且旧版 v=48 不在 community 内出现",
+          html.count("?v=49") >= 6 and "?v=10" not in html and "?v=48" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -811,6 +811,27 @@ def main():
           and 'id: "chip-n", "aria-hidden": "true"' not in app_js
           and 'el("span", { class: "chip-n", "aria-hidden": "true" }, String(f[2]))' in app_js
           and 'class: "me-group-head"' in app_js)
+
+    check("X31 会员中心顶边对齐：.me-section.section-card 不再下压主卡（margin-top 0，同 wiki 根因）",
+          ".me-section.section-card { padding: 22px; margin-top: 0; }" in css_x
+          and ".me-main .me-section.section-card { margin-top: 0; }" in css_x
+          and ".me-section.section-card { padding: 18px; margin-top: 0; }" in css_x)
+    check("X32 行动作色语言：查看/编辑 ink、hover red-deep、撤回/删除 muted+hover red、focus-visible 环",
+          ".me-action { background: none; border: 0; padding: 0; font-size: 12.5px; color: var(--ink);" in css_x
+          and ".me-action:hover { color: var(--red-deep); }" in css_x
+          and ".me-action.is-danger { color: var(--muted); }" in css_x
+          and ".me-action.is-danger:hover { color: var(--red); }" in css_x
+          and ".me-action:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; border-radius: 4px; }" in css_x
+          and '(opts.danger ? " is-danger" : "")' in app_js
+          and 'act("撤回", { danger: true' in app_js and 'act("删除", { danger: true' in app_js)
+    check("X33 主 CTA 黑实心（与顶栏发布内容同语言），红保留强调/破坏",
+          'el("button", { class: "btn btn-dark btn-sm", type: "button", onclick: openPublishEntry }, "发布内容")' in app_js
+          and ".btn-dark { background: var(--ink); color: #fbf8f2;" in css_x
+          and ".btn-dark:hover { background: #000;" in css_x)
+    check("X34 分组头节奏：pill 行与首组 10px、组间 26px（同资源页）",
+          ".me-content-tools { margin-bottom: 10px; }" in css_x
+          and ".me-group-head { margin: 26px 0 0; }" in css_x
+          and ".me-group-head:first-of-type { margin-top: 0; }" in css_x)
 
     # FRAME. 全站单一版心契约（2026-11-30，框架条款见 maintenance §C.5）
     footer_css = css_x.split(".footer-inner {")[1].split("}")[0] if ".footer-inner {" in css_x else ""
