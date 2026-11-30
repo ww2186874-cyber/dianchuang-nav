@@ -2618,19 +2618,16 @@ a.post-title:hover { color: var(--red-deep); }
   transition: background .15s ease, border-color .15s ease, color .15s ease;
 }
 .form-minimal .cf-more > summary::-webkit-details-marker { display: none; }
-.form-minimal .cf-more > summary::after {
-  content: "⌄";
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 1em;
-  line-height: 1;
-  font-size: 12px;
+/* 箭头：内联 SVG chevron（12×12，图形在 viewBox 内居中），两态都垂直居中 */
+.form-minimal .cf-more-chevron {
+  display: block;
+  flex: none;
+  color: var(--field-accent);
   transform-origin: center;
   transition: transform .18s ease;
 }
 .form-minimal .cf-more[open] > summary { border-color: var(--field-accent); }
-.form-minimal .cf-more[open] > summary::after { transform: rotate(180deg); }
+.form-minimal .cf-more[open] > .cf-more-summary .cf-more-chevron { transform: rotate(180deg); }
 .form-minimal .cf-more > summary:hover { border-color: var(--field-accent); filter: brightness(.97); }
 /* 展开区：左侧 3px 类型色竖条 + 16px 缩进 + 「补充信息」标签（无独立底/边/圆角，避免再次嵌套） */
 .form-minimal .cf-more-body {

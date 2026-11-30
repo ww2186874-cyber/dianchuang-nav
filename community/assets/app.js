@@ -2695,7 +2695,23 @@
       if (more) return more;
       more = el("details", { class: "cf-more", id: "cf-more" });
       /* 箭头只由 CSS ::after 提供（单一来源，避免双箭头与基线不齐） */
-      more.appendChild(el("summary", { class: "cf-more-summary" }, "更多选项"));
+      /* 箭头用内联 SVG：图形在 viewBox 内垂直居中，rotate(180deg) 后仍居中（字符 ⌄ 会偏下/偏上） */
+      var chev = document.createElementNS(SVG_NS, "svg");
+      chev.setAttribute("class", "cf-more-chevron");
+      chev.setAttribute("width", "12");
+      chev.setAttribute("height", "12");
+      chev.setAttribute("viewBox", "0 0 12 12");
+      chev.setAttribute("fill", "none");
+      chev.setAttribute("aria-hidden", "true");
+      chev.setAttribute("focusable", "false");
+      var chevPath = document.createElementNS(SVG_NS, "path");
+      chevPath.setAttribute("d", "M2.5 4.5 L6 8 L9.5 4.5");
+      chevPath.setAttribute("stroke", "currentColor");
+      chevPath.setAttribute("stroke-width", "1.5");
+      chevPath.setAttribute("stroke-linecap", "round");
+      chevPath.setAttribute("stroke-linejoin", "round");
+      chev.appendChild(chevPath);
+      more.appendChild(el("summary", { class: "cf-more-summary" }, ["更多选项", chev]));
       var moreBody = el("div", { class: "cf-more-body" });
       /* 展开区小标签：让「被收起的额外字段」与核心字段一眼区分；收起时随 details 一起隐藏 */
       moreBody.appendChild(el("p", { class: "cf-more-label" }, "补充信息"));
@@ -4528,7 +4544,7 @@
 
   /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
   function toolRunUrl(postId) {
-    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=71";
+    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=72";
   }
 
   function redirectToToolRun() {

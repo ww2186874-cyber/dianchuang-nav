@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=71（根页无 ?v）",
-          html.count("?v=71") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", html) is None,
-          "community 资源版本不是 v=71")
+    check("B13 community 静态资源 ?v=72（根页无 ?v）",
+          html.count("?v=72") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", html) is None,
+          "community 资源版本不是 v=72")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=71", idx.count("?v=71") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", idx) is None)
+    check("K12 社区资源版本 v=72", idx.count("?v=72") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", idx) is None)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -430,8 +430,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=71 且旧版 v=69 不在 community 内出现",
-          html.count("?v=71") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
+    check("P10 资源版本 ?v=72 且旧版 v=69 不在 community 内出现",
+          html.count("?v=72") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -1211,14 +1211,22 @@ def main():
           and "script-src 'self' 'unsafe-inline'" in tool_run
           and "style-src 'self' 'unsafe-inline'" in tool_run
           and "frame-src blob: data:" in tool_run)
-    check("S77-2 更多选项单箭头：label 文本无 ⌄，箭头只由 ::after 提供且 inline-flex 居中",
+    check("S77-2 更多选项单箭头：文本无 ⌄，箭头只有一处（SVG）",
           '"更多选项 ⌄"' not in app_js
-          and '}, "更多选项"));' in app_js
-          and 'content: "⌄";' in css_x
+          and '"更多选项"' in app_js
           and "display: inline-flex;" in css_x
-          and "align-items: center;" in css_x
+          and "align-items: center;" in css_x)
+    check("S79-1 箭头改为内联 SVG chevron：12×12 / path / stroke 1.5 round / 类型色 / 两态旋转",
+          'chev.setAttribute("viewBox", "0 0 12 12")' in app_js
+          and 'chevPath.setAttribute("d", "M2.5 4.5 L6 8 L9.5 4.5")' in app_js
+          and 'chevPath.setAttribute("stroke-width", "1.5")' in app_js
+          and 'chevPath.setAttribute("stroke", "currentColor")' in app_js
+          and 'chevPath.setAttribute("stroke-linecap", "round")' in app_js
+          and 'chevPath.setAttribute("stroke-linejoin", "round")' in app_js
+          and ".form-minimal .cf-more-chevron {" in css_x
+          and "color: var(--field-accent);" in css_x
           and "transform-origin: center;" in css_x
-          and ".cf-more[open] > summary::after { transform: rotate(180deg); }" in css_x)
+          and 'content: "⌄";' not in css_x)
     check("S78-1 更多选项按钮加强：类型淡晕底 + 40% 类型色描边 + 类型色字 600 / 14px / 8px 16px",
           "background: var(--field-wash);" in css_x
           and "border: 1px solid var(--field-accent-weak);" in css_x
@@ -1228,7 +1236,7 @@ def main():
           and "padding: 8px 16px;" in css_x
           and "--field-accent-weak: rgba(69, 84, 54, .4);" in css_x
           and "--field-accent-weak: rgba(139, 109, 59, .4);" in css_x
-          and ".form-minimal .cf-more[open] > summary::after { transform: rotate(180deg); }" in css_x)
+          and ".form-minimal .cf-more[open] > .cf-more-summary .cf-more-chevron { transform: rotate(180deg); }" in css_x)
     check("S77-3 展开区与核心字段可区分：3px 类型色竖条 + 16px 缩进 + 「补充信息」标签；收起即隐藏",
           'el("p", { class: "cf-more-label" }, "补充信息")' in app_js
           and ".form-minimal .cf-more-body {" in css_x
@@ -1266,7 +1274,7 @@ def main():
           ".form-minimal .cf-more > summary {" in css_x
           and "border-radius: 999px;" in css_x
           and "transition: transform .18s ease;" in css_x
-          and ".cf-more[open] > summary::after { transform: rotate(180deg); }" in css_x
+          and ".form-minimal .cf-more[open] > .cf-more-summary .cf-more-chevron { transform: rotate(180deg); }" in css_x
           and ".form-minimal .form-actions .btn-ghost," in css_x)
     check("S75-5 必填红星用站点红 + 标题权重提升",
           ".form-minimal .field > label .req { color: var(--red);" in css_x
@@ -1374,7 +1382,7 @@ def main():
           and "allow_download" not in open(os.path.join(ROOT, "..", "supabase", "functions", "attachment-download-url", "index.ts"), encoding="utf-8").read()
           and not os.path.isfile(os.path.join(ROOT, "..", "supabase", "migrations", "0023_tool_allow_download.sql")))
     check("S70-1 tool-run.html：最小脚本/样式引用 + 沙箱属性白名单（禁 same-origin/popups/top-navigation）",
-          "tool-run.js?v=71" in tool_run and "tool-run.css?v=71" in tool_run
+          "tool-run.js?v=72" in tool_run and "tool-run.css?v=72" in tool_run
           and "allow-same-origin" not in tool_run and "allow-popups" not in tool_run
           and "allow-top-navigation" not in tool_run
           and "allow-scripts allow-forms allow-modals allow-downloads" in tool_run_js
