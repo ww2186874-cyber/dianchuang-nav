@@ -2295,7 +2295,6 @@ a.post-title:hover { color: var(--red-deep); }
   .p-route-actions, .p-work-actions { padding-top: 0; }
   .me-head { padding-top: 30px; }
   .me-head h1 { font-size: 30px; }
-  .me-tabs { margin-top: 20px; }
   .me-panel { padding: 24px 0 64px; }
   .profile-card { padding: 20px; flex-wrap: wrap; }
   .me-content-list .content-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }
