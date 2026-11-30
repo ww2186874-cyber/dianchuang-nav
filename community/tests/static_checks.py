@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=72（根页无 ?v）",
-          html.count("?v=72") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", html) is None,
-          "community 资源版本不是 v=72")
+    check("B13 community 静态资源 ?v=73（根页无 ?v）",
+          html.count("?v=73") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", html) is None,
+          "community 资源版本不是 v=73")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=72", idx.count("?v=72") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", idx) is None)
+    check("K12 社区资源版本 v=73", idx.count("?v=73") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", idx) is None)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -430,8 +430,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=72 且旧版 v=69 不在 community 内出现",
-          html.count("?v=72") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
+    check("P10 资源版本 ?v=73 且旧版 v=69 不在 community 内出现",
+          html.count("?v=73") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -1216,6 +1216,29 @@ def main():
           and '"更多选项"' in app_js
           and "display: inline-flex;" in css_x
           and "align-items: center;" in css_x)
+    check("S80-1 发布 + 保存草稿 双按钮，发布走 postMutation(publish)",
+          'publishBtn = el("button", { class: "btn btn-primary", type: "button" }, "发布")' in app_js
+          and 'async function saveOnly(wantPublish, activeBtn)' in app_js
+          and 'Api.postMutation(postId, "publish")' in app_js
+          and 'draftBtn.className = "btn btn-ghost";' in app_js
+          and 'el("div", { class: "form-actions" }, [publishBtn, draftBtn])' in app_js)
+    check("S80-2 关键信息提核心：板卡 主控芯片+仓库链接；模型/其他 参考链接；标签留折叠",
+          'tf("main_chip", { label: "主控芯片"' in app_js
+          and 'tf("repo_url", { label: "仓库链接"' in app_js
+          and "intoMore(F.board_size.root);" in app_js
+          and "intoMore(F.design_notes.root);" in app_js
+          and "intoMore(F.tags.root);" in app_js
+          and app_js.count("intoMore(F.resource_urls.root);") == 0)
+    check("S80-3 描述去重与占位区分：功能描述/设计思路、驱动环境与构建、模型/工具/其他正文",
+          'placeholder: "这块板子做什么、怎么用"' in app_js
+          and 'label: "设计思路"' in app_js
+          and 'placeholder: "选型、布局、踩坑等设计考量"' in app_js
+          and 'placeholder: "每行一条特性 / 亮点"' in app_js
+          and 'label: "环境与构建"' in app_js
+          and 'placeholder: "开发环境、编译 / 烧录方式"' in app_js
+          and 'placeholder: "打印参数、拼接方式、注意事项"' in app_js
+          and 'placeholder: "这个工具做什么、怎么用"' in app_js
+          and 'placeholder: "写清楚分享内容"' in app_js)
     check("S79-1 箭头改为内联 SVG chevron：12×12 / path / stroke 1.5 round / 类型色 / 两态旋转",
           'chev.setAttribute("viewBox", "0 0 12 12")' in app_js
           and 'chevPath.setAttribute("d", "M2.5 4.5 L6 8 L9.5 4.5")' in app_js
@@ -1258,10 +1281,10 @@ def main():
           and "padding: 0;" in css_x
           and "form form-minimal field-accent-" in app_js
           and "card(f)" in app_js)
-    check("S75-1 图片入口置顶 + 文件入口在按钮前：顺序断言",
+    check("S75-1 统一顺序：图片置顶 → 核心字段 → 文件入口 → 更多选项 → 按钮",
           "[images.root].concat(form.nodes)" in app_js
-          and app_js.count("mergedNodes, attachments.root, errSlot,") >= 2
-          and app_js.count("[images.root].concat(form.nodes)") >= 2
+          and app_js.count("[attachments.root, form.moreNode, errSlot]") >= 2
+          and app_js.count("coreEdit.concat(tailEdit)") >= 1
           and "MEMBER_TYPES_NEW" in app_js and "MEMBER_TYPES_EDIT" in app_js)
     check("S75-2 嵌套只由容器层负责：字段实线边 + 拖拽区虚线边，表单自身零容器样式",
           "background: var(--paper-3);\n  border: 1px solid var(--rule-2);" in css_x
@@ -1382,7 +1405,7 @@ def main():
           and "allow_download" not in open(os.path.join(ROOT, "..", "supabase", "functions", "attachment-download-url", "index.ts"), encoding="utf-8").read()
           and not os.path.isfile(os.path.join(ROOT, "..", "supabase", "migrations", "0023_tool_allow_download.sql")))
     check("S70-1 tool-run.html：最小脚本/样式引用 + 沙箱属性白名单（禁 same-origin/popups/top-navigation）",
-          "tool-run.js?v=72" in tool_run and "tool-run.css?v=72" in tool_run
+          "tool-run.js?v=73" in tool_run and "tool-run.css?v=73" in tool_run
           and "allow-same-origin" not in tool_run and "allow-popups" not in tool_run
           and "allow-top-navigation" not in tool_run
           and "allow-scripts allow-forms allow-modals allow-downloads" in tool_run_js

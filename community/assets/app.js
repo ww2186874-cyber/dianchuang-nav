@@ -2729,23 +2729,23 @@
     }
 
     if (type === "board") {
-      tf("function_desc", { label: "功能描述", required: true, textarea: true, rows: 4, maxlength: 300, placeholder: "介绍这个作品" });
+      tf("function_desc", { label: "功能描述", required: true, textarea: true, rows: 4, maxlength: 300, placeholder: "这块板子做什么、怎么用" });
+      /* 核心关键信息：主控芯片、仓库链接常显 */
       tf("main_chip", { label: "主控芯片", maxlength: 40, placeholder: "如 STM32F103C8T6" });
-      tf("board_size", { label: "板卡尺寸", maxlength: 40, placeholder: "如 50×30mm" });
-      tf("design_notes", { label: "设计说明", textarea: true, rows: 3, maxlength: 300, placeholder: "介绍这个作品" });
       tf("repo_url", { label: "仓库链接", type: "url", placeholder: "https://" });
+      /* 次要项进折叠 */
+      tf("board_size", { label: "板卡尺寸", maxlength: 40, placeholder: "如 50×30mm" });
+      tf("design_notes", { label: "设计思路", textarea: true, rows: 3, maxlength: 300, placeholder: "选型、布局、踩坑等设计考量" });
       tagsField();
-      intoMore(F.main_chip.root);
       intoMore(F.board_size.root);
       intoMore(F.design_notes.root);
-      intoMore(F.repo_url.root);
       intoMore(F.tags.root);
     } else if (type === "driver") {
       tf("platform", { label: "平台 / 芯片", required: true, maxlength: 40, placeholder: "如 STM32F103C8T6" });
-      listField("features", { label: "特性", required: true, placeholder: "每行一条" });
+      listField("features", { label: "特性", required: true, placeholder: "每行一条特性 / 亮点" });
       tf("repo_url", { label: "仓库链接", required: true, type: "url", placeholder: "https://" });
       tf("language", { label: "语言", maxlength: 20, placeholder: "如 C / Rust" });
-      tf("build_note", { label: "环境 / 构建说明", textarea: true, rows: 3, maxlength: 300, placeholder: "介绍这个作品" });
+      tf("build_note", { label: "环境与构建", textarea: true, rows: 3, maxlength: 300, placeholder: "开发环境、编译 / 烧录方式" });
       tagsField();
       intoMore(F.language.root);
       intoMore(F.build_note.root);
@@ -2779,21 +2779,19 @@
       struct.appendChild(structBody);
       nodes.push(struct);
     } else if (type === "tool") {
-      tf("body", { label: "正文", textarea: true, rows: 6, maxlength: 4000, placeholder: "介绍这个作品" });
+      tf("body", { label: "正文", textarea: true, rows: 6, maxlength: 4000, placeholder: "这个工具做什么、怎么用" });
       tagsField();
       intoMore(F.tags.root);
     } else if (type === "other") {
-      tf("body", { label: "正文", textarea: true, rows: 6, maxlength: 4000, placeholder: "介绍这个作品" });
-      tagsField();
+      tf("body", { label: "正文", textarea: true, rows: 6, maxlength: 4000, placeholder: "写清楚分享内容" });
       listField("resource_urls", { label: "参考链接", placeholder: "https://" });
+      tagsField();
       intoMore(F.tags.root);
-      intoMore(F.resource_urls.root);
     } else if (type === "model") {
-      tf("body", { label: "正文", textarea: true, rows: 6, maxlength: 4000, placeholder: "介绍这个作品" });
-      tagsField();
+      tf("body", { label: "正文", textarea: true, rows: 6, maxlength: 4000, placeholder: "打印参数、拼接方式、注意事项" });
       listField("resource_urls", { label: "参考链接", placeholder: "https://" });
+      tagsField();
       intoMore(F.tags.root);
-      intoMore(F.resource_urls.root);
     } else if (type === "site") {
       tf("site_name", { label: "网站名称", required: true, maxlength: 60 });
       tf("site_url", { label: "网站地址", required: true, type: "url", placeholder: "https://…" });
@@ -2808,7 +2806,6 @@
         return String(n.value || "").trim() !== "";
       });
       if (hasValue) more.open = true;
-      nodes.push(more);
     }
 
     function validate() {
@@ -2902,6 +2899,7 @@
     }
     return {
       nodes: nodes,
+      moreNode: more,
       validate: validate,
       getTitle: function () { return title.getValue(); },
       getSummary: function () { return summary.getValue(); },
@@ -4544,7 +4542,7 @@
 
   /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
   function toolRunUrl(postId) {
-    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=72";
+    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=73";
   }
 
   function redirectToToolRun() {
@@ -5372,28 +5370,73 @@
           return true;
         }
       });
-      /* 顺序：图片（视觉锚点） → 标题/摘要/主描述 → 更多选项 → 文件入口 → 按钮 */
-      var mergedNodes = MEMBER_TYPES_NEW.indexOf(type) < 0 ? form.nodes : [images.root].concat(form.nodes);
+      /* 按钮先创建（form 构造时要用） */
+      var draftBtn = submit;
+      draftBtn.textContent = "保存草稿";
+      draftBtn.className = "btn btn-ghost";
+      var publishBtn = el("button", { class: "btn btn-primary", type: "button" }, "发布");
+      /* 统一顺序：图片 → 标题/摘要/主描述/关键信息 → 文件入口 → 更多选项（折叠）→ 按钮区 */
+      var coreNodes = MEMBER_TYPES_NEW.indexOf(type) < 0 ? form.nodes : [images.root].concat(form.nodes);
+      var tailNodes = form.moreNode ? [attachments.root, form.moreNode, errSlot] : [attachments.root, errSlot];
+      var mergedNodes = coreNodes.concat(tailNodes);
       var f = el("form", {
         class: "form form-minimal field-accent-" + type, novalidate: true
       }, [
-        mergedNodes, attachments.root, errSlot,
-        el("div", { class: "form-actions" }, submit)
+        mergedNodes,
+        el("div", { class: "form-actions" }, [publishBtn, draftBtn])
       ]);
-      f.addEventListener("submit", async function (ev) {
-        ev.preventDefault(); clear(errSlot);
-        var v = form.validate(); if (!v.ok) return;
-        if (attachments.hasUploading() || images.hasUploading()) { toast("文件仍在上传，请等待完成或取消后再保存。"); return; }
+      async function saveOnly(wantPublish, activeBtn) {
+        clear(errSlot);
+        var v = form.validate();
+        if (!v.ok) return;
+        /* 工具帖发布：必须先有 1 个 ready 的 HTML 附件（与 DB 触发器同口径的前置提示） */
+        if (wantPublish && type === "tool") {
+          var htmlFiles = attachments.readyIds ? attachments.readyIds().length : 0;
+          if (htmlFiles < 1) {
+            errSlot.appendChild(el("p", { class: "field-error" }, "工具帖需要 1 个 HTML 文件（≤2MB）。"));
+            return;
+          }
+        }
+        if (attachments.hasUploading() || images.hasUploading()) {
+          toast("文件仍在上传，请等待完成或取消后再保存。");
+          return;
+        }
         var imageIds = images.ids();
         if (imageIds.length) v.values.details.image_ids = imageIds;
-        submit.disabled = true; submit.textContent = "保存中…";
+        var label = activeBtn.textContent;
+        activeBtn.disabled = true; publishBtn.disabled = true;
+        activeBtn.textContent = wantPublish ? "发布中…" : "保存中…";
         var r = draftId
           ? await Api.updateDraft(draftId, v.values)
           : await Api.createDraft({ type: type, title: v.values.title, summary: v.values.summary, details: v.values.details });
-        submit.disabled = false; submit.textContent = "保存草稿";
-        if (r.ok) { toast("草稿已保存"); attachments.dispose(); navigate("/me"); }
-        else if (!maybeHandleAuthError(r.error)) errSlot.appendChild(errorBox(r.error));
+        var postId = (r.ok && r.data && r.data.id) ? r.data.id : draftId;
+        if (r.ok && wantPublish && postId) {
+          var pub = await Api.postMutation(postId, "publish");
+          activeBtn.disabled = false; publishBtn.disabled = false;
+          activeBtn.textContent = label;
+          if (pub.ok) {
+            invalidateExplore(); invalidateWiki();
+            attachments.dispose();
+            toast("已发布，内容已公开");
+            navigate("/p/" + postId);
+            return;
+          }
+          // 发布失败：草稿已保存，把错误摊在表单里
+          if (!maybeHandleAuthError(pub.error)) errSlot.appendChild(errorBox(pub.error));
+          draftId = postId;
+          return;
+        }
+        activeBtn.disabled = false; publishBtn.disabled = false;
+        activeBtn.textContent = label;
+        if (r.ok) { toast("草稿已保存"); attachments.dispose(); navigate("/me"); return; }
+        if (!maybeHandleAuthError(r.error)) errSlot.appendChild(errorBox(r.error));
+      }
+
+      f.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        saveOnly(false, draftBtn);
       });
+      publishBtn.addEventListener("click", function () { saveOnly(true, publishBtn); });
       appendChildren(viewEl, [pageShell("COMMUNITY / 新建", "新建 · " + TYPE_LABEL[type], null, card(f))]);
       focusHeading();
     });
@@ -5436,12 +5479,15 @@
         readonly: !isDraft,
         postId: post.id
       });
-      var mergedNodes = MEMBER_TYPES_EDIT.indexOf(post.type) < 0 ? form.nodes : [images.root].concat(form.nodes);
+      /* 编辑页沿用同一顺序：核心 → 文件入口 → 更多选项 → 按钮 */
+      var coreEdit = MEMBER_TYPES_EDIT.indexOf(post.type) < 0 ? form.nodes : [images.root].concat(form.nodes);
+      var tailEdit = form.moreNode ? [attachments.root, form.moreNode, errSlot] : [attachments.root, errSlot];
+      var mergedNodes = coreEdit.concat(tailEdit);
       var f = el("form", {
         class: "form form-minimal field-accent-" + post.type, novalidate: true
       }, [
         el("div", { class: "post-meta" }, [typeBadge(post.type), el("span", { class: "badge badge-type" }, POST_STATUS_LABEL[post.status] || post.status)]),
-        mergedNodes, attachments.root, errSlot,
+        mergedNodes,
         el("div", { class: "form-actions" }, submit)
       ]);
       f.addEventListener("submit", async function (ev) {
