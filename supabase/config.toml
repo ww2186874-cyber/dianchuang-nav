@@ -6,7 +6,7 @@
 #   * project_id 只是本地占位，不代表真实云端项目；
 #   * 社区静态页用 8123 端口本地调试，auth site_url/additional_redirect_urls 保守限定
 #     为 127.0.0.1:8123 与 localhost:8123；生产 Pages 域名由部署环境另行配置；
-#   * verify_jwt 逐函数声明：仅 attachment-download-url 与 cleanup-uploads 为 false。
+#   * verify_jwt 逐函数声明：仅 attachment-download-url、cleanup-uploads、tool-serve 为 false。
 
 project_id = "dianchuang-community"
 
@@ -99,6 +99,9 @@ verify_jwt = true
 verify_jwt = true
 
 # 只接受 x-cleanup-token（常量时间比较）或管理员 JWT。
+[functions.tool-serve]
+  verify_jwt = false
+
 [functions.cleanup-uploads]
 verify_jwt = false
 

@@ -385,6 +385,18 @@ export async function readRange(
   return new Uint8Array(await res.arrayBuffer());
 }
 
+/** 读回整个对象（tool-serve 二传手用）；404 返回 null，其他非 2xx 抛 UPSTREAM_ERROR。 */
+export async function readObject(
+  config: OssConfig,
+  key: string,
+  timeoutMs = 15_000,
+): Promise<Uint8Array | null> {
+  const res = await signedFetch(config, "GET", key, {}, "", timeoutMs);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new AppError("UPSTREAM_ERROR");
+  return new Uint8Array(await res.arrayBuffer());
+}
+
 /** 404 视为已删除；网络/5xx 抛 UPSTREAM_ERROR。 */
 export async function deleteObject(
   config: OssConfig,
@@ -505,6 +517,9 @@ async function signedFetch(
     headers: {
       "Authorization": `OSS ${config.accessKeyId}:${signature}`,
       "Date": date,
+      /* 要求 OSS 返回未压缩字节：text/html 等文本对象超过阈值会被 gzip，
+         直接读 head 会拿到 gzip 头而误判 magic（S69 实测 1024B 门槛）。 */
+      "Accept-Encoding": "identity",
       ...extraHeaders,
     },
     signal: AbortSignal.timeout(timeoutMs),
