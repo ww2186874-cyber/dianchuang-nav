@@ -1095,6 +1095,29 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
 
   await ev(ws, `document.getElementById('publish-top').click()`); await sleep(400);
   const publishTypes = JSON.parse(await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('#dlg .publish-type')).map(b => b.textContent.replace(/\s+/g, ' ')))`));
+  /* S71：上传四者一致（tool 只收 .html；通用分支 14 格式；拒收文案来自真实白名单） */
+  await nav("#/me/new/tool");
+  await waitFor("!!document.getElementById('cf-title')", 8000);
+  const toolInput = await ev(ws, "(function(){var i=document.querySelector('.attach-add input[type=file]');return {accept:i?i.getAttribute('accept'):null,multiple:i?i.hasAttribute('multiple'):null,hint:(document.querySelector('.attach-hint')||{}).textContent||null};})()");
+  rec("tool_upload_accept", toolInput.accept === ".html" && toolInput.multiple === false && (toolInput.hint || "").indexOf("1 个 HTML 文件") >= 0, JSON.stringify(toolInput));
+  await ev(ws, "(function(){var t=document.getElementById('cf-title');t.value='工具上传验证标题';t.dispatchEvent(new Event('input',{bubbles:true}));return 'ok';})()");
+  const toolPick = await ev(ws, "(function(){var i=document.querySelector('.attach-add input[type=file]');var dt=new DataTransfer();dt.items.add(new File(['<!doctype html><html><body>ok</body></html>'],'probe.html',{type:'text/html'}));i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));return 'picked';})()");
+  await sleep(600);
+  const toolPickState = await ev(ws, "(function(){return {rows:document.querySelectorAll('.attach-row').length, toast:(document.querySelector('.toast')||{}).textContent||null};})()");
+  rec("tool_upload_html_accepted", toolPickState.rows === 1 && (toolPickState.toast || "").indexOf("不支持") < 0, JSON.stringify(toolPickState));
+
+  await nav("#/me/new/model");
+  await waitFor("!!document.getElementById('cf-title')", 8000);
+  const modelInput = await ev(ws, "(function(){var i=document.querySelector('.attach-add input[type=file]');return {accept:i?i.getAttribute('accept'):null,multiple:i?i.hasAttribute('multiple'):null,hint:(document.querySelector('.attach-hint')||{}).textContent||null};})()");
+  rec("generic_upload_accept", !!(modelInput.accept || "").includes(".stl") && !!(modelInput.accept || "").includes(".pdf") && modelInput.multiple === true && (modelInput.hint || "").indexOf("STL") >= 0, JSON.stringify(modelInput));
+  await ev(ws, "(function(){var t=document.getElementById('cf-title');t.value='通用上传验证标题';t.dispatchEvent(new Event('input',{bubbles:true}));return 'ok';})()");
+  await ev(ws, "(function(){var i=document.querySelector('.attach-add input[type=file]');var dt=new DataTransfer();dt.items.add(new File(['MZ'],'bad.exe',{type:'application/x-msdownload'}));i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));return 'picked';})()");
+  await sleep(600);
+  const rejectToast = await ev(ws, "(function(){return (document.querySelector('.toast')||{}).textContent||null;})()");
+  rec("generic_upload_reject_toast", (rejectToast || "").indexOf("不支持的文件类型：支持") >= 0 && (rejectToast || "").indexOf("JPG") >= 0 && (rejectToast || "").indexOf("7Z") >= 0, rejectToast);
+  await nav("#/explore");
+  await waitFor("document.querySelectorAll('.feed-item').length === 6", 8000);
+
   rec("publish_dialog_seven_types", publishTypes.length === 7
       && publishTypes.join("|").indexOf("板卡 / 硬件") >= 0 && publishTypes.join("|").indexOf("驱动 / 固件") >= 0
       && publishTypes.join("|").indexOf("学习路线") >= 0 && publishTypes.join("|").indexOf("好网站") >= 0, publishTypes.join(" / "));

@@ -264,13 +264,33 @@
    * OSS 直传用 XHR multipart 简单请求，绝不设置自定义头（桶 CORS AllowedHeader 仅 content-type）。 */
   var MAX_UPLOAD_BYTES = 104857600;  /* 100 MiB（S62：CAD/模型/压缩包扩容） */
   var MAX_AVATAR_BYTES = 2097152;    /* 2 MiB */
-  var UPLOAD_MIME = ["image/jpeg", "image/png", "image/webp", "application/pdf", "application/zip"];
+  /* 与 Edge（_shared/attachment_policy）和 DB（0021）一致：14 档通用格式 + 工具专用 html */
+  var UPLOAD_MIME = [
+    "image/jpeg", "image/png", "image/webp", "application/pdf", "application/zip",
+    "model/stl", "application/step", "model/iges", "model/3mf", "application/x-amf",
+    "model/obj", "application/x-freecad", "text/plain", "application/x-7z-compressed"
+  ];
+  var TOOL_MIME = "text/html";
   var IMAGE_MIME = ["image/jpeg", "image/png", "image/webp"];
-  var EXT_MIME = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf", zip: "application/zip" };
+  var EXT_MIME = {
+    jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp",
+    pdf: "application/pdf", zip: "application/zip",
+    stl: "model/stl", step: "application/step", stp: "application/step",
+    iges: "model/iges", igs: "model/iges", "3mf": "model/3mf", amf: "application/x-amf",
+    obj: "model/obj", fcstd: "application/x-freecad", scad: "text/plain", gcode: "text/plain",
+    "7z": "application/x-7z-compressed", html: "text/html"
+  };
   var MIME_SUFFIX = {
     "image/jpeg": ["jpg", "jpeg"], "image/png": ["png"], "image/webp": ["webp"],
-    "application/pdf": ["pdf"], "application/zip": ["zip"]
+    "application/pdf": ["pdf"], "application/zip": ["zip"],
+    "model/stl": ["stl"], "application/step": ["step", "stp"],
+    "model/iges": ["iges", "igs"], "model/3mf": ["3mf"], "application/x-amf": ["amf"],
+    "model/obj": ["obj"], "application/x-freecad": ["fcstd"],
+    "text/plain": ["scad", "gcode"], "application/x-7z-compressed": ["7z"],
+    "text/html": ["html"]
   };
+  var UPLOAD_MIME_TEXT = "JPG / PNG / WebP / PDF / ZIP / STL / STEP / IGES / 3MF / AMF / OBJ / FCStd / SCAD / G-code / 7Z";
+  var MAX_HTML_BYTES = 2097152;      /* 工具单文件 html 2 MiB（与 Edge/DB 同值） */
   var MIME_LABEL = {
     "image/jpeg": "JPG", "image/png": "PNG", "image/webp": "WEBP",
     "application/pdf": "PDF", "application/zip": "ZIP",
@@ -312,17 +332,28 @@
     return !!(list && list.indexOf(ext) >= 0);
   }
 
-  function validateUploadFile(file, isAvatar) {
+  function validateUploadFile(file, isAvatar, forTool) {
     if (!file) return { ok: false, msg: "没有选择文件。" };
     var mime = normalizeUploadMime(file);
     if (isAvatar) {
       if (IMAGE_MIME.indexOf(mime) < 0) return { ok: false, msg: "头像只支持 JPG / PNG / WebP 图片。" };
+    } else if (forTool) {
+      if (mime !== TOOL_MIME) return { ok: false, msg: "工具帖需要 1 个 HTML 文件（≤2MB）。" };
     } else if (UPLOAD_MIME.indexOf(mime) < 0) {
-      return { ok: false, msg: "不支持的文件类型：仅支持 JPG / PNG / WebP / PDF / ZIP。" };
+      return { ok: false, msg: "不支持的文件类型：支持 " + UPLOAD_MIME_TEXT + "。" };
     }
-    if (!mimeSuffixOk(file.name, mime)) return { ok: false, msg: "文件后缀与类型不一致（例如把 PDF 改名成 .zip），请换文件或改成正确后缀。" };
-    var limit = isAvatar ? MAX_AVATAR_BYTES : MAX_UPLOAD_BYTES;
-    if (file.size > limit) return { ok: false, msg: "文件超过上限：" + (isAvatar ? "头像 ≤2 MB" : "单个附件 ≤100 MB") + "。" };
+    if (!mimeSuffixOk(file.name, mime)) {
+      return {
+        ok: false,
+        msg: forTool
+          ? "工具帖需要 1 个 HTML 文件（≤2MB）。"
+          : "文件后缀与类型不一致（例如把 PDF 改名成 .zip），请换文件或改成正确后缀。"
+      };
+    }
+    var limit = isAvatar ? MAX_AVATAR_BYTES : (forTool ? MAX_HTML_BYTES : MAX_UPLOAD_BYTES);
+    if (file.size > limit) {
+      return { ok: false, msg: "文件超过上限：" + (isAvatar ? "头像 ≤2 MB" : (forTool ? "工具 HTML ≤2 MB" : "单个附件 ≤100 MB")) + "。" };
+    }
     if (file.size < 1) return { ok: false, msg: "文件为空，无法上传。" };
     return { ok: true, mime: mime };
   }
@@ -439,7 +470,9 @@
         ? ".html"
         : ".jpg,.jpeg,.png,.webp,.pdf,.zip,.stl,.step,.stp,.iges,.igs,.3mf,.amf,.obj,.fcstd,.scad,.gcode,.7z"
     });
-    var note = el("p", { class: "attach-hint" }, "支持 JPG / PNG / WebP / PDF / ZIP / STL / STEP / IGES / 3MF / AMF / OBJ / FCStd / SCAD / G-code / 7Z，单个 ≤100 MB；保存/发布后附件区才随帖子生效。");
+    var note = el("p", { class: "attach-hint" }, toolPost
+      ? "工具帖需要 1 个 HTML 文件（≤2MB）。"
+      : "支持 JPG / PNG / WebP / PDF / ZIP / STL / STEP / IGES / 3MF / AMF / OBJ / FCStd / SCAD / G-code / 7Z，单个 ≤100 MB；保存/发布后附件区才随帖子生效。");
     if (o.readonly) {
       addBtn.disabled = true;
       note.textContent = "内容已发布，附件只读（如需更换请撤回草稿后再处理）。";
@@ -652,11 +685,8 @@
       if (o.precheck && !o.precheck()) return;
       var added = [];
       files.forEach(function (file) {
-        if (toolPost) {
-          if (items.length >= 1) { toast("工具帖需要 1 个 HTML 文件"); return; }
-          if (!/\.html$/i.test(String(file.name || ""))) { toast("工具帖需要 1 个 HTML 文件"); return; }
-        }
-        var v = validateUploadFile(file, false);
+        if (toolPost && items.length >= 1) { toast("工具帖需要 1 个 HTML 文件（≤2MB）。"); return; }
+        var v = validateUploadFile(file, false, toolPost);
         if (!v.ok) { toast(v.msg); return; }
         var item = {
           file: file, mime: v.mime, file_name: file.name, size_bytes: file.size,
@@ -696,20 +726,37 @@
     };
   }
 
-  /* 详情页只读附件列表 + 下载（匿名可下公开帖附件；点击时才换 120 秒签名 URL）。 */
-  function attachmentReadonlyList(list) {
+  /* 详情页只读附件列表（匿名可下公开帖附件；点击时才换 120 秒签名 URL）。
+   * 工具帖的 html 附件：给「运行」与「下载」（下载源码默认开放）。 */
+  function attachmentReadonlyList(list, opts) {
+    opts = opts || {};
+    var isTool = opts.postType === "tool";
+    var postId = opts.postId || "";
     var host = el("div", { class: "attach-list" });
     list.forEach(function (a) {
+      var isHtml = String(a.mime_type || "") === "text/html";
+      var toolHtml = isTool && isHtml;
       var row = el("div", { class: "attach-row", "data-status": "ready" });
       row.appendChild(el("span", { class: "attach-ico" }, MIME_LABEL[a.mime_type] || "FILE"));
       var main = el("div", { class: "attach-main" });
       main.appendChild(el("div", { class: "attach-name", title: a.file_name }, a.file_name));
-      main.appendChild(el("div", { class: "attach-meta" }, fmtBytes(a.size_bytes) + " · 点击下载（链接 2 分钟内有效）"));
+      main.appendChild(el("div", {
+        class: "attach-meta"
+      }, fmtBytes(a.size_bytes) + (toolHtml ? " · 站内运行" : " · 点击下载（链接 2 分钟内有效）")));
       row.appendChild(main);
       var actions = el("div", { class: "attach-actions" });
-      var dl = el("button", { class: "btn btn-primary btn-sm", type: "button" }, "下载");
-      dl.addEventListener("click", function () { downloadAttachment(a, dl); });
-      actions.appendChild(dl);
+      if (toolHtml) {
+        actions.appendChild(el("a", {
+          class: "btn btn-primary btn-sm", href: toolRunUrl(postId)
+        }, "运行"));
+        var dlx = el("button", { class: "btn-quiet btn-sm", type: "button" }, "下载");
+        dlx.addEventListener("click", function () { downloadAttachment(a, dlx); });
+        actions.appendChild(dlx);
+      } else {
+        var dl = el("button", { class: "btn btn-primary btn-sm", type: "button" }, "下载");
+        dl.addEventListener("click", function () { downloadAttachment(a, dl); });
+        actions.appendChild(dl);
+      }
       row.appendChild(actions);
       host.appendChild(row);
     });
@@ -4024,7 +4071,7 @@
 
   /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
   function toolRunUrl(postId) {
-    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=63";
+    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=64";
   }
 
   function redirectToToolRun() {
@@ -4143,7 +4190,7 @@
     if (readyAttachments.length) {
       article.appendChild(el("section", { class: "dc-section", id: "attachments" }, [
         el("h3", null, "附件（" + readyAttachments.length + "）"),
-        attachmentReadonlyList(readyAttachments),
+        attachmentReadonlyList(readyAttachments, { postType: post.type, postId: post.id }),
         el("p", { class: "attach-hint" }, "附件由成员上传，请自行判断来源与安全性；下载链接 2 分钟内有效。")
       ]));
     }
@@ -4819,6 +4866,7 @@
         return draftPromise;
       }
       var attachments = attachmentSection({
+        postType: type,
         ensurePost: ensureDraft,
         precheck: function () {
           var t = form.getTitle().trim();
@@ -4874,6 +4922,7 @@
       var errSlot = el("div", null);
       var submit = el("button", { class: "btn btn-primary", type: "submit", disabled: !Api.configState.configured }, isDraft ? "保存草稿" : "保存已发布修改");
       var attachments = attachmentSection({
+        postType: post.type,
         existing: Array.isArray(post.attachments) ? post.attachments : [],
         readonly: !isDraft,
         postId: post.id
