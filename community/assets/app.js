@@ -927,7 +927,7 @@
   // 申请资料字段（昵称/真名/学号/备注/联系方式），返回 refs 与校验
   function buildApplyFields(prefix, prefill, disabled) {
     prefill = prefill || {};
-    var nickname = makeField({ id: prefix + "-nickname", label: "公开昵称", required: true, maxlength: 24, autocomplete: "nickname", placeholder: "2–24 字，获批后对外可见", hint: "2–24 字；获批后公开，需唯一。", value: prefill.nickname || "", disabled: disabled });
+    var nickname = makeField({ id: prefix + "-nickname", label: "公开昵称", required: true, maxlength: 24, autocomplete: "nickname", placeholder: "2–24 字，获批后公开且需唯一", value: prefill.nickname || "", disabled: disabled });
     var realName = makeField({ id: prefix + "-realname", label: "真实姓名", required: true, maxlength: 40, autocomplete: "name", placeholder: "2–40 字", privateHint: "仅本人与管理员可见，用于审批，不会公开。", value: prefill.real_name || "", disabled: disabled });
     var studentId = makeField({ id: prefix + "-studentid", label: "学号", required: true, maxlength: 20, autocomplete: "off", placeholder: "4–20 位字母或数字", pattern: "[A-Za-z0-9]{4,20}", privateHint: "仅本人与管理员可见，不会公开。", value: prefill.student_id || "", disabled: disabled });
     var applyNote = makeField({ id: prefix + "-note", label: "申请备注（可选）", textarea: true, rows: 3, maxlength: 500, autocomplete: "off", placeholder: "想加入的方向、说明等，≤500 字", privateHint: "仅本人与管理员可见。", value: prefill.apply_note || "", disabled: disabled });
@@ -1013,7 +1013,10 @@
        管理台仅管理员可见，其分组为空时自动不产生分隔线。 */
     var groups = [];
     if (state.session) {
-      groups.push([addLink("我的主页", "#/u/" + encodeURIComponent(state.user.id), "menu-profile")]);
+      var approved = !!(state.profile && state.profile.status === "approved");
+      groups.push(approved
+        ? [addLink("我的主页", "#/u/" + encodeURIComponent(state.user.id), "menu-profile")]
+        : [addLink("入社申请", "#/status", "menu-profile")]);
       var adminGroup = [];
       if (isAdminHint()) adminGroup.push(addLink("管理台", "#/admin", "menu-admin"));
       if (adminGroup.length) groups.push(adminGroup);
@@ -1104,18 +1107,6 @@
   }
 
   /* 合并后的「我的主页」分栏：内容 / 账号与权限；管理台已拆成独立入口 */
-  function meTabs(active) {
-    var items = [
-      { key: "content", label: "内容与草稿", href: "#/me" },
-      { key: "account", label: "账号与权限", href: "#/status" }
-    ];
-    return el("nav", { class: "me-tabs", "aria-label": "成员中心" }, items.map(function (it) {
-      var a = el("a", { class: "me-tab", href: it.href }, it.label);
-      if (it.key === active) a.setAttribute("aria-current", "page");
-      return a;
-    }));
-  }
-
   function finishLogout() {
     setSession(null);
     clearAdminDetailCache();
@@ -1573,115 +1564,138 @@
   /* ══════════ 视图：本人状态 ══════════ */
   async function renderStatus() {
     var container = el("div", { class: "container" });
-    var h1 = heading("h1", "账号与权限");
+    var h1 = heading("h1", "入社申请");
     h1.id = "status-title";
-    container.appendChild(el("header", { class: "me-head" }, h1));
-    container.appendChild(meTabs("account"));
-    var panel = el("div", { class: "me-panel", id: "status-body" });
-    container.appendChild(panel);
+    container.appendChild(el("header", { class: "me-head" }, [
+      h1,
+      el("p", { class: "me-sub", id: "status-sub" }, "提交入社申请，等待管理员审批。")
+    ]));
+    var body = el("div", { class: "status-body", id: "status-body" });
+    container.appendChild(body);
     viewEl.appendChild(container);
+    focusHeading();
+
     if (!state.session) {
-      panel.appendChild(card([
-        el("p", { class: "lead" }, "请先登录后再查看你的申请状态。"),
+      body.appendChild(el("div", { class: "me-gate page-card" }, [
+        svgIcon("lock", 30),
+        el("h2", null, "登录后查看入社申请"),
+        el("p", { class: "lead" }, "登录后可提交或更新入社申请。"),
         el("div", { class: "btn-row" }, el("button", {
-          class: "btn btn-primary", type: "button",
+          class: "btn btn-primary btn-sm", type: "button",
           onclick: function () { state.pendingRoute = "/status"; navigate("/login"); }
         }, "去登录"))
       ]));
-      focusHeading(); return;
+      return;
     }
-    var loadSlot = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取状态…"]);
-    panel.appendChild(loadSlot);
-    focusHeading();
 
-    // 首次登录也并行：private 为本人自读，approved 会忽略其结果且不因它报错。
+    /* 两卡直接进 grid 容器（不挂 .loading flex，避免窄宽收缩） */
+    var layout = el("div", { class: "status-layout", id: "status-layout" });
+    var side = el("aside", { class: "status-side page-card", id: "status-side" });
+    var main = el("section", { class: "status-main page-card", id: "status-main" });
+    layout.appendChild(side);
+    body.appendChild(layout);
+
+    var pendingNote = el("p", { class: "status-loading", id: "status-loading" });
+    pendingNote.appendChild(el("span", { class: "spinner", "aria-hidden": "true" }));
+    pendingNote.appendChild(document.createTextNode(" 正在读取状态…"));
+    side.appendChild(pendingNote);
+
     var profilePromise = Api.getMyProfile();
     var privatePromise = Api.getMyPrivate();
     var pr = await profilePromise;
+    if (state.route !== "/status") return;
+    clear(side);
     if (!pr.ok) {
-      clear(loadSlot);
       if (maybeHandleAuthError(pr.error)) return;
-      loadSlot.appendChild(errorBox(pr.error, function () { onRoute(); }));
+      side.appendChild(errorBox(pr.error, function () { onRoute(); }));
       return;
     }
     var profile = pr.data;
     state.profile = profile;
     state.profileStatusHint = profile ? profile.status : null;
-    clear(loadSlot);
 
     if (!profile) {
-      loadSlot.appendChild(card([
-        el("p", { class: "lead" }, "你还没有提交申请。注册账号后需提交申请，等待管理员审批。"),
-        el("div", { class: "btn-row" }, el("a", { class: "btn btn-primary", href: "#/register" }, "去提交申请"))
-      ]));
+      layout.classList.add("is-single");
+      side.appendChild(el("p", { class: "badge badge-unknown" }, "未提交"));
+      side.appendChild(el("p", { class: "status-nick" }, "还没有提交入社申请。"));
+      main.className = "status-main page-card";
+      main.appendChild(el("p", { class: "lead" }, "注册账号后提交入社申请，等待管理员审批。"));
+      main.appendChild(el("div", { class: "btn-row" }, el("a", { class: "btn btn-primary", href: "#/register" }, "去提交申请")));
+      layout.appendChild(main);
       renderNav();
       return;
     }
 
     var status = profile.status;
-    var block = [];
-    block.push(el("div", { class: "status-head" }, [badge(status), el("span", { class: "muted small" }, "昵称：" + (profile.nickname || "（未填写）"))]));
-
     if (status === "approved") {
-      /* 状态徽章已表达；不再追加解释性文案。 */
-    } else if (status === "pending") {
-      block.push(el("p", { class: "lead" }, "申请已提交，等待管理员审批。审批期间不会开放创作功能，也不承诺时长。"));
-      block.push(el("dl", { class: "kv" }, [el("dt", null, "申请时间"), el("dd", null, fmtDate(profile.created_at))]));
-    } else if (status === "rejected") {
-      block.push(el("p", { class: "lead" }, "申请未通过。你可以修改资料后重新提交，或联系管理员了解原因。"));
-      block.push(el("dl", { class: "kv" }, [el("dt", null, "申请时间"), el("dd", null, fmtDate(profile.created_at))]));
-    } else if (status === "disabled") {
-      block.push(el("p", { class: "lead" }, "账号已停用，请联系管理员。停用期间无法读写社区内容。"));
-    } else if (status === "deleting") {
-      block.push(el("p", { class: "lead" }, "账号正在删除，不可恢复。删除完成前无法使用社区功能。"));
-    } else {
-      block.push(el("p", { class: "lead" }, "当前账号状态：" + status + "。"));
+      /* 已获批：入社申请页没有独立内容，统一回本人主页（不留历史项） */
+      try { history.replaceState(null, "", "#/u/" + encodeURIComponent(state.user.id)); } catch (_) { /* ignore */ }
+      onRoute();
+      return;
     }
-    loadSlot.appendChild(card(block));
 
-    // pending / rejected 可更新或重交申请
-    if (status === "pending" || status === "rejected") {
-      var pv = privatePromise ? await privatePromise : await Api.getMyPrivate();
-      if (!pv.ok) {
-        if (maybeHandleAuthError(pv.error)) return;
-        appendPrivateLoadFailure(pv.error || Api.makeError("UPSTREAM_ERROR", ""));
-        renderNav();
-        return;
-      }
-      if (!pv.data || !pv.data.real_name || !pv.data.student_id) {
-        appendPrivateLoadFailure(Api.makeError("UPSTREAM_ERROR", ""));
-        renderNav();
-        return;
-      }
-      var prefill = {
-        nickname: profile.nickname || "",
-        real_name: pv.data.real_name || "",
-        student_id: pv.data.student_id || "",
-        apply_note: pv.data.apply_note || "",
-        contact: pv.data.contact || ""
-      };
-      var formCard = card([
-        el("h2", null, status === "pending" ? "更新申请" : "重新提交申请"),
-        buildApplyForm({
-          prefix: "status", prefill: prefill, disabled: !Api.configState.configured,
-          submitLabel: status === "pending" ? "更新申请" : "重新提交",
-          onSuccess: function () { state.profileStatusHint = "pending"; toast("已提交，等待管理员审批"); onRoute(); }
-        })
-      ]);
-      loadSlot.appendChild(formCard);
+    /* 左：状态栏卡 */
+    side.appendChild(el("div", { class: "status-badge-row" }, [badge(status)]));
+    side.appendChild(el("p", { class: "status-nick", id: "status-nick" }, profile.nickname || "（未填写昵称）"));
+    var kv = el("dl", { class: "kv", id: "status-meta" });
+    kv.appendChild(el("dt", null, "申请时间"));
+    kv.appendChild(el("dd", null, fmtDate(profile.created_at)));
+    side.appendChild(kv);
+    var leadText = "";
+    if (status === "pending") leadText = "申请已提交，等待管理员审批。审批期间不会开放创作功能，也不承诺时长。";
+    else if (status === "rejected") leadText = "申请未通过。你可以修改资料后重新提交，或联系管理员了解原因。";
+    else if (status === "disabled") leadText = "账号已停用，请联系管理员。停用期间无法读写社区内容。";
+    else if (status === "deleting") leadText = "账号正在删除，不可恢复。删除完成前无法使用社区功能。";
+    else leadText = "当前账号状态：" + status + "。";
+    side.appendChild(el("p", { class: "lead", id: "status-lead" }, leadText));
+
+    var canApply = status === "pending" || status === "rejected";
+    if (!canApply) {
+      layout.classList.add("is-single");
+      main.remove();
+      renderNav();
+      return;
     }
+
+    layout.appendChild(main);
+    main.appendChild(el("h2", { id: "status-form-title" }, status === "pending" ? "更新申请" : "重新提交申请"));
+
+    var pv = privatePromise ? await privatePromise : await Api.getMyPrivate();
+    if (state.route !== "/status") return;
+    if (!pv.ok) {
+      if (maybeHandleAuthError(pv.error)) return;
+      appendPrivateLoadFailure(pv.error || Api.makeError("UPSTREAM_ERROR", ""));
+      renderNav();
+      return;
+    }
+    if (!pv.data || !pv.data.real_name || !pv.data.student_id) {
+      appendPrivateLoadFailure(Api.makeError("UPSTREAM_ERROR", ""));
+      renderNav();
+      return;
+    }
+    var prefill = {
+      nickname: profile.nickname || "",
+      real_name: pv.data.real_name || "",
+      student_id: pv.data.student_id || "",
+      apply_note: pv.data.apply_note || "",
+      contact: pv.data.contact || ""
+    };
+    main.appendChild(buildApplyForm({
+      prefix: "status", prefill: prefill, disabled: !Api.configState.configured,
+      submitLabel: status === "pending" ? "更新申请" : "重新提交",
+      onSuccess: function () { state.profileStatusHint = "pending"; toast("已提交，等待管理员审批"); onRoute(); }
+    }));
     renderNav();
 
     function appendPrivateLoadFailure(err) {
+      clear(main);
+      main.appendChild(el("p", { class: "lead" }, "无法读取已保存的申请资料。为避免用空白覆盖旧备注/联系方式，本次不能提交。"));
       var retry = el("button", {
         class: "btn btn-ghost", type: "button",
         onclick: function () { onRoute(); }
       }, "重试读取");
-      loadSlot.appendChild(card([
-        el("p", { class: "lead" }, "无法读取已保存的申请资料。为避免用空白覆盖旧备注/联系方式，本次不能提交。"),
-        el("div", { class: "btn-row" }, retry),
-        errorBox(err)
-      ]));
+      main.appendChild(el("div", { class: "btn-row" }, retry));
+      main.appendChild(errorBox(err));
       try { retry.focus(); } catch (_) { /* ignore */ }
     }
   }
@@ -3991,75 +4005,6 @@
   }
 
   /* 申请表单卡（未获批用户从 #/me 进入） */
-  function applyCard(host) {
-    var p = state.profile;
-    if (!p) {
-      host.appendChild(el("div", { class: "me-gate page-card" }, [
-        svgIcon("info", 26),
-        el("h2", null, "还没有提交申请"),
-        el("a", { class: "btn btn-ghost btn-sm", href: "#/register" }, "去提交申请")
-      ]));
-      return;
-    }
-    var load = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取申请资料…"]);
-    host.appendChild(load);
-    Api.getMyPrivate().then(function (pv) {
-      if (!host.isConnected) return;
-      clear(load);
-      if (!pv.ok) {
-        if (maybeHandleAuthError(pv.error)) return;
-        host.appendChild(card([
-          el("p", { class: "lead" }, "无法读取申请资料。"),
-          el("div", { class: "btn-row" }, el("button", { class: "btn btn-ghost", type: "button", onclick: function () { clear(host); applyCard(host); } }, "重试")),
-          errorBox(pv.error || Api.makeError("UPSTREAM_ERROR", ""))
-        ]));
-        return;
-      }
-      if (!pv.data || !pv.data.real_name || !pv.data.student_id) {
-        host.appendChild(card([el("p", { class: "lead" }, "申请资料不完整，暂不能提交。")]));
-        return;
-      }
-      var realName = makeField({
-        id: "me-apply-realname", label: "真实姓名", required: true, maxlength: 40,
-        autocomplete: "name", placeholder: "2–40 字", value: pv.data.real_name || ""
-      });
-      var studentId = makeField({
-        id: "me-apply-studentid", label: "学号", required: true, maxlength: 20,
-        autocomplete: "off", placeholder: "4–20 位字母或数字", pattern: "[A-Za-z0-9]{4,20}", value: pv.data.student_id || ""
-      });
-      var errSlot = el("div");
-      var submit = el("button", { class: "btn btn-primary", type: "submit", disabled: !Api.configState.configured }, p.status === "pending" ? "更新申请" : "重新提交");
-      var form = el("form", { class: "form", novalidate: true }, [
-        el("h2", null, p.status === "pending" ? "更新申请" : "重新提交申请"),
-        realName.root, studentId.root, errSlot,
-        el("div", { class: "form-actions" }, submit)
-      ]);
-      form.addEventListener("submit", function (ev) {
-        ev.preventDefault();
-        var rn = realName.getValue().trim();
-        var sid = studentId.getValue().trim();
-        var ok = true;
-        realName.setError(rn.length >= 2 && rn.length <= 40 ? "" : "真实姓名需 2–40 字。");
-        if (rn.length < 2 || rn.length > 40) ok = false;
-        studentId.setError(STUDENT_RE.test(sid) ? "" : "学号需 4–20 位字母或数字。");
-        if (!STUDENT_RE.test(sid)) ok = false;
-        if (!ok) return;
-        submit.disabled = true; submit.textContent = "提交中…";
-        Api.apply({
-          nickname: p.nickname || "", real_name: rn, student_id: sid,
-          apply_note: pv.data.apply_note || "", contact: pv.data.contact || ""
-        }).then(function (r) {
-          submit.disabled = false; submit.textContent = p.status === "pending" ? "更新申请" : "重新提交";
-          if (!r.ok) { if (maybeHandleAuthError(r.error)) return; errSlot.appendChild(errorBox(r.error)); return; }
-          state.profileStatusHint = "pending";
-          toast("已提交");
-          onRoute();
-        });
-      });
-      host.appendChild(form);
-    });
-  }
-
   /* ══════════ 视图：成员公开主页（08 开放头部 + 目录页） ══════════ */
   /* 公开主页（契约 prototype-integration P1）：只渲染 profiles 公开列 + published 帖；
    * 不读 profile_private，不显示真名/学号/邮箱；无字段就整块不渲染，不用占位填充。 */
@@ -4475,7 +4420,9 @@
       onRoute();
       return;
     }
-    applyCard(container);
+    /* 未获批（含 pending/rejected/disabled/deleting）统一回入社申请页（replaceState，不留 #/me） */
+    try { history.replaceState(null, "", "#/status"); } catch (_) { /* ignore */ }
+    onRoute();
   }
 
   /* ══════════ 视图：新建 / 编辑内容 ══════════ */
@@ -4711,7 +4658,6 @@
       var h1 = heading("h1", "我的资料");
       h1.id = "profile-edit-title";
       container.appendChild(el("header", { class: "me-head" }, h1));
-      container.appendChild(meTabs("account"));
       var panel = el("div", { class: "me-panel" });
       container.appendChild(panel);
       viewEl.appendChild(container);

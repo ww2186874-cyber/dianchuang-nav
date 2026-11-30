@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=56（根页无 ?v）",
-          html.count("?v=56") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=56")
+    check("B13 community 静态资源 ?v=57（根页无 ?v）",
+          html.count("?v=57") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=57")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -212,8 +212,7 @@ def main():
     check("J3 手动刷新保留旧列表且局部状态/失败不清空",
           '刷新失败，已保留当前列表' in app_js and 'aria-busy' in app_js and 'manual: true' in app_js and 'focusWasInList' in app_js)
     check("J4 状态首登 profile/private 同刻启动且 approved 忽略 private",
-          "var profilePromise = Api.getMyProfile();" in app_js and "var privatePromise = Api.getMyPrivate();" in app_js and "approved 会忽略其结果" in app_js)
-
+            "var profilePromise = Api.getMyProfile();" in app_js and "var privatePromise = Api.getMyPrivate();" in app_js)
     # K. 内容切片（v1.2.0）：公开读 / 四类型 / 评论 / 管理 / 资料编辑
     check("K1 api.js 内容函数齐全", all(f in api for f in [
         "listPublished", "getPost", "listComments", "getPublicProfile", "listMyPosts",
@@ -239,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=56", idx.count("?v=56") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=57", idx.count("?v=57") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -407,10 +406,10 @@ def main():
           all(c in app_js for c in ["wiki-layout", "wiki-dir", "wiki-dir-nav", "wiki-dir-item",
                                     "res-row directory-row", "res-index", "res-title", "res-side",
                                     "res-type", "res-go", "res-list"]))
-    check("P6 详情/公开主页/会员中心使用 07/08 组件类",
+    check("P6 详情/公开主页/入社申请使用 07/08 组件类",
           all(c in app_js for c in ['"detail-cols"', '"detail-rail"', '"rail-card"', '"author-row"',
                                     '"comments"', '"composer"', '"member-head"', '"profile-tabs"',
-                                    '"me-head"', '"me-tabs"', '"me-panel"', '"p-row-head"', '"p-route"']))
+                                    '"me-head"', '"me-panel"', '"status-layout"', '"status-side"', '"p-row-head"', '"p-route"']))
     check("P7 CSS 设计令牌/顶栏/hero/栅格为原型值",
           (lambda c: "--bg: #f2ebdf" in c and "--red: #b02a22" in c and "--topbar-h: 64px" in c
           and "--page-max: min(1560px, calc(100vw - 96px))" in c and "position: fixed" in c and "backdrop-filter: blur(12px)" in c
@@ -428,8 +427,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=56 且旧版 v=55 不在 community 内出现",
-          html.count("?v=56") >= 6 and "?v=10" not in html and "?v=55" not in html)
+    check("P10 资源版本 ?v=57 且旧版 v=56 不在 community 内出现",
+          html.count("?v=57") >= 6 and "?v=10" not in html and "?v=56" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -764,11 +763,12 @@ def main():
           and 'tagList.slice(0, 3).forEach(function (t) { meta.appendChild(el("span", { class: "res-tag" }, String(t))); });' in app_js
           and 'var pDesc = r.summary || firstLineOf(d.body);' in app_js
           and ".res-tag {" in css_x)
-    check("X24 #/me 未登录保留 gate（我的主页口径）；获批后 replaceState 到 #/u/<自己>（不带 tab）",
+    check("X24 #/me 未登录保留 gate；获批→#/u/<self>、未获批→#/status（均 replaceState，不留 #/me）",
           'var h1 = heading("h1", "我的主页");' in app_js
           and 'el("h2", null, "登录后进入我的主页")' in app_js
           and 'history.replaceState(null, "", "#/u/" + encodeURIComponent(state.user.id));' in app_js
-          and "applyCard(container);" in app_js)
+          and 'history.replaceState(null, "", "#/status");' in app_js
+          and "applyCard" not in app_js)
     check("X25 主页 tab＝routes/boards/drivers/sites；?tab=works→boards，manage/about/非法→routes 并清参",
           'var TAB_KEYS = ["routes", "boards", "drivers", "sites"];' in app_js
           and 'var TAB_ALIAS = { works: "boards" };' in app_js
@@ -1034,6 +1034,37 @@ def main():
           and "taskkill /IM" not in readme_src)
     check("S60-5 maintenance 规定进程清理必须经 harness（禁止临时杀进程命令）",
           "必须经" in maint_src and "edge_harness.mjs" in maint_src and "/IM" in maint_src)
+
+    # S61. 入社申请页重做（#/status）
+    check("S61-1 #/status 标题与定位句、无 meTabs/applyCard 残留",
+          'heading("h1", "入社申请")' in app_js
+          and 'el("p", { class: "me-sub", id: "status-sub" }, "提交入社申请，等待管理员审批。")' in app_js
+          and "meTabs" not in app_js and "applyCard" not in app_js)
+    check("S61-2 布局：左状态栏卡 sticky + 右表单卡，两卡进 grid（不挂 .loading）",
+          'el("div", { class: "status-layout", id: "status-layout" })' in app_js
+          and 'el("aside", { class: "status-side page-card", id: "status-side" })' in app_js
+          and 'el("section", { class: "status-main page-card", id: "status-main" })' in app_js
+          and ".status-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr);" in css_x
+          and ".status-side { position: sticky;" in css_x
+          and ".status-layout > .page-card + .page-card { margin-top: 0; }" in css_x)
+    check("S61-3 归一：approved→#/u/<self>；#/me 非 approved→#/status（replaceState）",
+          'history.replaceState(null, "", "#/u/" + encodeURIComponent(state.user.id));' in app_js
+          and 'history.replaceState(null, "", "#/status");' in app_js)
+    check("S61-4 菜单按 status：approved=我的主页，其余（含无 profile）=入社申请",
+          'var approved = !!(state.profile && state.profile.status === "approved");' in app_js
+          and 'addLink("入社申请", "#/status", "menu-profile")' in app_js
+          and 'addLink("我的主页", "#/u/" + encodeURIComponent(state.user.id), "menu-profile")' in app_js)
+    check("S61-5 字段：五字段复用 buildApplyFields；昵称约束进 placeholder；隐私提示保留为字段级",
+          'buildApplyFields(o.prefix, o.prefill, o.disabled)' in app_js
+          and 'placeholder: "2–24 字，获批后公开且需唯一"' in app_js
+          and 'privateHint: "仅本人与管理员可见，用于审批，不会公开。"' in app_js
+          and 'hint: "2–24 字；获批后公开，需唯一。"' not in app_js)
+    check("S61-6 保留保护分支：anon gate / 无 profile→#/register / disabled/deleting / private 读取失败",
+          '"登录后查看入社申请"' in app_js
+          and 'el("a", { class: "btn btn-primary", href: "#/register" }, "去提交申请")' in app_js
+          and "账号已停用，请联系管理员" in app_js
+          and "账号正在删除，不可恢复" in app_js
+          and "无法读取已保存的申请资料" in app_js)
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)

@@ -59,7 +59,9 @@ async function shot(ws, name) {
 const STUB = `(function(){
   var ROLE='member'; try{ ROLE=localStorage.getItem('dc-stub-role')||'member'; }catch(e){}
   var UM='11111111-1111-1111-1111-111111111111', UA='22222222-2222-2222-2222-222222222222', UAU='33333333-3333-3333-3333-333333333333';
-  var uid=ROLE==='admin'?UA:UM; var nick=ROLE==='admin'?'管理员':'测试成员';
+  var UP='55555555-5555-5555-5555-555555555555', UR='66666666-6666-6666-6666-666666666666', UN='77777777-7777-7777-7777-777777777777';
+  var uid=ROLE==='admin'?UA:(ROLE==='pending'?UP:(ROLE==='rejected'?UR:(ROLE==='noprofile'?UN:UM)));
+  var nick=ROLE==='admin'?'管理员':(ROLE==='pending'?'待审批成员':(ROLE==='rejected'?'被拒成员':(ROLE==='noprofile'?'无申请成员':'测试成员')));
   window.__stubLog=[];
   var now=Math.floor(Date.now()/1000);
   var session={access_token:'stub.'+uid,refresh_token:'stub-r',token_type:'bearer',expires_in:1000000,expires_at:now+1000000,
@@ -70,6 +72,12 @@ const STUB = `(function(){
   profiles[UM]={id:UM,nickname:nick,avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'approved',created_at:'2026-01-01T00:00:00Z'};
   profiles[UA]={id:UA,nickname:'管理员',avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'approved',created_at:'2026-01-01T00:00:00Z'};
   profiles[UAU].avatar_attachment_id='eeeeeeee-eeee-eeee-eeee-eeeeeeeeaaaa';
+  profiles[UP]={id:UP,nickname:'待审批成员',avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'pending',created_at:'2026-02-01T00:00:00Z'};
+  profiles[UR]={id:UR,nickname:'被拒成员',avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'rejected',created_at:'2026-02-02T00:00:00Z'};
+  var privateRows={};
+  privateRows[UM]={user_id:UM,real_name:'张三',student_id:'20230001',apply_note:'加入',contact:'wechat:zhangsan'};
+  privateRows[UP]={user_id:UP,real_name:'李四',student_id:'20230002',apply_note:'想学电源',contact:'qq:123456'};
+  privateRows[UR]={user_id:UR,real_name:'王五',student_id:'20230003',apply_note:'旧备注',contact:'mail:a@b.c'};
   var UL='44444444-4444-4444-4444-444444444444';
   profiles[UL]={id:UL,nickname:'超长昵称LONGNICKNAME0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ',avatar_attachment_id:null,
     bio:'这是一段用于验证换行与溢出的超长简介：'.repeat(6)+'LONGBIO0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
@@ -204,6 +212,9 @@ const STUB = `(function(){
       window.__stubLog.push({q:u.search,n:rows.length});
       return json(rows);
     }
+    if(path.indexOf('/rest/v1/profile_private')===0){
+      return json(privateRows[uid]||null);
+    }
     if(path.indexOf('/rest/v1/comments')===0){
       if(method==='DELETE'){var cid=sp.get('id');var cidv=cid&&cid.replace('eq.','');comments=comments.filter(function(c){return c.id!==cidv;});return json([{id:cidv}]);}
       var pid2=sp.get('post_id');var rows2=comments.filter(function(c){return c.post_id===(pid2&&pid2.replace('eq.',''))&&c.status==='published';});
@@ -212,7 +223,9 @@ const STUB = `(function(){
     if(path.indexOf('/rest/v1/profiles')===0){
       var pid3=sp.get('id');var pv=pid3&&pid3.replace('eq.','');
       if(method==='PATCH'){var up={};try{up=JSON.parse(init.body||'{}');}catch(e){}var pr=profiles[pv];if(pr){Object.assign(pr,up);return json([{id:pr.id,nickname:pr.nickname,bio:pr.bio,direction:pr.direction,homepage_url:pr.homepage_url}]);}return json([]);}
-      var prof=profiles[pv];return json(prof&&prof.status==='approved'?prof:null);
+      var prof=profiles[pv];
+      if(!prof) return json(null);
+      return json(prof.status==='approved'||pv===uid?prof:null);
     }
     return json({error:{code:'NOT_FOUND',message:'stub',request_id:'r'}},404);
   };
@@ -1891,6 +1904,109 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
     const bad = Object.keys(res).filter(k => !res[k] || !res[k].ok);
     rec("frame_" + vp[0], bad.length === 0, JSON.stringify({ bad, res }));
   }
+
+  // ── 入社申请（#/status）四角色 + 归一 + 菜单 + 几何 ──
+  const switchRole = async (role, hash) => {
+    await ev(ws, `localStorage.setItem('dc-stub-role', ${JSON.stringify(role)})`);
+    currentBase = LOCAL + "?stub=" + Date.now() + role;
+    await send(ws, "Page.navigate", { url: currentBase + (hash || "#/status") });
+    await sleep(1200);
+    await waitFor("document.readyState === 'complete'", 15000);
+  };
+
+  await switchRole("pending");
+  rec("status_pending_h1", await waitFor(`(document.getElementById('status-title')||{}).textContent === '入社申请'`, 8000));
+  rec("status_pending_badge", ((await txt(".status-side .badge")) || "").indexOf("待审批") >= 0 || ((await txt(".status-side .badge")) || "").indexOf("审核") >= 0);
+  rec("status_pending_nick", ((await txt("#status-nick")) || "") === "待审批成员");
+  rec("status_pending_form_five", (await ev(ws, "document.querySelectorAll('#status-main .field').length")) === 5);
+  rec("status_pending_not_in_loading", await ev(ws, `(() => {
+    const l = document.getElementById('status-layout'), m = document.getElementById('status-main');
+    if (!l || !m) return false;
+    return !l.closest('.loading') && !m.closest('.loading');
+  })()`));
+  const statusGeo = await ev(ws, `(() => {
+    const side = document.getElementById('status-side'), main = document.getElementById('status-main');
+    const wrap = document.getElementById('status-layout');
+    if (!side || !main) return null;
+    const sb = side.getBoundingClientRect(), mb = main.getBoundingClientRect();
+    const grid = getComputedStyle(wrap).gridTemplateColumns.split(' ').length;
+    const card = main.getBoundingClientRect();
+    const cs = getComputedStyle(main);
+    const inner = card.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const inputs = Array.from(main.querySelectorAll('input, textarea'));
+    const widths = inputs.map(n => Math.round(n.getBoundingClientRect().width));
+    const btn = main.querySelector('.form-actions .btn');
+    const bb = btn ? btn.getBoundingClientRect() : null;
+    return { topDelta: Math.round(mb.top - sb.top), grid: grid, inner: Math.round(inner),
+      inputWidths: widths, btnWidth: bb ? Math.round(bb.width) : null, btnHeight: bb ? Math.round(bb.height) : null,
+      btnWhiteSpace: btn ? getComputedStyle(btn).whiteSpace : null };
+  })()`);
+  rec("status_geometry_columns", !!statusGeo && statusGeo.grid === 2, JSON.stringify(statusGeo));
+  rec("status_geometry_top_delta_0", !!statusGeo && statusGeo.topDelta === 0, statusGeo && String(statusGeo.topDelta));
+  rec("status_controls_full_width", !!statusGeo && statusGeo.inputWidths.length === 5
+    && statusGeo.inputWidths.every(w => Math.abs(w - statusGeo.inner) <= 2), statusGeo && JSON.stringify(statusGeo));
+  rec("status_pending_menu", await ev(ws, `(() => {
+    document.querySelector('.avatar-btn').click();
+    const a = document.getElementById('menu-profile');
+    const t = a ? a.textContent.trim() : '';
+    const href = a ? a.getAttribute('href') : '';
+    const items = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(x => x.textContent.trim()).join('|');
+    return t === '入社申请' && href === '#/status' && items.indexOf('我的主页') < 0;
+  })()`));
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await sleep(200);
+
+  /* #/me → #/status（pending） */
+  await nav("#/me"); await sleep(700);
+  rec("status_me_normalized", await waitFor(`location.hash === '#/status'`, 8000), await ev(ws, "location.hash"));
+  rec("status_me_renders_status", await waitFor(`!!document.getElementById('status-title')`, 8000));
+
+  /* 360：控件不溢出、提交按钮单行 */
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+  await nav("#/status"); await sleep(800);
+  const geo360 = await ev(ws, `(() => {
+    const btn = document.querySelector('#status-main .form-actions .btn');
+    const bb = btn ? btn.getBoundingClientRect() : null;
+    const wrap = document.getElementById('status-layout');
+    return { over: document.documentElement.scrollWidth > innerWidth + 1,
+      cols: wrap ? getComputedStyle(wrap).gridTemplateColumns.split(' ').length : null,
+      btnW: bb ? Math.round(bb.width) : null, btnH: bb ? Math.round(bb.height) : null,
+      ws: btn ? getComputedStyle(btn).whiteSpace : null };
+  })()`);
+  rec("status_360_stacked", !!geo360 && geo360.cols === 1 && geo360.over === false, JSON.stringify(geo360));
+  rec("status_360_btn_single_line", !!geo360 && geo360.btnH != null && geo360.btnH <= 60 && geo360.ws === "nowrap", JSON.stringify(geo360));
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await sleep(300);
+
+  /* rejected：重新提交标题 + 字段预填 */
+  await switchRole("rejected");
+  rec("status_rejected_form_title", await waitFor(`(document.getElementById('status-form-title')||{}).textContent === '重新提交申请'`, 8000));
+  rec("status_rejected_prefill", await ev(ws, `(() => {
+    const r = document.getElementById('status-realname'), s = document.getElementById('status-studentid');
+    return !!r && r.value === '王五' && !!s && s.value === '20230003';
+  })()`));
+  rec("status_rejected_badge", ((await txt(".status-side .badge")) || "").indexOf("拒绝") >= 0 || ((await txt(".status-side .badge")) || "").indexOf("未通过") >= 0);
+
+  /* noprofile：单列 + 去提交申请 */
+  await switchRole("noprofile");
+  rec("status_noprofile_cta", await waitFor(`!!document.querySelector('#status-main a[href="#/register"]')`, 8000));
+  rec("status_noprofile_single", await ev(ws, `document.getElementById('status-layout').classList.contains('is-single')`));
+
+  /* approved：#/status → #/u/<self>；菜单=我的主页 */
+  await switchRole("member");
+  await nav("#/status"); await sleep(900);
+  rec("status_approved_redirect", await waitFor(`location.hash === '#/u/11111111-1111-1111-1111-111111111111'`, 8000), await ev(ws, "location.hash"));
+  rec("status_approved_menu", await ev(ws, `(() => {
+    document.querySelector('.avatar-btn').click();
+    const a = document.getElementById('menu-profile');
+    const t = a ? a.textContent.trim() : '';
+    const href = a ? a.getAttribute('href') : '';
+    return t === '我的主页' && href === '#/u/11111111-1111-1111-1111-111111111111';
+  })()`));
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await sleep(200);
 
   // ── 管理员阶段 ──
   await ev(ws, `localStorage.setItem('dc-stub-role','admin')`);

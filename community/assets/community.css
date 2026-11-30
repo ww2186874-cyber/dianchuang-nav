@@ -1712,27 +1712,6 @@ mark {
 .me-head h1 { margin-top: 16px; font-size: 34px; font-weight: 700; line-height: 1.2; }
 .me-head h1:focus { outline: none; }
 .me-sub { margin-top: 10px; font-size: 14.5px; color: var(--muted); }
-.me-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 28px;
-  border-bottom: 1px solid var(--rule);
-}
-.me-tab {
-  border: 0;
-  background: none;
-  padding: 10px 18px;
-  margin-bottom: -1px;
-  font-size: 14.5px;
-  color: var(--muted);
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  transition: color .18s, border-color .18s;
-  text-decoration: none;
-}
-.me-tab:hover { color: var(--ink); }
-.me-tab[aria-selected="true"], .me-tab[aria-current="page"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--red); }
 .me-panel { padding: 32px 0 96px; max-width: 860px; }
 .me-panel h2 { font-size: 18px; font-weight: 650; }
 .me-section { margin-top: 32px; }
@@ -2002,6 +1981,31 @@ mark {
 .note-list { margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px; }
 .note-list li { margin: 5px 0; list-style: disc; }
 .status-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+/* 入社申请：宽屏左状态栏卡（sticky，与右表单卡同顶边）+ 右表单卡；≤900 堆叠 */
+.status-body { margin-top: 18px; }
+.status-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; align-items: start; }
+.status-layout.is-single { grid-template-columns: 320px; }
+.status-side { position: sticky; top: calc(var(--topbar-h) + 24px); }
+.status-side .kv { margin-top: 12px; }
+.status-badge-row { display: flex; align-items: center; gap: 8px; }
+.status-nick { margin: 10px 0 0; font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+.status-loading { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; color: var(--faint); }
+.status-main { min-width: 0; }
+.status-main h2 { font-size: 18px; font-weight: 650; margin-bottom: 16px; }
+.status-layout > .page-card + .page-card { margin-top: 0; }
+.status-main .field { width: 100%; }
+.status-main .field input,
+.status-main .field textarea,
+.status-main .field select { display: block; width: 100%; box-sizing: border-box; }
+.status-main .form-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.status-main .form-actions .btn { white-space: nowrap; }
+@media (max-width: 900px) {
+  .status-layout, .status-layout.is-single { grid-template-columns: minmax(0, 1fr); }
+  .status-side { position: static; top: auto; }
+}
+@media (max-width: 420px) {
+  .status-main .form-actions .btn { width: 100%; }
+}
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 0; }
 .kv dt { font-family: var(--mono); font-size: 12px; color: var(--faint); letter-spacing: .04em; }
 .kv dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
