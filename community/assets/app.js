@@ -1193,9 +1193,14 @@
     }
     if (seg[0] === "u" && seg[1]) {
       state.routeParams.id = seg[1];
-      state.routeParams.public = new URLSearchParams(qs).get("public") === "1";
-      state.routeParams.tab = new URLSearchParams(qs).get("tab") || "";
-      /* 本人访问 #/u/<自己> 正常渲染公开主页 + owner 条；?public=1 仅为旧链接兼容（无额外含义）。 */
+      var uParams = new URLSearchParams(qs);
+      state.routeParams.tab = uParams.get("tab") || "";
+      /* ?public=1 是旧链接遗留参数，语义已废弃：保持旧链可达，但清掉以维持 hash 干净。 */
+      if (uParams.has("public")) {
+        uParams.delete("public");
+        var uQs = uParams.toString();
+        try { history.replaceState(null, "", "#/u/" + encodeURIComponent(seg[1]) + (uQs ? "?" + uQs : "")); } catch (_) {}
+      }
       return "/u";
     }
     if (seg[0] === "me") {
@@ -4421,12 +4426,12 @@
       { key: "sites", label: "网站推荐", n: sites.length },
       { key: "about", label: "关于", n: null }
     ];
-    /* 本人多一个「内容管理」tab（= 原 #/me 内容区）；默认 manage，?public=1 回到公开默认，?tab= 优先 */
+    /* 本人多一个「内容管理」tab（= 原 #/me 内容区）；?tab= 优先，否则本人默认 manage */
     if (ownAccount) TABS.push({ key: "manage", label: "内容管理", n: myPosts.length });
     var wantedTab = state.routeParams.tab || "";
     var initialTab = TABS.map(function (t) { return t.key; }).indexOf(wantedTab) >= 0
       ? wantedTab
-      : (ownAccount && !state.routeParams.public ? "manage" : "routes");
+      : (ownAccount ? "manage" : "routes");
     var tablist = el("div", { class: "profile-tabs", role: "tablist", "aria-label": "成员主页视图" });
     var panel = el("div", { class: "profile-panel", id: "profile-panel", role: "tabpanel" });
     var buttons = {};

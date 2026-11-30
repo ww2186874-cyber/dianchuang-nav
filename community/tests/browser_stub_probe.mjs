@@ -954,7 +954,8 @@ async function main() {
   await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
   rec("nav_menu_minimal_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.join('|') === '我的主页|退出登录' && t.indexOf('管理台') < 0 && t.indexOf('账号') < 0; })()`));
   rec("menu_profile_link", await ev(ws, `(() => { const a = document.getElementById('menu-profile'); const d = document.getElementById('dlg'); return !!a && a.getAttribute('href') === '#/u/11111111-1111-1111-1111-111111111111' && !(d && d.open); })()`));
-  await clickText("#nav-account-menu", "我的主页"); await sleep(900);
+  await clickText("#nav-account-menu", "我的主页"); await sleep(700);
+  await waitFor(`!!document.getElementById('owner-badge')`, 5000);
   rec("menu_profile_navigates", (await ev(ws, `location.hash`)).indexOf("#/u/") === 0 && (await count("#owner-badge")) === 1);
 
   await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
@@ -1597,7 +1598,8 @@ async function main() {
   await nav("#/u/" + SELF_ID + "?public=1"); await sleep(900);
   rec("owner_public_compat", await ev(ws, `(() => {
     const on = document.querySelector('.profile-tab[aria-selected="true"]');
-    return location.hash.indexOf('public=1') >= 0 && !!on && on.getAttribute('data-tab') === 'routes';
+    return location.hash === '#/u/11111111-1111-1111-1111-111111111111'
+      && !!on && on.getAttribute('data-tab') === 'manage';
   })()`));
   await nav("#/u/" + SELF_ID + "?tab=about"); await sleep(800);
   rec("owner_tab_deeplink", await ev(ws, `(() => { const on = document.querySelector('.profile-tab[aria-selected="true"]'); return !!on && on.getAttribute('data-tab') === 'about' && !!document.querySelector('.about-meta'); })()`));
