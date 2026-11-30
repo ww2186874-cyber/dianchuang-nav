@@ -1009,25 +1009,27 @@
       return b;
     }
 
+    /* 分隔线按「可见分组」生成：组间一条、首尾无、相邻不重复。
+       管理台仅管理员可见，其分组为空时自动不产生分隔线。 */
+    var groups = [];
     if (state.session) {
-      menu.appendChild(addLink("我的主页", "#/u/" + encodeURIComponent(state.user.id), "menu-profile"));
+      groups.push([addLink("我的主页", "#/u/" + encodeURIComponent(state.user.id), "menu-profile")]);
+      var adminGroup = [];
+      if (isAdminHint()) adminGroup.push(addLink("管理台", "#/admin", "menu-admin"));
+      if (adminGroup.length) groups.push(adminGroup);
+      groups.push([addButton("退出登录", openLogoutConfirm, "menu-auth")]);
     } else {
-      menu.appendChild(addButton("我的主页", function () {
+      groups.push([addButton("我的主页", function () {
         state.loginNotice = "登录后可查看自己的主页、内容与账号。";
         navigate("/login");
-      }, "menu-profile"));
+      }, "menu-profile")]);
+      groups.push([addLink("登录 / 注册", "#/login", "menu-auth")]);
+      groups.push([addLink("注册并申请", "#/register"), addLink("浏览公开内容", "#/explore")]);
     }
-    menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));
-    if (state.session) {
-      if (isAdminHint()) menu.appendChild(addLink("管理台", "#/admin", "menu-admin"));
-      menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));
-      menu.appendChild(addButton("退出登录", openLogoutConfirm, "menu-auth"));
-    } else {
-      menu.appendChild(addLink("登录 / 注册", "#/login", "menu-auth"));
-      menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));
-      menu.appendChild(addLink("注册并申请", "#/register"));
-      menu.appendChild(addLink("浏览公开内容", "#/explore"));
-    }
+    groups.forEach(function (group, i) {
+      if (i > 0) menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));
+      group.forEach(function (node) { menu.appendChild(node); });
+    });
 
     var menuOpen = false;
     function visibleItems() {

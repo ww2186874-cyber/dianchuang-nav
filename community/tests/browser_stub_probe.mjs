@@ -334,7 +334,14 @@ async function main() {
   await sleep(400);
   /* 夹具断言：角色在首次应用加载前已生效，且首次应用加载没有产生任何 console/异常
      （若 stub 未生效，这里会捕获真实 Supabase 的请求错误）。 */
-  rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role')`)) === "anon");
+    await sleep(300);
+  await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
+  const guestDiv = JSON.parse(await ev(ws, "JSON.stringify((function(){var m=document.getElementById('nav-account-menu');var kids=Array.from(m.children).filter(function(n){return !n.classList.contains('menu-head');});var divs=kids.filter(function(n){return n.classList.contains('menu-divider');});var adj=0,lead=0,tail=0;for(var i=0;i<kids.length;i++){if(kids[i].classList.contains('menu-divider')){if(i===0)lead++;if(i===kids.length-1)tail++;if(i>0&&kids[i-1].classList.contains('menu-divider'))adj++;}}return {dividers:divs.length,adjacent:adj,leading:lead,trailing:tail,items:kids.filter(function(n){return n.classList.contains('menu-item');}).length};})())"));
+  rec("menu_dividers_guest", guestDiv.dividers === 2 && guestDiv.adjacent === 0 && guestDiv.leading === 0 && guestDiv.trailing === 0 && guestDiv.items === 4, JSON.stringify(guestDiv));
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await sleep(200);
+rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role')`)) === "anon");
   rec("harness_first_app_load_clean", consoleErrors.length === 0 && exceptions.length === 0, JSON.stringify({ consoleErrors, exceptions }));
   const gateGeo = await ev(ws, `(() => {
     const g = document.querySelector('.me-gate');
@@ -949,6 +956,8 @@ async function main() {
   await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
   rec("nav_menu_opens", await ev(ws, `(() => { const m = document.getElementById('nav-account-menu'); return !!m && !m.hidden && document.querySelector('.avatar-btn').getAttribute('aria-expanded') === 'true'; })()`));
   rec("nav_menu_real_auth_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.join('|') === '我的主页|退出登录' && t.indexOf('会员中心') < 0 && t.indexOf('公开主页') < 0 && t.indexOf('我的资料') < 0 && t.indexOf('管理台') < 0; })()`));
+  const memberDiv = JSON.parse(await ev(ws, "JSON.stringify((function(){var m=document.getElementById('nav-account-menu');var kids=Array.from(m.children).filter(function(n){return !n.classList.contains('menu-head');});var divs=kids.filter(function(n){return n.classList.contains('menu-divider');});var adj=0,lead=0,tail=0;for(var i=0;i<kids.length;i++){if(kids[i].classList.contains('menu-divider')){if(i===0)lead++;if(i===kids.length-1)tail++;if(i>0&&kids[i-1].classList.contains('menu-divider'))adj++;}}return {dividers:divs.length,adjacent:adj,leading:lead,trailing:tail,items:kids.filter(function(n){return n.classList.contains('menu-item');}).length};})())"));
+  rec("menu_dividers_member", memberDiv.dividers === 1 && memberDiv.adjacent === 0 && memberDiv.leading === 0 && memberDiv.trailing === 0 && memberDiv.items === 2, JSON.stringify(memberDiv));
   await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await sleep(300);
@@ -1562,7 +1571,7 @@ async function main() {
   rec("publish_updates_row", (await count(".owner-row[data-status='draft']")) === 0 && (await count(".owner-row[data-status='published']")) === 1);
 
   /* 撤回：驱动 tab 的已发布 0007 → 草稿 */
-  await nav("#/u/" + SELF_ID + "?tab=drivers"); await sleep(900);
+  await nav("#/u/" + SELF_ID + "?tab=drivers"); await sleep(900); await waitFor(`!!document.querySelector('.profile-tab[aria-selected="true"]')`, 6000);
   await ev(ws, `(() => { const row = document.querySelector('.owner-row[data-id="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0007"]'); if (row) row.querySelector('.owner-actions .is-danger').click(); })()`);
   await sleep(500);
   rec("withdraw_dialog", ((await txt("#dlg-title")) || "") === "撤回内容");
@@ -1603,11 +1612,11 @@ async function main() {
   rec("tab_about_normalized", (await ev(ws, `location.hash`)) === "#/u/" + SELF_ID);
   await nav("#/u/" + SELF_ID + "?tab=bogus"); await sleep(900);
   rec("tab_bogus_normalized", (await ev(ws, `location.hash`)) === "#/u/" + SELF_ID);
-  await nav("#/u/" + SELF_ID + "?tab=works"); await sleep(900);
+  await nav("#/u/" + SELF_ID + "?tab=works"); await sleep(900); await waitFor(`!!document.querySelector('.profile-tab[aria-selected="true"]')`, 6000);
   rec("tab_works_normalized", (await ev(ws, `location.hash`)) === "#/u/" + SELF_ID + "?tab=boards"
-    && (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "boards");
+    && (await ev(ws, `(document.querySelector('.profile-tab[aria-selected="true"]')||{}).getAttribute ? document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab') : null`)) === "boards");
   await nav("#/u/" + SELF_ID + "?tab=drivers"); await sleep(900);
-  rec("tab_drivers_kept", (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "drivers");
+  rec("tab_drivers_kept", (await ev(ws, `(document.querySelector('.profile-tab[aria-selected="true"]')||{}).getAttribute ? document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab') : null`)) === "drivers");
 
   /* 公开页：无 owner 行/状态标，tab 仍三枚 */
   await nav("#/u/22222222-2222-2222-2222-222222222222"); await sleep(900);
@@ -1867,6 +1876,8 @@ async function main() {
   rec("admin_no_me_tabs", (await count(".me-tabs")) === 0);
   await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
   rec("admin_menu_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.join('|') === '我的主页|管理台|退出登录' && !!document.querySelector('#nav-account-menu [href="#/admin"]'); })()`));
+  const adminDiv = JSON.parse(await ev(ws, "JSON.stringify((function(){var m=document.getElementById('nav-account-menu');var kids=Array.from(m.children).filter(function(n){return !n.classList.contains('menu-head');});var divs=kids.filter(function(n){return n.classList.contains('menu-divider');});var adj=0,lead=0,tail=0;for(var i=0;i<kids.length;i++){if(kids[i].classList.contains('menu-divider')){if(i===0)lead++;if(i===kids.length-1)tail++;if(i>0&&kids[i-1].classList.contains('menu-divider'))adj++;}}return {dividers:divs.length,adjacent:adj,leading:lead,trailing:tail,items:kids.filter(function(n){return n.classList.contains('menu-item');}).length};})())"));
+  rec("menu_dividers_admin", adminDiv.dividers === 2 && adminDiv.adjacent === 0 && adminDiv.leading === 0 && adminDiv.trailing === 0 && adminDiv.items === 3, JSON.stringify(adminDiv));
   await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); await sleep(200);
   rec("admin_tabs", (await count(".tabs .tab")) === 2);

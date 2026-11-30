@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=55（根页无 ?v）",
-          html.count("?v=55") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=55")
+    check("B13 community 静态资源 ?v=56（根页无 ?v）",
+          html.count("?v=56") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=56")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -239,7 +239,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=55", idx.count("?v=55") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=56", idx.count("?v=56") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -294,11 +294,14 @@ def main():
           "PUBLISH_GROUPS" in app_js and "PUBLISH_TYPE_META" in app_js
           and "function openPublishDialog" in app_js and "publish-type-grid" in app_js
           and "function openPublishEntry" in app_js and "新建板卡" not in app_js)
-    check("K22 头像菜单：我的主页=#/u/<自己>、管理台仅管理员、退出确认",
+    check("K22 头像菜单：我的主页=#/u/<自己>、管理台仅管理员、退出确认（分隔线按分组生成）",
           'addLink("我的主页", "#/u/" + encodeURIComponent(state.user.id), "menu-profile")' in app_js
+          and "var groups = [];" in app_js
+          and 'groups.forEach(function (group, i) {' in app_js
+          and app_js.count('class: "menu-divider", role: "separator"') == 1
           and 'addButton("我的资料", openProfileDialog' not in app_js
           and 'addButton("退出登录", openLogoutConfirm' in app_js
-          and 'if (isAdminHint()) menu.appendChild(addLink("管理台", "#/admin", "menu-admin"))' in app_js
+          and 'if (isAdminHint()) adminGroup.push(addLink("管理台", "#/admin", "menu-admin"));' in app_js
           and 'addLink("账号与权限", "#/status")' not in app_js
           and "function openProfileDialog" in app_js and "function openLogoutConfirm" in app_js)
     check("K23 知识库成员缓存失效（发布/撤回/修改/管理后）",
@@ -425,8 +428,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=55 且旧版 v=54 不在 community 内出现",
-          html.count("?v=55") >= 6 and "?v=10" not in html and "?v=54" not in html)
+    check("P10 资源版本 ?v=56 且旧版 v=55 不在 community 内出现",
+          html.count("?v=56") >= 6 and "?v=10" not in html and "?v=55" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -816,10 +819,12 @@ def main():
           and ".me-action.is-danger:hover { color: var(--red); }" in css_x
           and ".me-action:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; border-radius: 4px; }" in css_x
           and '(o.danger ? " is-danger" : "")' in app_js)
-    check("X33 菜单 logged-in＝我的主页(#/u/self) / 管理台 / 退出；无「公开主页」项",
+    check("X33 菜单 logged-in＝我的主页(#/u/self) / 管理台 / 退出；无「公开主页」项；分隔线按可见分组生成",
           'addLink("我的主页", "#/u/" + encodeURIComponent(state.user.id), "menu-profile")' in app_js
           and '"menu-public"' not in app_js
-          and 'if (isAdminHint()) menu.appendChild(addLink("管理台", "#/admin", "menu-admin"));' in app_js)
+          and 'if (isAdminHint()) adminGroup.push(addLink("管理台", "#/admin", "menu-admin"));' in app_js
+          and "if (adminGroup.length) groups.push(adminGroup);" in app_js
+          and 'if (i > 0) menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));' in app_js)
     check("X36 行序 标题→概览→meta；动作右对齐标题行；概览满宽 clamp 2；无行内类型标",
           'row.appendChild(rowHead(a, ownerActions(r)));' in app_js
           and 'row.appendChild(rowHead(a, el("div", { class: "p-route-actions" }, el("a", { class: "btn-quiet", href: "#/p/" + encodeURIComponent(r.id) }, "查看路线"))));' in app_js
@@ -842,6 +847,11 @@ def main():
           and ".p-route:hover { background: rgba(27, 24, 19, .04); }" in css_x
           and ".p-work:hover { background: rgba(27, 24, 19, .04); }" in css_x
           and "border-bottom: 1px solid var(--rule);\n  animation: item-in" not in css_x)
+    check("X41 菜单分隔线按可见分组生成：组间一条、首尾无、相邻不重复（管理台空组不产生线）",
+          "var groups = [];" in app_js
+          and "if (adminGroup.length) groups.push(adminGroup);" in app_js
+          and 'if (i > 0) menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));' in app_js
+          and app_js.count('class: "menu-divider", role: "separator"') == 1)
     check("X40 无「我的」badge；已发布行动作＝编辑/撤回/删除；删除确认含不可恢复提示",
           "owner-badge" not in app_js and "my-badge" not in app_js and ".my-badge" not in css_x
           and 'box.appendChild(act("撤回", { danger: true' in app_js
