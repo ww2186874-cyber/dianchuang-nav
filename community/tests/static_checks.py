@@ -127,9 +127,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=57（根页无 ?v）",
-          html.count("?v=57") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
-          "community 资源版本不是 v=57")
+    check("B13 community 静态资源 ?v=58（根页无 ?v）",
+          html.count("?v=58") >= 6 and "?v=10" not in html and "?v=8" not in html and "?v=7" not in html,
+          "community 资源版本不是 v=58")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -238,7 +238,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=57", idx.count("?v=57") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
+    check("K12 社区资源版本 v=58", idx.count("?v=58") >= 6 and "?v=10" not in idx and "?v=8" not in idx and "?v=7" not in idx)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -313,10 +313,10 @@ def main():
               "me-gate page-card", "wiki-dir page-card", "wiki-main page-card",
               "detail-article page-card"])
           and "profile-content-card .profile-panel" in read("assets/community.css"))
-    check("K25 主页：四 tab（routes/boards/drivers/sites）、本人 #/u 不重定向、管理台独立",
+    check("K25 主页：五 tab（routes/boards/drivers/models/sites）、本人 #/u 不重定向、管理台独立",
           'state.routeParams.redirect = "#/me"' not in app_js
           and '"管理台"' in app_js
-          and 'var TAB_KEYS = ["routes", "boards", "drivers", "sites"];' in app_js
+          and 'var TAB_KEYS = ["routes", "boards", "drivers", "models", "sites"];' in app_js
           and 'meTabs("admin")' not in app_js
           and 'items.push({ key: "admin"' not in app_js)
     me_start = app_js.find("async function renderMe")
@@ -358,8 +358,11 @@ def main():
     check("N1 首页/探索/知识库/资料详情渲染函数与路由接入",
           all(f in app_js for f in ["async function renderHome", "function renderExplore", "async function renderWiki", "function renderWikiDoc"])
           and all(r in app_js for r in ['case "/explore"', 'case "/wiki"', 'case "/k"', "renderHome()"]))
-    check("N2 探索只覆盖真实两类且走公开列表",
-          'var EXPLORE_TYPES = ["board", "driver"]' in app_js and 'Api.listPublished({ limit: EXPLORE_LIMIT })' in app_js)
+    check("N2 探索覆盖真实三类（board/driver/model）且走公开列表",
+          'var EXPLORE_TYPES = ["board", "driver", "model"];' in app_js
+          and 'var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动", model: "模型" };' in app_js
+          and "EXPLORE_TYPES.indexOf(row.type) >= 0" in app_js
+          and "EXPLORE_TYPES.forEach(function (t) {" in app_js)
     check("N3 探索/知识库无演示图片与演示数据引用",
           "demo-media" not in app_js and "links-data.js" not in app_js and "member-data.js" not in app_js
           and "dc-nav-demo-identity" not in strip_js_comments(app_js)
@@ -427,8 +430,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=57 且旧版 v=56 不在 community 内出现",
-          html.count("?v=57") >= 6 and "?v=10" not in html and "?v=56" not in html)
+    check("P10 资源版本 ?v=58 且旧版 v=57 不在 community 内出现",
+          html.count("?v=58") >= 6 and "?v=10" not in html and "?v=57" not in html)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -769,8 +772,8 @@ def main():
           and 'history.replaceState(null, "", "#/u/" + encodeURIComponent(state.user.id));' in app_js
           and 'history.replaceState(null, "", "#/status");' in app_js
           and "applyCard" not in app_js)
-    check("X25 主页 tab＝routes/boards/drivers/sites；?tab=works→boards，manage/about/非法→routes 并清参",
-          'var TAB_KEYS = ["routes", "boards", "drivers", "sites"];' in app_js
+    check("X25 主页 tab＝routes/boards/drivers/models/sites；?tab=works→boards，manage/about/非法→routes 并清参",
+          'var TAB_KEYS = ["routes", "boards", "drivers", "models", "sites"];' in app_js
           and 'var TAB_ALIAS = { works: "boards" };' in app_js
           and 'var mapped = TAB_ALIAS[wantedTab] || "routes";' in app_js
           and 'history.replaceState(null, "", cleanHash);' in app_js
@@ -1065,6 +1068,52 @@ def main():
           and "账号已停用，请联系管理员" in app_js
           and "账号正在删除，不可恢复" in app_js
           and "无法读取已保存的申请资料" in app_js)
+
+    # S62. 模型分类与附件多格式（三层白名单同步）
+    edge_policy = ""
+    pol_path = os.path.join(ROOT, "..", "supabase", "functions", "_shared", "attachment_policy.ts")
+    if os.path.isfile(pol_path):
+        with open(pol_path, "r", encoding="utf-8") as fh:
+            edge_policy = fh.read()
+    mig17 = ""
+    mig18 = ""
+    mig19 = ""
+    for name, holder in (("0017_model_type.sql", "17"), ("0018_attachment_formats.sql", "18"), ("0019_reserve_upload_formats.sql", "19")):
+        fp = os.path.join(ROOT, "..", "supabase", "migrations", name)
+        if os.path.isfile(fp):
+            with open(fp, "r", encoding="utf-8") as fh:
+                txt = fh.read()
+            if holder == "17":
+                mig17 = txt
+            elif holder == "18":
+                mig18 = txt
+            else:
+                mig19 = txt
+    check("S62-1 三层白名单同步：14 档 MIME 在 Edge/0018/0019 一致",
+          all(m in edge_policy for m in ["model/stl", "application/step", "model/iges", "model/3mf",
+                                         "application/x-amf", "model/obj", "application/x-freecad",
+                                         "text/plain", "application/x-7z-compressed"])
+          and "model/stl" in mig18 and "application/x-7z-compressed" in mig18
+          and "model/stl" in mig19 and "application/x-7z-compressed" in mig19)
+    check("S62-2 100MiB 三处同步（Edge 常量 / 0018 约束 / 0019 reserve_upload）",
+          "104_857_600" in edge_policy and "104857600" in mig18 and "104857600" in mig19
+          and "52_428_800" not in edge_policy)
+    check("S62-3 model 类型：posts_type_check 与 _content_details_valid 分支",
+          "'model'" in mig17 and "posts_type_check" in mig17
+          and "elsif p_type = 'model' then" in mig17
+          and "revoke all on function public._content_details_valid" in mig17)
+    check("S62-4 前端 model wiring：类型表 / 发布分组 / 主页 tabs / 表单与详情分支",
+          'model: "模型 / 3D 打印"' in app_js
+          and '"model"' in app_js and 'types: ["board", "driver", "model"]' in app_js
+          and '{ key: "models", label: "模型"' in app_js
+          and 'type === "model"' in app_js
+          and 'renderModels()' in app_js)
+    check("S62-5 accept 与提示含新格式与 100MB；头像 accept 未变",
+          ".stl,.step,.stp,.iges,.igs,.3mf,.amf,.obj,.fcstd,.scad,.gcode,.7z" in app_js
+          and "单个附件 ≤100 MB" in app_js
+          and 'accept: ".jpg,.jpeg,.png,.webp", hidden: true' in app_js)
+    check("S62-6 下载 disposition：仅图片 inline，CAD/文本/压缩一律 attachment",
+          'const mode = IMAGE_MIME_TYPES.includes(mimeType) ? "inline" : "attachment";' in edge_policy)
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)

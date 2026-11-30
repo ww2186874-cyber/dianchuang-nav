@@ -39,23 +39,27 @@
     loggingOut: false
   };
 
-  var CONTENT_TYPES = ["board", "driver", "route", "site"];
-  var TYPE_LABEL = { board: "板卡 / 硬件", driver: "驱动 / 固件", route: "学习路线", site: "好网站" };
+  var CONTENT_TYPES = ["board", "driver", "route", "site", "model"];
+  var TYPE_LABEL = {
+    board: "板卡 / 硬件", driver: "驱动 / 固件", route: "学习路线", site: "好网站",
+    model: "模型 / 3D 打印"
+  };
 
   /* 作品页只覆盖后端真实存在的两类「项目型」内容；学习路线/站点/官方资料归资源库（契约 §2/§3）。
    * 不设 devlog/discussion 分类：后端枚举里没有这两个类型，前端不造空分类也不混入演示数据。 */
-  var EXPLORE_TYPES = ["board", "driver"];
-  var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动" };
+  var EXPLORE_TYPES = ["board", "driver", "model"];
+  var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动", model: "模型" };
   /* 发布类型选择：只按“成员作品 / 资源分享”分组，保持最小版，不做记忆/预选。 */
   var PUBLISH_GROUPS = [
-    { key: "community", label: "成员作品", hint: "发布后进入作品页", types: ["board", "driver"] },
+    { key: "community", label: "成员作品", hint: "发布后进入作品页", types: ["board", "driver", "model"] },
     { key: "wiki", label: "资源分享", hint: "发布后进入资源库对应栏目", types: ["route", "site"] }
   ];
   var PUBLISH_TYPE_META = {
     board: { label: "板卡 / 硬件", desc: "分享自己设计的板子、模块或硬件项目。" },
     driver: { label: "驱动 / 固件", desc: "分享驱动、固件或开发记录。" },
     route: { label: "学习路线", desc: "分享从入门到进阶的阶段式学习路线。" },
-    site: { label: "好网站", desc: "推荐值得收藏的网站或在线工具。" }
+    site: { label: "好网站", desc: "推荐值得收藏的网站或在线工具。" },
+    model: { label: "模型 / 3D 打印", desc: "分享可打印模型、工程文件与打印参数。" }
   };
   var EXPLORE_LIMIT = 50;              /* 契约公开列表上限 ≤50 */
   var EXPLORE_CACHE_TTL = 60 * 1000;   /* 公开列表缓存 60s；发布/撤回/管理等写操作会立即失效 */
@@ -256,7 +260,7 @@
   /* ══════════ 附件上传 / 头像（阶段 3：OSS 直传 + Edge 核验） ══════════
    * 依据契约 §11/§12/§13/§14：浏览器只做本地预检与友好提示，权限/核验/配额全在后端。
    * OSS 直传用 XHR multipart 简单请求，绝不设置自定义头（桶 CORS AllowedHeader 仅 content-type）。 */
-  var MAX_UPLOAD_BYTES = 52428800;   /* 50 MiB */
+  var MAX_UPLOAD_BYTES = 104857600;  /* 100 MiB（S62：CAD/模型/压缩包扩容） */
   var MAX_AVATAR_BYTES = 2097152;    /* 2 MiB */
   var UPLOAD_MIME = ["image/jpeg", "image/png", "image/webp", "application/pdf", "application/zip"];
   var IMAGE_MIME = ["image/jpeg", "image/png", "image/webp"];
@@ -265,7 +269,13 @@
     "image/jpeg": ["jpg", "jpeg"], "image/png": ["png"], "image/webp": ["webp"],
     "application/pdf": ["pdf"], "application/zip": ["zip"]
   };
-  var MIME_LABEL = { "image/jpeg": "JPG", "image/png": "PNG", "image/webp": "WEBP", "application/pdf": "PDF", "application/zip": "ZIP" };
+  var MIME_LABEL = {
+    "image/jpeg": "JPG", "image/png": "PNG", "image/webp": "WEBP",
+    "application/pdf": "PDF", "application/zip": "ZIP",
+    "model/stl": "STL", "application/step": "STEP", "model/iges": "IGES",
+    "model/3mf": "3MF", "application/x-amf": "AMF", "model/obj": "OBJ",
+    "application/x-freecad": "FCSTD", "text/plain": "TXT", "application/x-7z-compressed": "7Z"
+  };
   var activeUploads = [];            /* 在途上传的 abort 句柄；离开路由/关页时中止 */
   var avatarUrlCache = {};           /* avatar attachment_id -> {url, expiresAt}（签名 120s，过期前复用） */
 
@@ -310,7 +320,7 @@
     }
     if (!mimeSuffixOk(file.name, mime)) return { ok: false, msg: "文件后缀与类型不一致（例如把 PDF 改名成 .zip），请换文件或改成正确后缀。" };
     var limit = isAvatar ? MAX_AVATAR_BYTES : MAX_UPLOAD_BYTES;
-    if (file.size > limit) return { ok: false, msg: "文件超过上限：" + (isAvatar ? "头像 ≤2 MB" : "单个附件 ≤50 MB") + "。" };
+    if (file.size > limit) return { ok: false, msg: "文件超过上限：" + (isAvatar ? "头像 ≤2 MB" : "单个附件 ≤100 MB") + "。" };
     if (file.size < 1) return { ok: false, msg: "文件为空，无法上传。" };
     return { ok: true, mime: mime };
   }
@@ -420,8 +430,11 @@
     var listHost = el("div", { class: "attach-list" });
     var empty = el("p", { class: "attach-empty" }, "还没有附件。");
     var addBtn = el("button", { class: "btn btn-quiet btn-sm", type: "button" }, "添加文件");
-    var input = el("input", { type: "file", accept: ".jpg,.jpeg,.png,.webp,.pdf,.zip", multiple: true, hidden: true, tabindex: "-1" });
-    var note = el("p", { class: "attach-hint" }, "支持 JPG / PNG / WebP / PDF / ZIP，单个 ≤50 MB；保存/发布后附件区才随帖子生效。");
+    var input = el("input", {
+      type: "file", multiple: true, hidden: true, tabindex: "-1",
+      accept: ".jpg,.jpeg,.png,.webp,.pdf,.zip,.stl,.step,.stp,.iges,.igs,.3mf,.amf,.obj,.fcstd,.scad,.gcode,.7z"
+    });
+    var note = el("p", { class: "attach-hint" }, "支持 JPG / PNG / WebP / PDF / ZIP / STL / STEP / IGES / 3MF / AMF / OBJ / FCStd / SCAD / G-code / 7Z，单个 ≤100 MB；保存/发布后附件区才随帖子生效。");
     if (o.readonly) {
       addBtn.disabled = true;
       note.textContent = "内容已发布，附件只读（如需更换请撤回草稿后再处理）。";
@@ -2267,6 +2280,10 @@
       structBody.appendChild(F.prereq.root);
       struct.appendChild(structBody);
       nodes.push(struct);
+    } else if (type === "model") {
+      tf("body", { label: "正文（可选）", textarea: true, rows: 8, maxlength: 4000, placeholder: "纯文本，保留换行；写打印参数、拼接方式或注意事项" });
+      tagsField();
+      listField("resource_urls", { label: "参考链接（可选）", placeholder: "每行一个 https 链接，≤10 个" });
     } else if (type === "site") {
       tf("site_name", { label: "网站名称", required: true, maxlength: 60 });
       tf("site_url", { label: "网站地址", required: true, type: "url", placeholder: "https://…" });
@@ -2342,6 +2359,11 @@
           if (Number.isInteger(wn) && wn >= 1 && wn <= 52) details.weeks = wn;
         }
         optText("prereq", 200); optUrlList("resource_urls", 10); tags();
+      } else if (type === "model") {
+        var mbody = F.body.getValue().trim();
+        ok = check(F.body, mbody.length <= 4000, "正文不能超过 4000 字。") && ok;
+        if (mbody) details.body = mbody;
+        optUrlList("resource_urls", 10); tags();
       } else if (type === "site") {
         reqText("site_name", 1, 60); optUrl("site_url", true); reqText("why", 1, 300); tags();
       }
@@ -3672,6 +3694,22 @@
         }));
         article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "参考链接"), links]));
       }
+    } else if (post.type === "model") {
+      if (d.body) {
+        article.appendChild(el("section", { class: "dc-section" }, [
+          el("h3", null, "正文"),
+          el("p", { class: "route-body" }, String(d.body))
+        ]));
+      }
+      if (Array.isArray(d.resource_urls) && d.resource_urls.length) {
+        var mLinks = el("ul", { class: "feature-list" }, d.resource_urls.map(function (u) {
+          var li = el("li");
+          if (isHttps(u)) li.appendChild(safeLink(u, u));
+          else li.appendChild(document.createTextNode(String(u)));
+          return li;
+        }));
+        article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "参考链接"), mLinks]));
+      }
     } else if (post.type === "site") {
       var siteMeta = el("div", { class: "dc-meta" });
       if (d.site_name) siteMeta.appendChild(metaRowNode("站点", d.site_name));
@@ -4098,7 +4136,7 @@
     var sites = rows.filter(function (r) { return r.type === "site"; });
 
     /* 三个 tab；?tab= 非法/已删除（manage、about 等）归一为默认并清 hash */
-    var TAB_KEYS = ["routes", "boards", "drivers", "sites"];
+    var TAB_KEYS = ["routes", "boards", "drivers", "models", "sites"];
     var TAB_ALIAS = { works: "boards" };
     var wantedTab = state.routeParams.tab || "";
     if (wantedTab && TAB_KEYS.indexOf(wantedTab) < 0) {
@@ -4110,7 +4148,10 @@
     var initialTab = TAB_KEYS.indexOf(wantedTab) >= 0 ? wantedTab : "routes";
 
     function ownTypeList(tab) {
-      var types = tab === "boards" ? ["board"] : tab === "drivers" ? ["driver"] : [tab === "routes" ? "route" : "site"];
+      var types = tab === "boards" ? ["board"]
+        : tab === "drivers" ? ["driver"]
+        : tab === "models" ? ["model"]
+        : [tab === "routes" ? "route" : "site"];
       return myPosts.filter(function (x) { return types.indexOf(x.type) >= 0; }).sort(function (a, b) {
         var av = String(a.updated_at || a.published_at || "");
         var bv = String(b.updated_at || b.published_at || "");
@@ -4154,10 +4195,12 @@
 
     var boards = works.filter(function (w) { return w.type === "board"; });
     var drivers = works.filter(function (w) { return w.type === "driver"; });
+    var models = works.filter(function (w) { return w.type === "model"; });
     var TABS = [
       { key: "routes", label: "学习路线", n: ownAccount ? ownTypeList("routes").length : routes.length },
       { key: "boards", label: "板卡", n: ownAccount ? ownTypeList("boards").length : boards.length },
       { key: "drivers", label: "驱动", n: ownAccount ? ownTypeList("drivers").length : drivers.length },
+      { key: "models", label: "模型", n: ownAccount ? ownTypeList("models").length : models.length },
       { key: "sites", label: "网站推荐", n: ownAccount ? ownTypeList("sites").length : sites.length }
     ];
     var tablist = el("div", { class: "profile-tabs", role: "tablist", "aria-label": "成员主页视图" });
@@ -4189,6 +4232,7 @@
       if (key === "routes") renderRoutes();
       else if (key === "boards") renderBoards();
       else if (key === "drivers") renderDrivers();
+      else if (key === "models") renderModels();
       else renderSites();
     }
     function emptyP(text) { panel.appendChild(el("p", { class: "p-empty" }, text)); }
@@ -4360,6 +4404,13 @@
     function renderDrivers() {
       var items = ownAccount ? ownTypeList("drivers") : drivers;
       if (!items.length) { emptyState("还没有驱动"); return; }
+      var list = el("div", { class: "p-work-list" });
+      items.forEach(function (w) { list.appendChild(ownAccount ? ownerWorkRow(w) : publicWorkRow(w)); });
+      panel.appendChild(list);
+    }
+    function renderModels() {
+      var items = ownAccount ? ownTypeList("models") : models;
+      if (!items.length) { emptyState("还没有模型"); return; }
       var list = el("div", { class: "p-work-list" });
       items.forEach(function (w) { list.appendChild(ownAccount ? ownerWorkRow(w) : publicWorkRow(w)); });
       panel.appendChild(list);
