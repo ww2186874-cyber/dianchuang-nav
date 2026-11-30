@@ -1427,6 +1427,9 @@ async function main() {
   })()`));
   await clickText(".profile-tabs", "板卡"); await sleep(400);
   rec("user_boards_one", (await count(".p-work")) === 1);
+  const userRowGeo = await ev(ws, "JSON.stringify((function(){var row=document.querySelector('.p-work');if(!row)return {ok:false};var head=row.querySelector('.p-row-head'),title=row.querySelector('.p-work-title'),why=row.querySelector('.p-work-why');var meta=row.querySelector('.p-work-meta'),acts=row.querySelector('.p-route-actions'),list=document.querySelector('.p-work-list');var cs=getComputedStyle(why||title),rr=row.getBoundingClientRect(),ty=title.getBoundingClientRect();var wy=why?why.getBoundingClientRect():null,my=meta?meta.getBoundingClientRect():null,ar=acts?acts.getBoundingClientRect():null;return {ok:!!head&&!!my&&(!ar||Math.abs(ty.top-ar.top)<=3)&&(!wy||wy.width>=rr.width-24)&&(!wy||my.top>=wy.top)&&(cs['-webkit-line-clamp']||cs.lineClamp)==='2'&&!!list&&getComputedStyle(list).borderTopWidth==='0px',titleTop:Math.round(ty.top),actsTop:ar?Math.round(ar.top):null,whyW:wy?Math.round(wy.width):null,rowW:Math.round(rr.width),metaBelow:!!(wy&&my)&&my.top>=wy.bottom-1,clamp:cs['-webkit-line-clamp']||cs.lineClamp,listBorder:list?getComputedStyle(list).borderTopWidth:null};})())").then(function (x) { return JSON.parse(x); });
+  rec("user_row_geometry", !!userRowGeo && userRowGeo.ok === true, JSON.stringify(userRowGeo));
+  rec("user_row_no_type_chip", (await ev(ws, "Array.from(document.querySelectorAll('.p-work .type-chip, .p-route .type-chip')).every(function(c){return c.textContent.trim()==='精选';})")) === true);
   rec("user_work_comment_count", ((await txt(".p-work .comment-count")) || "") === "2 条评论");
   await clickText(".profile-tabs", "驱动"); await sleep(400);
   rec("user_drivers_one", (await count(".p-work")) === 1);
@@ -1525,7 +1528,11 @@ async function main() {
     return r.getAttribute('data-status') === 'draft' && acts === '编辑,发布,删除'
       && href.indexOf('#/me/edit/') === 0 && badge === '草稿';
   })()`));
-  await clickText(".profile-tabs", "驱动"); await sleep(600);
+
+  const ownerRowGeo = JSON.parse(await ev(ws, "JSON.stringify((function(){var row=document.querySelector('.owner-row');if(!row)return {ok:false};var head=row.querySelector('.p-row-head'),title=row.querySelector('.p-work-title'),why=row.querySelector('.p-work-why');var meta=row.querySelector('.p-work-meta'),acts=row.querySelector('.owner-actions'),rr=row.getBoundingClientRect();var ty=title.getBoundingClientRect(),ar=acts?acts.getBoundingClientRect():null,my=meta?meta.getBoundingClientRect():null;var wy=why?why.getBoundingClientRect():null,chips=row.querySelectorAll('.type-chip').length,st=row.querySelector('.owner-status'),upd=row.querySelector('.me-updated');return {ok:!!head&&!!my&&(!ar||Math.abs(ty.top-ar.top)<=3)&&!!st&&!!upd&&(upd.getAttribute('title')||'').length>0&&(!wy||wy.width>=rr.width-24)&&(!wy||my.top>=wy.bottom-1),titleTop:Math.round(ty.top),actsTop:ar?Math.round(ar.top):null,whyW:wy?Math.round(wy.width):null,rowW:Math.round(rr.width),chips:chips,status:st?st.textContent.trim():null};})())"));
+  rec("owner_row_geometry", !!ownerRowGeo && ownerRowGeo.ok === true, JSON.stringify(ownerRowGeo));
+  const bandGeo = JSON.parse(await ev(ws, "JSON.stringify((function(){var idBox=document.querySelector('.member-id'),aside=document.getElementById('member-aside');if(!idBox||!aside)return {ok:false};var ib=idBox.getBoundingClientRect(),ab=aside.getBoundingClientRect();return {ok:!!document.getElementById('owner-edit')&&!!document.getElementById('owner-quota')&&ab.left>ib.left+20&&ab.top<ib.bottom,idLeft:Math.round(ib.left),asideLeft:Math.round(ab.left),asideTop:Math.round(ab.top),idBottom:Math.round(ib.bottom)};})())"));
+  rec("owner_header_band", !!bandGeo && bandGeo.ok === true, JSON.stringify(bandGeo));  await clickText(".profile-tabs", "驱动"); await sleep(600);
   rec("owner_drivers_rows", await ev(ws, `(() => {
     const rows = Array.from(document.querySelectorAll('.owner-row'));
     if (rows.length !== 1) return false;
@@ -1610,7 +1617,12 @@ async function main() {
   await nav("#/u/" + SELF_ID + "?tab=boards"); await sleep(1000);
   rec("owner_stack_360", await ev(ws, `(() => {
     const row = document.querySelector('.owner-row');
-    return !!row && document.documentElement.scrollWidth <= innerWidth + 1;
+    const idBox = document.querySelector('.member-id');
+    const aside = document.querySelector('.member-aside');
+    const ib = idBox ? idBox.getBoundingClientRect() : null;
+    const ab = aside ? aside.getBoundingClientRect() : null;
+    return !!row && document.documentElement.scrollWidth <= innerWidth + 1
+      && (!aside || (!!ib && ab.top > ib.bottom - 2));
   })()`));
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await sleep(400);

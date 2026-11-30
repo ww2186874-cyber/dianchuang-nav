@@ -1580,9 +1580,9 @@ mark {
    ════════════════════════════════════════════════════════ */
 .member-head {
   display: flex;
-  gap: 22px;
+  gap: 24px;
   align-items: flex-start;
-  margin-top: 26px;
+  margin-top: 0;
   padding-bottom: 26px;
   border-bottom: 1px solid var(--rule);
 }
@@ -1597,7 +1597,10 @@ mark {
   place-items: center;
   flex: none;
 }
+.member-id { display: flex; gap: 18px; align-items: flex-start; flex: 1; min-width: 0; }
 .member-main { min-width: 0; flex: 1; }
+.member-aside { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; text-align: right; }
+.member-site { margin: 0; font-size: 13px; color: var(--muted); max-width: 34ch; overflow-wrap: anywhere; }
 .member-name {
   font-size: 26px;
   font-weight: 700;
@@ -1641,18 +1644,17 @@ mark {
 }
 .profile-tab .tab-n { font-size: 12px; font-weight: 400; color: var(--faint); margin-left: 5px; }
 .profile-panel { padding: 28px 0 96px; }
-.p-route-list { border-top: 1px solid var(--rule); margin-top: 0; }
+.p-route-list { margin-top: 0; }
 .p-route {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
+  display: block;
   padding: 22px 4px;
   border-bottom: 1px solid var(--rule);
   animation: item-in .4s var(--ease-out) both;
   animation-delay: calc(var(--i, 0) * 45ms);
 }
 .p-route.is-viewed { box-shadow: inset 3px 0 0 var(--red); }
-.p-route-main { min-width: 0; flex: 1; }
+.p-row-head { display: flex; align-items: flex-start; gap: 16px; }
+.p-row-head .p-route-title, .p-row-head .p-work-title { flex: 1; min-width: 0; }
 .p-route-title {
   display: inline-flex;
   align-items: center;
@@ -1664,19 +1666,17 @@ mark {
   line-height: 1.45;
 }
 .p-route-title:hover { color: var(--red-deep); }
-.p-route-summary { margin-top: 5px; font-size: 14px; color: var(--muted); line-height: 1.7; max-width: 64ch; }
+.p-route-summary { margin-top: 6px; font-size: 14px; color: var(--muted); line-height: 1.7; max-width: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .p-route-meta { margin-top: 8px; font-size: 12.5px; color: var(--faint); display: flex; flex-wrap: wrap; gap: 6px 12px; }
-.p-route-actions { flex: none; display: flex; gap: 8px; padding-top: 3px; }
-.p-empty { padding: 28px 4px; font-size: 14px; color: var(--faint); line-height: 1.75; border-top: 1px solid var(--rule); margin-top: 0; }
-.p-work-list { border-top: 1px solid var(--rule); margin-top: 0; }
+.p-route-actions { flex: none; display: flex; gap: 8px; padding-top: 3px; margin-left: auto; }
+.p-empty { padding: 28px 4px; font-size: 14px; color: var(--faint); line-height: 1.75; margin-top: 0; }
+.p-work-list { margin-top: 0; }
 .p-work {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
+  display: block;
   padding: 18px 4px;
   border-bottom: 1px solid var(--rule);
 }
-.p-work-main { min-width: 0; flex: 1; }
+
 .p-work-title {
   display: inline-flex;
   align-items: center;
@@ -1687,9 +1687,9 @@ mark {
   text-decoration: none;
 }
 .p-work-title:hover { color: var(--red-deep); }
-.p-work-meta { margin-top: 4px; font-size: 12.5px; color: var(--faint); }
-.p-work-why { margin-top: 5px; font-size: 13.5px; color: var(--muted); max-width: 62ch; }
-.p-work-actions { flex: none; display: flex; gap: 8px; padding-top: 2px; }
+.p-work-meta { margin-top: 6px; font-size: 12.5px; color: var(--faint); display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.p-work-why { margin-top: 6px; font-size: 13.5px; color: var(--muted); max-width: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.p-work-actions { flex: none; display: flex; gap: 8px; padding-top: 2px; margin-left: auto; }
 .about-block { margin-top: 8px; }
 .about-block h2 { font-size: 17px; font-weight: 650; margin-bottom: 12px; }
 .about-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px 24px; }
@@ -2274,7 +2274,9 @@ a.post-title:hover { color: var(--red-deep); }
   .route-card.directory-row .rc-title { font-size: 17px; }
   .route-card.directory-row .rc-summary { font-size: 13.5px; }
   .site-row.directory-row .site-name, .tool-card.directory-row .tool-name { font-size: 16px; }
-  .member-head { gap: 14px; margin-top: 20px; padding-bottom: 20px; }
+  .member-head { flex-direction: column; gap: 14px; margin-top: 0; padding-bottom: 20px; }
+  .member-id { width: 100%; }
+  .member-aside { align-items: flex-start; text-align: left; }
   .member-avatar { width: 54px; height: 54px; font-size: 22px; }
   .member-name { font-size: 22px; }
   .profile-panel { padding-bottom: 64px; }

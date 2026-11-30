@@ -4177,30 +4177,32 @@
     var headerCard = el("div", { class: "page-card profile-header-card" });
 
     var head = el("header", { class: "member-head" });
-    head.appendChild(avatarNode(p.avatar_attachment_id, "member-avatar", nick));
+    var idBox = el("div", { class: "member-id" });
+    idBox.appendChild(avatarNode(p.avatar_attachment_id, "member-avatar", nick));
     var main = el("div", { class: "member-main" });
     var name = heading("h1", nick);
     name.className = "member-name";
     name.id = "profile-title";
     name.appendChild(el("span", { class: "approved-chip" }, "已获批"));
+    if (ownAccount) name.appendChild(el("span", { class: "my-badge", id: "owner-badge" }, "我的"));
     main.appendChild(name);
     if (p.direction) main.appendChild(el("div", { class: "member-direction" }, String(p.direction)));
     if (p.bio) main.appendChild(el("p", { class: "member-bio" }, String(p.bio)));
-    if (p.homepage_url) {
-      var hp = el("p", { class: "member-direction" }, "公开作品主页 · ");
+    idBox.appendChild(main);
+    head.appendChild(idBox);
+
+    /* 右侧 aside：本人＝编辑资料 + 配额淡字；公开＝站点链（有则显示） */
+    var aside = el("div", { class: "member-aside", id: "member-aside" });
+    if (ownAccount) {
+      aside.appendChild(el("button", { class: "btn btn-ghost btn-sm", type: "button", id: "owner-edit", onclick: openProfileDialog }, "编辑资料"));
+      aside.appendChild(el("p", { class: "member-quota", id: "owner-quota" }, quotaLineNode()));
+    } else if (p.homepage_url) {
+      var hp = el("p", { class: "member-site", id: "member-site" }, "作品主页 · ");
       if (isHttps(p.homepage_url)) hp.appendChild(safeLink(p.homepage_url));
       else hp.appendChild(el("span", { class: "muted" }, "链接格式不可用"));
-      main.appendChild(hp);
+      aside.appendChild(hp);
     }
-    if (ownAccount) {
-      name.appendChild(el("span", { class: "my-badge", id: "owner-badge" }, "我的"));
-      var quotaP = el("p", { class: "member-quota", id: "owner-quota" }, quotaLineNode());
-      main.appendChild(quotaP);
-      main.appendChild(el("div", { class: "member-owner", id: "owner-row" }, [
-        el("button", { class: "btn btn-ghost btn-sm", type: "button", id: "owner-edit", onclick: openProfileDialog }, "编辑资料")
-      ]));
-    }
-    head.appendChild(main);
+    if (aside.childNodes.length) head.appendChild(aside);
     headerCard.appendChild(head);
     wrap.appendChild(headerCard);
 
@@ -4296,45 +4298,111 @@
       });
       panel.appendChild(list);
     }
+    function rowHead(titleNode, actionsNode) {
+      var head = el("div", { class: "p-row-head" });
+      head.appendChild(titleNode);
+      if (actionsNode) head.appendChild(actionsNode);
+      return head;
+    }
+    function publicMeta(p) {
+      var meta = el("div", { class: "p-route-meta" });
+      var d = p.details || {};
+      if (p.type === "route") {
+        var tags = Array.isArray(d.tags) ? d.tags : [];
+        if (tags.length) tags.slice(0, 3).forEach(function (t) { meta.appendChild(el("span", null, String(t))); });
+        else if (d.difficulty) meta.appendChild(el("span", null, "难度 · " + (DIFF_LABEL[d.difficulty] || d.difficulty)));
+        if (Array.isArray(d.stages) && d.stages.length) meta.appendChild(el("span", null, d.stages.length + " 个阶段"));
+        if (d.weeks) meta.appendChild(el("span", null, d.weeks + " 周"));
+      }
+      if (p.type === "site") {
+        [d.site_name || "", hostNote(d.site_url)].filter(Boolean).forEach(function (x) { meta.appendChild(el("span", null, x)); });
+      }
+      var t = p.updated_at || p.published_at;
+      if (t) meta.appendChild(el("span", { class: "me-updated", title: "更新 " + fmtDate(t) }, "更新 · " + fmtRelativeDate(t)));
+      meta.appendChild(commentCountChip(p));
+      return meta;
+    }
+    function ownerMeta(p) {
+      var meta = el("div", { class: "p-route-meta" });
+      meta.appendChild(statusChip(p.status));
+      if (p.updated_at || p.published_at) meta.appendChild(updatedNode(p));
+      return meta;
+    }
+
     function ownerRouteRow(r) {
       var d = r.details || {};
       var row = el("div", { class: "p-route owner-row", "data-id": r.id, "data-status": r.status });
-      var main = el("div", { class: "p-route-main" });
       var a = el("a", { class: "p-route-title", href: titleHref(r) }, r.title);
       if (r.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
-      main.appendChild(a);
+      row.appendChild(rowHead(a, ownerActions(r)));
       var desc = r.summary || firstLineOf(d.body);
-      if (desc) main.appendChild(el("p", { class: "p-route-summary" }, desc));
-      var meta = el("div", { class: "p-route-meta" });
-      meta.appendChild(statusChip(r.status));
-      if (r.updated_at || r.published_at) meta.appendChild(updatedNode(r));
-      main.appendChild(meta);
-      row.appendChild(main);
-      row.appendChild(ownerActions(r));
+      if (desc) row.appendChild(el("p", { class: "p-route-summary" }, desc));
+      row.appendChild(ownerMeta(r));
       return row;
     }
     function publicRouteRow(r, i) {
       var d = r.details || {};
       var row = el("div", { class: "p-route", "data-route": r.id, "data-i": String(Math.min(i, 8)) });
-      var main = el("div", { class: "p-route-main" });
       var a = el("a", { class: "p-route-title", href: "#/p/" + encodeURIComponent(r.id) }, r.title);
       if (r.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
-      main.appendChild(a);
+      row.appendChild(rowHead(a, el("div", { class: "p-route-actions" }, el("a", { class: "btn-quiet", href: "#/p/" + encodeURIComponent(r.id) }, "查看路线"))));
       var pDesc = r.summary || firstLineOf(d.body);
-      if (pDesc) main.appendChild(el("p", { class: "p-route-summary" }, pDesc));
-      var meta = el("div", { class: "p-route-meta" });
-      var pTags = Array.isArray(d.tags) ? d.tags : [];
-      if (pTags.length) pTags.slice(0, 3).forEach(function (t) { meta.appendChild(el("span", null, String(t))); });
-      else if (d.difficulty) meta.appendChild(el("span", null, "难度 · " + (DIFF_LABEL[d.difficulty] || d.difficulty)));
-      if (Array.isArray(d.stages) && d.stages.length) meta.appendChild(el("span", null, d.stages.length + " 个阶段"));
-      if (d.weeks) meta.appendChild(el("span", null, d.weeks + " 周"));
-      if (r.published_at) meta.appendChild(el("span", null, "发布 · " + fmtDate(r.published_at)));
-      meta.appendChild(commentCountChip(r));
-      main.appendChild(meta);
-      row.appendChild(main);
-      row.appendChild(el("div", { class: "p-route-actions" }, el("a", { class: "btn-quiet", href: "#/p/" + encodeURIComponent(r.id) }, "查看路线")));
+      if (pDesc) row.appendChild(el("p", { class: "p-route-summary" }, pDesc));
+      row.appendChild(publicMeta(r));
       return row;
     }
+    function ownerWorkRow(w) {
+      var row = el("div", { class: "p-work owner-row", "data-id": w.id, "data-status": w.status });
+      var a = el("a", { class: "p-work-title", href: titleHref(w) }, w.title);
+      if (w.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
+      row.appendChild(rowHead(a, ownerActions(w)));
+      if (w.summary) row.appendChild(el("p", { class: "p-work-why" }, w.summary));
+      var meta = el("div", { class: "p-work-meta" });
+      meta.appendChild(statusChip(w.status));
+      if (w.updated_at || w.published_at) meta.appendChild(updatedNode(w));
+      row.appendChild(meta);
+      return row;
+    }
+    function publicWorkRow(w) {
+      var row = el("div", { class: "p-work" });
+      var a = el("a", { class: "p-work-title", href: "#/p/" + encodeURIComponent(w.id) }, w.title);
+      if (w.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
+      row.appendChild(rowHead(a, el("div", { class: "p-route-actions" }, el("a", { class: "btn-quiet", href: "#/p/" + encodeURIComponent(w.id) }, "查看详情"))));
+      if (w.summary) row.appendChild(el("p", { class: "p-work-why" }, w.summary));
+      var meta = el("div", { class: "p-work-meta" });
+      var t = w.updated_at || w.published_at;
+      if (t) meta.appendChild(el("span", { class: "me-updated", title: "更新 " + fmtDate(t) }, "更新 · " + fmtRelativeDate(t)));
+      meta.appendChild(commentCountChip(w));
+      row.appendChild(meta);
+      return row;
+    }
+    function ownerSiteRow(s) {
+      var d = s.details || {};
+      var row = el("div", { class: "p-work owner-row", "data-id": s.id, "data-status": s.status });
+      var a = el("a", { class: "p-work-title", href: titleHref(s) }, s.title);
+      row.appendChild(rowHead(a, ownerActions(s)));
+      if (d.why) row.appendChild(el("p", { class: "p-work-why" }, d.why));
+      var meta = el("div", { class: "p-work-meta" });
+      meta.appendChild(statusChip(s.status));
+      if (s.updated_at || s.published_at) meta.appendChild(updatedNode(s));
+      row.appendChild(meta);
+      return row;
+    }
+    function publicSiteRow(s) {
+      var d = s.details || {};
+      var row = el("div", { class: "p-work" });
+      var a = el("a", { class: "p-work-title", href: "#/p/" + encodeURIComponent(s.id) }, s.title);
+      row.appendChild(rowHead(a, el("div", { class: "p-route-actions" }, el("a", { class: "btn-quiet", href: "#/p/" + encodeURIComponent(s.id) }, "查看详情"))));
+      if (d.why) row.appendChild(el("p", { class: "p-work-why" }, d.why));
+      var meta = el("div", { class: "p-work-meta" });
+      [d.site_name || "", hostNote(d.site_url)].filter(Boolean).forEach(function (x) { meta.appendChild(el("span", null, x)); });
+      var t = s.updated_at || s.published_at;
+      if (t) meta.appendChild(el("span", { class: "me-updated", title: "更新 " + fmtDate(t) }, "更新 · " + fmtRelativeDate(t)));
+      meta.appendChild(commentCountChip(s));
+      row.appendChild(meta);
+      return row;
+    }
+
     function renderBoards() {
       var items = ownAccount ? ownTypeList("boards") : boards;
       if (!items.length) { emptyState("还没有板卡"); return; }
@@ -4355,68 +4423,6 @@
       var list = el("div", { class: "p-work-list" });
       items.forEach(function (s) { list.appendChild(ownAccount ? ownerSiteRow(s) : publicSiteRow(s)); });
       panel.appendChild(list);
-    }
-    function ownerWorkRow(w) {
-      var row = el("div", { class: "p-work owner-row", "data-id": w.id, "data-status": w.status });
-      var main = el("div", { class: "p-work-main" });
-      var a = el("a", { class: "p-work-title", href: titleHref(w) }, w.title);
-      a.appendChild(el("span", { class: "type-chip" }, TYPE_LABEL[w.type] || "作品"));
-      if (w.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
-      main.appendChild(a);
-      var meta = el("div", { class: "p-work-meta" });
-      meta.appendChild(statusChip(w.status));
-      if (w.updated_at || w.published_at) meta.appendChild(updatedNode(w));
-      main.appendChild(meta);
-      if (w.summary) main.appendChild(el("p", { class: "p-work-why" }, w.summary));
-      row.appendChild(main);
-      row.appendChild(ownerActions(w));
-      return row;
-    }
-    function publicWorkRow(w) {
-      var row = el("div", { class: "p-work" });
-      var main = el("div", { class: "p-work-main" });
-      var a = el("a", { class: "p-work-title", href: "#/p/" + encodeURIComponent(w.id) }, w.title);
-      if (w.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
-      a.appendChild(svgIcon("arrow-right", 13));
-      main.appendChild(a);
-      var meta = el("div", { class: "p-work-meta" }, (TYPE_LABEL[w.type] || "作品") + (w.published_at ? " · 发布 " + fmtDate(w.published_at) : ""));
-      meta.appendChild(commentCountChip(w));
-      main.appendChild(meta);
-      if (w.summary) main.appendChild(el("p", { class: "p-work-why" }, w.summary));
-      row.appendChild(main);
-      row.appendChild(el("div", { class: "p-route-actions" }, el("a", { class: "btn-quiet", href: "#/p/" + encodeURIComponent(w.id) }, "查看详情")));
-      return row;
-    }
-    function ownerSiteRow(s) {
-      var d = s.details || {};
-      var row = el("div", { class: "p-work owner-row", "data-id": s.id, "data-status": s.status });
-      var main = el("div", { class: "p-work-main" });
-      var a = el("a", { class: "p-work-title", href: titleHref(s) }, s.title);
-      a.appendChild(el("span", { class: "type-chip" }, TYPE_LABEL[s.type] || "站点"));
-      main.appendChild(a);
-      var meta = el("div", { class: "p-work-meta" });
-      meta.appendChild(statusChip(s.status));
-      if (s.updated_at || s.published_at) meta.appendChild(updatedNode(s));
-      main.appendChild(meta);
-      if (d.why) main.appendChild(el("p", { class: "p-work-why" }, d.why));
-      row.appendChild(main);
-      row.appendChild(ownerActions(s));
-      return row;
-    }
-    function publicSiteRow(s) {
-      var d = s.details || {};
-      var row = el("div", { class: "p-work" });
-      var main = el("div", { class: "p-work-main" });
-      var a = el("a", { class: "p-work-title", href: "#/p/" + encodeURIComponent(s.id) }, s.title);
-      a.appendChild(svgIcon("arrow-right", 13));
-      main.appendChild(a);
-      var meta = el("div", { class: "p-work-meta" }, [d.site_name || "", hostNote(d.site_url), "站内详情"].filter(Boolean).join(" · "));
-      meta.appendChild(commentCountChip(s));
-      main.appendChild(meta);
-      if (d.why) main.appendChild(el("p", { class: "p-work-why" }, d.why));
-      row.appendChild(main);
-      row.appendChild(el("div", { class: "p-route-actions" }, el("a", { class: "btn-quiet", href: "#/p/" + encodeURIComponent(s.id) }, "查看详情")));
-      return row;
     }
 
     if (!postsR.ok) {
