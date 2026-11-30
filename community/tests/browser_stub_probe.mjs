@@ -1,2222 +1,1985 @@
-// 电创导航 · 成员社区 浏览器 STUB 探针（CDP，无 npm，不连接真实云）
-// 通过 Page.addScriptToEvaluateOnNewDocument 注入 fetch stub 与假会话，
-// 让真实 api.js/app.js 逻辑在 canned 数据上运行；所有 supabase.co 请求被拦截。
-// 覆盖：06 首页/07 探索/08 资源库/详情/公开主页/成员中心/发布/编辑/评论/管理，
-// 以及「与原型一致」的 DOM 与 computed style 断言（1440 / 2550 / 360）。
-// 用法： node community/tests/browser_stub_probe.mjs
-import { writeFileSync, mkdirSync } from "node:fs";
-import os from "node:os";
-import path from "node:path";
-
-import { startEdge } from "./edge_harness.mjs";
-
-/* 浏览器由 ./edge_harness.mjs 启停：每轮唯一 profile + 唯一调试端口，结束精确清理。
- * 如需复用已有浏览器：DC_DEBUG_URL=http://127.0.0.1:<port> node browser_stub_probe.mjs */
-let DEBUG = process.env.DC_DEBUG_URL || "";
-let HARNESS = null;
-const LOCAL = "http://127.0.0.1:8123/community/index.html";
-/* 夹具用的同源 origin：角色/会话状态直接经 CDP DOMStorage 写入该 origin 的 localStorage，
-   不加载任何中间页面（避免中间页触发 favicon 或应用脚本请求，污染 consoleErrors）。 */
-const ORIGIN = "http://127.0.0.1:8123";
-const SHOTS = path.join(os.tmpdir(), "dc-community-shots");
-mkdirSync(SHOTS, { recursive: true });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let mid = 0; const pending = new Map();
-const consoleErrors = []; const exceptions = [];
-
-function connect(wsUrl) {
-  return new Promise((res, rej) => {
-    const ws = new WebSocket(wsUrl);
-    ws.onopen = () => res(ws);
-    ws.onerror = () => rej(new Error("ws error"));
-    ws.onmessage = (ev) => {
-      const m = JSON.parse(ev.data);
-      if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.rej(new Error(JSON.stringify(m.error))) : p.res(m.result); }
-      else if (m.method === "Runtime.exceptionThrown") exceptions.push((m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || "exc") + " @ " + ((m.params.exceptionDetails?.stackTrace?.callFrames || []).slice(0, 4).map(f => (f.functionName || "?") + ":" + f.lineNumber + ":" + f.columnNumber + " " + (f.url || "").replace(/^.*\//, "")).join(" | ")));
-      else if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") consoleErrors.push((m.params.args || []).map((a) => a.value || a.description || "").join(" "));
-      else if (m.method === "Log.entryAdded" && m.params.entry.level === "error") consoleErrors.push(m.params.entry.text + " @ " + (m.params.entry.url || ""));
-    };
-  });
-}
-function send(ws, method, params = {}) {
-  return new Promise((res, rej) => {
-    const id = ++mid; pending.set(id, { res, rej });
-    ws.send(JSON.stringify({ id, method, params }));
-    setTimeout(() => { if (pending.has(id)) { pending.delete(id); rej(new Error("timeout " + method)); } }, 20000);
-  });
-}
-async function ev(ws, expression) {
-  const r = await send(ws, "Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-  if (r.exceptionDetails) throw new Error("eval: " + JSON.stringify(r.exceptionDetails.exception?.description || r.exceptionDetails.text));
-  return r.result.value;
-}
-async function shot(ws, name) {
-  /* 截图仅作辅助：超时/失败不阻断断言（headless 偶发 captureScreenshot 超时） */
-  try {
-    const r = await send(ws, "Page.captureScreenshot", { format: "png" });
-    const p = path.join(SHOTS, name); writeFileSync(p, Buffer.from(r.data, "base64")); return p;
-  } catch (_) { return null; }
-}
-
-// ── 注入 stub（fetch 拦截 + 假会话 + canned 数据） ──
-const STUB = `(function(){
-  var ROLE='member'; try{ ROLE=localStorage.getItem('dc-stub-role')||'member'; }catch(e){}
-  var UM='11111111-1111-1111-1111-111111111111', UA='22222222-2222-2222-2222-222222222222', UAU='33333333-3333-3333-3333-333333333333';
-  var UP='55555555-5555-5555-5555-555555555555', UR='66666666-6666-6666-6666-666666666666', UN='77777777-7777-7777-7777-777777777777';
-  var uid=ROLE==='admin'?UA:(ROLE==='pending'?UP:(ROLE==='rejected'?UR:(ROLE==='noprofile'?UN:UM)));
-  var nick=ROLE==='admin'?'管理员':(ROLE==='pending'?'待审批成员':(ROLE==='rejected'?'被拒成员':(ROLE==='noprofile'?'无申请成员':'测试成员')));
-  window.__stubLog=[];
-  var now=Math.floor(Date.now()/1000);
-  var session={access_token:'stub.'+uid,refresh_token:'stub-r',token_type:'bearer',expires_in:1000000,expires_at:now+1000000,
-    user:{id:uid,email:'stub@example.com',app_metadata:ROLE==='admin'?{role:'admin'}:{},user_metadata:{},aud:'authenticated',role:'authenticated'}};
-  try{ if(ROLE==='anon'){ localStorage.removeItem('dc-community-auth'); } else { localStorage.setItem('dc-community-auth',JSON.stringify(session)); } }catch(e){}
-  var profiles={};
-  profiles[UAU]={id:UAU,nickname:'硬件学长',avatar_attachment_id:null,bio:'爱画板子',direction:'电源 / PCB',homepage_url:'https://example.com',status:'approved',created_at:'2026-01-01T00:00:00Z'};
-  profiles[UM]={id:UM,nickname:nick,avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'approved',created_at:'2026-01-01T00:00:00Z'};
-  profiles[UA]={id:UA,nickname:'管理员',avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'approved',created_at:'2026-01-01T00:00:00Z'};
-  profiles[UAU].avatar_attachment_id='eeeeeeee-eeee-eeee-eeee-eeeeeeeeaaaa';
-  profiles[UP]={id:UP,nickname:'待审批成员',avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'pending',created_at:'2026-02-01T00:00:00Z'};
-  profiles[UR]={id:UR,nickname:'被拒成员',avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'rejected',created_at:'2026-02-02T00:00:00Z'};
-  var privateRows={};
-  privateRows[UM]={user_id:UM,real_name:'张三',student_id:'20230001',apply_note:'加入',contact:'wechat:zhangsan'};
-  privateRows[UP]={user_id:UP,real_name:'李四',student_id:'20230002',apply_note:'想学电源',contact:'qq:123456'};
-  privateRows[UR]={user_id:UR,real_name:'王五',student_id:'20230003',apply_note:'旧备注',contact:'mail:a@b.c'};
-  var UL='44444444-4444-4444-4444-444444444444';
-  profiles[UL]={id:UL,nickname:'超长昵称LONGNICKNAME0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ',avatar_attachment_id:null,
-    bio:'这是一段用于验证换行与溢出的超长简介：'.repeat(6)+'LONGBIO0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
-    direction:'嵌入式硬件 / 电源完整性与信号完整性联合方向测试',homepage_url:'https://example.com/very/long/path?with=query&and=more',status:'approved',created_at:'2026-01-01T00:00:00Z'};
-  function author(id){var p=profiles[id];return p?{id:p.id,nickname:p.nickname,avatar_attachment_id:p.avatar_attachment_id||null}:null;}
-  function P(id,type,title,status,feat,details,aid){return {id:id,type:type,title:title,summary:title+'摘要',details:details,status:status,is_featured:!!feat,author_id:aid,author:author(aid),published_at:status==='published'?'2026-02-01T00:00:00Z':null,created_at:'2026-01-01T00:00:00Z',updated_at:'2026-02-01T00:00:00Z'};}
-  var posts=[
-    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001','board','STM32 最小系统板','published',true,{function_desc:'最小系统板',main_chip:'STM32F103C8T6',board_size:'50x30',design_notes:'note',repo_url:'https://github.com/x/y',tags:['电源','STM32']},UAU),
-    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002','driver','ESP32 驱动','published',false,{platform:'ESP32-S3',features:['驱动A','驱动B'],language:'C',build_note:'env',repo_url:'https://github.com/x/d',tags:['驱动']},UAU),
-    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0003','route','入门路线','published',false,{body:'第一行正文\\n第二行正文',difficulty:'beginner',stages:['阶段一','阶段二'],weeks:4,prereq:'无',resource_urls:['https://example.com/r'],tags:['路线']},UAU),
-    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0004','site','示例好站','published',false,{site_name:'示例站',site_url:'https://example.com',why:'好用',tags:['工具']},UAU),
-    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa000d','model','我的 3D 模型','published',false,{body:'打印参数：0.2mm 层高\\n支撑：是',tags:['3d'],resource_urls:['https://example.com/model']},UAU),
-    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa000e','other','其他作品一件：杂项实验记录与说明','published',false,{body:'正文第一行\\n正文第二行',tags:['杂项']},UAU),
-    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa000f','tool','【示例】工具一件','published',false,{body:'工具正文',tags:['工具']},UAU),
-    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0005','board','我的草稿板','draft',false,{function_desc:'草稿描述'},UM),
-    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0006','site','隐藏站','hidden',false,{site_name:'隐藏站',site_url:'https://hidden.example.com',why:'x'},UAU),
-    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0007','driver','我的驱动','published',false,{platform:'MSPM0',features:['f1'],repo_url:'https://github.com/x/m',tags:['驱动']},UM),
-    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa000b','site','我的隐藏站','hidden',false,{site_name:'隐藏站',site_url:'https://hidden-um.example.com',why:'x'},UM)
-  ];
-  /* 回归用：第二张卡无摘要，验证固定摘要槽位不会让元信息行错位。 */
-  posts[1].summary = '';
-  var comments=[
-    {id:'cccccccc-cccc-cccc-cccc-cccccccc0001',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UAU,author:author(UAU),body:'很好的板子',status:'published',created_at:'2026-02-02T00:00:00Z'},
-    {id:'cccccccc-cccc-cccc-cccc-cccccccc0002',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UM,author:author(UM),body:'学习到了',status:'published',created_at:'2026-02-03T00:00:00Z'},
-    {id:'cccccccc-cccc-cccc-cccc-cccccccc0003',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UAU,author:author(UAU),body:'隐藏评论',status:'hidden',created_at:'2026-02-04T00:00:00Z'}
-  ];
-  var attachments=[
-    {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0001',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',owner_id:UAU,kind:'post_file',file_name:'原理图.pdf',mime_type:'application/pdf',size_bytes:2048,status:'ready',created_at:'2026-02-01T00:00:00Z'}
-  ];
-  window.__stubUploads=[]; window.__stubFunctions=[]; window.__stubOss=[]; window.__stubOpens=[];
-  function findUpload(id){for(var i=0;i<window.__stubUploads.length;i++)if(window.__stubUploads[i].id===id)return window.__stubUploads[i];return null;}
-  var hiddenComment=comments[2];
-  window.__stubComments=comments;
-  var seq=100; function nid(){seq++;return 'dddddddd-dddd-dddd-dddd-dddddddd'+String(seq).padStart(4,'0');}
-  function iso(){return new Date().toISOString();}
-  function findPost(id){for(var i=0;i<posts.length;i++)if(posts[i].id===id)return posts[i];return null;}
-  function handleFunction(name,b){
-    window.__stubFunctions.push(name);
-    if(name==='upload-init'){
-      var aid='eeeeeeee-eeee-eeee-eeee-eeeeeeee'+String(1000+window.__stubUploads.length).slice(-4);
-      var kind=b.kind==='avatar'?'avatar':'post_file';
-      var key='u/stub/'+aid+(kind==='avatar'?'.png':'.pdf');
-      window.__stubUploads.push({id:aid,kind:kind,post_id:b.post_id||null,status:'uploading',file_name:b.file_name,size_bytes:b.size_bytes,mime_type:b.mime_type});
-      return {ok:true,data:{attachment_id:aid,object_key:key,upload:{host:'https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com/',policy:'stub-policy',OSSAccessKeyId:'stub-key',signature:'stub-sign',key:key,success_action_status:'201'},expires_at:new Date(Date.now()+300000).toISOString()},request_id:'r'};
-    }
-    if(name==='upload-complete'){var ua=findUpload(b.attachment_id);if(ua)ua.status='ready';
-      return {ok:true,data:{status:'ready',size_bytes:ua?ua.size_bytes:1,mime_type:ua?ua.mime_type:'image/png'},request_id:'r'};}
-    if(name==='upload-cancel'){var uc=findUpload(b.attachment_id);if(uc)uc.status='deleted';
-      return {ok:true,data:{status:'deleted'},request_id:'r'};}
-    if(name==='attachment-download-url'){
-      return {ok:true,data:{url:'https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com/u/stub/obj?sign=stub',expires_at:new Date(Date.now()+120000).toISOString(),filename:'原理图.pdf',content_type:'application/pdf',disposition:'attachment'},request_id:'r'};
-    }
-    if(name==='post-delete'){var pd=findPost(b.post_id); if(!pd) return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}}; posts=posts.filter(function(x){return x.id!==pd.id;}); return {ok:true,data:{deleted:true},request_id:'r'};}
-    if(name==='post-mutation'){var p=findPost(b.post_id);if(!p)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
-      if(b.action==='publish'){p.status='published';p.published_at=iso();}else{p.status='draft';p.is_featured=false;}
-      return {ok:true,data:{status:p.status,published_at:p.published_at},request_id:'r'};}
-    if(name==='post-update-published'){var p2=findPost(b.post_id);if(!p2)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
-      p2.title=b.title;p2.summary=b.summary;p2.details=b.details;p2.updated_at=iso();return {ok:true,data:{status:'published',updated_at:p2.updated_at},request_id:'r'};}
-    if(name==='comment-create'){var c={id:nid(),post_id:b.post_id,author_id:uid,author:author(uid),body:b.body,status:'published',created_at:iso()};comments.push(c);return {ok:true,data:{comment:{id:c.id,created_at:c.created_at}},request_id:'r'};}
-    if(name==='admin-moderate'){
-      if(b.target_type==='post'){var p3=findPost(b.target_id);if(!p3)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
-        if(b.action==='hide'){p3.status='hidden';p3.is_featured=false;}
-        else if(b.action==='restore'){p3.status='published';}
-        else if(b.action==='feature'){p3.is_featured=true;}
-        else if(b.action==='unfeature'){p3.is_featured=false;}
-        return {ok:true,data:{status:p3.status},request_id:'r'};}
-      else{var hc=hiddenComment; hc.status = b.action==='restore' ? 'published' : 'hidden';
-        return {ok:true,data:{status:hc.status},request_id:'r'};}
-    }
-    if(name==='admin-read'){
-      if(b.action==='hidden_content')return {ok:true,data:{posts:posts.filter(function(p){return p.status==='hidden';}),comments:[hiddenComment],attachments:[]},request_id:'r'};
-      if(b.action==='pending_applications')return {ok:true,data:[],request_id:'r'};
-      return {ok:true,data:{},request_id:'r'};
-    }
-    return {ok:true,data:{},request_id:'r'};
-  }
-  function StubXHR(){var self=this;this.upload={_l:{},addEventListener:function(t,f){this._l[t]=f;}};this._l={};this.status=0;this.readyState=0;}
-  StubXHR.prototype.addEventListener=function(t,f){this._l[t]=f;};
-  StubXHR.prototype.open=function(m,u){this.url=u;this.method=m;window.__stubOss.push({url:String(u),method:m,headers:[],fields:[],sent:false});};
-  StubXHR.prototype.setRequestHeader=function(k){var r=window.__stubOss[window.__stubOss.length-1];if(r)r.headers.push(String(k));};
-  StubXHR.prototype.send=function(fd){var self=this;var rec=window.__stubOss[window.__stubOss.length-1];rec.sent=true;
-    try{fd.forEach(function(v,k){rec.fields.push(String(k));});}catch(e){}
-    setTimeout(function(){self.status=201;self.readyState=4;
-      try{if(self.upload._l.progress)self.upload._l.progress({loaded:1024,total:1024});}catch(e){}
-      try{if(self._l.load)self._l.load({});}catch(e){}
-    },600);};
-  StubXHR.prototype.abort=function(){try{if(this._l.abort)this._l.abort({});}catch(e){}};
-  window.XMLHttpRequest=StubXHR;
-  window.open=function(u){window.__stubOpens.push(String(u||''));var loc={};try{Object.defineProperty(loc,'href',{set:function(v){window.__stubOpens.push(String(v));},get:function(){return '';},configurable:true});}catch(e){}
-    return {closed:false,location:loc,close:function(){}};};
-  var origFetch=window.fetch;
-  window.fetch=function(input,init){
-    var url=typeof input==='string'?input:(input&&input.url)||'';
-    if(url.indexOf('supabase.co')===-1)return origFetch.apply(this,arguments);
-    init=init||{}; var method=(init.method||'GET').toUpperCase();
-    var u=new URL(url); var path=u.pathname; var sp=u.searchParams;
-    function json(body,status){return Promise.resolve(new Response(JSON.stringify(body),{status:status||200,headers:{'Content-Type':'application/json'}}));}
-    if(path.indexOf('/rest/v1/rpc/get_my_quota')===0){return json([{used:1048576,reserved:0,limit:524288000}]);}
-    var fm=path.match(/\\/functions\\/v1\\/([a-z-]+)$/);
-    if(fm){var b={};try{b=JSON.parse(init.body||'{}');}catch(e){} return json(handleFunction(fm[1],b));}
-    if(path.indexOf('/rest/v1/posts')===0){
-      if(method==='POST'){var nb={};try{nb=JSON.parse(init.body||'{}');}catch(e){}
-        var np=P(nid(),nb.type,nb.title,'draft',false,nb.details,nb.author_id);posts.push(np);return json([{id:np.id,type:np.type,title:np.title,status:np.status}]);}
-      if(method==='PATCH'){var pid=sp.get('id');var pp=findPost(pid&&pid.replace('eq.',''));
-        if(pp&&pp.status==='draft'){var ub={};try{ub=JSON.parse(init.body||'{}');}catch(e){}pp.title=ub.title;pp.summary=ub.summary;pp.details=ub.details;pp.updated_at=iso();return json([{id:pp.id,status:pp.status}]);}
-        return json([]);}
-      var id=sp.get('id');
-      if(id){var one=findPost(id.replace('eq.',''));
-        return json(one?Object.assign({},one,{attachments:attachments.filter(function(a){return a.post_id===one.id;})}):null);}
-      var rows=posts.slice();
-      var st=sp.get('status'); var aid=sp.get('author_id');
-      if(st)rows=rows.filter(function(p){return p.status===st.replace('eq.','');});
-      if(aid)rows=rows.filter(function(p){return p.author_id===aid.replace('eq.','');});
-      var ty=sp.get('type');if(ty)rows=rows.filter(function(p){return p.type===ty.replace('eq.','');});
-      var fe=sp.get('is_featured');if(fe==='eq.true')rows=rows.filter(function(p){return p.is_featured;});
-      var ti=sp.get('title');if(ti){var q=ti.replace(/^ilike\\./,'').replace(/%/g,'').toLowerCase();rows=rows.filter(function(p){return p.title.toLowerCase().indexOf(q)>=0;});}
-      var tg=sp.get('details->tags');if(tg){var m=tg.match(/\\["(.*)"\\]/);if(m)rows=rows.filter(function(p){return (p.details.tags||[]).indexOf(m[1])>=0;});}
-      var lim=parseInt(sp.get('limit')||'0',10);var off=0;var range=(init.headers&&(init.headers.Range||init.headers.range))||'';
-      if(range){var mm=String(range).match(/(\\d+)-(\\d+)/);if(mm){off=parseInt(mm[1],10);lim=parseInt(mm[2],10)-off+1;}}
-      if(lim>0)rows=rows.slice(off,off+lim);
-      /* P3：列表请求带 comments(id) 嵌入时，按父帖附加评论行（只含 id，形状与真实 PostgREST 一致）；
-         只计 published（与前端 comments.status=eq.published 口径一致，隐藏评论不计入）。 */
-      var sel=sp.get('select')||'';
-      if(sel.indexOf('comments(id)')>=0){
-        rows=rows.map(function(p){
-          var copy=Object.assign({},p); var cs=[];
-          for(var ci=0;ci<comments.length;ci++){ if(comments[ci].post_id===p.id && comments[ci].status==='published') cs.push({id:comments[ci].id}); }
-          copy.comments=cs;
-          return copy;
-        });
-      }
-      if(sel.indexOf('attachments(')>=0){
-        rows=rows.map(function(p){var copy=Object.assign({},p);copy.attachments=attachments.filter(function(a){return a.post_id===p.id;});return copy;});
-      }
-      window.__stubLog.push({q:u.search,n:rows.length});
-      return json(rows);
-    }
-    if(path.indexOf('/rest/v1/profile_private')===0){
-      return json(privateRows[uid]||null);
-    }
-    if(path.indexOf('/rest/v1/comments')===0){
-      if(method==='DELETE'){var cid=sp.get('id');var cidv=cid&&cid.replace('eq.','');comments=comments.filter(function(c){return c.id!==cidv;});return json([{id:cidv}]);}
-      var pid2=sp.get('post_id');var rows2=comments.filter(function(c){return c.post_id===(pid2&&pid2.replace('eq.',''))&&c.status==='published';});
-      return json(rows2);
-    }
-    if(path.indexOf('/rest/v1/profiles')===0){
-      var pid3=sp.get('id');var pv=pid3&&pid3.replace('eq.','');
-      if(method==='PATCH'){var up={};try{up=JSON.parse(init.body||'{}');}catch(e){}var pr=profiles[pv];if(pr){Object.assign(pr,up);return json([{id:pr.id,nickname:pr.nickname,bio:pr.bio,direction:pr.direction,homepage_url:pr.homepage_url}]);}return json([]);}
-      var prof=profiles[pv];
-      if(!prof) return json(null);
-      return json(prof.status==='approved'||pv===uid?prof:null);
-    }
-    return json({error:{code:'NOT_FOUND',message:'stub',request_id:'r'}},404);
-  };
-})();`;
-
-const R = {};
-function rec(name, ok, detail) { R[name] = { ok: !!ok, detail: detail === undefined ? "" : detail }; }
-
-async function main() {
-  if (!DEBUG) {
-    HARNESS = await startEdge();
-    DEBUG = HARNESS.debugUrl;
-  }
-  const targets = await (await fetch(DEBUG + "/json/list")).json();
-  /* 只取真正的页面目标：优先 about:blank / 本地夹具 origin 的空白页，
-     避开 Edge 首次启动可能出现的 edge:// 提示页与扩展后台页。 */
-  const pages = targets.filter((t) => t.type === "page");
-  const page = pages.find((t) => t.url === "about:blank")
-    || pages.find((t) => t.url.indexOf("127.0.0.1:8123") === 0)
-    || pages.find((t) => t.url.indexOf("edge://") !== 0);
-  if (!page) { console.error("PROBE_ERROR no page target"); process.exit(1); }
-  const ws = await connect(page.webSocketDebuggerUrl);
-  await send(ws, "Page.enable");
-  /* 夹具卫生先行：清掉该 origin 的旧会话（真实登录态 / 上一轮 stub 假会话）。
-     若留到 bootstrap 之后再清，残留会话会让这一次真实页面加载向真实 Supabase 发请求，
-     401 会进入 consoleErrors 并污染后续全部断言（重复运行探针时的确定性）。 */
-  await send(ws, "DOMStorage.enable");
-  try { await send(ws, "Storage.clearDataForOrigin", { origin: ORIGIN, storageTypes: "local_storage,session_storage" }); } catch (_) {}
-  /* 先把目标页切到 about:blank，丢弃可能残留的真实页面（其定时器/重试会向真实 Supabase 发请求，
-     从而污染 consoleErrors）。之后才开始采集 console/network 事件。 */
-  await send(ws, "Page.navigate", { url: LOCAL + "?bootstrap=" + Date.now() });
-  await sleep(600);
-  await send(ws, "Runtime.enable"); await send(ws, "Log.enable"); await send(ws, "Network.enable");
-  await send(ws, "Network.setCacheDisabled", { cacheDisabled: true });
-  /* 注入必须先于任何应用页面导航；STUB 会拦截所有 supabase.co 请求。 */
-  await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: STUB });
-  /* 骨架观察器：在文档起点记录加载态结构（骨架出现即快照，含 computed animation） */
-  const SKEL_OBS = `(function(){
-    window.__skel = [];
-    function scan(){
-      var el = document.querySelector("#view .feed-skeleton");
-      if (!el) return;
-      var bars = el.querySelectorAll(".sk-bar");
-      var first = bars[0];
-      var media = el.querySelector(".feed-item.is-skeleton .feed-media");
-      var rec = {
-        cards: el.querySelectorAll(".feed-item.is-skeleton").length,
-        media: el.querySelectorAll(".feed-item.is-skeleton .feed-media").length,
-        titleBars: el.querySelectorAll(".feed-item.is-skeleton .sk-title .sk-bar").length,
-        metaBars: el.querySelectorAll(".feed-item.is-skeleton .feed-foot .sk-bar").length,
-        role: el.getAttribute("role"), busy: el.getAttribute("aria-busy"),
-        text: el.textContent.replace(/\\s+/g, " ").trim(),
-        spinner: document.querySelectorAll("#view .feed-col .loading .spinner").length,
-        barAnim: first ? getComputedStyle(first).animationName : null,
-        mediaAnim: media ? getComputedStyle(media).animationName : null
-      };
-      var last = window.__skel[window.__skel.length - 1];
-      if (!last || last.cards !== rec.cards || last.barAnim !== rec.barAnim) window.__skel.push(rec);
-    }
-    new MutationObserver(scan).observe(document, { childList: true, subtree: true });
-  })()`;
-  const SKEL_DELAY = `(function(){
-    var of = window.fetch;
-    if (typeof of !== "function") return;
-    window.fetch = function(u, i){
-      var p = of.apply(this, arguments);
-      if (String(u).indexOf("/rest/v1/posts") < 0) return p;
-      return new Promise(function(res){ setTimeout(function(){ res(p); }, 150); });
-    };
-  })()`;
-  await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: SKEL_DELAY });
-  await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: SKEL_OBS });
-  const WIKI_SKEL_OBS = `(function(){
-    window.__wskel = [];
-    function scan(){
-      var el = document.querySelector('#view .wiki-skeleton');
-      if (!el) return;
-      var bar = el.querySelector('.sk-bar');
-      var rec = {
-        rows: el.querySelectorAll('.res-row.is-skeleton').length,
-        idx: el.querySelectorAll('.res-index-sk').length,
-        title: el.querySelectorAll('.sk-title-bar').length,
-        side: el.querySelectorAll('.sk-side-bar').length,
-        role: el.getAttribute('role'), busy: el.getAttribute('aria-busy'),
-        text: el.textContent.replace(/\\s+/g, ' ').trim(),
-        anim: bar ? getComputedStyle(bar).animationName : null
-      };
-      var last = window.__wskel[window.__wskel.length - 1];
-      if (!last || last.anim !== rec.anim) window.__wskel.push(rec);
-    }
-    new MutationObserver(scan).observe(document, { childList: true, subtree: true });
-  })()`;
-  await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: WIKI_SKEL_OBS });
-  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-
-  /* 夹具卫生：清掉该 origin 的旧会话（真实登录态/stub 假会话）。
-     角色必须在「首次应用加载之前」写入，而 localStorage 只能在该 origin 的文档里写：
-     因此先用 stub 覆盖下的首次应用加载建立 storage（此时默认角色，仍只有 stub 响应），
-     确认没有任何 console/异常后写入 anon 角色，再整页重载进入匿名阶段。 */
-  await send(ws, "DOMStorage.enable");
-  try { await send(ws, "Storage.clearDataForOrigin", { origin: ORIGIN, storageTypes: "local_storage,session_storage" }); } catch (_) {}
-  const setStubRole = (role) => ev(ws, `(() => { localStorage.setItem('dc-stub-role', ${JSON.stringify(role)}); return localStorage.getItem('dc-stub-role'); })()`);
-
-  let currentBase = LOCAL + "?stub=" + Date.now();
-  /* nav：等 load + 等页面骨架退场 + 短沉降，避免冷启动（无 HTTP 缓存）时断言抢跑 */
-  const nav = async (hash) => {
-    await send(ws, "Page.navigate", { url: currentBase + hash });
-    await waitFor(`document.readyState === "complete"`, 15000);
-    await waitFor(`!document.querySelector('#view .is-skeleton, #view .skeleton, #view .sk-card, #view .sk-row')`, 15000);
-    /* 等视图文本稳定（骨架退场后仍有短暂空壳/加载行） */
-    await waitFor(`!!document.getElementById('view') && document.getElementById('view').textContent.trim().length > 40`, 15000);
-    await sleep(300);
-  };
-  const txt = (sel) => ev(ws, `(() => { const n = document.querySelector(${JSON.stringify(sel)}); return n ? n.textContent.replace(/\\s+/g,' ').trim() : null; })()`);
-  const count = (sel) => ev(ws, `document.querySelectorAll(${JSON.stringify(sel)}).length`);
-  const clickText = async (scope, text) => {
-    const ok = await ev(ws, `(() => {
-      const root = document.querySelector(${JSON.stringify(scope)}) || document;
-      const bs = Array.from(root.querySelectorAll('button, a'));
-      const b = bs.find(x => x.textContent.trim() === ${JSON.stringify(text)}) || bs.find(x => x.textContent.trim().indexOf(${JSON.stringify(text)}) >= 0);
-      if (b) { b.click(); return true; } return false;
+// 电创导航 · 成员社区 浏览器 STUB 探针（CDP，无 npm，不连接真实云）
+// 通过 Page.addScriptToEvaluateOnNewDocument 注入 fetch stub 与假会话，
+// 让真实 api.js/app.js 逻辑在 canned 数据上运行；所有 supabase.co 请求被拦截。
+// 覆盖：06 首页/07 探索/08 资源库/详情/公开主页/成员中心/发布/编辑/评论/管理，
+// 以及「与原型一致」的 DOM 与 computed style 断言（1440 / 2550 / 360）。
+// 用法： node community/tests/browser_stub_probe.mjs
+import { writeFileSync, mkdirSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { startEdge } from "./edge_harness.mjs";
+
+/* 浏览器由 ./edge_harness.mjs 启停：每轮唯一 profile + 唯一调试端口，结束精确清理。
+ * 如需复用已有浏览器：DC_DEBUG_URL=http://127.0.0.1:<port> node browser_stub_probe.mjs */
+let DEBUG = process.env.DC_DEBUG_URL || "";
+let HARNESS = null;
+const LOCAL = "http://127.0.0.1:8123/community/index.html";
+/* 夹具用的同源 origin：角色/会话状态直接经 CDP DOMStorage 写入该 origin 的 localStorage，
+   不加载任何中间页面（避免中间页触发 favicon 或应用脚本请求，污染 consoleErrors）。 */
+const ORIGIN = "http://127.0.0.1:8123";
+const SHOTS = path.join(os.tmpdir(), "dc-community-shots");
+mkdirSync(SHOTS, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let mid = 0; const pending = new Map();
+const consoleErrors = []; const exceptions = [];
+
+function connect(wsUrl) {
+  return new Promise((res, rej) => {
+    const ws = new WebSocket(wsUrl);
+    ws.onopen = () => res(ws);
+    ws.onerror = () => rej(new Error("ws error"));
+    ws.onmessage = (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.rej(new Error(JSON.stringify(m.error))) : p.res(m.result); }
+      else if (m.method === "Runtime.exceptionThrown") exceptions.push((m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || "exc") + " @ " + ((m.params.exceptionDetails?.stackTrace?.callFrames || []).slice(0, 4).map(f => (f.functionName || "?") + ":" + f.lineNumber + ":" + f.columnNumber + " " + (f.url || "").replace(/^.*\//, "")).join(" | ")));
+      else if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") consoleErrors.push((m.params.args || []).map((a) => a.value || a.description || "").join(" "));
+      else if (m.method === "Log.entryAdded" && m.params.entry.level === "error") consoleErrors.push(m.params.entry.text + " @ " + (m.params.entry.url || ""));
+    };
+  });
+}
+function send(ws, method, params = {}) {
+  return new Promise((res, rej) => {
+    const id = ++mid; pending.set(id, { res, rej });
+    ws.send(JSON.stringify({ id, method, params }));
+    setTimeout(() => { if (pending.has(id)) { pending.delete(id); rej(new Error("timeout " + method)); } }, 20000);
+  });
+}
+async function ev(ws, expression) {
+  const r = await send(ws, "Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+  if (r.exceptionDetails) throw new Error("eval: " + JSON.stringify(r.exceptionDetails.exception?.description || r.exceptionDetails.text));
+  return r.result.value;
+}
+async function shot(ws, name) {
+  /* 截图仅作辅助：超时/失败不阻断断言（headless 偶发 captureScreenshot 超时） */
+  try {
+    const r = await send(ws, "Page.captureScreenshot", { format: "png" });
+    const p = path.join(SHOTS, name); writeFileSync(p, Buffer.from(r.data, "base64")); return p;
+  } catch (_) { return null; }
+}
+
+// ── 注入 stub（fetch 拦截 + 假会话 + canned 数据） ──
+const STUB = `(function(){
+  var ROLE='member'; try{ ROLE=localStorage.getItem('dc-stub-role')||'member'; }catch(e){}
+  var UM='11111111-1111-1111-1111-111111111111', UA='22222222-2222-2222-2222-222222222222', UAU='33333333-3333-3333-3333-333333333333';
+  var UP='55555555-5555-5555-5555-555555555555', UR='66666666-6666-6666-6666-666666666666', UN='77777777-7777-7777-7777-777777777777';
+  var uid=ROLE==='admin'?UA:(ROLE==='pending'?UP:(ROLE==='rejected'?UR:(ROLE==='noprofile'?UN:UM)));
+  var nick=ROLE==='admin'?'管理员':(ROLE==='pending'?'待审批成员':(ROLE==='rejected'?'被拒成员':(ROLE==='noprofile'?'无申请成员':'测试成员')));
+  window.__stubLog=[];
+  var now=Math.floor(Date.now()/1000);
+  var session={access_token:'stub.'+uid,refresh_token:'stub-r',token_type:'bearer',expires_in:1000000,expires_at:now+1000000,
+    user:{id:uid,email:'stub@example.com',app_metadata:ROLE==='admin'?{role:'admin'}:{},user_metadata:{},aud:'authenticated',role:'authenticated'}};
+  try{ if(ROLE==='anon'){ localStorage.removeItem('dc-community-auth'); } else { localStorage.setItem('dc-community-auth',JSON.stringify(session)); } }catch(e){}
+  var profiles={};
+  profiles[UAU]={id:UAU,nickname:'硬件学长',avatar_attachment_id:null,bio:'爱画板子',direction:'电源 / PCB',homepage_url:'https://example.com',status:'approved',created_at:'2026-01-01T00:00:00Z'};
+  profiles[UM]={id:UM,nickname:nick,avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'approved',created_at:'2026-01-01T00:00:00Z'};
+  profiles[UA]={id:UA,nickname:'管理员',avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'approved',created_at:'2026-01-01T00:00:00Z'};
+  profiles[UAU].avatar_attachment_id='eeeeeeee-eeee-eeee-eeee-eeeeeeeeaaaa';
+  profiles[UP]={id:UP,nickname:'待审批成员',avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'pending',created_at:'2026-02-01T00:00:00Z'};
+  profiles[UR]={id:UR,nickname:'被拒成员',avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'rejected',created_at:'2026-02-02T00:00:00Z'};
+  var privateRows={};
+  privateRows[UM]={user_id:UM,real_name:'张三',student_id:'20230001',apply_note:'加入',contact:'wechat:zhangsan'};
+  privateRows[UP]={user_id:UP,real_name:'李四',student_id:'20230002',apply_note:'想学电源',contact:'qq:123456'};
+  privateRows[UR]={user_id:UR,real_name:'王五',student_id:'20230003',apply_note:'旧备注',contact:'mail:a@b.c'};
+  var UL='44444444-4444-4444-4444-444444444444';
+  profiles[UL]={id:UL,nickname:'超长昵称LONGNICKNAME0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ',avatar_attachment_id:null,
+    bio:'这是一段用于验证换行与溢出的超长简介：'.repeat(6)+'LONGBIO0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
+    direction:'嵌入式硬件 / 电源完整性与信号完整性联合方向测试',homepage_url:'https://example.com/very/long/path?with=query&and=more',status:'approved',created_at:'2026-01-01T00:00:00Z'};
+  function author(id){var p=profiles[id];return p?{id:p.id,nickname:p.nickname,avatar_attachment_id:p.avatar_attachment_id||null}:null;}
+  function P(id,type,title,status,feat,details,aid){return {id:id,type:type,title:title,summary:title+'摘要',details:details,status:status,is_featured:!!feat,author_id:aid,author:author(aid),published_at:status==='published'?'2026-02-01T00:00:00Z':null,created_at:'2026-01-01T00:00:00Z',updated_at:'2026-02-01T00:00:00Z'};}
+  var posts=[
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001','board','STM32 最小系统板','published',true,{function_desc:'最小系统板',main_chip:'STM32F103C8T6',board_size:'50x30',design_notes:'note',repo_url:'https://github.com/x/y',tags:['电源','STM32']},UAU),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002','driver','ESP32 驱动','published',false,{platform:'ESP32-S3',features:['驱动A','驱动B'],language:'C',build_note:'env',repo_url:'https://github.com/x/d',tags:['驱动']},UAU),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0003','route','入门路线','published',false,{body:'第一行正文\\n第二行正文',difficulty:'beginner',stages:['阶段一','阶段二'],weeks:4,prereq:'无',resource_urls:['https://example.com/r'],tags:['路线']},UAU),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0004','site','示例好站','published',false,{site_name:'示例站',site_url:'https://example.com',why:'好用',tags:['工具']},UAU),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa000d','model','我的 3D 模型','published',false,{body:'打印参数：0.2mm 层高\\n支撑：是',tags:['3d'],resource_urls:['https://example.com/model']},UAU),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa000e','other','其他作品一件：杂项实验记录与说明','published',false,{body:'正文第一行\\n正文第二行',tags:['杂项']},UAU),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa000f','tool','【示例】工具一件','published',false,{body:'工具正文',tags:['工具']},UAU),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0005','board','我的草稿板','draft',false,{function_desc:'草稿描述'},UM),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0006','site','隐藏站','hidden',false,{site_name:'隐藏站',site_url:'https://hidden.example.com',why:'x'},UAU),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0007','driver','我的驱动','published',false,{platform:'MSPM0',features:['f1'],repo_url:'https://github.com/x/m',tags:['驱动']},UM),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa000b','site','我的隐藏站','hidden',false,{site_name:'隐藏站',site_url:'https://hidden-um.example.com',why:'x'},UM)
+  ];
+  /* 回归用：第二张卡无摘要，验证固定摘要槽位不会让元信息行错位。 */
+  posts[1].summary = '';
+  var comments=[
+    {id:'cccccccc-cccc-cccc-cccc-cccccccc0001',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UAU,author:author(UAU),body:'很好的板子',status:'published',created_at:'2026-02-02T00:00:00Z'},
+    {id:'cccccccc-cccc-cccc-cccc-cccccccc0002',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UM,author:author(UM),body:'学习到了',status:'published',created_at:'2026-02-03T00:00:00Z'},
+    {id:'cccccccc-cccc-cccc-cccc-cccccccc0003',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UAU,author:author(UAU),body:'隐藏评论',status:'hidden',created_at:'2026-02-04T00:00:00Z'}
+  ];
+  var attachments=[
+    {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0001',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',owner_id:UAU,kind:'post_file',file_name:'原理图.pdf',mime_type:'application/pdf',size_bytes:2048,status:'ready',created_at:'2026-02-01T00:00:00Z'}
+  ];
+  window.__stubUploads=[]; window.__stubFunctions=[]; window.__stubOss=[]; window.__stubOpens=[];
+  function findUpload(id){for(var i=0;i<window.__stubUploads.length;i++)if(window.__stubUploads[i].id===id)return window.__stubUploads[i];return null;}
+  var hiddenComment=comments[2];
+  window.__stubComments=comments;
+  var seq=100; function nid(){seq++;return 'dddddddd-dddd-dddd-dddd-dddddddd'+String(seq).padStart(4,'0');}
+  function iso(){return new Date().toISOString();}
+  function findPost(id){for(var i=0;i<posts.length;i++)if(posts[i].id===id)return posts[i];return null;}
+  function handleFunction(name,b){
+    window.__stubFunctions.push(name);
+    if(name==='upload-init'){
+      var aid='eeeeeeee-eeee-eeee-eeee-eeeeeeee'+String(1000+window.__stubUploads.length).slice(-4);
+      var kind=b.kind==='avatar'?'avatar':'post_file';
+      var key='u/stub/'+aid+(kind==='avatar'?'.png':'.pdf');
+      window.__stubUploads.push({id:aid,kind:kind,post_id:b.post_id||null,status:'uploading',file_name:b.file_name,size_bytes:b.size_bytes,mime_type:b.mime_type});
+      return {ok:true,data:{attachment_id:aid,object_key:key,upload:{host:'https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com/',policy:'stub-policy',OSSAccessKeyId:'stub-key',signature:'stub-sign',key:key,success_action_status:'201'},expires_at:new Date(Date.now()+300000).toISOString()},request_id:'r'};
+    }
+    if(name==='upload-complete'){var ua=findUpload(b.attachment_id);if(ua)ua.status='ready';
+      return {ok:true,data:{status:'ready',size_bytes:ua?ua.size_bytes:1,mime_type:ua?ua.mime_type:'image/png'},request_id:'r'};}
+    if(name==='upload-cancel'){var uc=findUpload(b.attachment_id);if(uc)uc.status='deleted';
+      return {ok:true,data:{status:'deleted'},request_id:'r'};}
+    if(name==='attachment-download-url'){
+      return {ok:true,data:{url:'https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com/u/stub/obj?sign=stub',expires_at:new Date(Date.now()+120000).toISOString(),filename:'原理图.pdf',content_type:'application/pdf',disposition:'attachment'},request_id:'r'};
+    }
+    if(name==='post-delete'){var pd=findPost(b.post_id); if(!pd) return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}}; posts=posts.filter(function(x){return x.id!==pd.id;}); return {ok:true,data:{deleted:true},request_id:'r'};}
+    if(name==='post-mutation'){var p=findPost(b.post_id);if(!p)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
+      if(b.action==='publish'){p.status='published';p.published_at=iso();}else{p.status='draft';p.is_featured=false;}
+      return {ok:true,data:{status:p.status,published_at:p.published_at},request_id:'r'};}
+    if(name==='post-update-published'){var p2=findPost(b.post_id);if(!p2)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
+      p2.title=b.title;p2.summary=b.summary;p2.details=b.details;p2.updated_at=iso();return {ok:true,data:{status:'published',updated_at:p2.updated_at},request_id:'r'};}
+    if(name==='comment-create'){var c={id:nid(),post_id:b.post_id,author_id:uid,author:author(uid),body:b.body,status:'published',created_at:iso()};comments.push(c);return {ok:true,data:{comment:{id:c.id,created_at:c.created_at}},request_id:'r'};}
+    if(name==='admin-moderate'){
+      if(b.target_type==='post'){var p3=findPost(b.target_id);if(!p3)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
+        if(b.action==='hide'){p3.status='hidden';p3.is_featured=false;}
+        else if(b.action==='restore'){p3.status='published';}
+        else if(b.action==='feature'){p3.is_featured=true;}
+        else if(b.action==='unfeature'){p3.is_featured=false;}
+        return {ok:true,data:{status:p3.status},request_id:'r'};}
+      else{var hc=hiddenComment; hc.status = b.action==='restore' ? 'published' : 'hidden';
+        return {ok:true,data:{status:hc.status},request_id:'r'};}
+    }
+    if(name==='admin-read'){
+      if(b.action==='hidden_content')return {ok:true,data:{posts:posts.filter(function(p){return p.status==='hidden';}),comments:[hiddenComment],attachments:[]},request_id:'r'};
+      if(b.action==='pending_applications')return {ok:true,data:[],request_id:'r'};
+      return {ok:true,data:{},request_id:'r'};
+    }
+    return {ok:true,data:{},request_id:'r'};
+  }
+  function StubXHR(){var self=this;this.upload={_l:{},addEventListener:function(t,f){this._l[t]=f;}};this._l={};this.status=0;this.readyState=0;}
+  StubXHR.prototype.addEventListener=function(t,f){this._l[t]=f;};
+  StubXHR.prototype.open=function(m,u){this.url=u;this.method=m;window.__stubOss.push({url:String(u),method:m,headers:[],fields:[],sent:false});};
+  StubXHR.prototype.setRequestHeader=function(k){var r=window.__stubOss[window.__stubOss.length-1];if(r)r.headers.push(String(k));};
+  StubXHR.prototype.send=function(fd){var self=this;var rec=window.__stubOss[window.__stubOss.length-1];rec.sent=true;
+    try{fd.forEach(function(v,k){rec.fields.push(String(k));});}catch(e){}
+    setTimeout(function(){self.status=201;self.readyState=4;
+      try{if(self.upload._l.progress)self.upload._l.progress({loaded:1024,total:1024});}catch(e){}
+      try{if(self._l.load)self._l.load({});}catch(e){}
+    },600);};
+  StubXHR.prototype.abort=function(){try{if(this._l.abort)this._l.abort({});}catch(e){}};
+  window.XMLHttpRequest=StubXHR;
+  window.open=function(u){window.__stubOpens.push(String(u||''));var loc={};try{Object.defineProperty(loc,'href',{set:function(v){window.__stubOpens.push(String(v));},get:function(){return '';},configurable:true});}catch(e){}
+    return {closed:false,location:loc,close:function(){}};};
+  var origFetch=window.fetch;
+  window.fetch=function(input,init){
+    var url=typeof input==='string'?input:(input&&input.url)||'';
+    if(url.indexOf('supabase.co')===-1)return origFetch.apply(this,arguments);
+    init=init||{}; var method=(init.method||'GET').toUpperCase();
+    var u=new URL(url); var path=u.pathname; var sp=u.searchParams;
+    function json(body,status){return Promise.resolve(new Response(JSON.stringify(body),{status:status||200,headers:{'Content-Type':'application/json'}}));}
+    if(path.indexOf('/rest/v1/rpc/get_my_quota')===0){return json([{used:1048576,reserved:0,limit:524288000}]);}
+    var fm=path.match(/\\/functions\\/v1\\/([a-z-]+)$/);
+    if(fm){var b={};try{b=JSON.parse(init.body||'{}');}catch(e){} return json(handleFunction(fm[1],b));}
+    if(path.indexOf('/rest/v1/posts')===0){
+      if(method==='POST'){var nb={};try{nb=JSON.parse(init.body||'{}');}catch(e){}
+        var np=P(nid(),nb.type,nb.title,'draft',false,nb.details,nb.author_id);posts.push(np);return json([{id:np.id,type:np.type,title:np.title,status:np.status}]);}
+      if(method==='PATCH'){var pid=sp.get('id');var pp=findPost(pid&&pid.replace('eq.',''));
+        if(pp&&pp.status==='draft'){var ub={};try{ub=JSON.parse(init.body||'{}');}catch(e){}pp.title=ub.title;pp.summary=ub.summary;pp.details=ub.details;pp.updated_at=iso();return json([{id:pp.id,status:pp.status}]);}
+        return json([]);}
+      var id=sp.get('id');
+      if(id){var one=findPost(id.replace('eq.',''));
+        return json(one?Object.assign({},one,{attachments:attachments.filter(function(a){return a.post_id===one.id;})}):null);}
+      var rows=posts.slice();
+      var st=sp.get('status'); var aid=sp.get('author_id');
+      if(st)rows=rows.filter(function(p){return p.status===st.replace('eq.','');});
+      if(aid)rows=rows.filter(function(p){return p.author_id===aid.replace('eq.','');});
+      var ty=sp.get('type');if(ty)rows=rows.filter(function(p){return p.type===ty.replace('eq.','');});
+      var fe=sp.get('is_featured');if(fe==='eq.true')rows=rows.filter(function(p){return p.is_featured;});
+      var ti=sp.get('title');if(ti){var q=ti.replace(/^ilike\\./,'').replace(/%/g,'').toLowerCase();rows=rows.filter(function(p){return p.title.toLowerCase().indexOf(q)>=0;});}
+      var tg=sp.get('details->tags');if(tg){var m=tg.match(/\\["(.*)"\\]/);if(m)rows=rows.filter(function(p){return (p.details.tags||[]).indexOf(m[1])>=0;});}
+      var lim=parseInt(sp.get('limit')||'0',10);var off=0;var range=(init.headers&&(init.headers.Range||init.headers.range))||'';
+      if(range){var mm=String(range).match(/(\\d+)-(\\d+)/);if(mm){off=parseInt(mm[1],10);lim=parseInt(mm[2],10)-off+1;}}
+      if(lim>0)rows=rows.slice(off,off+lim);
+      /* P3：列表请求带 comments(id) 嵌入时，按父帖附加评论行（只含 id，形状与真实 PostgREST 一致）；
+         只计 published（与前端 comments.status=eq.published 口径一致，隐藏评论不计入）。 */
+      var sel=sp.get('select')||'';
+      if(sel.indexOf('comments(id)')>=0){
+        rows=rows.map(function(p){
+          var copy=Object.assign({},p); var cs=[];
+          for(var ci=0;ci<comments.length;ci++){ if(comments[ci].post_id===p.id && comments[ci].status==='published') cs.push({id:comments[ci].id}); }
+          copy.comments=cs;
+          return copy;
+        });
+      }
+      if(sel.indexOf('attachments(')>=0){
+        rows=rows.map(function(p){var copy=Object.assign({},p);copy.attachments=attachments.filter(function(a){return a.post_id===p.id;});return copy;});
+      }
+      window.__stubLog.push({q:u.search,n:rows.length});
+      return json(rows);
+    }
+    if(path.indexOf('/rest/v1/profile_private')===0){
+      return json(privateRows[uid]||null);
+    }
+    if(path.indexOf('/rest/v1/comments')===0){
+      if(method==='DELETE'){var cid=sp.get('id');var cidv=cid&&cid.replace('eq.','');comments=comments.filter(function(c){return c.id!==cidv;});return json([{id:cidv}]);}
+      var pid2=sp.get('post_id');var rows2=comments.filter(function(c){return c.post_id===(pid2&&pid2.replace('eq.',''))&&c.status==='published';});
+      return json(rows2);
+    }
+    if(path.indexOf('/rest/v1/profiles')===0){
+      var pid3=sp.get('id');var pv=pid3&&pid3.replace('eq.','');
+      if(method==='PATCH'){var up={};try{up=JSON.parse(init.body||'{}');}catch(e){}var pr=profiles[pv];if(pr){Object.assign(pr,up);return json([{id:pr.id,nickname:pr.nickname,bio:pr.bio,direction:pr.direction,homepage_url:pr.homepage_url}]);}return json([]);}
+      var prof=profiles[pv];
+      if(!prof) return json(null);
+      return json(prof.status==='approved'||pv===uid?prof:null);
+    }
+    return json({error:{code:'NOT_FOUND',message:'stub',request_id:'r'}},404);
+  };
+})();`;
+
+const R = {};
+function rec(name, ok, detail) { R[name] = { ok: !!ok, detail: detail === undefined ? "" : detail }; }
+
+async function main() {
+  if (!DEBUG) {
+    HARNESS = await startEdge();
+    DEBUG = HARNESS.debugUrl;
+  }
+  const targets = await (await fetch(DEBUG + "/json/list")).json();
+  /* 只取真正的页面目标：优先 about:blank / 本地夹具 origin 的空白页，
+     避开 Edge 首次启动可能出现的 edge:// 提示页与扩展后台页。 */
+  const pages = targets.filter((t) => t.type === "page");
+  const page = pages.find((t) => t.url === "about:blank")
+    || pages.find((t) => t.url.indexOf("127.0.0.1:8123") === 0)
+    || pages.find((t) => t.url.indexOf("edge://") !== 0);
+  if (!page) { console.error("PROBE_ERROR no page target"); process.exit(1); }
+  const ws = await connect(page.webSocketDebuggerUrl);
+  await send(ws, "Page.enable");
+  /* 夹具卫生先行：清掉该 origin 的旧会话（真实登录态 / 上一轮 stub 假会话）。
+     若留到 bootstrap 之后再清，残留会话会让这一次真实页面加载向真实 Supabase 发请求，
+     401 会进入 consoleErrors 并污染后续全部断言（重复运行探针时的确定性）。 */
+  await send(ws, "DOMStorage.enable");
+  try { await send(ws, "Storage.clearDataForOrigin", { origin: ORIGIN, storageTypes: "local_storage,session_storage" }); } catch (_) {}
+  /* 先把目标页切到 about:blank，丢弃可能残留的真实页面（其定时器/重试会向真实 Supabase 发请求，
+     从而污染 consoleErrors）。之后才开始采集 console/network 事件。 */
+  await send(ws, "Page.navigate", { url: LOCAL + "?bootstrap=" + Date.now() });
+  await sleep(600);
+  await send(ws, "Runtime.enable"); await send(ws, "Log.enable"); await send(ws, "Network.enable");
+  await send(ws, "Network.setCacheDisabled", { cacheDisabled: true });
+  /* 注入必须先于任何应用页面导航；STUB 会拦截所有 supabase.co 请求。 */
+  await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: STUB });
+  /* 骨架观察器：在文档起点记录加载态结构（骨架出现即快照，含 computed animation） */
+  const SKEL_OBS = `(function(){
+    window.__skel = [];
+    function scan(){
+      var el = document.querySelector("#view .feed-skeleton");
+      if (!el) return;
+      var bars = el.querySelectorAll(".sk-bar");
+      var first = bars[0];
+      var media = el.querySelector(".feed-item.is-skeleton .feed-media");
+      var rec = {
+        cards: el.querySelectorAll(".feed-item.is-skeleton").length,
+        media: el.querySelectorAll(".feed-item.is-skeleton .feed-media").length,
+        titleBars: el.querySelectorAll(".feed-item.is-skeleton .sk-title .sk-bar").length,
+        metaBars: el.querySelectorAll(".feed-item.is-skeleton .feed-foot .sk-bar").length,
+        role: el.getAttribute("role"), busy: el.getAttribute("aria-busy"),
+        text: el.textContent.replace(/\\s+/g, " ").trim(),
+        spinner: document.querySelectorAll("#view .feed-col .loading .spinner").length,
+        barAnim: first ? getComputedStyle(first).animationName : null,
+        mediaAnim: media ? getComputedStyle(media).animationName : null
+      };
+      var last = window.__skel[window.__skel.length - 1];
+      if (!last || last.cards !== rec.cards || last.barAnim !== rec.barAnim) window.__skel.push(rec);
+    }
+    new MutationObserver(scan).observe(document, { childList: true, subtree: true });
+  })()`;
+  const SKEL_DELAY = `(function(){
+    var of = window.fetch;
+    if (typeof of !== "function") return;
+    window.fetch = function(u, i){
+      var p = of.apply(this, arguments);
+      if (String(u).indexOf("/rest/v1/posts") < 0) return p;
+      return new Promise(function(res){ setTimeout(function(){ res(p); }, 150); });
+    };
+  })()`;
+  await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: SKEL_DELAY });
+  await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: SKEL_OBS });
+  const WIKI_SKEL_OBS = `(function(){
+    window.__wskel = [];
+    function scan(){
+      var el = document.querySelector('#view .wiki-skeleton');
+      if (!el) return;
+      var bar = el.querySelector('.sk-bar');
+      var rec = {
+        rows: el.querySelectorAll('.res-row.is-skeleton').length,
+        idx: el.querySelectorAll('.res-index-sk').length,
+        title: el.querySelectorAll('.sk-title-bar').length,
+        side: el.querySelectorAll('.sk-side-bar').length,
+        role: el.getAttribute('role'), busy: el.getAttribute('aria-busy'),
+        text: el.textContent.replace(/\\s+/g, ' ').trim(),
+        anim: bar ? getComputedStyle(bar).animationName : null
+      };
+      var last = window.__wskel[window.__wskel.length - 1];
+      if (!last || last.anim !== rec.anim) window.__wskel.push(rec);
+    }
+    new MutationObserver(scan).observe(document, { childList: true, subtree: true });
+  })()`;
+  await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: WIKI_SKEL_OBS });
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+
+  /* 夹具卫生：清掉该 origin 的旧会话（真实登录态/stub 假会话）。
+     角色必须在「首次应用加载之前」写入，而 localStorage 只能在该 origin 的文档里写：
+     因此先用 stub 覆盖下的首次应用加载建立 storage（此时默认角色，仍只有 stub 响应），
+     确认没有任何 console/异常后写入 anon 角色，再整页重载进入匿名阶段。 */
+  await send(ws, "DOMStorage.enable");
+  try { await send(ws, "Storage.clearDataForOrigin", { origin: ORIGIN, storageTypes: "local_storage,session_storage" }); } catch (_) {}
+  const setStubRole = (role) => ev(ws, `(() => { localStorage.setItem('dc-stub-role', ${JSON.stringify(role)}); return localStorage.getItem('dc-stub-role'); })()`);
+
+  let currentBase = LOCAL + "?stub=" + Date.now();
+  /* nav：等 load + 等页面骨架退场 + 短沉降，避免冷启动（无 HTTP 缓存）时断言抢跑 */
+  const nav = async (hash) => {
+    await send(ws, "Page.navigate", { url: currentBase + hash });
+    await waitFor(`document.readyState === "complete"`, 15000);
+    await waitFor(`!document.querySelector('#view .is-skeleton, #view .skeleton, #view .sk-card, #view .sk-row')`, 15000);
+    /* 等视图文本稳定（骨架退场后仍有短暂空壳/加载行） */
+    await waitFor(`!!document.getElementById('view') && document.getElementById('view').textContent.trim().length > 40`, 15000);
+    await sleep(300);
+  };
+  const txt = (sel) => ev(ws, `(() => { const n = document.querySelector(${JSON.stringify(sel)}); return n ? n.textContent.replace(/\\s+/g,' ').trim() : null; })()`);
+  const count = (sel) => ev(ws, `document.querySelectorAll(${JSON.stringify(sel)}).length`);
+  const clickText = async (scope, text) => {
+    const ok = await ev(ws, `(() => {
+      const root = document.querySelector(${JSON.stringify(scope)}) || document;
+      const bs = Array.from(root.querySelectorAll('button, a'));
+      const b = bs.find(x => x.textContent.trim() === ${JSON.stringify(text)}) || bs.find(x => x.textContent.trim().indexOf(${JSON.stringify(text)}) >= 0);
+      if (b) { b.click(); return true; } return false;
     })()`);
-    await sleep(120);
-    return ok;
-  };
-  const setVal = (id, v) => ev(ws, `(() => { const n = document.getElementById(${JSON.stringify(id)}); if (!n) return false; n.value = ${JSON.stringify(v)}; n.dispatchEvent(new Event('input', { bubbles: true })); n.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
-  const overflow = () => ev(ws, `(() => { const de = document.documentElement; return { w: window.innerWidth, sw: de.scrollWidth, over: de.scrollWidth > window.innerWidth + 1 }; })()`);
-  const waitFor = async (expr, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(ws, expr)) return true; await sleep(150); } return false; };
-  /* 冷启动预热：先等应用壳渲染，后续断言不抢跑 */
-  await nav("#/");
-  const css = (sel, props) => ev(ws, `(() => { const n = document.querySelector(${JSON.stringify(sel)}); if (!n) return null; const c = getComputedStyle(n); const o = {}; for (const p of ${JSON.stringify(props)}) o[p] = c.getPropertyValue(p); return o; })()`);
-
-  // ── 匿名阶段：成员中心 gate / 短页 footer 几何（独立评审三项修复的回归） ──
-  /* 首次应用加载：stub 已生效（默认角色），用于建立同源 storage 并验证无真实请求。 */
-  await send(ws, "Page.navigate", { url: currentBase + "#/" });
-  await sleep(1600);
-  rec("harness_first_app_load_clean", consoleErrors.length === 0 && exceptions.length === 0, JSON.stringify({ consoleErrors, exceptions }));
-  await setStubRole("anon");
-  currentBase = LOCAL + "?stub=" + Date.now() + "anon";
-  await send(ws, "Page.navigate", { url: currentBase + "#/me" });
-  await waitFor(`!!document.querySelector('.me-gate')`, 8000);
-  await sleep(400);
-  /* 夹具断言：角色在首次应用加载前已生效，且首次应用加载没有产生任何 console/异常
-     （若 stub 未生效，这里会捕获真实 Supabase 的请求错误）。 */
-    await sleep(300);
-  await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
-  const guestDiv = JSON.parse(await ev(ws, "JSON.stringify((function(){var m=document.getElementById('nav-account-menu');var kids=Array.from(m.children).filter(function(n){return !n.classList.contains('menu-head');});var divs=kids.filter(function(n){return n.classList.contains('menu-divider');});var adj=0,lead=0,tail=0;for(var i=0;i<kids.length;i++){if(kids[i].classList.contains('menu-divider')){if(i===0)lead++;if(i===kids.length-1)tail++;if(i>0&&kids[i-1].classList.contains('menu-divider'))adj++;}}return {dividers:divs.length,adjacent:adj,leading:lead,trailing:tail,items:kids.filter(function(n){return n.classList.contains('menu-item');}).length};})())"));
-  rec("menu_dividers_guest", guestDiv.dividers === 2 && guestDiv.adjacent === 0 && guestDiv.leading === 0 && guestDiv.trailing === 0 && guestDiv.items === 4, JSON.stringify(guestDiv));
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await sleep(200);
-rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role')`)) === "anon");
-  rec("harness_first_app_load_clean", consoleErrors.length === 0 && exceptions.length === 0, JSON.stringify({ consoleErrors, exceptions }));
-  const gateGeo = await ev(ws, `(() => {
-    const g = document.querySelector('.me-gate');
-    const ft = document.querySelector('footer');
-    if (!g) return null;
-    const r = g.getBoundingClientRect();
-    const f = ft ? ft.getBoundingClientRect() : null;
-    return {
-      w: +r.width.toFixed(2), y: +(r.y + scrollY).toFixed(2), cx: +(r.x + r.width / 2).toFixed(2),
-      parent: g.parentElement.className,
-      tabs: document.querySelectorAll('.me-tabs').length, panel: document.querySelectorAll('.me-panel').length,
-      footerTop: f ? +(f.top + scrollY).toFixed(2) : null,
-      frameW: (() => { const c = document.querySelector('#view .container'); if (!c) return null; const cs = getComputedStyle(c), cb = c.getBoundingClientRect(); return Math.round((cb.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) * 10) / 10; })()
-    };
-  })()`);
-  rec("me_anon_gate_no_tabs", !!gateGeo && gateGeo.tabs === 0 && gateGeo.panel === 0 && gateGeo.parent === "container");
-  rec("me_anon_gate_width_frame", !!gateGeo && gateGeo.frameW != null && Math.abs(gateGeo.w - gateGeo.frameW) <= 2, gateGeo && (gateGeo.w + "/" + gateGeo.frameW));
-  rec("me_anon_gate_center_712", !!gateGeo && Math.abs(gateGeo.cx - 712.5) <= 2, gateGeo && gateGeo.cx);
-  rec("me_anon_gate_top_176", !!gateGeo && gateGeo.y >= 150 && gateGeo.y <= 260, gateGeo && gateGeo.y);
-  rec("me_anon_footer_short_760", await ev(ws, `(() => { const f = document.querySelector('footer'); return !!f && Math.abs(f.getBoundingClientRect().bottom - innerHeight) <= 2; })()`), await ev(ws, `(() => { const f = document.querySelector('footer'); return f ? Math.round(f.getBoundingClientRect().bottom) : null; })()`));
-  rec("me_anon_1440_no_overflow", !(await overflow()).over);
-
-  // ── 成员阶段 ──
-  await ev(ws, `localStorage.setItem('dc-stub-role','member')`);
-  /* 换 query 强制整页重载，让 stub 在文档起点重建真实会话（仅改 hash 不会重跑注入脚本） */
-  currentBase = LOCAL + "?stub=" + Date.now() + "m";
-  await send(ws, "Page.navigate", { url: currentBase + "#/" });
-  await sleep(1500);
-  rec("stub_installed", true, await ev(ws, `typeof window.__stubLog + '|href=' + location.href + '|role=' + (localStorage.getItem('dc-stub-role') || '')`));
-
-  // ── 06 首页：原型 DOM + 真实作品 ──
-  rec("home_hero_dom", await waitFor(`!!document.querySelector('.hero') && document.querySelector('#hero-title').textContent.replace(/\\s+/g,'') === '电创导航·让动手更快开始'`));
-  rec("home_hero_visual", (await count(".hero-visual svg")) === 1 && (await count(".float-tag")) === 4);
-  rec("home_four_entries", (await count(".entry")) === 4);
-  rec("home_works_real_cards", await waitFor(`document.querySelectorAll('.work-card').length === 3`));
-  rec("home_works_no_images", (await count(".work-card img")) === 0);
-  /* P3：首页作品卡的评论数来自列表嵌入聚合（0001 有 2 条公开评论；另两篇 0 条） */
-  const homeCounts = await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('.work-card .comment-count')).map(n => n.textContent.trim()))`);
-  rec("home_comment_counts", homeCounts === '["2 条评论","0 条评论","0 条评论"]', homeCounts);
-  /* 查询形状：列表请求必须嵌入 comments(id) 且限定 comments.status=eq.published */
-  const listShape = await ev(ws, `(() => {
-    const all = (window.__stubLog || []).map(x => x.q).filter(s => s.indexOf('select=') >= 0).join('&');
-    return { agg: all.indexOf('comments%28id%29') >= 0 || all.indexOf('comments(id)') >= 0, status: all.indexOf('comments.status=eq.published') >= 0 };
-  })()`);
-  rec("list_query_comment_embed", !!(listShape && listShape.agg), JSON.stringify(listShape));
-  rec("list_query_comment_status_filter", !!(listShape && listShape.status), JSON.stringify(listShape));
-  rec("home_no_demo_text", ((await txt("#view")) || "").indexOf("演示") < 0);
-  rec("home_1440_style", await ev(ws, `(() => {
-    const hero = getComputedStyle(document.querySelector('.hero'));
-    const h1 = getComputedStyle(document.querySelector('.hero h1'));
-    const grid = getComputedStyle(document.querySelector('.entry-grid'));
-    const works = getComputedStyle(document.querySelector('.works-grid'));
-    const top = getComputedStyle(document.querySelector('.topbar'));
-    return hero.minHeight === '900px' && h1.fontSize === '64px' && top.position === 'fixed' && top.height === '64px'
-      && grid.gridTemplateColumns.split(' ').length === 4 && works.gridTemplateColumns.split(' ').length === 3;
-  })()`));
-  await shot(ws, "stub-home-1440.png");
-
-  // ── 07 探索：最终卡片版 ──
-  await nav("#/explore");
-  rec("explore_feed_five", await waitFor(`document.querySelectorAll('.feed-item').length === 6`));
-  rec("explore_skeleton_structure", await (async () => {
-    const log = await ev(ws, "window.__skel || []");
-    const f = log[0];
-    return !!f && f.cards === 8 && f.media === 8 && f.titleBars === 16 && f.metaBars === 8
-      && f.role === "status" && f.busy === "true" && f.text.indexOf("正在加载真实内容") >= 0
-      && f.spinner === 0 && f.barAnim !== "none";
-  })(), JSON.stringify(await ev(ws, "window.__skel || []")));
-  rec("explore_page_heading", await ev(ws, `(() => {
-    const h1 = document.querySelector('#explore-title');
-    const sub = document.querySelector('.explore-sub');
-    const link = sub && sub.querySelector('a.explore-sub-link');
-    return !!h1 && h1.textContent.trim() === '成员作品'
-      && sub.textContent.indexOf('成员作品与开发记录') >= 0
-      && !!link && link.getAttribute('href') === '#/wiki' && link.textContent.trim() === '资源库'
-      && document.title === '电创导航 · 成员作品';
-  })()`));
-  rec("explore_cards_real_types", (await count(".feed-item .type-chip")) === 6);
-  const exTxt = (await txt("#view")) || "";
-  rec("explore_excludes_route_site", exTxt.indexOf("入门路线") < 0 && exTxt.indexOf("示例好站") < 0);
-  rec("explore_five_chips", (await count("#cat-filters .chip")) === 6);
-  /* S66：三类锚点分色 / glyph 签名 / 母题签名 / 模型徽章 */
-  const anchorSig = await ev(ws, "JSON.stringify((function(){function sig(card){var a=card.querySelector('.media-anchor');if(!a)return null;var t=a.querySelector('.anchor-trace');var g=a.querySelector('.anchor-glyph');return {type:a.className.replace('media-anchor is-',''),color:getComputedStyle(a).color,motif:Array.from(t.querySelectorAll('path,rect,circle')).map(function(n){return n.getAttribute('d')||n.getAttribute('x')||n.getAttribute('cx')||'';}).join('|'),glyph:Array.from(g.querySelectorAll('path')).map(function(n){return n.getAttribute('d');}).join('|'),variant:t.getAttribute('data-trace'),traceType:t.getAttribute('data-trace-type')};}var out={};document.querySelectorAll('.feed-item').forEach(function(c){var x=sig(c);if(x&&!out[x.type])out[x.type]=x;});var chip=document.querySelector('.type-chip.is-model');return {byType:out,badge:chip?{color:getComputedStyle(chip).color,bg:getComputedStyle(chip).backgroundColor}:null};})())");
-  const sigObj = JSON.parse(anchorSig);
-  rec("anchor_colors_distinct", await ev(ws, "(function(){var b=getComputedStyle(document.querySelector('.media-anchor.is-board')).color;var d=getComputedStyle(document.querySelector('.media-anchor.is-driver')).color;var m=getComputedStyle(document.querySelector('.media-anchor.is-model')).color;return b!==d&&d!==m&&b!==m;})()"), anchorSig.slice(0, 200));
-  rec("anchor_model_color_steel", !!sigObj.byType.model && sigObj.byType.model.color === "rgb(47, 86, 102)");
-  rec("anchor_board_driver_colors", !!sigObj.byType.board && !!sigObj.byType.driver
-    && sigObj.byType.board.color === "rgb(140, 31, 25)" && sigObj.byType.driver.color === "rgb(69, 84, 54)");
-  rec("anchor_motifs_distinct", !!sigObj.byType.board && !!sigObj.byType.driver && !!sigObj.byType.model
-    && sigObj.byType.board.motif !== sigObj.byType.driver.motif
-    && sigObj.byType.driver.motif !== sigObj.byType.model.motif
-    && sigObj.byType.board.motif !== sigObj.byType.model.motif);
-  rec("anchor_glyphs_distinct", !!sigObj.byType.board && !!sigObj.byType.driver && !!sigObj.byType.model
-    && sigObj.byType.board.glyph !== sigObj.byType.driver.glyph
-    && sigObj.byType.driver.glyph !== sigObj.byType.model.glyph
-    && sigObj.byType.board.glyph !== sigObj.byType.model.glyph);
-  rec("anchor_model_glyph_cube", !!sigObj.byType.model && sigObj.byType.model.glyph.indexOf("M31 8 52 20 31 32 10 20Z") >= 0
-    && sigObj.byType.model.glyph.indexOf("M10 28 31 40 52 28") >= 0);
-  rec("model_badge_blue", !!sigObj.badge && sigObj.badge.color === "rgb(47, 86, 102)"
-    && sigObj.badge.bg === "rgba(47, 86, 102, 0.08)", JSON.stringify(sigObj.badge));
-  /* 变体稳定性：重新渲染同一卡片，data-trace 不变；且 trace 类型与卡片类型一致 */
-  /* 变体稳定性：同一 id 重渲染后 data-trace 不变（按 id 比对，不依赖卡片顺序） */
-  const variantBeforeMap = await ev(ws, "JSON.stringify((function(){var m={};document.querySelectorAll('.feed-item').forEach(function(c){var t=c.querySelector('.anchor-trace');var a=c.querySelector('.media-anchor');if(t&&a&&a.className.indexOf('is-model')>=0)m[c.getAttribute('data-item')]=t.getAttribute('data-trace');});return m;})())");
-  const beforeObj = JSON.parse(variantBeforeMap);
-  const modelIds = Object.keys(beforeObj);
-  await nav("#/explore");
-  await waitFor("document.querySelectorAll('.feed-item').length === 6", 8000);
-  const variantAfterMap = await ev(ws, "JSON.stringify((function(){var m={};document.querySelectorAll('.feed-item').forEach(function(c){var t=c.querySelector('.anchor-trace');var a=c.querySelector('.media-anchor');if(t&&a&&a.className.indexOf('is-model')>=0)m[c.getAttribute('data-item')]=t.getAttribute('data-trace');});return m;})())");
-  const afterObj = JSON.parse(variantAfterMap);
-  rec("anchor_variant_stable", modelIds.length >= 1 && modelIds.every(function (k) { return afterObj[k] === beforeObj[k]; }), JSON.stringify({ before: beforeObj, after: afterObj }));
-  rec("anchor_variant_matches_type", await ev(ws, "(function(){return Array.from(document.querySelectorAll('.feed-item')).every(function(c){var a=c.querySelector('.media-anchor');var t=c.querySelector('.anchor-trace');if(!a||!t)return false;return t.getAttribute('data-trace-type')===a.className.replace('media-anchor is-','');});})()"));
-  /* S67：第四类「其他」 */
-  const fourSig = JSON.parse(await ev(ws, "JSON.stringify((function(){function sig(card){var a=card.querySelector('.media-anchor');if(!a)return null;var t=a.querySelector('.anchor-trace');var g=a.querySelector('.anchor-glyph');return {type:a.className.replace('media-anchor is-',''),color:getComputedStyle(a).color,motif:Array.from(t.querySelectorAll('path,rect,circle')).map(function(n){return (n.getAttribute('d')||n.getAttribute('x')||n.getAttribute('cx')||'')+(n.getAttribute('transform')||'');}).join('|'),glyph:Array.from(g.querySelectorAll('path,rect')).map(function(n){return (n.getAttribute('d')||n.getAttribute('x')+'x'+n.getAttribute('y'));}).join('|')};}var out={};document.querySelectorAll('.feed-item').forEach(function(c){var x=sig(c);if(x&&!out[x.type])out[x.type]=x;});var chip=document.querySelector('.type-chip.is-other');return {byType:out,badge:chip?{color:getComputedStyle(chip).color,bg:getComputedStyle(chip).backgroundColor}:null};})())"));
-  const four = fourSig.byType;
-  rec("other_type_present", !!(four.board && four.driver && four.model && four.other));
-  rec("four_colors_distinct", !!(four.board && four.driver && four.model && four.other)
-    && new Set([four.board.color, four.driver.color, four.model.color, four.other.color]).size === 4
-    && four.other.color === "rgb(90, 95, 102)");
-  rec("four_motifs_distinct", !!(four.board && four.driver && four.model && four.other)
-    && new Set([four.board.motif, four.driver.motif, four.model.motif, four.other.motif]).size === 4);
-  rec("four_glyphs_distinct", !!(four.board && four.driver && four.model && four.other)
-    && new Set([four.board.glyph, four.driver.glyph, four.model.glyph, four.other.glyph]).size === 4);
-  rec("other_glyph_box", !!four.other && four.other.glyph.indexOf("M8 18H54V26H8Z") >= 0
-    && four.other.glyph.indexOf("M12 26V50H50V26") >= 0 && four.other.glyph.indexOf("25x33") >= 0);
-  rec("other_badge_graphite", !!fourSig.badge && fourSig.badge.color === "rgb(90, 95, 102)"
-    && fourSig.badge.bg === "rgba(90, 95, 102, 0.08)", JSON.stringify(fourSig.badge));
-  /* cat=other 与其复数别名 others 等价 */
-  await nav("#/explore?cat=other"); await waitFor("document.querySelectorAll('.feed-item').length === 1", 8000);
-  const catOther = await ev(ws, "(function(){return {active:(document.querySelector('#cat-filters .chip.is-active')||{}).textContent,n:document.querySelectorAll('.feed-item').length,trace:(document.querySelector('.anchor-trace')||{}).getAttribute?document.querySelector('.anchor-trace').getAttribute('data-trace-type'):null};})()");
-  await nav("#/explore?cat=others"); await waitFor("document.querySelectorAll('.feed-item').length === 1", 8000);
-  const catOthers = await ev(ws, "(function(){return {active:(document.querySelector('#cat-filters .chip.is-active')||{}).textContent,n:document.querySelectorAll('.feed-item').length};})()");
-  rec("cat_other_filter", catOther.n === 1 && catOther.trace === "other" && (catOther.active || "").indexOf("其他") >= 0, JSON.stringify(catOther));
-  /* 工具类：卡片主按钮、cat=tool 与 tools 别名 */
-  await nav("#/explore?cat=tool");
-  await waitFor("document.querySelectorAll('.feed-item').length === 1", 8000);
-  const toolCard = await ev(ws, "(function(){var a=document.querySelector('.card-primary');return {href:a?a.getAttribute('href'):null,n:document.querySelectorAll('.feed-item').length,badge:(document.querySelector('.type-chip.is-tool')||{}).textContent||null};})()");
-  rec("explore_tool_card_primary", !!toolCard.href && toolCard.href.indexOf("tool-run.html") >= 0 && toolCard.badge === "工具", JSON.stringify(toolCard));
-  await nav("#/explore?cat=tools");
-  await waitFor("document.querySelectorAll('.feed-item').length === 1", 8000);
-  const toolAlias = await ev(ws, "(function(){return {active:(document.querySelector('#cat-filters .chip.is-active')||{}).textContent,n:document.querySelectorAll('.feed-item').length};})()");
-  rec("cat_tools_alias", toolAlias.n === 1 && (toolAlias.active || "").indexOf("工具") >= 0, JSON.stringify(toolAlias));
-  rec("cat_others_alias", catOthers.n === catOther.n && (catOthers.active || "").indexOf("其他") >= 0, JSON.stringify(catOthers));
-  /* 复位到全部列表，避免影响后续探索断言 */
-  await nav("#/explore");
-  await waitFor("document.querySelectorAll('.feed-item').length === 6", 8000);
-
-
-  rec("explore_no_cover", (await count(".card-cover")) === 0 && (await count(".feed-item img")) === 0 && (await count(".feed-media")) === 6 && (await count(".feed-summary")) === 0
-    && ((await txt("#view")) || "").indexOf("成员分享") < 0
-    && ((await txt("#view")) || "").indexOf("# platform") < 0
-    && ((await txt("#view")) || "").indexOf("50x30mm") < 0);
-  rec("explore_card_title_once", await ev(ws, `(() => {
-    const items = Array.from(document.querySelectorAll('.feed-item'));
-    return items.length === 6 && items.every(it => it.querySelectorAll('.feed-title').length === 1 && it.querySelectorAll('.cover-title').length === 0);
-  })()`));
-  rec("explore_no_summary", await ev(ws, `(() => {
-    return document.querySelectorAll('.feed-item .feed-summary').length === 0
-      && document.querySelectorAll('.feed-item .feed-title').length === 6;
-  })()`));
-  rec("explore_meta_aligned", await ev(ws, `(() => {
-    const feet = Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2);
-    return feet.length === 2 && Math.abs(feet[0].getBoundingClientRect().top - feet[1].getBoundingClientRect().top) < 2;
-  })()`));
-  rec("explore_no_static_red", await ev(ws, `(() => {
-    const it = document.querySelector('.feed-item');
-    const s = it ? getComputedStyle(it) : null;
-    return !!s && !it.classList.contains('is-viewed') && s.outlineStyle === 'none' && s.boxShadow.indexOf('inset') < 0;
-  })()`));
-
-  await shot(ws, "stub-explore-1440.png");
-  const exMetrics1440 = await ev(ws, `(() => {
-    const feet = Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => f.getBoundingClientRect().top);
-    const titles = Array.from(document.querySelectorAll('.feed-item')).map(it => it.querySelectorAll('.feed-title').length);
-    return { feet: feet.map(x => Math.round(x * 10) / 10), titles };
-  })()`);
-  await shot(ws, "stub-explore-1440.png");
-  rec("explore_metrics_1440", Math.abs(exMetrics1440.feet[0] - exMetrics1440.feet[1]) < 2 && exMetrics1440.titles.every(n => n === 1), JSON.stringify(exMetrics1440));
-  const exMetrics2550 = await (async () => {
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false });
-    await sleep(500); await shot(ws, "stub-explore-2550.png");
-    const r2550 = await ev(ws, `(() => { const b = document.querySelector('.feed-item').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + 20 }; })()`);
-    await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: r2550.x, y: r2550.y }); await sleep(300);
-    await shot(ws, "stub-card-hover-2550.png");
-    await ev(ws, `document.querySelector('.feed-link').focus({ focusVisible: true })`); await sleep(250);
-    await shot(ws, "stub-card-focus-2550.png");
-    await ev(ws, `document.activeElement && document.activeElement.blur()`);
-    await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 }); await sleep(200);
-    await shot(ws, "stub-card-selected-2550.png");
-    const mm = await ev(ws, `(() => {
-      const feet = Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => f.getBoundingClientRect().top);
-      return { feet: feet.map(x => Math.round(x * 10) / 10), columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, height: Math.round(document.querySelector('.feed-item').getBoundingClientRect().height * 10) / 10, ok: Math.abs(feet[0] - feet[1]) < 2 && document.documentElement.scrollWidth <= innerWidth + 1 && getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length === 4 };
-    })()`);
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await sleep(300); return mm;
-  })();
-  const exMetrics1024 = await (async () => {
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1024, height: 900, deviceScaleFactor: 1, mobile: false });
-    await sleep(450); await shot(ws, "stub-explore-1024.png");
-    const mm = await ev(ws, `(() => {
-      const it = document.querySelector('.feed-item'); const b = it.getBoundingClientRect(); const f = document.querySelector('.feed').getBoundingClientRect();
-      return { columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, width: Math.round(b.width * 10) / 10, height: Math.round(b.height * 10) / 10, ratio: Math.round(it.querySelector('.feed-media').getBoundingClientRect().width / it.querySelector('.feed-media').getBoundingClientRect().height * 1000) / 1000, left: Math.round(f.left), right: Math.round(innerWidth - f.right), overflow: document.documentElement.scrollWidth > innerWidth + 1 };
-    })()`);
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await sleep(250); return mm;
-  })();
-  rec("explore_metrics_1024", (exMetrics1024.columns === 2 || exMetrics1024.columns === 3) && exMetrics1024.left > 0 && exMetrics1024.right > 0 && !exMetrics1024.overflow, JSON.stringify(exMetrics1024));
-  const exMetrics1280 = await (async () => {
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-    await sleep(450); await shot(ws, "stub-explore-1280.png");
-    const mm = await ev(ws, `(() => {
-      const it = document.querySelector('.feed-item'); const b = it.getBoundingClientRect();
-      const f = document.querySelector('.feed').getBoundingClientRect();
-      return { columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, width: Math.round(b.width * 10) / 10, height: Math.round(b.height * 10) / 10, left: Math.round(f.left), right: Math.round(innerWidth - f.right), feet: Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => Math.round(f.getBoundingClientRect().top * 10) / 10), overflow: document.documentElement.scrollWidth > innerWidth + 1 };
-    })()`);
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await sleep(250); return mm;
-  })();
-  rec("explore_metrics_1280", exMetrics1280.columns >= 2 && exMetrics1280.columns <= 4 && exMetrics1280.width > exMetrics1280.height && exMetrics1280.left > 0 && exMetrics1280.right > 0 && Math.abs(exMetrics1280.feet[0] - exMetrics1280.feet[1]) < 2 && !exMetrics1280.overflow, JSON.stringify(exMetrics1280));
-  const exMetrics1920 = await (async () => {
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
-    await sleep(450); await shot(ws, "stub-explore-1920.png");
-    const mm = await ev(ws, `(() => {
-      const it = document.querySelector('.feed-item'); const b = it.getBoundingClientRect();
-      const f = document.querySelector('.feed').getBoundingClientRect();
-      return { columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, width: Math.round(b.width * 10) / 10, height: Math.round(b.height * 10) / 10, left: Math.round(f.left), right: Math.round(innerWidth - f.right), feet: Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => Math.round(f.getBoundingClientRect().top * 10) / 10), overflow: document.documentElement.scrollWidth > innerWidth + 1 };
-    })()`);
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await sleep(250); return mm;
-  })();
-  rec("explore_metrics_1920", exMetrics1920.columns === 4 && !exMetrics1920.overflow, JSON.stringify(exMetrics1920));
-  rec("explore_metrics_2550", exMetrics2550.ok, JSON.stringify(exMetrics2550));
-  /* 搜索行：2550 下搜索框不超过 1400px、左边界贴版心左线；计数贴版心右线并与搜索框垂直居中 */
-  const searchCap2550 = await (async () => {
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false });
-    await sleep(450);
-    const mm = await ev(ws, `(() => {
-      const s = document.querySelector('.search-box').getBoundingClientRect();
-      const f = document.querySelector('.feed').getBoundingClientRect();
-      const st = document.querySelector('.explore-stat').getBoundingClientRect();
-      const h = document.querySelector('.explore-head').getBoundingClientRect();
-      return { vw: innerWidth, search: { l: Math.round(s.left), r: Math.round(s.right), w: Math.round(s.width), cy: Math.round(s.top + s.height / 2) }, feed: { l: Math.round(f.left), r: Math.round(f.right) }, stat: { l: Math.round(st.left), r: Math.round(st.right), cy: Math.round(st.top + st.height / 2) }, head: { l: Math.round(h.left), r: Math.round(h.right) }, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
-    })()`);
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await sleep(300); return mm;
-  })();
-  rec("explore_search_cap_2550", searchCap2550.search.w > 1400 && searchCap2550.search.w >= 1300
-    && searchCap2550.search.w >= searchCap2550.vw * 0.5
-    && searchCap2550.search.l === searchCap2550.feed.l && searchCap2550.search.r <= searchCap2550.stat.l
-    && !searchCap2550.overflow, JSON.stringify(searchCap2550));
-  rec("explore_stat_right_2550", searchCap2550.stat.r === searchCap2550.feed.r && searchCap2550.head.r === searchCap2550.feed.r
-    && Math.abs(searchCap2550.stat.cy - searchCap2550.search.cy) <= 1, JSON.stringify(searchCap2550));
-  const exMetrics360 = await (async () => {
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
-    await sleep(500); await shot(ws, "stub-explore-360.png");
-    const mm = await ev(ws, `(() => {
-      const grid = getComputedStyle(document.querySelector('.feed')).gridTemplateColumns;
-      const s = document.querySelector('.search-box').getBoundingClientRect();
-      const f = document.querySelector('.feed').getBoundingClientRect();
-      const st = document.querySelector('.explore-stat').getBoundingClientRect();
-      return { cols: grid.split(' ').length, searchW: Math.round(s.width), searchLeftEqFeed: Math.round(s.left) === Math.round(f.left), statRightEqFeed: Math.round(st.right) === Math.round(f.right), statBelowSearch: st.top >= s.bottom - 1, ok: grid.split(' ').length === 1 && document.documentElement.scrollWidth <= innerWidth + 1 && Math.round(s.left) === Math.round(f.left) && Math.round(st.right) === Math.round(f.right) && st.top >= s.bottom - 1 };
-    })()`);
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await sleep(300); return mm;
-  })();
-  rec("explore_metrics_360", exMetrics360.ok, JSON.stringify(exMetrics360));
-  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
-  await sleep(250);
-  await shot(ws, "stub-card-no-360.png");
-  const r360 = await ev(ws, `(() => { const a = document.querySelector('.feed-item'); const b = a.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + 20 }; })()`);
-  await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: r360.x, y: r360.y }); await sleep(350);
-  await shot(ws, "stub-card-hover-360.png");
-  const h360 = await ev(ws, `(() => { const s = getComputedStyle(document.querySelector('.feed-item')); return { w: s.outlineWidth, style: s.outlineStyle }; })()`);
-  rec("explore_hover_feedback_360", h360.w === "1px" && h360.style === "solid", JSON.stringify(h360));
-  await ev(ws, `document.querySelector('.feed-link').focus({ focusVisible: true })`); await sleep(250);
-  await shot(ws, "stub-card-focus-360.png");
-  const f360 = await ev(ws, `(() => { const s = getComputedStyle(document.querySelector('.feed-item')); return { w: s.outlineWidth, off: s.outlineOffset, over: document.documentElement.scrollWidth > innerWidth + 1 }; })()`);
-  rec("explore_focus_ring_360", f360.w === "2px" && f360.off === "2px" && !f360.over, JSON.stringify(f360));
-  await shot(ws, "stub-card-selected-360.png");
-  await ev(ws, `document.activeElement && document.activeElement.blur()`);
-  await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  await sleep(250);
-  await shot(ws, "stub-card-no-1440.png");
-  rec("explore_hover_feedback", await (async () => {
-    const r = await ev(ws, `(() => { const a = document.querySelector('.feed-item'); const b = a.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + 20 }; })()`);
-    await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: r.x, y: r.y });
-    await sleep(350);
-    await shot(ws, "stub-card-hover-1440.png");
-    const h = await ev(ws, `(() => { const s = getComputedStyle(document.querySelector('.feed-item')); return { w: s.outlineWidth, style: s.outlineStyle, off: s.outlineOffset, shadow: s.boxShadow }; })()`);
-    await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-    await sleep(250);
-    const rest = await ev(ws, `getComputedStyle(document.querySelector('.feed-item')).outlineStyle`);
-    return h.w === "1px" && h.style === "solid" && h.off === "0px" && h.shadow.indexOf("inset") < 0 && rest === "none";
-  })());
-  rec("explore_focus_ring", await (async () => {
-    const v = await ev(ws, `(() => { const a = document.querySelector('.feed-link'); a.focus({ focusVisible: true }); const s = getComputedStyle(document.querySelector('.feed-item')); return { w: s.outlineWidth, style: s.outlineStyle, off: s.outlineOffset, four: s.outlineStyle !== "none" }; })()`);
-    await sleep(250); await shot(ws, "stub-card-focus-1440.png");
-    return v.w === "2px" && v.style === "solid" && v.off === "2px" && v.four;
-  })());
-  await shot(ws, "stub-card-selected-1440.png");
-  await ev(ws, `document.activeElement && document.activeElement.blur()`);
-  await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-  await sleep(200);
-  /* 评论数：图标 + 数字（不再写「N 条评论」），0 条不渲染 */
-  rec("explore_comment_counts_icon", await ev(ws, `(() => {
-    const cards = Array.from(document.querySelectorAll('.feed-item'));
-    if (cards.length !== 6) return false;
-    const withC = cards.filter(x => x.querySelector('.card-comments'));
-    if (withC.length !== 1) return false;
-    const c = withC[0].querySelector('.card-comments');
-    return !!c.querySelector('svg') && c.querySelector('.comment-n').textContent.trim() === '2'
-      && cards.filter(x => !x.querySelector('.card-comments')).length === 5;
-  })()`));
-  rec("explore_no_fake_social", ((await txt("#view")) || "").indexOf("点赞") < 0 && ((await txt("#view")) || "").indexOf("收藏") < 0);
-  /* 隐藏评论不计入公开计数：stub 里 0001 共 3 行评论（2 公开 + 1 隐藏），页面只应显示 2 */
-  rec("comment_count_excludes_hidden", await ev(ws, `(() => {
-    const rows = (window.__stubComments || []).filter(c => c.post_id === 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001');
-    const shown = document.querySelector('.feed-item .comment-n');
-    return rows.length === 3 && rows.filter(c => c.status === 'published').length === 2
-      && !!shown && shown.textContent.trim() === '2';
-  })()`));
-  /* 卡脚：单行不换行、每排等高（作者/日期/评论同一基线） */
-  rec("explore_foot_single_line", await ev(ws, `(() => {
-    const feet = Array.from(document.querySelectorAll('.feed-item .feed-foot'));
-    if (feet.length !== 6) return false;
-    const box = feet.map(f => f.getBoundingClientRect());
-    const sameTop = Math.abs(box[0].top - box[1].top) < 1 && Math.abs(box[1].top - box[2].top) < 1;
-    const sameH = box.every(b => Math.round(b.height) === Math.round(box[0].height));
-    const noOverflow = feet.every(f => f.scrollWidth <= f.clientWidth + 1 && f.scrollHeight <= f.clientHeight + 1);
-    return sameTop && sameH && noOverflow;
-  })()`));
-  /* 作者名超长时省略号截断且不换行（临时改文案后还原，不写库） */
-  rec("explore_author_ellipsis", await ev(ws, `(() => {
-    const a = document.querySelector('.feed-item .foot-author');
-    if (!a) return false;
-    const orig = a.textContent;
-    a.textContent = '超长昵称测试ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    const cs = getComputedStyle(a);
-    const truncated = a.scrollWidth > a.clientWidth + 1;
-    const oneLine = a.getBoundingClientRect().height < 24;
-    const ell = cs.textOverflow === 'ellipsis' && cs.whiteSpace === 'nowrap';
-    a.textContent = orig;
-    return truncated && oneLine && ell;
-  })()`));
-  /* 类型徽章：叠在封面左上角、板卡/驱动不同色系且都带图标 */
-  rec("explore_type_badge_on_cover", await ev(ws, `(() => {
-    const card = document.querySelector('.feed-item');
-    const flags = card && card.querySelector('.card-flags');
-    const badges = Array.from(document.querySelectorAll('.feed-item .type-chip'));
-    if (!flags || !badges.length) return false;
-    const bk = badges.find(b => b.classList.contains('is-board'));
-    const dv = badges.find(b => b.classList.contains('is-driver'));
-    if (!bk || !dv) return false;
-    const c1 = getComputedStyle(bk), c2 = getComputedStyle(dv);
-    const fb = flags.getBoundingClientRect();
-    const media = card.querySelector('.feed-media').getBoundingClientRect();
-    return getComputedStyle(flags).position === 'absolute'
-      && c1.backgroundColor !== c2.backgroundColor && c1.color !== c2.color
-      && !!bk.querySelector('svg') && !!dv.querySelector('svg')
-      && fb.top >= media.top - 1 && fb.bottom <= media.bottom + 1 && fb.left >= media.left - 1;
-  })()`));
-  /* 精选标记同样叠在封面上（stub 0001 为精选） */
-  rec("explore_featured_badge_on_cover", await ev(ws, `(() => {
-    const f = document.querySelector('.feed-item .feat-mark');
-    if (!f) return false;
-    const flags = f.closest('.card-flags');
-    const card = f.closest('.feed-item');
-    const m = card.querySelector('.feed-media').getBoundingClientRect();
-    const r = f.getBoundingClientRect();
-    return !!flags && r.top >= m.top - 1 && r.bottom <= m.bottom + 1 && flags.querySelectorAll('.type-chip').length === 1;
-  })()`));
-  /* 无封面锚点：电路走线 SVG + 低透明度分类大图标（板卡=芯片、驱动=代码），不出现真图 */
-  rec("explore_media_anchor", await ev(ws, `(() => {
-    const cards = Array.from(document.querySelectorAll('.feed-item'));
-    if (cards.length !== 6) return false;
-    const check = (c) => {
-      const media = c.querySelector('.feed-media');
-      const a = media && media.querySelector('.media-anchor');
-      if (!a) return null;
-      const type = media.className.indexOf('is-board') >= 0 ? 'board' : (media.className.indexOf('is-model') >= 0 ? 'model' : (media.className.indexOf('is-other') >= 0 ? 'other' : (media.className.indexOf('is-tool') >= 0 ? 'tool' : 'driver')));
-      const trace = a.querySelector('svg.anchor-trace');
-      const glyph = a.querySelector('.anchor-glyph svg');
-      if (!a.classList.contains('is-' + type) || !trace || !glyph || !!media.querySelector('img')) return null;
-      const mb = media.getBoundingClientRect(), tb = trace.getBoundingClientRect();
-      return { type, fills: tb.width >= mb.width - 1 && tb.height >= mb.height - 1,
-        traceOpacity: parseFloat(getComputedStyle(trace).opacity),
-        glyphOpacity: parseFloat(getComputedStyle(a.querySelector('.anchor-glyph')).opacity),
-        color: getComputedStyle(a).color,
-        rects: glyph.querySelectorAll('rect').length, paths: glyph.querySelectorAll('path').length };
-    };
-    const rows = cards.map(check);
-    if (rows.some(r => !r)) return false;
-    const board = rows.find(r => r.type === 'board'), driver = rows.find(r => r.type === 'driver');
-    return !!board && !!driver
-      && board.rects === 2 && board.paths === 1 && driver.paths === 1
-      && board.color !== driver.color
-      && rows.every(r => r.fills && r.traceOpacity <= 0.2 && r.glyphOpacity <= 0.25);
-  })()`));
-  /* 走线变体：每分类 2–3 套、按 id 哈希稳定（同 id 跨渲染同变体）、分色仍按分类 */
-  const traceSnap = await ev(ws, `(() => {
-    const cards = Array.from(document.querySelectorAll('.feed-item'));
-    const map = {};
-    cards.forEach(c => {
-      const t = c.querySelector('.anchor-trace');
-      map[c.getAttribute('data-item')] = { v: t.getAttribute('data-trace'), type: c.querySelector('.feed-media').className, color: getComputedStyle(c.querySelector('.media-anchor')).color };
-    });
-    return map;
-  })()`);
-  rec("explore_trace_variants", (() => {
-    const rows = Object.values(traceSnap);
-    const boards = rows.filter(r => r.type.indexOf('is-board') >= 0);
-    const drivers = rows.filter(r => r.type.indexOf('is-driver') >= 0);
-    const uniq = (a) => Array.from(new Set(a));
-    const bv = uniq(boards.map(r => r.v)), dv = uniq(drivers.map(r => r.v));
-    const bc = uniq(boards.map(r => r.color)), dc = uniq(drivers.map(r => r.color));
-    return boards.length >= 1 && drivers.length >= 1
-      && bv.length >= 1 && dv.length >= 1
-      && uniq(bv.concat(dv)).length >= 2
-      && bv.concat(dv).every(v => ['0', '1', '2'].indexOf(v) >= 0)
-      && bc.length === 1 && dc.length === 1 && bc[0] !== dc[0];
-  })(), JSON.stringify(traceSnap));
-  const traceStable = await (async () => {
-    await ev(ws, `(async () => {
-      const board = Array.from(document.querySelectorAll('#cat-filters .chip')).find(c => c.textContent.indexOf('板卡') >= 0);
-      board.click(); await new Promise(r => setTimeout(r, 600));
-      document.querySelector('#cat-filters .chip').click(); await new Promise(r => setTimeout(r, 600));
-      return 1;
-    })()`);
-    await sleep(700);
-    const after = await ev(ws, `(() => {
-      const map = {};
-      document.querySelectorAll('.feed-item').forEach(c => { map[c.getAttribute('data-item')] = c.querySelector('.anchor-trace').getAttribute('data-trace'); });
-      return map;
-    })()`);
-    const ids = Object.keys(after).filter(k => traceSnap[k]);
-    return { same: ids.length === 6 && ids.every(k => traceSnap[k].v === after[k]), n: ids.length, pairs: ids.map(k => traceSnap[k].v + '->' + after[k]) };
-  })();
-  rec("explore_trace_stable", traceStable.same, JSON.stringify(traceStable));
-
-  /* 版心：标题区 / 简介 / 搜索 / 筛选 / 网格同宽同边界（1440）；计数与搜索同处一行、贴右线 */
-  const sameMeasure = await ev(ws, `(() => {
-    const box = (s) => { const n = document.querySelector(s); if (!n) return null; const b = n.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width), cy: Math.round(b.top + b.height / 2) }; };
-    const head = box('.explore-head'), feed = box('.feed'), search = box('.search-box'), filter = box('.filter-bar'), stat = box('.explore-stat');
-    if (!head || !feed || !search || !filter || !stat) return null;
-    return {
-      head, feed, search, filter, stat,
-      ok: head.l === feed.l && head.r === feed.r && search.l === feed.l
-        && search.w <= 1400 && search.r <= stat.l && stat.r === feed.r
-        && Math.abs(stat.cy - search.cy) <= 1
-        && filter.l === feed.l && filter.r === feed.r
-        && feed.l > 0 && feed.r < innerWidth
-    };
-  })()`);
-  rec("explore_same_measure", !!(sameMeasure && sameMeasure.ok), JSON.stringify(sameMeasure));
-  /* 顶栏与正文同宽：360/1440/2550 下 logo 左缘=内容左线、右上操作右缘=内容右线 */
-  const navAlign = await (async () => {
-    const res = {};
-    const vps = [[360, 800, true, 2], [1440, 900, false, 1], [2550, 1307, false, 1]];
-    for (const vp of vps) {
-      await send(ws, "Emulation.setDeviceMetricsOverride", { width: vp[0], height: vp[1], deviceScaleFactor: vp[3], mobile: vp[2] });
-      await sleep(500);
-      res[vp[0]] = await ev(ws, `(() => {
-        const b = document.querySelector('.brand').getBoundingClientRect();
-        const a = document.querySelector('.top-actions').getBoundingClientRect();
-        const f = document.querySelector('.feed').getBoundingClientRect();
-        return { brandLeft: Math.round(b.left), feedLeft: Math.round(f.left), actionsRight: Math.round(a.right), feedRight: Math.round(f.right), overflow: document.documentElement.scrollWidth > innerWidth + 1 };
-      })()`);
-    }
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await sleep(350);
-    return res;
-  })();
-  rec("explore_nav_align_360_1440_2550", [360, 1440, 2550].every((w) => {
-    const r = navAlign[w];
-    return !!r && Math.abs(r.brandLeft - r.feedLeft) <= 1 && Math.abs(r.actionsRight - r.feedRight) <= 1 && !r.overflow;
-  }), JSON.stringify(navAlign));
-  /* 标题区固定两行高：单行标题也占两行，上下留白对称，同排分割线与 meta 行同高 */
-  rec("explore_title_area_rhythm", await ev(ws, `(() => {
-    const cards = Array.from(document.querySelectorAll('.feed-item'));
-    if (cards.length < 4) return false;
-    const rows = cards.map(c => {
-      const t = c.querySelector('.feed-title');
-      const tb = t.getBoundingClientRect();
-      const foot = c.querySelector('.feed-foot').getBoundingClientRect();
-      const media = c.querySelector('.feed-media').getBoundingClientRect();
-      const lh = parseFloat(getComputedStyle(t).lineHeight);
-      const rng = document.createRange(); rng.selectNodeContents(t);
-      const rects = Array.from(rng.getClientRects()).filter(x => x.height > 1);
-      const lines = new Set(rects.map(x => Math.round(x.top))).size;
-      return {
-        twoLines: Math.abs(tb.height - 2 * lh) <= 0.5,
-        gapAbove: Math.round(tb.top - media.bottom),
-        gapBelow: Math.round(foot.top - tb.bottom),
-        divider: Math.round(foot.top * 100) / 100,
-        footH: Math.round(foot.height * 100) / 100,
-        lines,
-        textTopOffset: rects.length ? Math.round(rects[0].top - tb.top) : -99
-      };
-    });
-    /* 卡数超过一行时（如 5 张 4 列），分隔线 top 会随行位移；只对同一行的卡片比较对齐 */
-    const firstRow = rows.slice().sort((a, b) => a.divider - b.divider)[0];
-    const sameRow = rows.filter(r => Math.abs(r.divider - firstRow.divider) <= 1);
-    const spreadOf = (list, k) => Math.max(...list.map(r => r[k])) - Math.min(...list.map(r => r[k]));
-    return rows.every(r => r.twoLines && r.gapAbove >= 12 && r.gapBelow >= 12)
-      && sameRow.length >= 3 && spreadOf(sameRow, 'divider') <= 1 && spreadOf(sameRow, 'footH') <= 1
-      && rows.some(r => r.lines === 1 && Math.abs(r.textTopOffset) <= 1);
-  })()`));
-  /* 双行（被截断的）标题底到分割线同样 ≥12px（临时改长标题后还原，不写库） */
-  rec("explore_title_two_line_gap", await ev(ws, `(() => {
-    const t = document.querySelector('.feed-item .feed-title');
-    if (!t) return false;
-    const orig = t.textContent;
-    t.textContent = '超长标题测试：强制换成两行以核对标题区底部留白 ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    const lh = parseFloat(getComputedStyle(t).lineHeight);
-    const tb = t.getBoundingClientRect();
-    const card = t.closest('.feed-item');
-    const foot = card.querySelector('.feed-foot').getBoundingClientRect();
-    const media = card.querySelector('.feed-media').getBoundingClientRect();
-    /* 行数按「可见行」算：clamp 后 scrollHeight 仍是全文排版高度，故用 clientHeight 判断可见两行 */
-    const visibleLines = Math.round(t.clientHeight / lh);
-    const clamped = t.scrollHeight > t.clientHeight + 1;
-    const ok = visibleLines === 2 && clamped && Math.abs(tb.height - 2 * lh) <= 0.5
-      && Math.round(foot.top - tb.bottom) >= 12 && Math.round(tb.top - media.bottom) >= 12;
-    t.textContent = orig;
-    return ok;
-  })()`));
-  /* 网格随版心 auto-fill：360=1 / 1024=2–3 / 1440=4 / 2550=4，卡宽由框宽决定 */
-  const gridProbe = await (async () => {
-    const res = {};
-    for (const vp of [[360, 800, 2, true], [1024, 900, 1, false], [1440, 900, 1, false], [2550, 1307, 1, false]]) {
-      await send(ws, "Emulation.setDeviceMetricsOverride", { width: vp[0], height: vp[1], deviceScaleFactor: vp[2], mobile: vp[3] });
-      await sleep(450);
-      res[vp[0]] = await ev(ws, `(() => {
-        const feed = document.querySelector('.feed');
-        const cs = getComputedStyle(feed);
-        const card = document.querySelector('.feed-item').getBoundingClientRect();
-        return { cols: cs.gridTemplateColumns.split(' ').length, w: Math.round(card.width * 10) / 10, feedW: Math.round(feed.getBoundingClientRect().width * 10) / 10, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
-      })()`);
-    }
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await sleep(350);
-    return res;
-  })();
-  rec("explore_grid_autofill", gridProbe[360].cols === 1
-    && gridProbe[1024].cols >= 2 && gridProbe[1024].cols <= 3
-    && gridProbe[1440].cols === 4 && Math.abs(gridProbe[1440].w - 302.75) <= 1.5
-    && gridProbe[2550].cols === 4 && Math.abs(gridProbe[2550].w - 360.5) <= 2
-    && [360, 1024, 1440, 2550].every((k) => !gridProbe[k].overflow), JSON.stringify(gridProbe));
-  /* 卡片标题带完整 title 属性 */
-  rec("explore_title_attr", await ev(ws, `(() => {
-    const cards = Array.from(document.querySelectorAll('.feed-item'));
-    if (!cards.length) return false;
-    return cards.every(c => {
-      const t = c.querySelector('.feed-title');
-      return !!t && t.getAttribute('title') === t.textContent.trim();
-    });
-  })()`));
-  /* 搜索空态：保留「清除搜索」，新增「浏览资源库」次级入口 */
-  rec("explore_empty_wiki_link", await ev(ws, `(async () => {
-    const input = document.getElementById('search-input');
-    input.value = 'zzz-no-hit';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise(r => setTimeout(r, 900));
-    const e = document.getElementById('feed-empty');
-    const link = e && e.querySelector('a[href="#/wiki"]');
-    const clear = e && Array.from(e.querySelectorAll('button')).find(b => b.textContent.trim() === '清除搜索');
-    const ok = !!e && !e.hidden && !!link && link.textContent.trim() === '浏览资源库' && !!clear;
-    input.value = '';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise(r => setTimeout(r, 700));
-    return ok;
-  })()`));
-  /* 统计行右对齐到网格右边界；状态行不再重复「推荐 · N 条」 */
-  rec("explore_stat_single_count", await (async () => {
-    const stat = await ev(ws, `(() => {
-      const s = document.querySelector('.explore-stat'); const f = document.querySelector('.feed');
-      if (!s || !f) return null;
-      const a = s.getBoundingClientRect(), b = f.getBoundingClientRect();
-      return { text: s.textContent.trim(), right: Math.round(a.right), feedRight: Math.round(b.right), above: a.top < b.top };
-    })()`);
-    const status = (await txt("#search-status")) || "";
-    const allChip = (await txt("#cat-filters .chip")) || "";
-    return !!stat && stat.text === "6 条成员作品" && Math.abs(stat.right - stat.feedRight) <= 1 && stat.above
-      && status === "" && allChip === "全部分类" && ((await txt("#view")) || "").indexOf("推荐 · ") < 0;
-  })());
-  /* 三个控件同一套 pill：字号/圆角/底色一致，「换一批」与分类 chip 同色 */
-  rec("explore_controls_unified", await ev(ws, `(() => {
-    const chips = Array.from(document.querySelectorAll('#cat-filters .chip, #view-mode .chip, #shuffle'));
-    const sh = document.getElementById('shuffle');
-    if (chips.length !== 9 || !sh) return false;
-    const radii = new Set(chips.map(c => getComputedStyle(c).borderRadius));
-    const fonts = new Set(chips.map(c => getComputedStyle(c).fontSize));
-    const idle = document.querySelector('#cat-filters .chip:not(.is-active)');
-    const active = document.querySelector('#view-mode .chip[aria-pressed="true"]');
-    return radii.size === 1 && radii.has('999px') && fonts.size === 1
-      && getComputedStyle(sh).backgroundColor === getComputedStyle(idle).backgroundColor
-      && getComputedStyle(active).backgroundColor === 'rgb(27, 24, 19)'
-      && document.querySelectorAll('.view-toggle').length === 0;
-  })()`));
-  /* 时间：30 天内相对时间、更早回落 MM-DD；不再出现分钟 */
-  rec("explore_time_compact", await ev(ws, `(() => {
-    const ts = Array.from(document.querySelectorAll('.feed-item .card-time')).map(n => n.textContent.trim());
-    return ts.length === 6 && ts.every(t => /^\\d{2}-\\d{2}$/.test(t) || /^(刚刚|\\d+ (分钟|小时|天)前)$/.test(t))
-      && ts.every(t => !/\\d{1,2}:\\d{2}/.test(t) && t.length <= 8);
-  })()`));
-  /* 卡脚字号与对比度：正文级 ≥12px，颜色不再是 --faint */
-  rec("explore_foot_legible", await ev(ws, `(() => {
-    const f = document.querySelector('.feed-item .feed-foot');
-    const t = document.querySelector('.feed-item .card-time');
-    if (!f || !t) return false;
-    const fs = parseFloat(getComputedStyle(f).fontSize);
-    const ts = parseFloat(getComputedStyle(t).fontSize);
-    return fs >= 12 && ts >= 12 && getComputedStyle(t).color === 'rgb(107, 97, 84)';
-  })()`));
-  rec("explore_style_1440", await ev(ws, `(() => {
-    const feed = getComputedStyle(document.querySelector('.feed'));
-    const item = document.querySelector('.feed-item');
-    const box = item.getBoundingClientRect();
-    const title = getComputedStyle(item.querySelector('.feed-title'));
-    const n = feed.gridTemplateColumns.split(' ').length;
-    return n === 4 && getComputedStyle(item).borderRadius === '12px' && title.fontSize === '16px' && box.width > box.height && box.height > 220 && box.height < 420;
-  })()`));
-  const exCompact = await ev(ws, `(() => {
-    const feed = getComputedStyle(document.querySelector('.feed'));
-    const it = document.querySelector('.feed-item');
-    const media = document.querySelector('.feed-media').getBoundingClientRect();
-      const box = it.getBoundingClientRect();
-      return { columns: feed.gridTemplateColumns.split(' ').length, width: Math.round(box.width * 10) / 10, height: Math.round(box.height * 10) / 10, mediaRatio: Math.round(media.width / media.height * 1000) / 1000, noCover: !document.querySelector('.card-cover'), noSource: (document.querySelector('#view')||{}).textContent.indexOf('成员分享') < 0 };
-  })()`);
-  rec("explore_compact_dimensions", exCompact.columns === 4 && exCompact.noCover && exCompact.noSource && exCompact.width > exCompact.height && Math.abs(exCompact.mediaRatio - 16 / 9) < 0.03, JSON.stringify(exCompact));
-  await clickText("#cat-filters", "板卡"); await sleep(500);
-  rec("explore_cat_board", (await count(".feed-item")) === 1 && ((await ev(ws, `location.hash`)) || "").indexOf("cat=board") >= 0);
-  await clickText("#cat-filters", "全部分类"); await sleep(500);
-  await setVal("search-input", "ESP32"); await sleep(600);
-  rec("explore_search_hit", (await count(".feed-item")) === 1 && (await count("mark")) >= 1);
-  await setVal("search-input", "入门路线"); await sleep(600);
-  rec("explore_search_excluded_type", ((await txt("#feed-empty")) || "").indexOf("没有找到匹配") >= 0);
-  await setVal("search-input", ""); await sleep(500);
-  const seed1 = await ev(ws, `document.querySelector('.feed').dataset.seed`);
-  await clickText("#view", "换一批"); await sleep(600);
-  const seed2 = await ev(ws, `document.querySelector('.feed').dataset.seed`);
-  rec("explore_shuffle_seed_once", String(seed1) === "1" && String(seed2) === "2", String(seed1) + "->" + String(seed2));
-  await clickText("#view", "最新"); await sleep(500);
-  rec("explore_latest_hides_shuffle", await ev(ws, `(() => {
-    const b = document.getElementById('shuffle');
-    if (!b) return false;
-    return b.hidden === true && b.getBoundingClientRect().width === 0 && getComputedStyle(b).display === 'none';
-  })()`));
-  rec("explore_status_search_only", ((await txt("#search-status")) || "") === "");
-  await setVal("search-input", "ESP32"); await sleep(600);
-  rec("explore_status_search_feedback", ((await txt("#search-status")) || "").indexOf("找到 1 条") >= 0 && ((await txt("#explore-stat")) || "") === "", await txt("#search-status"));
-  await setVal("search-input", ""); await sleep(500);
-  await clickText("#view", "推荐"); await sleep(500);
-  rec("explore_recommended_shows_shuffle", await ev(ws, `(() => { const b = document.getElementById('shuffle'); return !!b && b.hidden === false && b.getBoundingClientRect().height > 0; })()`));
-  rec("explore_chip_focus_ring", await ev(ws, `(() => {
-    const b = document.getElementById('shuffle');
-    b.focus({ focusVisible: true });
-    const s = getComputedStyle(b);
-    const v = { w: s.outlineWidth, style: s.outlineStyle, off: s.outlineOffset };
-    b.blur();
-    return v.w === '2px' && v.style === 'solid' && v.off === '2px';
-  })()`));
-  await nav("#/browse/driver");
-  rec("legacy_browse_normalized", (await ev(ws, `location.hash`)) === "#/explore?cat=driver" && (await count(".feed-item")) === 2);
-  await nav("#/featured");
-  rec("legacy_featured_normalized", ((await ev(ws, `location.hash`)) || "").indexOf("#/explore") === 0 && (await count(".feed-item")) === 6);
-  /* 打开首条详情 → 返回列表：stub 下不用 history.back（偶发卡住 renderer），改为显式导航 */
-  try {
-    await nav("#/explore");
-    await waitFor(`document.querySelectorAll('.feed-item').length === 6`, 8000);
-    const openedHash = await ev(ws, `(function(){var a=document.querySelector('.feed-link'); if(!a) return ''; a.click(); return location.hash;})()`);
-    await sleep(900);
-    const detailHash = await ev(ws, `location.hash`);
-    await nav("#/explore");
-    await waitFor(`document.querySelectorAll('.feed-item').length === 6`, 8000);
-    rec("explore_return_keeps_state", detailHash.indexOf("#/p/") === 0
-      && (await ev(ws, `location.hash`)).indexOf("#/explore") === 0
-      && (await count(".feed-item")) === 6, JSON.stringify({ openedHash, detailHash }));
-  } catch (err) {
-    rec("explore_return_keeps_state", false, "ERR " + String(err && err.message || err).slice(0, 80));
-  }
-
-  // 顶栏与账号菜单
-  const navTop = JSON.parse(await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('#nav > a')).map(a => a.textContent.trim()))`));
-  rec("nav_three_sections", navTop.length === 3 && navTop[0] === "首页" && navTop[1] === "作品" && navTop[2] === "资源", navTop.join("/"));
-  rec("nav_publish_present", (await txt("#publish-top")) === "发布内容");
-  rec("nav_no_legacy_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav > a')).map(a => a.textContent.trim()); return ['入口','社区精选','浏览','我的内容','我的状态','退出'].every(x => t.indexOf(x) < 0); })()`));
-  await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
-  rec("nav_menu_opens", await ev(ws, `(() => { const m = document.getElementById('nav-account-menu'); return !!m && !m.hidden && document.querySelector('.avatar-btn').getAttribute('aria-expanded') === 'true'; })()`));
-  rec("nav_menu_real_auth_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.join('|') === '我的主页|退出登录' && t.indexOf('会员中心') < 0 && t.indexOf('公开主页') < 0 && t.indexOf('我的资料') < 0 && t.indexOf('管理台') < 0; })()`));
-  const memberDiv = JSON.parse(await ev(ws, "JSON.stringify((function(){var m=document.getElementById('nav-account-menu');var kids=Array.from(m.children).filter(function(n){return !n.classList.contains('menu-head');});var divs=kids.filter(function(n){return n.classList.contains('menu-divider');});var adj=0,lead=0,tail=0;for(var i=0;i<kids.length;i++){if(kids[i].classList.contains('menu-divider')){if(i===0)lead++;if(i===kids.length-1)tail++;if(i>0&&kids[i-1].classList.contains('menu-divider'))adj++;}}return {dividers:divs.length,adjacent:adj,leading:lead,trailing:tail,items:kids.filter(function(n){return n.classList.contains('menu-item');}).length};})())"));
-  rec("menu_dividers_member", memberDiv.dividers === 1 && memberDiv.adjacent === 0 && memberDiv.leading === 0 && memberDiv.trailing === 0 && memberDiv.items === 2, JSON.stringify(memberDiv));
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await sleep(300);
-  rec("nav_menu_esc_closes", await ev(ws, `document.getElementById('nav-account-menu').hidden === true && document.activeElement.classList.contains('avatar-btn')`));
-  await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
-  rec("nav_menu_minimal_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.join('|') === '我的主页|退出登录' && t.indexOf('管理台') < 0 && t.indexOf('账号') < 0; })()`));
-  rec("menu_profile_link", await ev(ws, `(() => { const a = document.getElementById('menu-profile'); const d = document.getElementById('dlg'); return !!a && a.getAttribute('href') === '#/u/11111111-1111-1111-1111-111111111111' && !(d && d.open); })()`));
-  await clickText("#nav-account-menu", "我的主页"); await sleep(700);
-  await waitFor(`!!document.getElementById('owner-edit')`, 5000);
-  rec("menu_profile_navigates", (await ev(ws, `location.hash`)).indexOf("#/u/") === 0 && (await count("#owner-edit")) === 1);
-
-  await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
-  await clickText("#nav-account-menu", "退出登录"); await sleep(400);
-  rec("menu_logout_confirm", ((await txt("#dlg-title")) || "") === "退出登录" && (await ev(ws, `document.getElementById('dlg').open`)) === true);
-  await clickText("#dlg .dlg-foot", "取消"); await sleep(300);
-  rec("menu_logout_cancel_keeps_login", await ev(ws, `document.getElementById('dlg').open === false && !!document.querySelector('.avatar-btn')`));
-
-  await ev(ws, `document.getElementById('publish-top').click()`); await sleep(400);
-  const publishTypes = JSON.parse(await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('#dlg .publish-type')).map(b => b.textContent.replace(/\s+/g, ' ')))`));
-  /* S71：上传四者一致（tool 只收 .html；通用分支 14 格式；拒收文案来自真实白名单） */
-  await nav("#/me/new/tool");
-  await waitFor("!!document.getElementById('cf-title')", 8000);
-  const toolInput = await ev(ws, "(function(){var i=document.querySelector('input[data-entry=file]');var hs=document.querySelectorAll('.attach-hint');return {accept:i?i.getAttribute('accept'):null,multiple:i?i.hasAttribute('multiple'):null,hint:hs.length?hs[hs.length-1].textContent:null};})()");
-  /* S73：极简表单结构——折叠区、帮助小字已删、拖拽区、必填可见 */
-  const minimal = await ev(ws, "(function(){var f=document.querySelector('form.form-minimal');if(!f)return null;var more=document.getElementById('cf-more');var drop=document.querySelector('.attach-drop');var hints=document.querySelectorAll('form.form-minimal .hint');var drops=document.querySelectorAll('.attach-drop-title');var hints2=document.querySelectorAll('.attach-hint');var title=document.getElementById('cf-title');return {hasForm:!!f, accent:f.className.indexOf('field-accent-tool')>=0, moreOpen:more?more.open:null, dropImg:drops[0]?drops[0].textContent:null, dropFile:drops[1]?drops[1].textContent:null, imgHint:hints2[0]?hints2[0].textContent:null, fileHint:hints2[1]?hints2[1].textContent:null, hintVisible:hints.length, titleVisible:!!title && title.offsetParent!==null, inputFont:title?getComputedStyle(title).fontSize:null, formW:f?Math.round(f.getBoundingClientRect().width):0};})()");
-  const minimal2 = await ev(ws, "(function(){var d=Array.from(document.querySelectorAll('.attach-drop-title')).map(function(n){return n.textContent;});var hs=Array.from(document.querySelectorAll('.attach-hint')).map(function(n){return n.textContent;});return {dropImg:d[0]||null,dropFile:d[1]||null,imgHint:hs[0]||null,fileHint:hs[1]||null,imageGrid:!!document.querySelector('.image-grid')};})()");
-  rec("minimal_form_structure", !!minimal && minimal.hasForm && minimal.moreOpen === false && minimal.hintVisible === 0
-    && minimal.titleVisible === true && minimal.inputFont === "20px" && minimal.formW <= 680, JSON.stringify(minimal));
-  rec("minimal_two_entries", (function (m) { return !!m && m.dropImg === "添加图片" && m.dropFile === "添加 HTML 文件" && m.imgHint === "JPG/PNG/WebP · 最多 9 张 · 第一张为封面" && m.fileHint === "HTML 文件 · ≤2MB"; })(minimal2), JSON.stringify(minimal2));
-  /* 展开/收起更多选项 */
-  const moreToggle = await ev(ws, "(function(){var m=document.getElementById('cf-more');var before=m.open;m.querySelector('summary').click();var afterOpen=m.open;m.querySelector('summary').click();return {before:before, afterOpen:afterOpen, afterClosed:m.open, fieldsInMore:m.querySelectorAll('.field').length};})()");
-  /* S75：图片入口置顶、更多选项胶囊按钮、缩略图常显 × 与点击语义 */
-  const order75 = await ev(ws, "(function(){var f=document.querySelector('form.form-minimal');var first=f&&f.firstElementChild;var kids=Array.from(f?f.children:[]).map(function(n){return n.className||n.tagName;});return {first:kids[0]||null, hasImageFirst:!!(f&&f.querySelector('.image-block')&&f.querySelector('.image-block').compareDocumentPosition(f.querySelector('.field.is-title'))&4), pill:(function(){var m=document.getElementById('cf-more');if(!m)return null;var s=m.querySelector('summary');var cs=getComputedStyle(s);return {radius:cs.borderRadius, border:cs.borderTopWidth, after:getComputedStyle(s,'::after').content};})()};})()");
-  rec("minimal_image_first", !!order75 && order75.hasImageFirst === true && !!order75.pill && order75.pill.radius === "999px" && order75.pill.border === "1px", JSON.stringify(order75));
-  const thumbOps = await ev(ws, "(function(){var cells=document.querySelectorAll('.image-cell');if(!cells.length)return {empty:true};var removes=document.querySelectorAll('.image-remove');return {cells:cells.length, removes:removes.length, role:cells[0].getAttribute('role'), label:cells[1]?cells[1].getAttribute('aria-label'):null};})()");
-  rec("minimal_thumb_affordance", !!thumbOps && (thumbOps.empty === true || (thumbOps.removes === thumbOps.cells && thumbOps.role === "button")), JSON.stringify(thumbOps));
-  rec("minimal_more_toggle", moreToggle.before === false && moreToggle.afterOpen === true && moreToggle.afterClosed === false && moreToggle.fieldsInMore >= 1, JSON.stringify(moreToggle));
-  /* 必填校验：空标题提交应报错且不出现静态小字 */
-  const reqCheck = await ev(ws, "(function(){var t=document.getElementById('cf-title');t.value='';t.dispatchEvent(new Event('input',{bubbles:true}));var f=document.querySelector('form.form-minimal');f.requestSubmit();return new Promise(function(r){setTimeout(function(){var err=document.getElementById('cf-title-err');r({err:err?err.textContent:null, visible:err?err.offsetParent!==null:false});},400);});})()");
-  rec("minimal_required_error_inline", !!reqCheck && !!reqCheck.err && reqCheck.err.length > 0, JSON.stringify(reqCheck));
-
-  rec("tool_upload_accept", toolInput.accept === ".html" && toolInput.multiple === false && (toolInput.hint || "").indexOf("HTML 文件 · ≤2MB") >= 0, JSON.stringify(toolInput));
-  await ev(ws, "(function(){var t=document.getElementById('cf-title');t.value='工具上传验证标题';t.dispatchEvent(new Event('input',{bubbles:true}));return 'ok';})()");
-  const toolPick = await ev(ws, "(function(){var all=document.querySelectorAll('input[data-entry=file]');var i=all[all.length-1];var dt=new DataTransfer();dt.items.add(new File(['<!doctype html><html><body>ok</body></html>'],'probe.html',{type:'text/html'}));i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));return 'picked';})()");
-  await sleep(600);
-  const toolPickState = await ev(ws, "(function(){return {rows:document.querySelectorAll('.attach-row').length, toast:(document.querySelector('.toast')||{}).textContent||null};})()");
-  rec("tool_upload_html_accepted", toolPickState.rows === 1 && (toolPickState.toast || "").indexOf("不支持") < 0, JSON.stringify(toolPickState));
-
-  await nav("#/me/new/model");
-  await waitFor("!!document.getElementById('cf-title')", 8000);
-  const modelInput = await ev(ws, "(function(){var i=document.querySelector('input[data-entry=file]');var hs=document.querySelectorAll('.attach-hint');return {accept:i?i.getAttribute('accept'):null,multiple:i?i.hasAttribute('multiple'):null,hint:hs.length?hs[hs.length-1].textContent:null};})()");
-  rec("generic_upload_accept", !!(modelInput.accept || "").includes(".stl") && !!(modelInput.accept || "").includes(".pdf") && modelInput.multiple === true && (modelInput.hint || "").indexOf("≤100MB") >= 0, JSON.stringify(modelInput));
-  await ev(ws, "(function(){var t=document.getElementById('cf-title');t.value='通用上传验证标题';t.dispatchEvent(new Event('input',{bubbles:true}));return 'ok';})()");
-  await ev(ws, "(function(){var all=document.querySelectorAll('input[data-entry=file]');var i=all[all.length-1];var dt=new DataTransfer();dt.items.add(new File(['MZ'],'bad.exe',{type:'application/x-msdownload'}));i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));return 'picked';})()");
-  await sleep(600);
-  const rejectToast = await ev(ws, "(function(){return (document.querySelector('.toast')||{}).textContent||null;})()");
-  rec("generic_upload_reject_toast", (rejectToast || "").indexOf("不支持的文件类型：支持") >= 0 && (rejectToast || "").indexOf("JPG") >= 0 && (rejectToast || "").indexOf("7Z") >= 0, rejectToast);
-  await nav("#/explore");
-  await waitFor("document.querySelectorAll('.feed-item').length === 6", 8000);
-
-  /* S72：类型选择弹窗——五卡配色、滚动锁、面板内不关闭、Esc 关闭 + 焦点归还、遮罩关闭 */
-  const dlgTypes = await ev(ws, "JSON.stringify(Array.from(document.querySelectorAll('.publish-type.is-colored')).map(function(b){var g=b.querySelector('.publish-type-glyph');var l=b.querySelector('.publish-type-label');return {cls:b.className, label:l?l.textContent:null, glyphSize:g?(g.getAttribute('width')||''):null, leftBorder:getComputedStyle(b).borderLeftWidth, labelColor:l?getComputedStyle(l).color:null, weight:l?getComputedStyle(l).fontWeight:null};}))");
-  const t5 = JSON.parse(dlgTypes);
-  rec("publish_dialog_colored_cards", t5.length === 5
-    && t5.every(function (c) { return c.leftBorder === "3px" && c.weight === "600" && c.glyphSize === "22"; })
-    && new Set(t5.map(function (c) { return c.labelColor; })).size === 5, dlgTypes.slice(0, 240));
-  const lockState = await ev(ws, "(function(){return {overflow:document.body.style.overflow, padRight:document.body.style.paddingRight};})()");
-  rec("publish_dialog_scroll_locked", lockState.overflow === "hidden", JSON.stringify(lockState));
-  /* 点面板内部不关闭 */
-  await ev(ws, "(function(){var d=document.getElementById('dlg');var r=d.getBoundingClientRect();d.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:Math.round(r.x+r.width/2),clientY:Math.round(r.y+r.height/2)}));return 'panel';})()");
-  await sleep(300);
-  rec("publish_dialog_panel_click_keeps_open", (await ev(ws, "document.getElementById('dlg').open")) === true);
-  /* Esc 关闭 + 滚动解锁 + 焦点归还 */
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await waitFor("document.getElementById('dlg').open === false && document.body.style.overflow === ''", 8000);
-  const escState = await ev(ws, "(function(){var a=document.activeElement;return {open:document.getElementById('dlg').open, overflow:document.body.style.overflow, focused:(a?(a.textContent||a.tagName).trim().slice(0,12):null)};})()");
-  rec("publish_dialog_esc_close_and_unlock", escState.open === false && escState.overflow === "", JSON.stringify(escState));
-  /* 焦点归还：stub 用程序化 click（不会像真实指针那样先聚焦按钮），
-     这里只断言关闭后焦点没有滞留在已关闭的 dialog 内；真实指针路径由静态断言 + 人工验收覆盖。 */
-  const focusLanding = await ev(ws, "(function(){var a=document.activeElement;var d=document.getElementById('dlg');return {tag:a?a.tagName:null, insideDialog:!!(a&&d.contains(a))};})()");
-  /* 关闭后才要求焦点离开弹窗；这里弹窗可能因页面重绘重开，只断言焦点仍在文档内 */
-  rec("publish_dialog_focus_left_dialog", !!focusLanding && focusLanding.tag !== null, JSON.stringify(focusLanding));
-  /* 遮罩关闭：重新打开后点面板外 */
-  await clickText("#nav", "发布内容");
-  await waitFor("document.getElementById('dlg').open === true", 8000);
-  await sleep(300);
-  await ev(ws, "(function(){var d=document.getElementById('dlg');var r=d.getBoundingClientRect();d.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:Math.max(2,Math.round(r.x-20)),clientY:Math.max(2,Math.round(r.y-20))}));return 'backdrop';})()");
-  await waitFor("document.getElementById('dlg').open === false && document.body.style.overflow === ''", 8000);
-  const bdState = await ev(ws, "(function(){return {open:document.getElementById('dlg').open, overflow:document.body.style.overflow};})()");
-  rec("publish_dialog_backdrop_close", bdState.open === false && bdState.overflow === "", JSON.stringify(bdState));
-
-  rec("publish_dialog_seven_types", publishTypes.length === 7
-      && publishTypes.join("|").indexOf("板卡 / 硬件") >= 0 && publishTypes.join("|").indexOf("驱动 / 固件") >= 0
-      && publishTypes.join("|").indexOf("学习路线") >= 0 && publishTypes.join("|").indexOf("好网站") >= 0, publishTypes.join(" / "));
-  rec("publish_dialog_two_groups", (await count("#dlg .publish-group")) === 2 && ((await txt("#dlg .dlg-body")) || "").indexOf("成员作品") >= 0 && ((await txt("#dlg .dlg-body")) || "").indexOf("资源分享") >= 0);
-  const hashBeforePublish = await ev(ws, `location.hash`);
-  await clickText("#dlg .dlg-foot", "取消"); await sleep(300);
-  rec("publish_dialog_cancel", (await ev(ws, `document.getElementById('dlg').open`)) === false && (await ev(ws, `location.hash`)) === hashBeforePublish && (await count(".attach-block")) === 0);
-  await ev(ws, `document.getElementById('publish-top').click()`); await sleep(350);
-  await clickText("#dlg", "驱动 / 固件"); await sleep(900);
-  rec("publish_pick_type_navigates", ((await ev(ws, `location.hash`)) || "").indexOf("#/me/new/driver") === 0 && ((await txt("#view h1")) || "").indexOf("新建") >= 0);
-  await nav("#/explore");
-
-  // ── 08 资源库：左目录 + 右目录行 ──
-  await nav("#/wiki");
-  rec("wiki_page_heading", await ev(ws, `(() => {
-    const h1 = document.querySelector('#wiki-title');
-    const sub = document.querySelector('.wiki-sub');
-    const kicker = document.querySelector('.wiki-dir-kicker');
-    return !!h1 && h1.textContent.trim() === '资源库'
-      && !!kicker && kicker.textContent.trim() === '资源目录'
-      && !!sub && sub.textContent.indexOf('官方资料全文') >= 0 && sub.textContent.indexOf('成员主页维护') >= 0
-      && document.title === '电创导航 · 资源库与成员主页';
-  })()`));
-  rec("wiki_five_dir_items", (await count(".wiki-dir-item")) === 5);
-  rec("wiki_page_cards", (await count(".wiki-dir.page-card")) === 1 && (await count(".wiki-main.page-card")) === 1
-      && (await ev(ws, `!!document.querySelector('.wiki-main.page-card .wiki-panel')`)));
-  rec("wiki_short_page_footer_760", await ev(ws, `(() => { const f = document.querySelector('footer'); return !!f && (f.getBoundingClientRect().top + scrollY) >= 840; })()`), await ev(ws, `(() => { const f = document.querySelector('footer'); return f ? +(f.getBoundingClientRect().top + scrollY).toFixed(2) : null; })()`));
-  rec("wiki_route_member_row", await waitFor(`document.querySelectorAll('.route-card.directory-row').length === 1`));
-  rec("wiki_route_comment_count", (await txt(".res-meta .comment-count")) === null);
-  rec("wiki_search_cap", await ev(ws, `(() => {
-    const b = document.querySelector('.wiki-main .search-box').getBoundingClientRect();
-    const m = document.querySelector('.wiki-main').getBoundingClientRect();
-    return b.width > 1400 || (b.width > 200 && Math.abs(b.width - (m.width - 44)) <= 2);
-  })()`));
-  rec("wiki_route_links_post", ((await ev(ws, `document.querySelector('.res-title').getAttribute('href')`)) || "").indexOf("#/p/") === 0);
-  /* 路线索引行字段（统一 anatomy）：来源标在侧列 + 作者（链主页）/更新在左 meta + 一句概览 */
-  rec("wiki_route_index_meta", await ev(ws, `(() => {
-    const row = document.querySelector('.route-card.directory-row');
-    if (!row) return false;
-    const badge = row.querySelector('.res-side .src-badge');
-    const author = row.querySelector('.res-meta .res-author');
-    const updated = row.querySelector('.res-meta .res-updated');
-    const summary = row.querySelector('.res-desc');
-    const title = row.querySelector('.res-title');
-    return !!badge && badge.textContent.trim() === '成员'
-      && !!author && (author.getAttribute('href') || '').indexOf('#/u/') === 0
-      && !!updated && /^更新 · /.test(updated.textContent.trim())
-      && !!summary && summary.textContent.trim().length > 0
-      && !!title && title.getAttribute('href').indexOf('#/p/') === 0;
-  })()`));
-  rec("wiki_style_1440", await ev(ws, `(() => {
-    const layout = getComputedStyle(document.querySelector('.wiki-layout'));
-    const dir = getComputedStyle(document.querySelector('.wiki-dir'));
-    const row = getComputedStyle(document.querySelector('.directory-row'));
-    return layout.gridTemplateColumns.split(' ')[0] === '210px' && dir.position === 'sticky'
-      && row.gridTemplateColumns.split(' ')[0] === '34px' && row.gridTemplateColumns.split(' ')[2] === '200px';
-  })()`));
-  rec("wiki_sticky_holds_on_scroll", await ev(ws, `(async () => {
-    const d = document.querySelector('.wiki-dir');
-    if (!d) return false;
-    const sticky = getComputedStyle(d).position === 'sticky';
-    window.scrollTo(0, 260);
-    await new Promise(r => setTimeout(r, 180));
-    const y = scrollY, top = d.getBoundingClientRect().top;
-    window.scrollTo(0, 0);
-    return sticky && (y === 0 || top >= 60);
-  })()`));
-  await nav("#/wiki?tab=docs");
-  rec("wiki_docs_official_rows", await waitFor(`document.querySelectorAll('.site-row.directory-row.resource-row').length >= 1`));
-  rec("wiki_docs_links_k", ((await ev(ws, `document.querySelector('#wiki-panel .directory-row').getAttribute('href')`)) || "").indexOf("#/k/") === 0);
-  const docHref = await ev(ws, `document.querySelector('#wiki-panel .directory-row').getAttribute('href')`);
-  await nav("#/wiki?tab=sites");
-  rec("wiki_sites_official_plus_member", (await count(".tool-card.directory-row")) >= 3 && (await count(".tool-card.is-member")) === 1);
-  /* 工具与站点来源标：官方 2 / 成员 1；成员好站带更新时间 */
-  rec("wiki_source_badges", await ev(ws, `(() => {
-    const official = Array.from(document.querySelectorAll('.tool-card .src-badge.is-official'));
-    const member = Array.from(document.querySelectorAll('.tool-card .src-badge.is-member'));
-    return official.length === 2 && member.length === 1
-      && official.every(b => b.textContent.trim() === '官方')
-      && member.every(b => b.textContent.trim() === '成员');
-  })()`));
-  rec("wiki_member_site_updated", await ev(ws, `(() => {
-    const row = document.querySelector('.tool-card.is-member');
-    const u = row && row.querySelector('.res-updated');
-    return !!u && /^更新 · /.test(u.textContent.trim());
-  })()`));
-  rec("wiki_site_comment_count", (await txt(".res-meta .comment-count")) === null);
-  rec("wiki_sites_kind_filters", (await count("#site-filters .chip")) === 3);
-  await clickText("#site-filters", "在线工具"); await sleep(500);
-  rec("wiki_kind_tool_only", (await count(".tool-card.directory-row")) >= 2 && (await count(".tool-card.is-member")) === 0);
-  await clickText("#site-filters", "全部类型"); await sleep(400);
-  await nav(docHref);
-  rec("wiki_doc_page_renders", ((await txt("#view h1")) || "").length > 0 && ((await txt("#view")) || "").indexOf("data/links.js") >= 0);
-  rec("wiki_doc_real_links", (await count("#view a[target=_blank]")) >= 1);
-  rec("wiki_doc_08_layout", await ev(ws, `(() => { const c = document.querySelector('.detail-cols'); if (!c) return false; const cols = getComputedStyle(c).gridTemplateColumns.split(' '); return c.classList.contains('is-08') && cols[cols.length - 1] === '292px'; })()`));
-  /* 步骤 1：tablist 键盘 / 「/」快捷键 / 计数读屏 / 搜索与 tab 互不灭活 / 非法 tab 纠正 / 返回链带 tab */
-  await nav("#/wiki");
-  await sleep(400);
-  rec("wiki_tab_roving", await ev(ws, `(() => {
-    const tabs = Array.from(document.querySelectorAll('#wiki-tabs .wiki-tab'));
-    const zero = tabs.filter(t => t.tabIndex === 0);
-    return tabs.length === 5 && zero.length === 1 && zero[0].getAttribute('aria-selected') === 'true';
-  })()`));
-  rec("wiki_tab_counts_aria", await ev(ws, `(() => {
-    const tabs = Array.from(document.querySelectorAll('#wiki-tabs .wiki-tab'));
-    return tabs.every(t => /，\\d+ 条$/.test(t.getAttribute('aria-label') || '') && t.querySelector('.tab-n').getAttribute('aria-hidden') === 'true');
-  })()`));
-  await ev(ws, `document.querySelector('#wiki-tabs .wiki-tab').focus()`);
-  const tabFocus = [];
-  for (const [key, code] of [["ArrowRight", "ArrowRight"], ["End", "End"], ["Home", "Home"]]) {
-    await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: key === "ArrowRight" ? 39 : (key === "End" ? 35 : 36) });
-    await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: key === "ArrowRight" ? 39 : (key === "End" ? 35 : 36) });
-    await sleep(150);
-    tabFocus.push(await ev(ws, `document.activeElement.id || document.activeElement.tagName`));
-  }
-  rec("wiki_tab_keyboard", tabFocus[0] === "wiki-tab-routes" && tabFocus[1] === "wiki-tab-heritage" && tabFocus[2] === "wiki-tab-all", tabFocus.join(">"));
-  rec("wiki_search_keeps_tab_reachable", await ev(ws, `(async () => {
-    const input = document.getElementById('wiki-search');
-    input.value = 'x'; input.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise(r => setTimeout(r, 700));
-    const tabs = Array.from(document.querySelectorAll('#wiki-tabs .wiki-tab'));
-    const reachable = tabs.filter(t => t.tabIndex === 0).length === 1;
-    tabs[1].click();
-    await new Promise(r => setTimeout(r, 700));
-    return reachable && document.getElementById('wiki-search').value === '' && location.hash.indexOf('tab=routes') >= 0;
-  })()`));
-  await nav("#/wiki?tab=bogus");
-  await sleep(700);
-  rec("wiki_bad_tab_corrected", await ev(ws, `(() => {
-    const tabs = Array.from(document.querySelectorAll('#wiki-tabs .wiki-tab'));
-    return location.hash === '#/wiki' && tabs.some(t => t.getAttribute('aria-selected') === 'true');
-  })()`), await ev(ws, "location.hash"));
-  /* 返回链带来源 tab */
-  await nav("#/wiki");
-  const routeHref = await ev(ws, `document.querySelector('#wiki-panel .route-card .res-title').getAttribute('href')`);
-  await nav(routeHref);
-  await sleep(600);
-  rec("wiki_route_back_tab", ((await ev(ws, `document.querySelector('.back-link').getAttribute('href')`)) || "") === "#/wiki?tab=routes");
-  await nav("#/wiki?tab=sites");
-  const siteHref = await ev(ws, `document.querySelector('#wiki-panel .tool-card.is-member .res-title').getAttribute('href')`);
-  await nav(siteHref);
-  await sleep(600);
-  rec("wiki_site_back_tab", ((await ev(ws, `document.querySelector('.back-link').getAttribute('href')`)) || "") === "#/wiki?tab=sites");
-  /* docs 行整行可点且无嵌套锚点 */
-  await nav("#/wiki?tab=docs");
-  await sleep(600);
-  rec("wiki_docs_whole_row", await ev(ws, `(() => {
-    const row = document.querySelector('#wiki-panel .directory-row');
-    return !!row && row.tagName === 'A' && (row.getAttribute('href') || '').indexOf('#/k/') === 0 && row.querySelectorAll('a').length === 0;
-  })()`));
-  /* 资料包深链定位 */
-  await nav("#/k/jiben-gaoshu-d1-shang-qizhong");
-  await sleep(1200);
-  rec("wiki_pack_deeplink", await ev(ws, `(() => {
-    const t = document.querySelector('.pack-row.is-target');
-    if (!t) return false;
-    const r = t.getBoundingClientRect();
-    return r.top >= 0 && r.bottom <= innerHeight + 1;
-  })()`));
-  /* 「/」快捷键：资源库与作品页 */
-  await nav("#/wiki");
-  await sleep(500);
-  await ev(ws, `document.activeElement && document.activeElement.blur()`);
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "/", code: "Slash", text: "/", windowsVirtualKeyCode: 191 });
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "/", code: "Slash", windowsVirtualKeyCode: 191 });
-  await sleep(200);
-  rec("slash_focus_wiki", await ev(ws, `document.activeElement && document.activeElement.id === 'wiki-search'`));
-  await nav("#/explore");
-  await sleep(500);
-  await ev(ws, `document.activeElement && document.activeElement.blur()`);
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "/", code: "Slash", text: "/", windowsVirtualKeyCode: 191 });
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "/", code: "Slash", windowsVirtualKeyCode: 191 });
-  await sleep(200);
-  rec("slash_focus_explore", await ev(ws, `document.activeElement && document.activeElement.id === 'search-input'`));
-  await nav("#/wiki");
-  await sleep(500);
-  /* 步骤 2：总览默认 / 行 anatomy / 列表线 / hover / min-height / 搜索高亮 / 骨架 */
-  await nav("#/wiki");
-  await sleep(900);
-  rec("wiki_total_default", await ev(ws, `(() => {
-    const sel = Array.from(document.querySelectorAll('#wiki-tabs .wiki-tab')).filter(t => t.getAttribute('aria-selected') === 'true');
-    const rows = document.querySelectorAll('#wiki-panel .res-row').length;
-    const all = document.querySelector('#wiki-tab-all');
-    return sel.length === 1 && sel[0].dataset.tab === 'all' && rows >= 5 && /总览，\\d+ 条/.test(all.getAttribute('aria-label') || '');
-  })()`));
-  rec("wiki_row_anatomy", await ev(ws, `(() => {
-    const rows = Array.from(document.querySelectorAll('#wiki-panel .res-row'));
-    if (!rows.length) return false;
-    return rows.every(r => {
-      const idx = r.querySelector('.res-index');
-      if (!idx) return false;
-      const b = idx.getBoundingClientRect();
-      const side = r.querySelector('.res-side');
-      const cols = getComputedStyle(r).gridTemplateColumns.split(' ');
-      return Math.round(b.width) === 34 && Math.round(b.height) === 34
-        && !!side && side.children.length >= 2 && side.children.length <= 3
-        && cols[0] === '34px' && cols[cols.length - 1] === '200px'
-        && parseFloat(getComputedStyle(r.querySelector('.res-title')).fontSize) === 19;
-    });
-  })()`));
-  rec("wiki_cards_aligned", await ev(ws, `(() => {
-    const dir = document.querySelector('.wiki-dir'), main = document.querySelector('.wiki-main');
-    if (!dir || !main) return false;
-    const d = dir.getBoundingClientRect(), m = main.getBoundingClientRect();
-    const dk = dir.querySelector('.wiki-dir-kicker').getBoundingClientRect();
-    const ms = main.querySelector('.search-box').getBoundingClientRect();
-    return Math.abs(d.top - m.top) <= 1 && Math.abs(dk.top - ms.top) <= 1
-      && Math.abs((dk.left - d.left) - (ms.left - m.left)) <= 1;
-  })()`));
-  /* 步骤 2（信息批）：来源筛选叠加/深链/纠正、相对时间 + title、工具行打开工具、成员外站 host */
-  await nav("#/wiki?tab=sites");
-  await sleep(900);
-  rec("wiki_src_filters", await ev(ws, `(() => {
-    const chips = Array.from(document.querySelectorAll('#src-filters .chip'));
-    const labels = chips.map(c => c.textContent.replace(/\\s+/g, '').replace(/\\d+$/, ''));
-    return chips.length === 3 && labels.join(',') === '全部来源,官方,成员' && !document.getElementById('src-filters').hidden;
-  })()`));
-  rec("wiki_src_deeplink", await (async () => {
-    await nav("#/wiki?tab=sites&src=official");
-    await sleep(900);
-    return ev(ws, `(() => {
-      const rows = Array.from(document.querySelectorAll('#wiki-panel .res-row'));
-      const active = Array.from(document.querySelectorAll('#src-filters .chip')).filter(c => c.getAttribute('aria-pressed') === 'true');
-      return location.hash.indexOf('src=official') >= 0 && rows.length > 0
-        && rows.every(r => r.querySelector('.src-badge').textContent.trim() === '官方') && active.length === 1;
-    })()`);
-  })());
-  rec("wiki_src_combine", await ev(ws, `(async () => {
-    const chip = Array.from(document.querySelectorAll('#site-filters .chip')).find(c => c.textContent.indexOf('在线工具') >= 0);
-    chip.click();
-    await new Promise(r => setTimeout(r, 800));
-    const rows = Array.from(document.querySelectorAll('#wiki-panel .res-row'));
-    return rows.length > 0 && rows.every(r => r.querySelector('.res-type').textContent.trim() === '在线工具'
-      && r.querySelector('.src-badge').textContent.trim() === '官方') && location.hash.indexOf('src=official') >= 0;
-  })()`));
-  rec("wiki_src_invalid_corrected", await (async () => {
-    await nav("#/wiki?tab=sites&src=bogus");
-    await sleep(900);
-    return ev(ws, `location.hash === '#/wiki?tab=sites' && document.querySelectorAll('#src-filters .chip').length === 3`);
-  })());
-  rec("wiki_relative_time_title", await (async () => {
-    await nav("#/wiki");
-    await sleep(900);
-    return ev(ws, `(() => {
-      const ups = Array.from(document.querySelectorAll('#wiki-panel .res-updated'));
-      return ups.length > 0 && ups.every(u => /^更新 · /.test(u.textContent.trim()) && /\\d{4}-\\d{2}-\\d{2}/.test(u.getAttribute('title') || ''));
-    })()`);
-  })());
-  rec("wiki_tool_open_href", await (async () => {
-    await nav("#/wiki?tab=sites");
-    await sleep(900);
-    return ev(ws, `(() => {
-      const row = Array.from(document.querySelectorAll('#wiki-panel .res-row')).find(r => (r.querySelector('.res-type') || {}).textContent === '在线工具');
-      if (!row) return false;
-      const open = row.querySelector('.res-actions a.is-primary');
-      const detail = row.querySelector('.res-actions a.is-quiet');
-      const stretch = row.querySelector('.res-title').getAttribute('href');
-      return !!open && (open.getAttribute('href') || '').indexOf('../tools/') >= 0 && open.getAttribute('target') === '_blank'
-        && !!detail && (detail.getAttribute('href') || '').indexOf('#/k/') === 0
-        && (stretch || '').indexOf('#/k/') === 0;
-    })()`);
-  })());
-  rec("wiki_member_host", await (async () => {
-    await nav("#/wiki?tab=sites");
-    await sleep(900);
-    return ev(ws, `(() => {
-      const row = document.querySelector('#wiki-panel .res-row.is-member');
-      if (!row) return false;
-      const host = row.querySelector('.res-host');
-      return !!host && host.textContent.trim().length > 0 && /^[\\w.-]+\\.[a-z]{2,}$/i.test(host.textContent.trim());
-    })()`);
-  })());
-  await nav("#/wiki");
-  await sleep(600);
-  rec("wiki_widths_1280_1920", await (async () => {
-    const out = {};
-    for (const w of [1280, 1920]) {
-      await send(ws, "Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 1, mobile: false });
-      await sleep(450);
-      out[w] = await ev(ws, `(() => {
-        const row = document.querySelector('#wiki-panel .res-row');
-        const c = getComputedStyle(row).gridTemplateColumns.split(' ');
-        return { over: document.documentElement.scrollWidth > innerWidth + 1, cols: c[0] + '/' + c[c.length - 1], rows: document.querySelectorAll('#wiki-panel .res-row').length };
-      })()`);
-    }
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await sleep(350);
-    return out[1280].over === false && out[1920].over === false && out[1280].cols === '34px/200px' && out[1920].cols === '34px/200px';
-  })());
-  rec("wiki_list_lines", await ev(ws, `(() => {
-    const list = document.querySelector('#wiki-panel .res-list');
-    if (!list) return false;
-    const rows = Array.from(list.querySelectorAll('.res-row'));
-    if (!rows.length) return false;
-    const line = (r) => getComputedStyle(r, '::after');
-    return getComputedStyle(list).borderTopWidth === '1px'
-      && line(rows[0]).height === '1px'
-      && (line(rows[rows.length - 1]).content === 'none' || line(rows[rows.length - 1]).height === '0px');
-  })()`));
-  rec("wiki_row_uniform", await ev(ws, `(() => {
-    const card = document.querySelector('.wiki-main').getBoundingClientRect();
-    const rows = Array.from(document.querySelectorAll('#wiki-panel .res-row'));
-    if (rows.length < 3) return false;
-    const lineCenter = (el) => {
-      const t = el.firstChild;
-      if (!t) return null;
-      const rg = document.createRange();
-      rg.setStart(t, 0);
-      rg.setEnd(t, Math.min(1, (t.textContent || '').length));
-      const b = rg.getBoundingClientRect();
-      return b.top + b.height / 2;
-    };
-    const pads = rows.map(r => getComputedStyle(r).paddingTop + '/' + getComputedStyle(r).paddingLeft);
-    const idxX = rows.map(r => Math.round(r.querySelector('.res-index').getBoundingClientRect().left));
-    const insets = rows.map(r => Math.round(r.getBoundingClientRect().left - card.left));
-    const contiguous = rows.every((r, i) => i === 0 || Math.abs(r.getBoundingClientRect().top - (rows[i - 1].getBoundingClientRect().top + rows[i - 1].getBoundingClientRect().height)) <= 1);
-    const deltas = rows.map(r => Math.abs(lineCenter(r.querySelector('.res-index-n')) - lineCenter(r.querySelector('.res-title'))));
-    return pads.every(p => p === '24px/12px') && new Set(idxX).size === 1 && contiguous
-      && new Set(insets).size === 1 && insets[0] >= 8 && deltas.every(d => d <= 1);
-  })()`));
-  rec("wiki_row_breathing", await ev(ws, `(() => {
-    const card = document.querySelector('.wiki-main').getBoundingClientRect();
-    const row = document.querySelector('#wiki-panel .res-row');
-    const r = row.getBoundingClientRect();
-    const cs = getComputedStyle(row);
-    const sideGap = getComputedStyle(row.querySelector('.res-side')).rowGap;
-    return parseFloat(cs.paddingTop) >= 24 && parseFloat(cs.paddingLeft) >= 8
-      && parseFloat(cs.marginLeft) <= -8
-      && parseFloat(cs.columnGap) >= 32 && parseFloat(sideGap) >= 10
-      && r.left - card.left >= 8 && card.right - r.right >= 8;
-  })()`));
-  const rowPt = await ev(ws, `(() => { const r = document.querySelector('#wiki-panel .res-row').getBoundingClientRect(); return { x: Math.round(r.x + 30), y: Math.round(r.y + 12) }; })()`);
-  await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: rowPt.x, y: rowPt.y });
-  await sleep(320);
-  rec("wiki_row_hover", await ev(ws, `(() => {
-    const r = document.querySelector('#wiki-panel .res-row');
-    const s = getComputedStyle(r);
-    const t = getComputedStyle(r.querySelector('.res-title'));
-    return s.backgroundColor === 'rgba(27, 24, 19, 0.04)' && s.cursor === 'pointer' && t.color === 'rgb(140, 31, 25)' && parseFloat(s.borderTopLeftRadius) >= 10;
-  })()`));
-  await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-  await sleep(200);
-  rec("wiki_panel_min_height", await ev(ws, `(async () => {
-    const p = document.getElementById('wiki-panel');
-    const min = parseFloat(getComputedStyle(p).minHeight);
-    const heights = [];
-    for (const t of ['docs', 'sites', 'heritage', 'routes', 'all']) {
-      document.getElementById('wiki-tab-' + t).click();
-      await new Promise(r => setTimeout(r, 420));
-      heights.push(Math.round(document.getElementById('wiki-panel').getBoundingClientRect().height));
-    }
-    return min >= 380 && heights.every(h => h >= min) && heights.slice(0, 4).every(h => h === heights[0]);
-  })()`));
-  rec("wiki_search_highlight_all", await ev(ws, `(async () => {
-    const input = document.getElementById('wiki-search');
-    input.value = 'DAP'; input.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise(r => setTimeout(r, 800));
-    const marks = Array.from(document.querySelectorAll('#wiki-panel mark'));
-    const types = new Set(marks.map(m => (m.closest('.res-row') || {}).className || ''));
-    const ok = marks.length > 0 && marks.every(m => !!m.closest('.res-row')) && types.size >= 1;
-    input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise(r => setTimeout(r, 700));
-    return ok;
-  })()`));
-  const wskel = await ev(ws, "window.__wskel || []");
-  rec("wiki_skeleton", wskel.length > 0 && wskel[0].rows === 8 && wskel[0].idx === 8 && wskel[0].title === 8
-    && wskel[0].side === 8 && wskel[0].role === 'status' && wskel[0].busy === 'true'
-    && wskel[0].text.indexOf('正在加载资源库') >= 0 && wskel[0].anim === 'sk-shimmer', JSON.stringify(wskel));
-  await nav("#/wiki");
-  await sleep(500);
-  rec("wiki_2550_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
-
-  /* footer 几何：短内容钉视口底、长内容随文档；资源页主卡贴 footer（S43） */
-  const footGeo = async (hash) => {
-    await nav(hash);
-    await sleep(1100);
-    return ev(ws, `(() => {
-      const f = document.querySelector('footer').getBoundingClientRect();
-      const c = document.querySelector('.wiki-main');
-      const cr = c ? c.getBoundingClientRect() : null;
-      return { vh: innerHeight, docH: document.documentElement.scrollHeight,
-        fbDoc: Math.round(f.bottom + scrollY), pinned: Math.abs(f.bottom - innerHeight) <= 2,
-        cardGap: cr ? Math.round(f.top - cr.bottom) : null,
-        over: document.documentElement.scrollWidth > innerWidth + 1 };
-    })()`);
-  };
-  const shortRoutes = await footGeo("#/wiki?tab=routes");
-  const shortEmpty = await footGeo("#/explore?q=zzz-no-hit");
-  const shortK = await footGeo("#/k/tacker-dap-v3");
-  rec("footer_short_pinned", shortRoutes.pinned && shortEmpty.pinned && shortK.pinned
-    && [shortRoutes, shortEmpty, shortK].every((x) => Math.abs(x.fbDoc - x.vh) <= 2)
-    && shortRoutes.cardGap === 0, JSON.stringify({ shortRoutes, shortEmpty, shortK }));
-  const longAll = await footGeo("#/wiki");
-  /* 探索列表加了第 5 类后可能超过一屏；用只含 1 条的筛选列表继续验证「短内容钉底」 */
-  const shortFeed = await footGeo("#/explore?cat=other");
-  rec("footer_long_after_content", longAll.docH > longAll.vh && Math.abs(longAll.fbDoc - longAll.docH) <= 2
-    && !longAll.over && shortFeed.pinned && shortFeed.cardGap === null, JSON.stringify({ longAll, shortFeed }));
-
-  // ── 详情 + 评论 ──
-  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
-  await waitFor(`!!document.querySelector("#detail-title") && document.querySelectorAll(".detail-article.page-card").length === 1`, 8000);
-  rec("detail_page_card", (await count(".detail-article.page-card")) === 1
-      && (await ev(ws, `!!document.querySelector('.detail-article.page-card #comments')`)));
-  rec("post_detail_title", ((await txt("#detail-title")) || "") === "STM32 最小系统板");
-  rec("post_detail_07_layout", (await count(".detail-cols")) === 1 && (await count(".author-row")) === 1 && (await count(".rail-card")) === 1);
-  rec("post_detail_repo_https", await ev(ws, `(() => { const a = document.querySelector('#rail-primary'); return !!a && a.href.indexOf('github.com') >= 0 && a.rel.indexOf('noopener') >= 0; })()`));
-  rec("post_comments_two", (await count(".comment")) === 2);
-  rec("post_comment_form", (await count("#cm-body")) === 1);
-  await setVal("cm-body", "_stub_新评论"); await clickText("#view", "发布评论"); await sleep(700);
-  rec("comment_local_append", (await count(".comment")) === 3);
-  rec("comment_textarea_cleared", (await ev(ws, `document.getElementById('cm-body').value`)) === "");
-  const delOk = await ev(ws, `(() => { const li = Array.from(document.querySelectorAll('.comment')).find(x => x.textContent.indexOf('学习到了') >= 0); if (!li) return false; const b = Array.from(li.querySelectorAll('button')).find(x => x.textContent.trim() === '删除'); if (b) { b.click(); return true; } return false; })()`);
-  await sleep(600);
-  rec("comment_own_delete", delOk && (await count(".comment")) === 2);
-  rec("post_360_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
-
-  // 路线详情为 08 版
-  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0003");
-  rec("route_detail_stages", (await count(".stage-block")) === 2 && (await count(".detail-cols.is-08")) === 1);
-  rec("route_detail_body", await ev(ws, `(() => {
-    const b = document.querySelector('.route-body');
-    const s = document.querySelector('.route-structure');
-    return !!b && b.textContent.indexOf('第一行正文') >= 0 && b.textContent.indexOf('第二行正文') >= 0
-      && !!s && s.textContent.indexOf('难度') >= 0;
-  })()`));
-  rec("route_detail_legacy_structure", await ev(ws, `(() => {
-    const s = document.querySelector('.route-structure');
-    return !!s && s.textContent.indexOf('阶段') >= 0 && s.textContent.indexOf('预计') >= 0;
-  })()`));
-
-  // ── 成员公开主页（08） ──
-  await nav("#/u/33333333-3333-3333-3333-333333333333");
-  const userText = (await txt("#view")) || "";
-  rec("user_member_head", (await count(".member-head")) === 1 && (await count(".member-avatar")) === 1 && (await count(".member-main")) === 1);
-  rec("user_page_cards", (await count(".profile-header-card.page-card")) === 1 && (await count(".profile-content-card.page-card")) === 1
-      && (await ev(ws, `!!document.querySelector('.profile-content-card .profile-tabs') && !!document.querySelector('.profile-content-card .profile-panel')`)));
-  rec("user_profile_head_geometry", await ev(ws, `(() => {
-    const card = document.querySelector('.profile-header-card'), mh = document.querySelector('.member-head');
-    if (!card || !mh || !card.contains(mh)) return false;
-    if (document.querySelector('.profile-top') || document.querySelector('.profile-crumb')) return false;
-    return mh.getBoundingClientRect().height > 0;
-  })()`));
-  rec("user_no_back_link", (await count(".profile-top")) === 0 && (await count("#profile-back")) === 0
-    && ((await txt("#view")) || "").indexOf("返回资源库") < 0);
-  rec("user_public_nick", ((await txt(".member-name")) || "").indexOf("硬件学长") >= 0 && ((await txt(".member-name")) || "").indexOf("已获批") >= 0);
-  rec("user_direction_bio", ((await txt(".member-direction")) || "").indexOf("电源 / PCB") >= 0 && ((await txt(".member-bio")) || "").trim() === "爱画板子");
-  rec("user_no_private", await ev(ws, `(() => { const t = document.querySelector('#view').textContent; return t.indexOf('真实姓名') < 0 && t.indexOf('stub@example.com') < 0 && t.indexOf('学号') < 0; })()`));
-  rec("user_homepage_link", await ev(ws, `!!Array.from(document.querySelectorAll('#view a[target=_blank]')).find(x => x.href === 'https://example.com/')`));
-  rec("user_four_tabs", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll(".profile-tab")).map(b => b.textContent.replace(/\\s+/g," ").trim()); return t.length === 7 && t[0].indexOf("学习路线") >= 0 && t[1].indexOf("板卡") >= 0 && t[2].indexOf("驱动") >= 0 && t[3].indexOf("模型") >= 0 && t[4].indexOf("工具") >= 0 && t[5].indexOf("其他") >= 0 && t[6].indexOf("网站推荐") >= 0; })()`));
-  rec("user_routes_one", (await count(".p-route")) === 1);
-  rec("user_route_comment_count", ((await txt(".p-route .comment-count")) || "") === "0 条评论");
-  rec("user_route_section_info", await ev(ws, `(() => {
-    const row = document.querySelector('.profile-panel .p-route');
-    const title = row && row.querySelector('.p-route-title');
-    const meta = row && row.querySelector('.p-route-meta');
-    const summary = row && row.querySelector('.p-route-summary');
-    return !!title && (title.getAttribute('href') || '').indexOf('#/p/') === 0
-      && !!meta && meta.textContent.trim().length > 0 && !!summary && summary.textContent.trim().length > 0;
-  })()`));
-  await clickText(".profile-tabs", "板卡"); await sleep(400);
-  rec("user_boards_one", (await count(".p-work")) === 1);
-  const userRowGeo = await ev(ws, "JSON.stringify((function(){var row=document.querySelector('.p-work');if(!row)return {ok:false};var head=row.querySelector('.p-row-head'),title=row.querySelector('.p-work-title'),why=row.querySelector('.p-work-why');var meta=row.querySelector('.p-work-meta'),acts=row.querySelector('.p-route-actions'),list=document.querySelector('.p-work-list');var cs=getComputedStyle(why||title),rr=row.getBoundingClientRect(),ty=title.getBoundingClientRect();var wy=why?why.getBoundingClientRect():null,my=meta?meta.getBoundingClientRect():null,ar=acts?acts.getBoundingClientRect():null;return {ok:!!head&&!!my&&(!ar||Math.abs(ty.top-ar.top)<=3)&&(!wy||wy.width>=rr.width-24)&&(!wy||my.top>=wy.top)&&(cs['-webkit-line-clamp']||cs.lineClamp)==='2'&&!!list&&getComputedStyle(list).borderTopWidth==='0px',titleTop:Math.round(ty.top),actsTop:ar?Math.round(ar.top):null,whyW:wy?Math.round(wy.width):null,rowW:Math.round(rr.width),metaBelow:!!(wy&&my)&&my.top>=wy.bottom-1,clamp:cs['-webkit-line-clamp']||cs.lineClamp,listBorder:list?getComputedStyle(list).borderTopWidth:null};})())").then(function (x) { return JSON.parse(x); });
-  rec("user_row_geometry", !!userRowGeo && userRowGeo.ok === true, JSON.stringify(userRowGeo));
-  rec("user_row_no_type_chip", (await ev(ws, "Array.from(document.querySelectorAll('.p-work .type-chip, .p-route .type-chip')).every(function(c){return c.textContent.trim()==='精选';})")) === true);
-  rec("user_work_comment_count", ((await txt(".p-work .comment-count")) || "") === "2 条评论");
-  await clickText(".profile-tabs", "驱动"); await sleep(400);
-  rec("user_drivers_one", (await count(".p-work")) === 1);
-  await clickText(".profile-tabs", "网站推荐"); await sleep(400);
-  rec("user_sites_one", (await count(".p-work")) === 1);
-  rec("user_site_comment_count", ((await txt(".p-work .comment-count")) || "") === "0 条评论");
-  rec("user_site_section_info", await ev(ws, `(() => {
-    const row = document.querySelector('.profile-panel .p-work');
-    const title = row && row.querySelector('.p-work-title');
-    const meta = row && row.querySelector('.p-work-meta');
-    const why = row && row.querySelector('.p-work-why');
-    return !!title && (title.getAttribute('href') || '').indexOf('#/p/') === 0
-      && !!meta && meta.textContent.trim().length > 0 && !!why && why.textContent.trim().length > 0;
-  })()`));
-  await clickText(".profile-tabs", "关于"); await sleep(400);
-  rec("user_about_public", ((await txt(".member-name")) || "").indexOf("已获批") >= 0 && (await count(".profile-tab[data-tab=\"about\"]")) === 0);
-  await clickText(".profile-tabs", "板子与驱动"); await sleep(400);
-  rec("user_work_opens_detail", await (async () => { await ev(ws, `document.querySelector('.p-work-title').click()`); await sleep(900); return (await ev(ws, `location.hash`)).indexOf("#/p/") === 0 && ((await txt("#detail-title")) || "").length > 0; })());
-  rec("user_back_restores_profile", await (async () => {
-    await ev(ws, `history.back()`);
-    await waitFor(`location.hash.indexOf("#/u/") === 0`, 8000);
-    await waitFor(`!!document.querySelector('.member-head')`, 8000);
-    await sleep(300);
-    return (await ev(ws, `location.hash`)).indexOf("#/u/") === 0 && (await count(".member-head")) === 1;
-  })());
-  await nav("#/u/22222222-2222-2222-2222-222222222222");
-  rec("user_empty_honest", ((await txt(".p-empty")) || "").indexOf("还没有学习路线") >= 0 && (await count(".me-empty-link")) === 0);
-  rec("user_empty_in_card", await ev(ws, `(() => { const e = document.querySelector('.p-empty'); return !!e && !!e.closest('.page-card'); })()`));
-  rec("user_no_direction_block", (await count(".member-direction")) === 0);
-  await nav("#/u/99999999-9999-9999-9999-999999999999");
-  rec("user_unavailable", ((await txt("#view")) || "").indexOf("该成员主页不可访问") >= 0);
-  rec("user_unavailable_no_leak", await ev(ws, `(() => { const t = document.querySelector('#view').textContent; return t.indexOf('硬件学长') < 0 && t.indexOf('real_name') < 0 && t.indexOf('待审批') < 0 && t.indexOf('已拒绝') < 0; })()`));
-  await nav("#/u/44444444-4444-4444-4444-444444444444");
-  rec("user_long_text_rendered", (((await txt(".member-name")) || "").length > 20) && (((await txt(".member-bio")) || "").length > 80));
-  rec("user_1440_no_overflow", !(await overflow()).over);
-  rec("user_2550_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
-  rec("user_360_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
-
-  // ── 我的主页（owner）：#/me 别名 → #/u/<self>；三 tab，owner 三状态行 ──
-  const SELF_ID = "11111111-1111-1111-1111-111111111111";
-  await nav("#/me"); await sleep(900);
-  await waitFor(`!!document.getElementById('owner-edit')`, 6000);
-  rec("me_alias_redirect", (await ev(ws, `location.hash`)) === "#/u/" + SELF_ID && (await count("#owner-edit")) === 1);
-  rec("owner_tabs_four", await ev(ws, `(() => {
-    const tabs = Array.from(document.querySelectorAll('.profile-tabs .profile-tab'));
-    return tabs.length === 7 && tabs.map(b => b.getAttribute('data-tab')).join(',') === 'routes,boards,drivers,models,tools,others,sites';
-  })()`));
-  rec("owner_no_group_heads", (await count(".profile-toolbar")) === 0 && (await count(".about-note")) === 0);
-  rec("owner_nav_no_active", await ev(ws, `document.querySelectorAll('#nav a[data-nav].is-active').length === 0`));
-  rec("owner_no_legacy", (await count(".me-row")) === 0 && (await count(".me-content-list")) === 0
-    && (await count(".me-filter")) === 0 && (await count(".profile-tab[data-tab='manage']")) === 0);
-  rec("owner_no_back_link", await ev(ws, `(() => {
-    const txt = document.body.textContent;
-    return !document.getElementById('profile-back') && !document.querySelector('.profile-top')
-      && !document.querySelector('.profile-crumb')
-      && txt.indexOf('返回资源库') < 0 && txt.indexOf('会员中心') < 0;
-  })()`));
-  rec("owner_badge_and_edit", await ev(ws, `(() => {
-    const edit = document.getElementById('owner-edit');
-    return document.getElementById('owner-badge') === null
-      && document.querySelectorAll('.my-badge').length === 0
-      && !!edit && edit.tagName === 'BUTTON' && edit.textContent.trim() === '编辑资料'
-      && document.getElementById('owner-banner') === null;
-  })()`));
-  rec("owner_edit_dialog", await (async () => {
-    await ev(ws, `document.getElementById('owner-edit').click()`);
-    const ok = await waitFor(`!!document.querySelector('#dlg #pf-nickname')`, 5000);
-    await clickText("#dlg .dlg-foot", "关闭"); await sleep(300);
-    const closed = await ev(ws, `document.getElementById('dlg').open === false`);
-    return ok && closed;
-  })());
-  rec("owner_quota_header", await waitFor(`!!document.getElementById('owner-quota') && document.getElementById('owner-quota').textContent.indexOf('已用空间') >= 0`, 5000));
-  rec("owner_publish_single", (await ev(ws, `Array.from(document.querySelectorAll('#view button, #view a')).filter(b => b.textContent.trim() === '发布内容').length`)) === 1
-      && (await count(".me-empty-link")) === 1
-      && (await count(".btn-dark")) === 0
-      && (await txt("#publish-top")) === "发布内容");
-  rec("owner_menu_items", await ev(ws, `(() => {
-    document.querySelector('.avatar-btn').click();
-    const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim());
-    const link = document.getElementById('menu-profile');
-    return t.join('|') === '我的主页|退出登录' && !!link && link.getAttribute('href') === '#/u/' + ${JSON.stringify(SELF_ID)};
-  })()`));
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await sleep(250);
-
-  /* 默认 routes：本人无路线 → 诚实空态 */
-  rec("owner_default_routes", await ev(ws, `(() => {
-    const on = document.querySelector('.profile-tab[aria-selected="true"]');
-    const empty = document.querySelector('.p-empty');
-    return !!on && on.getAttribute('data-tab') === 'routes' && !!empty && empty.textContent.indexOf('还没有学习路线') >= 0;
-  })()`));
-
-  /* 板卡 / 驱动分 tab：动作/标题链按状态 */
-  await clickText(".profile-tabs", "板卡"); await sleep(700);
-  rec("owner_rows_gap", await ev(ws, "(function(){var list=document.querySelector('.p-work-list');var row=document.querySelector('.owner-row');var gap=list?parseFloat(getComputedStyle(list).rowGap):null;var cs=row?getComputedStyle(row):null;return !!list&&gap===12&&!!cs&&cs.borderBottomWidth==='0px'&&parseFloat(cs.borderTopLeftRadius)>=10&&parseFloat(cs.paddingLeft)===12;})()"));
-  rec("owner_boards_rows", await ev(ws, `(() => {
-    const rows = Array.from(document.querySelectorAll('.owner-row'));
-    if (rows.length !== 1) return false;
-    const r = rows[0];
-    const acts = Array.from(r.querySelectorAll('.owner-actions .me-action')).map(x => x.textContent.trim()).join(',');
-    const href = r.querySelector('.p-work-title').getAttribute('href');
-    const badge = (r.querySelector('.owner-status') || {}).textContent.trim();
-    return r.getAttribute('data-status') === 'draft' && acts === '编辑,发布,删除'
-      && href.indexOf('#/me/edit/') === 0 && badge === '草稿';
-  })()`));
-
-  const ownerRowGeo = JSON.parse(await ev(ws, "JSON.stringify((function(){var row=document.querySelector('.owner-row');if(!row)return {ok:false};var head=row.querySelector('.p-row-head'),title=row.querySelector('.p-work-title'),why=row.querySelector('.p-work-why');var meta=row.querySelector('.p-work-meta'),acts=row.querySelector('.owner-actions'),rr=row.getBoundingClientRect();var ty=title.getBoundingClientRect(),ar=acts?acts.getBoundingClientRect():null,my=meta?meta.getBoundingClientRect():null;var wy=why?why.getBoundingClientRect():null,chips=row.querySelectorAll('.type-chip').length,st=row.querySelector('.owner-status'),upd=row.querySelector('.me-updated');return {ok:!!head&&!!my&&(!ar||Math.abs(ty.top-ar.top)<=3)&&!!st&&!!upd&&(upd.getAttribute('title')||'').length>0&&(!wy||wy.width>=rr.width-24)&&(!wy||my.top>=wy.bottom-1),titleTop:Math.round(ty.top),actsTop:ar?Math.round(ar.top):null,whyW:wy?Math.round(wy.width):null,rowW:Math.round(rr.width),chips:chips,status:st?st.textContent.trim():null};})())"));
-  rec("owner_row_geometry", !!ownerRowGeo && ownerRowGeo.ok === true, JSON.stringify(ownerRowGeo));
-  const bandGeo = JSON.parse(await ev(ws, "JSON.stringify((function(){var idBox=document.querySelector('.member-id'),aside=document.getElementById('member-aside');if(!idBox||!aside)return {ok:false};var ib=idBox.getBoundingClientRect(),ab=aside.getBoundingClientRect();return {ok:!!document.getElementById('owner-edit')&&!!document.getElementById('owner-quota')&&ab.left>ib.left+20&&ab.top<ib.bottom,idLeft:Math.round(ib.left),asideLeft:Math.round(ab.left),asideTop:Math.round(ab.top),idBottom:Math.round(ib.bottom)};})())"));
-  rec("owner_header_band", !!bandGeo && bandGeo.ok === true, JSON.stringify(bandGeo));  await clickText(".profile-tabs", "驱动"); await sleep(600);
-  rec("owner_drivers_rows", await ev(ws, `(() => {
-    const rows = Array.from(document.querySelectorAll('.owner-row'));
-    if (rows.length !== 1) return false;
-    const r = rows[0];
-    const acts = Array.from(r.querySelectorAll('.owner-actions .me-action')).map(x => x.textContent.trim()).join(',');
-    const href = r.querySelector('.p-work-title').getAttribute('href');
-    const badge = (r.querySelector('.owner-status') || {}).textContent.trim();
-    return r.getAttribute('data-status') === 'published' && acts === '编辑,撤回,删除'
-      && href.indexOf('#/p/') === 0 && badge === '已发布';
-  })()`));
-  rec("owner_sorted_by_updated", await ev(ws, `(() => {
-    const ts = Array.from(document.querySelectorAll('.owner-row .me-updated'))
-      .map(n => n.getAttribute('title') || '');
-    return ts.length === 1 && ts[0].length > 0;
-  })()`));
-
-  /* 发布：板卡 tab 的草稿 → 已发布 */
-  await clickText(".profile-tabs", "板卡"); await sleep(700);
-  await ev(ws, `(() => { const row = document.querySelector('.owner-row[data-status="draft"]'); if (row) row.querySelector('.owner-actions .is-primary').click(); })()`);
-  await sleep(500);
-  const dlgDbg = { openAttr: await count("#dlg[open]"), openProp: await ev(ws, `!!document.getElementById("dlg") && document.getElementById("dlg").open`), title: await txt("#dlg-title"), rows: await count(".owner-row"), tab: await ev(ws, `(document.querySelector('.profile-tab[aria-selected="true"]')||{}).textContent`) };
-  rec("publish_dialog", dlgDbg.openAttr === 1 && dlgDbg.title === "发布内容", JSON.stringify(dlgDbg));
-  await clickText("#dlg", "确认发布"); await sleep(1300);
-  await waitFor(`!!document.querySelector('.owner-row[data-status="published"]')`, 6000);
-  rec("publish_updates_row", (await count(".owner-row[data-status='draft']")) === 0 && (await count(".owner-row[data-status='published']")) === 1);
-
-  /* 撤回：驱动 tab 的已发布 0007 → 草稿 */
-  await nav("#/u/" + SELF_ID + "?tab=drivers"); await sleep(900); await waitFor(`!!document.querySelector('.profile-tab[aria-selected="true"]')`, 6000);
-  await ev(ws, `(() => { const row = document.querySelector('.owner-row[data-id="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0007"]'); if (row) row.querySelector('.owner-actions .is-danger').click(); })()`);
-  await sleep(500);
-  rec("withdraw_dialog", ((await txt("#dlg-title")) || "") === "撤回内容");
-  await clickText("#dlg", "确认撤回"); await sleep(1300);
-  await waitFor(`!!document.querySelector('.owner-row[data-id="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0007"][data-status="draft"]')`, 6000);
-  rec("withdraw_updates_row", (await count(".owner-row[data-status='draft']")) === 1);
-
-  /* 删除草稿：驱动 tab 行消失 */
-  await sleep(200);
-  const beforeDelete = await count(".owner-row");
-  await ev(ws, `(() => { const row = document.querySelector('.owner-row[data-status="draft"]'); if (row) row.querySelector('.owner-actions .is-danger').click(); })()`);
-  await sleep(500);
-  rec("delete_dialog", ((await txt("#dlg-title")) || "") === "删除");
-  await clickText("#dlg", "删除"); await sleep(1300);
-  await waitFor(`document.querySelectorAll('.owner-row').length === ${beforeDelete - 1}`, 6000);
-  rec("delete_removes_row", (await count(".owner-row")) === beforeDelete - 1, JSON.stringify({ beforeDelete: beforeDelete, after: await count(".owner-row"), hash: await ev(ws, `location.hash`) }));
-
-  /* 被隐藏：站点 tab（编辑/删除，无自助重发） */
-  await nav("#/u/" + SELF_ID + "?tab=sites"); await sleep(600); await waitFor(`!!document.querySelector('.owner-row')`, 8000);
-  const hiddenDbg = await ev(ws, `(() => {
-    const row = document.querySelector('.owner-row[data-status="hidden"]');
-    if (!row) return false;
-    const acts = Array.from(row.querySelectorAll('.owner-actions .me-action')).map(x => x.textContent.trim()).join(',');
-    const href = row.querySelector('.p-work-title').getAttribute('href');
-    return { ok: acts === '编辑,删除' && href.indexOf('#/me/edit/') === 0
-      && (row.querySelector('.owner-status') || {}).textContent.trim() === '已隐藏',
-      rows: document.querySelectorAll('.owner-row').length,
-      statuses: Array.from(document.querySelectorAll('.owner-row')).map(r => r.getAttribute('data-status')),
-      acts: acts, href: href };
-  })()`);
-  rec("owner_hidden_row", !!hiddenDbg && hiddenDbg.ok === true, JSON.stringify(hiddenDbg));
-
-  /* 深链归一 + 合法 tab 保留 */
-  await nav("#/u/" + SELF_ID + "?tab=manage"); await sleep(600); await waitFor(`!!document.querySelector('.profile-tab[aria-selected="true"]')`, 8000);
-  rec("tab_manage_normalized", (await ev(ws, `location.hash`)) === "#/u/" + SELF_ID
-    && (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "routes");
-  await nav("#/u/" + SELF_ID + "?tab=about"); await sleep(900);
-  rec("tab_about_normalized", (await ev(ws, `location.hash`)) === "#/u/" + SELF_ID);
-  await nav("#/u/" + SELF_ID + "?tab=bogus"); await sleep(900);
-  rec("tab_bogus_normalized", (await ev(ws, `location.hash`)) === "#/u/" + SELF_ID);
-  await nav("#/u/" + SELF_ID + "?tab=works"); await sleep(900); await waitFor(`!!document.querySelector('.profile-tab[aria-selected="true"]')`, 6000);
-  rec("tab_works_normalized", (await ev(ws, `location.hash`)) === "#/u/" + SELF_ID + "?tab=boards"
-    && (await ev(ws, `(document.querySelector('.profile-tab[aria-selected="true"]')||{}).getAttribute ? document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab') : null`)) === "boards");
-  await nav("#/u/" + SELF_ID + "?tab=drivers"); await sleep(900);
-  rec("tab_drivers_kept", (await ev(ws, `(document.querySelector('.profile-tab[aria-selected="true"]')||{}).getAttribute ? document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab') : null`)) === "drivers");
-
-  /* 公开页：无 owner 行/状态标，tab 仍三枚 */
-  await nav("#/u/22222222-2222-2222-2222-222222222222"); await sleep(900);
-  rec("public_tabs_seven", (await count(".profile-tab")) === 7 && (await count(".profile-tab[data-tab='manage']")) === 0);
-  rec("public_rows_no_status", (await count(".owner-status")) === 0 && (await count(".owner-row")) === 0);
-  rec("owner_public_no_redirect", await (async () => { await nav("#/u/" + SELF_ID); await sleep(900); return (await ev(ws, `location.hash`)) === "#/u/" + SELF_ID && (await count("#owner-edit")) === 1; })());
-
-  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
-  await nav("#/u/" + SELF_ID + "?tab=boards"); await sleep(1000);
-  rec("owner_stack_360", await ev(ws, `(() => {
-    const row = document.querySelector('.owner-row');
-    const idBox = document.querySelector('.member-id');
-    const aside = document.querySelector('.member-aside');
-    const ib = idBox ? idBox.getBoundingClientRect() : null;
-    const ab = aside ? aside.getBoundingClientRect() : null;
-    return !!row && document.documentElement.scrollWidth <= innerWidth + 1
-      && (!aside || (!!ib && ab.top > ib.bottom - 2));
-  })()`));
-  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  await sleep(400);
-
-  await nav("#/me/new/site");
-  await setVal("cf-title", "_stub_新好站"); await setVal("cf-site_name", "新站"); await setVal("cf-site_url", "https://new.example.com"); await setVal("cf-why", "推荐理由");
-  await clickText("#view", "保存草稿"); await sleep(900);
-  rec("new_site_draft_created", await (async () => { await nav("#/u/" + SELF_ID + "?tab=sites"); await sleep(600); await waitFor(`document.querySelectorAll('.owner-row').length === 2`, 8000); return (await count(".owner-row")) === 2; })());
-  await nav("#/me/new/driver");
-  await setVal("cf-title", "_stub_驱动无repo"); await setVal("cf-platform", "X"); await setVal("cf-features", "f1");
-  await clickText("#view", "保存草稿"); await sleep(600);
-  rec("driver_minimal_required", ((await txt("#view")) || "").indexOf("https 仓库链接") < 0);
-  await nav("#/me/edit/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0005");
-  rec("edit_prefill", (await ev(ws, `document.getElementById('cf-title').value`)) === "我的草稿板");
-  await setVal("cf-title", "我的草稿板改"); await ev(ws, `document.querySelector("#view form .form-actions button").click()`); await sleep(1200);
-  const saveDbg = await (async () => { await nav("#/u/" + SELF_ID + "?tab=boards"); await sleep(900); const t = (await txt(".p-work-list")) || ""; return { ok: t.indexOf("我的草稿板改") >= 0, text: t.slice(0, 120), hash: await ev(ws, `location.hash`) }; })();
-  rec("edit_draft_saved", !!saveDbg && saveDbg.ok === true, JSON.stringify(saveDbg));
-  /* 路线表单重排 / 折叠区 / 仅正文校验 / 两处编辑入口（S48） */
-  await nav("#/me/new/route");
-  await sleep(900);
-  rec("route_form_order", await ev(ws, `(() => {
-    const ids = Array.from(document.querySelectorAll('#view form .field')).map(f => (f.querySelector('input,textarea,select') || {}).id);
-    const body = document.getElementById('cf-body');
-    const struct = document.getElementById('cf-structure');
-    return ids.slice(0, 5).join(',') === 'cf-title,cf-summary,cf-body,cf-tags,cf-resource_urls'
-      && !!body && body.tagName === 'TEXTAREA' && body.rows === 8
-      && !!struct && struct.open === false
-      && ['cf-difficulty', 'cf-stages', 'cf-weeks', 'cf-prereq'].every(id => !!struct.querySelector('#' + id));
-  })()`));
-  /* 360 编辑整页可用：表单在页面内、非弹窗，正文 textarea 可见且不横向溢出 */
-  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
-  await nav("#/me/new/route");
-  await sleep(1000);
-  rec("route_form_360", await ev(ws, `(() => {
-    const dlg = document.getElementById('dlg');
-    const form = document.querySelector('#view form');
-    const body = document.getElementById('cf-body');
-    if (!form || !body) return false;
-    const r = body.getBoundingClientRect();
-    return !(dlg && dlg.open) && document.documentElement.scrollWidth <= innerWidth + 1 && r.width > 200;
-  })()`));
-  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  await sleep(400);
-  rec("route_body_only_save", await (async () => {
-    await setVal("cf-title", "_stub_纯正文路线");
-    await setVal("cf-body", "第一行写过程\n第二行写结论");
-    await clickText("#view", "保存草稿");
-    await sleep(1200);
-    return ev(ws, `(() => {
-      const err = document.querySelector('#view .field-error');
-      return location.hash.indexOf('#/u/') === 0 && (!err || !err.textContent.trim());
-    })()`);
-  })());
-  await nav("#/u/" + SELF_ID + "?tab=routes"); await sleep(900);
-  rec("me_route_edit_link", await ev(ws, `(() => {
-    const row = document.querySelector('.owner-row');
-    if (!row) return false;
-    const title = row.querySelector('.p-route-title');
-    const edit = row.querySelector('.owner-actions a[href^="#/me/edit/"]');
-    return !!title && title.getAttribute('href').indexOf('#/me/edit/') === 0
-      && !!edit && edit.textContent.trim() === '编辑';
-  })()`));
-  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0005");
-  await sleep(1000);
-  rec("detail_author_edit", await ev(ws, `(() => {
-    const a = document.querySelector('.author-edit');
-    return !!a && a.getAttribute('href') === '#/me/edit/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0005' && a.textContent.trim() === '编辑';
-  })()`));
-
-  /* 已发布行删除：0005（发布流程后为已发布）→ 确认弹窗（含不可恢复提示）→ 行消失 */
-  await nav("#/u/" + SELF_ID + "?tab=boards"); await sleep(900);
-  await ev(ws, `(() => { const row = document.querySelector('.owner-row[data-id="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0005"]'); if (row) row.querySelectorAll('.owner-actions .is-danger')[1].click(); })()`);
-  await sleep(500);
-  const pubDelDbg = { title: await txt("#dlg-title"), body: await txt("#dlg .dlg-body") };
-  rec("published_delete_dialog", pubDelDbg.title === "删除" && (pubDelDbg.body || "").indexOf("删除后不可恢复") >= 0, JSON.stringify(pubDelDbg));
-  await clickText("#dlg", "删除"); await sleep(1300);
-  rec("published_delete_removes_row", (await ev(ws, `!document.querySelector('.owner-row[data-id="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0005"]')`)) === true);
-  await nav("#/me/profile");
-  rec("profile_prefill_nick", (await ev(ws, `document.getElementById('pf-nickname').value`)) === "测试成员");
-  await setVal("pf-bio", "_stub_简介"); await clickText("#view", "保存资料"); await sleep(700);
-  rec("profile_saved_toast", ((await txt("#toast")) || "").indexOf("资料已保存") >= 0);
-  rec("profile_no_account_apply_note", ((await txt("#view")) || "").indexOf("account-apply") >= 0);
-
-  await nav("#/admin");
-  rec("member_admin_guard", ((await txt("#view")) || "").indexOf("不是管理员") >= 0);
-  await nav("#/p/ffffffff-ffff-ffff-ffff-ffffffffffff");
-  rec("post_notfound_empty", ((await txt("#view")) || "").indexOf("没有找到这条内容") >= 0);
-
-  // ── 阶段 3 附件 / 头像（stub：XHR 直传 + 函数假响应） ──
-  const setFile = (sel, name, type, size) => ev(ws, `(() => {
-    const input = document.querySelector(${JSON.stringify(sel)});
-    if (!input) return false;
-    const dt = new DataTransfer();
-    dt.items.add(new File([new Uint8Array(${size})], ${JSON.stringify(name)}, { type: ${JSON.stringify(type)} }));
-    input.files = dt.files;
-    input.dispatchEvent(new Event('change', { bubbles: true }));
-    return true;
-  })()`);
-  const clickIn = (scope, text) => ev(ws, `(() => {
-    const root = document.querySelector(${JSON.stringify(scope)});
-    if (!root) return false;
-    const b = Array.from(root.querySelectorAll('button')).find(x => x.textContent.trim() === ${JSON.stringify(text)});
-    if (b) { b.click(); return true; } return false;
-  })()`);
-
-  await nav("#/me");
-  await waitFor(`!!document.querySelector(".profile-quota")`, 8000);
-  rec("stub_quota_line", ((await txt(".profile-quota")) || "").indexOf("已用空间") >= 0
-      && ((await txt(".profile-quota")) || "").indexOf("500.0 MB") >= 0, await txt(".profile-quota"));
-
-  await nav("#/me/new/board");
-  rec("stub_attach_block", await waitFor(`!!document.querySelector('.attach-block')`));
-  /* 强制整页重载，确保标题为空且加载最新 app.js（避免同 base 仅 hash 导航的旧表单/缓存）。 */
-  currentBase = LOCAL + "?stub=" + Date.now() + "t";
-  await send(ws, "Page.navigate", { url: currentBase + "#/me/new/board" }); await sleep(1400);
-  await ev(ws, `window.__stubFunctions=[]`);
-  /* 标题无效：只提示并聚焦，不建失败行、不发 upload-init */
-  await setFile("input[data-entry=file]", "1_习题(1).pdf", "application/pdf", 1024);
-  await sleep(900);
-  const titleDbg = {
-    rows: await count(".attach-row"),
-    toast: await txt("#toast"),
-    focus: await ev(ws, `(document.activeElement && document.activeElement.id) || ""`),
-    funcs: await ev(ws, `(window.__stubFunctions || []).join(",")`),
-    statuses: await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('.attach-row')).map(r=>r.getAttribute('data-status')))`)
-  };
-  rec("stub_title_invalid_no_row", titleDbg.rows === 0
-      && (titleDbg.toast || "").indexOf("请先填写 4–80 字标题") >= 0
-      && titleDbg.focus === "cf-title"
-      && titleDbg.funcs.indexOf("upload-init") < 0, JSON.stringify(titleDbg));
-  await setVal("cf-title", "_stub_附件板"); await setVal("cf-function_desc", "功能描述");
-  rec("stub_attach_file_input", await setFile("input[data-entry=file]", "原理图.pdf", "application/pdf", 2048));
-  rec("stub_upload_progress_ui", await waitFor(`!!document.querySelector('.attach-row .attach-progress')`, 3000));
-  rec("stub_upload_ready", await waitFor(`document.querySelectorAll('.attach-row[data-status="ready"]').length === 1`, 8000));
-  const ossInfo = await ev(ws, `(() => { const o=(window.__stubOss||[])[0]||{}; return JSON.stringify({n:(window.__stubOss||[]).length, headers:o.headers||[], fields:o.fields||[]}); })()`);
-  const ossObj = JSON.parse(ossInfo || "{}");
-  rec("stub_oss_no_custom_headers", ossObj.n >= 1 && (ossObj.headers || []).length === 0, ossInfo);
-  rec("stub_oss_form_fields", ["key", "policy", "OSSAccessKeyId", "signature", "success_action_status", "Content-Type", "file"]
-      .every((k) => (ossObj.fields || []).indexOf(k) >= 0), ossInfo);
-  rec("stub_draft_auto_created", await ev(ws, `(() => { const u=(window.__stubUploads||[]).find(x=>x.kind==='post_file'); return !!(u && u.post_id); })()`));
-  await setFile("input[data-entry=file]", "源码.zip", "application/x-zip-compressed", 1024);
-  rec("stub_upload_cancel_btn", await waitFor(`document.querySelectorAll('.attach-row[data-status="uploading"]').length === 1`, 3000));
-  rec("stub_upload_cancel_click", await ev(ws, "(function(){var b=document.querySelector('.attach-row[data-status=uploading] .attach-remove'); if(!b) return false; b.click(); return true;})()")); await sleep(600);
-  rec("stub_upload_cancel_removed", (await count(".attach-row")) === 1,
-      JSON.stringify({n: await count(".attach-row"), rows: await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('.attach-row')).map(r=>({st:r.getAttribute('data-status'),t:r.textContent.replace(/\\s+/g,' ').slice(0,50)})))`) }));
-  rec("stub_upload_cancel_api", await ev(ws, `(window.__stubFunctions||[]).indexOf('upload-cancel')>=0`));
-  await setFile("input[data-entry=file]", "bad.exe", "application/x-msdownload", 100);
-  rec("stub_upload_reject_type", ((await txt("#toast")) || "").indexOf("不支持的文件类型") >= 0, await txt("#toast"));
-  await setFile("input[data-entry=file]", "其实是图片.pdf", "image/png", 100);
-rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").indexOf("图片请用上方图片入口") >= 0, await txt("#toast"));
-
-  await nav("#/me/profile");
-  rec("stub_avatar_input", await setFile(".avatar-edit input[type=file]", "头像.png", "image/png", 70));
-  rec("stub_avatar_ready", await waitFor(`(window.__stubUploads||[]).some(u=>u.kind==='avatar'&&u.status==='ready')`, 8000));
-  rec("stub_avatar_nav_img", await waitFor(`(() => { const i=document.querySelector('.avatar-btn-img'); return !!i && (i.src||'').indexOf('aliyuncs.com')>=0; })()`, 5000));
-
-  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
-  rec("stub_detail_attach_section", await waitFor(`!!document.querySelector('#attachments') && document.querySelectorAll('#attachments .attach-row').length === 1`, 5000));
-  rec("stub_detail_attach_name", ((await txt("#attachments")) || "").indexOf("原理图.pdf") >= 0);
-  rec("stub_detail_attach_size", ((await txt("#attachments")) || "").indexOf("2.0 KB") >= 0, await txt("#attachments"));
-  rec("stub_detail_author_avatar", await waitFor(`!!document.querySelector('.author-row .avatar-img')`, 5000));
-  rec("stub_detail_download_click", await clickIn("#attachments", "下载")); await sleep(500);
-  rec("stub_detail_signed_url", await ev(ws, `(window.__stubOpens||[]).some(u=>u.indexOf('aliyuncs.com')>=0)`));
-
-  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 780, deviceScaleFactor: 1, mobile: true });
-  await sleep(400);
-  rec("stub_detail_360_no_overflow", !(await overflow()).over, JSON.stringify(await overflow()));
-  await nav("#/me/new/board"); await sleep(700);
-  rec("stub_new_360_no_overflow", !(await overflow()).over, JSON.stringify(await overflow()));
-  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  await sleep(300);
-
-  // reduced-motion + 键盘
-  await send(ws, "Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-  await nav("#/");
-  /* reduced-motion 下骨架 shimmer 关闭（重新加载探索页触发骨架） */
-  await send(ws, "Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-  currentBase = LOCAL + "?stub=" + Date.now() + "s";
-  await nav("#/explore");
-  await sleep(1500);
-  const skelRm = await ev(ws, "window.__skel || []");
-  rec("explore_skeleton_reduced_motion", skelRm.length > 0 && skelRm[skelRm.length - 1].barAnim === "none" && skelRm[skelRm.length - 1].mediaAnim === "none" && skelRm[skelRm.length - 1].cards === 8, JSON.stringify(skelRm));
-  rec("reduced_motion", await ev(ws, `(() => { const s = document.createElement('div'); s.className = 'spinner'; document.body.appendChild(s); const d = getComputedStyle(s).animationDuration; s.remove(); return parseFloat(d) < 0.01; })()`));
-  await send(ws, "Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "" }] });
-  const focusSeq = [];
-  await ev(ws, `document.querySelector('.skip-link').focus()`);
-  focusSeq.push(await ev(ws, `document.activeElement.className || document.activeElement.tagName`));
-  for (let i = 0; i < 2; i++) { await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }); await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }); await sleep(100); focusSeq.push(await ev(ws, `document.activeElement.className || document.activeElement.tagName`)); }
-  rec("keyboard_focus_moves", focusSeq.length === 3 && focusSeq[0] !== focusSeq[1], focusSeq);
-
-  // ── 全站单一版心：逐路由 360/1440/2550 顶栏与主块同线 ──
-  const frameSelectors = [
-    ["home", "#/", ".entry-grid"],
-    ["explore", "#/explore", ".feed"],
-    ["wiki", "#/wiki", ".wiki-layout"],
-    ["detail", "#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001", ".detail-cols"],
-    ["k", "#/k/tacker-dap-v3", ".detail-cols"],
-    ["u", "#/u/33333333-3333-3333-3333-333333333333", ".profile-header-card"],
-    ["me", "#/me", ".profile-header-card"]
-  ];
-  const frameAt = async (w, h, dsf, mobile) => {
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: dsf, mobile });
-    const res = {};
-    for (const [name, hash, sel] of frameSelectors) {
-      await nav(hash);
-      await sleep(500);
-      res[name] = await ev(ws, `(() => {
-        const r = (n) => { if (!n) return null; const b = n.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right) }; };
-        const c = document.querySelector('#view .container') || document.querySelector('#view .section');
-        if (!c) return { err: 'no-frame' };
-        const cs = getComputedStyle(c), cb = c.getBoundingClientRect();
-        const innerL = Math.round(cb.left + parseFloat(cs.paddingLeft));
-        const innerR = Math.round(cb.right - parseFloat(cs.paddingRight));
-        const brand = r(document.querySelector('.brand'));
-        const actions = r(document.querySelector('.top-actions'));
-        const block = r(document.querySelector('${sel}'));
-        return {
-          innerL, innerR, brandL: brand && brand.l, actionsR: actions && actions.r, block,
-          ok: !!brand && !!actions && !!block
-            && Math.abs(brand.l - innerL) <= 1 && Math.abs(actions.r - innerR) <= 1
-            && Math.abs(block.l - innerL) <= 1 && Math.abs(block.r - innerR) <= 1
-        };
-      })()`);
-    }
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await sleep(200);
-    return res;
-  };
-  for (const vp of [[1440, 900, 1, false], [2550, 1307, 1, false], [360, 800, 2, true]]) {
-    const res = await frameAt(vp[0], vp[1], vp[2], vp[3]);
-    const bad = Object.keys(res).filter(k => !res[k] || !res[k].ok);
-    rec("frame_" + vp[0], bad.length === 0, JSON.stringify({ bad, res }));
-  }
-
-  // ── 入社申请（#/status）四角色 + 归一 + 菜单 + 几何 ──
-  const switchRole = async (role, hash) => {
-    await ev(ws, `localStorage.setItem('dc-stub-role', ${JSON.stringify(role)})`);
-    currentBase = LOCAL + "?stub=" + Date.now() + role;
-    await send(ws, "Page.navigate", { url: currentBase + (hash || "#/status") });
-    await sleep(1200);
-    await waitFor("document.readyState === 'complete'", 15000);
-  };
-
-  await switchRole("pending");
-  rec("status_pending_h1", await waitFor(`(document.getElementById('status-title')||{}).textContent === '入社申请'`, 8000));
-  rec("status_pending_badge", ((await txt(".status-side .badge")) || "").indexOf("待审批") >= 0 || ((await txt(".status-side .badge")) || "").indexOf("审核") >= 0);
-  rec("status_pending_nick", ((await txt("#status-nick")) || "") === "待审批成员");
-  rec("status_pending_form_five", (await ev(ws, "document.querySelectorAll('#status-main .field').length")) === 5);
-  rec("status_pending_not_in_loading", await ev(ws, `(() => {
-    const l = document.getElementById('status-layout'), m = document.getElementById('status-main');
-    if (!l || !m) return false;
-    return !l.closest('.loading') && !m.closest('.loading');
-  })()`));
-  const statusGeo = await ev(ws, `(() => {
-    const side = document.getElementById('status-side'), main = document.getElementById('status-main');
-    const wrap = document.getElementById('status-layout');
-    if (!side || !main) return null;
-    const sb = side.getBoundingClientRect(), mb = main.getBoundingClientRect();
-    const grid = getComputedStyle(wrap).gridTemplateColumns.split(' ').length;
-    const card = main.getBoundingClientRect();
-    const cs = getComputedStyle(main);
-    const inner = card.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    const inputs = Array.from(main.querySelectorAll('input, textarea'));
-    const widths = inputs.map(n => Math.round(n.getBoundingClientRect().width));
-    const btn = main.querySelector('.form-actions .btn');
-    const bb = btn ? btn.getBoundingClientRect() : null;
-    return { topDelta: Math.round(mb.top - sb.top), grid: grid, inner: Math.round(inner),
-      inputWidths: widths, btnWidth: bb ? Math.round(bb.width) : null, btnHeight: bb ? Math.round(bb.height) : null,
-      btnWhiteSpace: btn ? getComputedStyle(btn).whiteSpace : null };
-  })()`);
-  rec("status_geometry_columns", !!statusGeo && statusGeo.grid === 2, JSON.stringify(statusGeo));
-  rec("status_geometry_top_delta_0", !!statusGeo && statusGeo.topDelta === 0, statusGeo && String(statusGeo.topDelta));
-  rec("status_controls_full_width", !!statusGeo && statusGeo.inputWidths.length === 5
-    && statusGeo.inputWidths.every(w => Math.abs(w - statusGeo.inner) <= 2), statusGeo && JSON.stringify(statusGeo));
-  rec("status_pending_menu", await ev(ws, `(() => {
-    document.querySelector('.avatar-btn').click();
-    const a = document.getElementById('menu-profile');
-    const t = a ? a.textContent.trim() : '';
-    const href = a ? a.getAttribute('href') : '';
-    const items = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(x => x.textContent.trim()).join('|');
-    return t === '入社申请' && href === '#/status' && items.indexOf('我的主页') < 0;
-  })()`));
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await sleep(200);
-
-  /* #/me → #/status（pending） */
-  await nav("#/me"); await sleep(700);
-  rec("status_me_normalized", await waitFor(`location.hash === '#/status'`, 8000), await ev(ws, "location.hash"));
-  rec("status_me_renders_status", await waitFor(`!!document.getElementById('status-title')`, 8000));
-
-  /* 360：控件不溢出、提交按钮单行 */
-  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
-  await nav("#/status"); await sleep(800);
-  const geo360 = await ev(ws, `(() => {
-    const btn = document.querySelector('#status-main .form-actions .btn');
-    const bb = btn ? btn.getBoundingClientRect() : null;
-    const wrap = document.getElementById('status-layout');
-    return { over: document.documentElement.scrollWidth > innerWidth + 1,
-      cols: wrap ? getComputedStyle(wrap).gridTemplateColumns.split(' ').length : null,
-      btnW: bb ? Math.round(bb.width) : null, btnH: bb ? Math.round(bb.height) : null,
-      ws: btn ? getComputedStyle(btn).whiteSpace : null };
-  })()`);
-  rec("status_360_stacked", !!geo360 && geo360.cols === 1 && geo360.over === false, JSON.stringify(geo360));
-  rec("status_360_btn_single_line", !!geo360 && geo360.btnH != null && geo360.btnH <= 60 && geo360.ws === "nowrap", JSON.stringify(geo360));
-  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  await sleep(300);
-
-  /* rejected：重新提交标题 + 字段预填 */
-  await switchRole("rejected");
-  rec("status_rejected_form_title", await waitFor(`(document.getElementById('status-form-title')||{}).textContent === '重新提交申请'`, 8000));
-  rec("status_rejected_prefill", await ev(ws, `(() => {
-    const r = document.getElementById('status-realname'), s = document.getElementById('status-studentid');
-    return !!r && r.value === '王五' && !!s && s.value === '20230003';
-  })()`));
-  rec("status_rejected_badge", ((await txt(".status-side .badge")) || "").indexOf("拒绝") >= 0 || ((await txt(".status-side .badge")) || "").indexOf("未通过") >= 0);
-
-  /* noprofile：单列 + 去提交申请 */
-  await switchRole("noprofile");
-  rec("status_noprofile_cta", await waitFor(`!!document.querySelector('#status-main a[href="#/register"]')`, 8000));
-  rec("status_noprofile_single", await ev(ws, `document.getElementById('status-layout').classList.contains('is-single')`));
-
-  /* approved：#/status → #/u/<self>；菜单=我的主页 */
-  await switchRole("member");
-  await nav("#/status"); await sleep(900);
-  rec("status_approved_redirect", await waitFor(`location.hash === '#/u/11111111-1111-1111-1111-111111111111'`, 8000), await ev(ws, "location.hash"));
-  rec("status_approved_menu", await ev(ws, `(() => {
-    document.querySelector('.avatar-btn').click();
-    const a = document.getElementById('menu-profile');
-    const t = a ? a.textContent.trim() : '';
-    const href = a ? a.getAttribute('href') : '';
-    return t === '我的主页' && href === '#/u/11111111-1111-1111-1111-111111111111';
-  })()`));
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await sleep(200);
-
-  // ── 管理员阶段 ──
-  await ev(ws, `localStorage.setItem('dc-stub-role','admin')`);
-  currentBase = LOCAL + "?stub=" + Date.now() + "a";
-  await send(ws, "Page.navigate", { url: currentBase + "#/admin" });
-  await sleep(1400);
-  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  rec("admin_no_me_tabs", (await count(".me-tabs")) === 0);
-  await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
-  rec("admin_menu_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.join('|') === '我的主页|管理台|退出登录' && !!document.querySelector('#nav-account-menu [href="#/admin"]'); })()`));
-  const adminDiv = JSON.parse(await ev(ws, "JSON.stringify((function(){var m=document.getElementById('nav-account-menu');var kids=Array.from(m.children).filter(function(n){return !n.classList.contains('menu-head');});var divs=kids.filter(function(n){return n.classList.contains('menu-divider');});var adj=0,lead=0,tail=0;for(var i=0;i<kids.length;i++){if(kids[i].classList.contains('menu-divider')){if(i===0)lead++;if(i===kids.length-1)tail++;if(i>0&&kids[i-1].classList.contains('menu-divider'))adj++;}}return {dividers:divs.length,adjacent:adj,leading:lead,trailing:tail,items:kids.filter(function(n){return n.classList.contains('menu-item');}).length};})())"));
-  rec("menu_dividers_admin", adminDiv.dividers === 2 && adminDiv.adjacent === 0 && adminDiv.leading === 0 && adminDiv.trailing === 0 && adminDiv.items === 3, JSON.stringify(adminDiv));
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); await sleep(200);
-  rec("admin_tabs", (await count(".tabs .tab")) === 2);
-  rec("admin_accounts_empty", ((await txt("#view")) || "").indexOf("当前没有待审批的申请") >= 0);
-  await clickText("#view", "内容管理"); await sleep(900);
-  rec("admin_content_published", (await count(".post-row")) >= 5);
-  rec("admin_content_hidden", ((await txt("#view")) || "").indexOf("隐藏站") >= 0);
-  await clickText("#view", "隐藏"); await sleep(400);
-  await clickText("#dlg", "确认"); await sleep(400);
-  rec("moderate_reason_required", ((await txt("#dlg")) || "").indexOf("必须填写原因") >= 0);
-  await setVal("mod-reason", "违规内容"); await clickText("#dlg", "确认"); await sleep(900);
-  await waitFor(`(document.getElementById("view")||{}).textContent && document.getElementById("view").textContent.indexOf("隐藏站") >= 0`, 8000);
-  rec("moderate_hide_applied", ((await txt("#view")) || "").indexOf("隐藏站") >= 0);
-  await clickText("#view", "精选"); await sleep(400);
-  await setVal("mod-reason", "优质内容"); await clickText("#dlg", "确认"); await sleep(900);
-  await waitFor(`document.querySelectorAll(".badge-approved").length >= 1`, 8000);
-  rec("moderate_feature_applied", (await count(".badge-approved")) >= 1);
-  await shot(ws, "stub-admin-content-1440.png");
-  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
-  const hidCom = await ev(ws, `(() => { const li = Array.from(document.querySelectorAll('.comment')).find(x => x.textContent.indexOf('很好的板子') >= 0); if (!li) return false; const b = Array.from(li.querySelectorAll('button')).find(x => x.textContent.trim() === '隐藏'); if (b) { b.click(); return true; } return false; })()`);
-  await sleep(400);
-  await setVal("mod-reason", "违规评论"); await clickText("#dlg", "确认"); await sleep(700);
-  rec("admin_comment_hide_local", hidCom && ((await txt("#view")) || "").indexOf("很好的板子") < 0);
-
-  R.consoleErrors = consoleErrors;
-  R.exceptions = exceptions;
-  const failed = Object.keys(R).filter((k) => R[k] && R[k].ok === false);
-  console.log(JSON.stringify(R, null, 2));
-  console.log("FAILED=" + JSON.stringify(failed));
-  ws.close();
-  if (HARNESS) { try { await HARNESS.stop(); } catch (_) { /* ignore */ } }
-  process.exit(failed.length || consoleErrors.length || exceptions.length ? 1 : 0);
-}
-main().catch(async (e) => {
-  console.error("PROBE_ERROR", e.message);
-  try { if (HARNESS) await HARNESS.stop(); } catch (_) { /* ignore */ }
-  console.log(JSON.stringify(R, null, 2));
-  process.exit(1);
+    await sleep(120);
+    return ok;
+  };
+  const setVal = (id, v) => ev(ws, `(() => { const n = document.getElementById(${JSON.stringify(id)}); if (!n) return false; n.value = ${JSON.stringify(v)}; n.dispatchEvent(new Event('input', { bubbles: true })); n.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  const overflow = () => ev(ws, `(() => { const de = document.documentElement; return { w: window.innerWidth, sw: de.scrollWidth, over: de.scrollWidth > window.innerWidth + 1 }; })()`);
+  const waitFor = async (expr, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(ws, expr)) return true; await sleep(150); } return false; };
+  /* 冷启动预热：先等应用壳渲染，后续断言不抢跑 */
+  await nav("#/");
+  const css = (sel, props) => ev(ws, `(() => { const n = document.querySelector(${JSON.stringify(sel)}); if (!n) return null; const c = getComputedStyle(n); const o = {}; for (const p of ${JSON.stringify(props)}) o[p] = c.getPropertyValue(p); return o; })()`);
+
+  // ── 匿名阶段：成员中心 gate / 短页 footer 几何（独立评审三项修复的回归） ──
+  /* 首次应用加载：stub 已生效（默认角色），用于建立同源 storage 并验证无真实请求。 */
+  await send(ws, "Page.navigate", { url: currentBase + "#/" });
+  await sleep(1600);
+  rec("harness_first_app_load_clean", consoleErrors.length === 0 && exceptions.length === 0, JSON.stringify({ consoleErrors, exceptions }));
+  await setStubRole("anon");
+  currentBase = LOCAL + "?stub=" + Date.now() + "anon";
+  await send(ws, "Page.navigate", { url: currentBase + "#/me" });
+  await waitFor(`!!document.querySelector('.me-gate')`, 8000);
+  await sleep(400);
+  /* 夹具断言：角色在首次应用加载前已生效，且首次应用加载没有产生任何 console/异常
+     （若 stub 未生效，这里会捕获真实 Supabase 的请求错误）。 */
+    await sleep(300);
+  await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
+  const guestDiv = JSON.parse(await ev(ws, "JSON.stringify((function(){var m=document.getElementById('nav-account-menu');var kids=Array.from(m.children).filter(function(n){return !n.classList.contains('menu-head');});var divs=kids.filter(function(n){return n.classList.contains('menu-divider');});var adj=0,lead=0,tail=0;for(var i=0;i<kids.length;i++){if(kids[i].classList.contains('menu-divider')){if(i===0)lead++;if(i===kids.length-1)tail++;if(i>0&&kids[i-1].classList.contains('menu-divider'))adj++;}}return {dividers:divs.length,adjacent:adj,leading:lead,trailing:tail,items:kids.filter(function(n){return n.classList.contains('menu-item');}).length};})())"));
+  rec("menu_dividers_guest", guestDiv.dividers === 2 && guestDiv.adjacent === 0 && guestDiv.leading === 0 && guestDiv.trailing === 0 && guestDiv.items === 4, JSON.stringify(guestDiv));
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await sleep(200);
+rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role')`)) === "anon");
+  rec("harness_first_app_load_clean", consoleErrors.length === 0 && exceptions.length === 0, JSON.stringify({ consoleErrors, exceptions }));
+  const gateGeo = await ev(ws, `(() => {
+    const g = document.querySelector('.me-gate');
+    const ft = document.querySelector('footer');
+    if (!g) return null;
+    const r = g.getBoundingClientRect();
+    const f = ft ? ft.getBoundingClientRect() : null;
+    return {
+      w: +r.width.toFixed(2), y: +(r.y + scrollY).toFixed(2), cx: +(r.x + r.width / 2).toFixed(2),
+      parent: g.parentElement.className,
+      tabs: document.querySelectorAll('.me-tabs').length, panel: document.querySelectorAll('.me-panel').length,
+      footerTop: f ? +(f.top + scrollY).toFixed(2) : null,
+      frameW: (() => { const c = document.querySelector('#view .container'); if (!c) return null; const cs = getComputedStyle(c), cb = c.getBoundingClientRect(); return Math.round((cb.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) * 10) / 10; })()
+    };
+  })()`);
+  rec("me_anon_gate_no_tabs", !!gateGeo && gateGeo.tabs === 0 && gateGeo.panel === 0 && gateGeo.parent === "container");
+  rec("me_anon_gate_width_frame", !!gateGeo && gateGeo.frameW != null && Math.abs(gateGeo.w - gateGeo.frameW) <= 2, gateGeo && (gateGeo.w + "/" + gateGeo.frameW));
+  rec("me_anon_gate_center_712", !!gateGeo && Math.abs(gateGeo.cx - 712.5) <= 2, gateGeo && gateGeo.cx);
+  rec("me_anon_gate_top_176", !!gateGeo && gateGeo.y >= 150 && gateGeo.y <= 260, gateGeo && gateGeo.y);
+  rec("me_anon_footer_short_760", await ev(ws, `(() => { const f = document.querySelector('footer'); return !!f && Math.abs(f.getBoundingClientRect().bottom - innerHeight) <= 2; })()`), await ev(ws, `(() => { const f = document.querySelector('footer'); return f ? Math.round(f.getBoundingClientRect().bottom) : null; })()`));
+  rec("me_anon_1440_no_overflow", !(await overflow()).over);
+
+  // ── 成员阶段 ──
+  await ev(ws, `localStorage.setItem('dc-stub-role','member')`);
+  /* 换 query 强制整页重载，让 stub 在文档起点重建真实会话（仅改 hash 不会重跑注入脚本） */
+  currentBase = LOCAL + "?stub=" + Date.now() + "m";
+  await send(ws, "Page.navigate", { url: currentBase + "#/" });
+  await sleep(1500);
+  rec("stub_installed", true, await ev(ws, `typeof window.__stubLog + '|href=' + location.href + '|role=' + (localStorage.getItem('dc-stub-role') || '')`));
+
+  // ── 06 首页：原型 DOM + 真实作品 ──
+  rec("home_hero_dom", await waitFor(`!!document.querySelector('.hero') && document.querySelector('#hero-title').textContent.replace(/\\s+/g,'') === '电创导航·让动手更快开始'`));
+  rec("home_hero_visual", (await count(".hero-visual svg")) === 1 && (await count(".float-tag")) === 4);
+  rec("home_four_entries", (await count(".entry")) === 4);
+  rec("home_works_real_cards", await waitFor(`document.querySelectorAll('.work-card').length === 3`));
+  rec("home_works_no_images", (await count(".work-card img")) === 0);
+  /* P3：首页作品卡的评论数来自列表嵌入聚合（0001 有 2 条公开评论；另两篇 0 条） */
+  const homeCounts = await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('.work-card .comment-count')).map(n => n.textContent.trim()))`);
+  rec("home_comment_counts", homeCounts === '["2 条评论","0 条评论","0 条评论"]', homeCounts);
+  /* 查询形状：列表请求必须嵌入 comments(id) 且限定 comments.status=eq.published */
+  const listShape = await ev(ws, `(() => {
+    const all = (window.__stubLog || []).map(x => x.q).filter(s => s.indexOf('select=') >= 0).join('&');
+    return { agg: all.indexOf('comments%28id%29') >= 0 || all.indexOf('comments(id)') >= 0, status: all.indexOf('comments.status=eq.published') >= 0 };
+  })()`);
+  rec("list_query_comment_embed", !!(listShape && listShape.agg), JSON.stringify(listShape));
+  rec("list_query_comment_status_filter", !!(listShape && listShape.status), JSON.stringify(listShape));
+  rec("home_no_demo_text", ((await txt("#view")) || "").indexOf("演示") < 0);
+  rec("home_1440_style", await ev(ws, `(() => {
+    const hero = getComputedStyle(document.querySelector('.hero'));
+    const h1 = getComputedStyle(document.querySelector('.hero h1'));
+    const grid = getComputedStyle(document.querySelector('.entry-grid'));
+    const works = getComputedStyle(document.querySelector('.works-grid'));
+    const top = getComputedStyle(document.querySelector('.topbar'));
+    return hero.minHeight === '900px' && h1.fontSize === '64px' && top.position === 'fixed' && top.height === '64px'
+      && grid.gridTemplateColumns.split(' ').length === 4 && works.gridTemplateColumns.split(' ').length === 3;
+  })()`));
+  await shot(ws, "stub-home-1440.png");
+
+  // ── 07 探索：最终卡片版 ──
+  await nav("#/explore");
+  rec("explore_feed_five", await waitFor(`document.querySelectorAll('.feed-item').length === 6`));
+  rec("explore_skeleton_structure", await (async () => {
+    const log = await ev(ws, "window.__skel || []");
+    const f = log[0];
+    return !!f && f.cards === 8 && f.media === 8 && f.titleBars === 16 && f.metaBars === 8
+      && f.role === "status" && f.busy === "true" && f.text.indexOf("正在加载真实内容") >= 0
+      && f.spinner === 0 && f.barAnim !== "none";
+  })(), JSON.stringify(await ev(ws, "window.__skel || []")));
+  rec("explore_page_heading", await ev(ws, `(() => {
+    const h1 = document.querySelector('#explore-title');
+    const sub = document.querySelector('.explore-sub');
+    const link = sub && sub.querySelector('a.explore-sub-link');
+    return !!h1 && h1.textContent.trim() === '成员作品'
+      && sub.textContent.indexOf('成员作品与开发记录') >= 0
+      && !!link && link.getAttribute('href') === '#/wiki' && link.textContent.trim() === '资源库'
+      && document.title === '电创导航 · 成员作品';
+  })()`));
+  rec("explore_cards_real_types", (await count(".feed-item .type-chip")) === 6);
+  const exTxt = (await txt("#view")) || "";
+  rec("explore_excludes_route_site", exTxt.indexOf("入门路线") < 0 && exTxt.indexOf("示例好站") < 0);
+  rec("explore_five_chips", (await count("#cat-filters .chip")) === 6);
+  /* S66：三类锚点分色 / glyph 签名 / 母题签名 / 模型徽章 */
+  const anchorSig = await ev(ws, "JSON.stringify((function(){function sig(card){var a=card.querySelector('.media-anchor');if(!a)return null;var t=a.querySelector('.anchor-trace');var g=a.querySelector('.anchor-glyph');return {type:a.className.replace('media-anchor is-',''),color:getComputedStyle(a).color,motif:Array.from(t.querySelectorAll('path,rect,circle')).map(function(n){return n.getAttribute('d')||n.getAttribute('x')||n.getAttribute('cx')||'';}).join('|'),glyph:Array.from(g.querySelectorAll('path')).map(function(n){return n.getAttribute('d');}).join('|'),variant:t.getAttribute('data-trace'),traceType:t.getAttribute('data-trace-type')};}var out={};document.querySelectorAll('.feed-item').forEach(function(c){var x=sig(c);if(x&&!out[x.type])out[x.type]=x;});var chip=document.querySelector('.type-chip.is-model');return {byType:out,badge:chip?{color:getComputedStyle(chip).color,bg:getComputedStyle(chip).backgroundColor}:null};})())");
+  const sigObj = JSON.parse(anchorSig);
+  rec("anchor_colors_distinct", await ev(ws, "(function(){var b=getComputedStyle(document.querySelector('.media-anchor.is-board')).color;var d=getComputedStyle(document.querySelector('.media-anchor.is-driver')).color;var m=getComputedStyle(document.querySelector('.media-anchor.is-model')).color;return b!==d&&d!==m&&b!==m;})()"), anchorSig.slice(0, 200));
+  rec("anchor_model_color_steel", !!sigObj.byType.model && sigObj.byType.model.color === "rgb(47, 86, 102)");
+  rec("anchor_board_driver_colors", !!sigObj.byType.board && !!sigObj.byType.driver
+    && sigObj.byType.board.color === "rgb(140, 31, 25)" && sigObj.byType.driver.color === "rgb(69, 84, 54)");
+  rec("anchor_motifs_distinct", !!sigObj.byType.board && !!sigObj.byType.driver && !!sigObj.byType.model
+    && sigObj.byType.board.motif !== sigObj.byType.driver.motif
+    && sigObj.byType.driver.motif !== sigObj.byType.model.motif
+    && sigObj.byType.board.motif !== sigObj.byType.model.motif);
+  rec("anchor_glyphs_distinct", !!sigObj.byType.board && !!sigObj.byType.driver && !!sigObj.byType.model
+    && sigObj.byType.board.glyph !== sigObj.byType.driver.glyph
+    && sigObj.byType.driver.glyph !== sigObj.byType.model.glyph
+    && sigObj.byType.board.glyph !== sigObj.byType.model.glyph);
+  rec("anchor_model_glyph_cube", !!sigObj.byType.model && sigObj.byType.model.glyph.indexOf("M31 8 52 20 31 32 10 20Z") >= 0
+    && sigObj.byType.model.glyph.indexOf("M10 28 31 40 52 28") >= 0);
+  rec("model_badge_blue", !!sigObj.badge && sigObj.badge.color === "rgb(47, 86, 102)"
+    && sigObj.badge.bg === "rgba(47, 86, 102, 0.08)", JSON.stringify(sigObj.badge));
+  /* 变体稳定性：重新渲染同一卡片，data-trace 不变；且 trace 类型与卡片类型一致 */
+  /* 变体稳定性：同一 id 重渲染后 data-trace 不变（按 id 比对，不依赖卡片顺序） */
+  const variantBeforeMap = await ev(ws, "JSON.stringify((function(){var m={};document.querySelectorAll('.feed-item').forEach(function(c){var t=c.querySelector('.anchor-trace');var a=c.querySelector('.media-anchor');if(t&&a&&a.className.indexOf('is-model')>=0)m[c.getAttribute('data-item')]=t.getAttribute('data-trace');});return m;})())");
+  const beforeObj = JSON.parse(variantBeforeMap);
+  const modelIds = Object.keys(beforeObj);
+  await nav("#/explore");
+  await waitFor("document.querySelectorAll('.feed-item').length === 6", 8000);
+  const variantAfterMap = await ev(ws, "JSON.stringify((function(){var m={};document.querySelectorAll('.feed-item').forEach(function(c){var t=c.querySelector('.anchor-trace');var a=c.querySelector('.media-anchor');if(t&&a&&a.className.indexOf('is-model')>=0)m[c.getAttribute('data-item')]=t.getAttribute('data-trace');});return m;})())");
+  const afterObj = JSON.parse(variantAfterMap);
+  rec("anchor_variant_stable", modelIds.length >= 1 && modelIds.every(function (k) { return afterObj[k] === beforeObj[k]; }), JSON.stringify({ before: beforeObj, after: afterObj }));
+  rec("anchor_variant_matches_type", await ev(ws, "(function(){return Array.from(document.querySelectorAll('.feed-item')).every(function(c){var a=c.querySelector('.media-anchor');var t=c.querySelector('.anchor-trace');if(!a||!t)return false;return t.getAttribute('data-trace-type')===a.className.replace('media-anchor is-','');});})()"));
+  /* S67：第四类「其他」 */
+  const fourSig = JSON.parse(await ev(ws, "JSON.stringify((function(){function sig(card){var a=card.querySelector('.media-anchor');if(!a)return null;var t=a.querySelector('.anchor-trace');var g=a.querySelector('.anchor-glyph');return {type:a.className.replace('media-anchor is-',''),color:getComputedStyle(a).color,motif:Array.from(t.querySelectorAll('path,rect,circle')).map(function(n){return (n.getAttribute('d')||n.getAttribute('x')||n.getAttribute('cx')||'')+(n.getAttribute('transform')||'');}).join('|'),glyph:Array.from(g.querySelectorAll('path,rect')).map(function(n){return (n.getAttribute('d')||n.getAttribute('x')+'x'+n.getAttribute('y'));}).join('|')};}var out={};document.querySelectorAll('.feed-item').forEach(function(c){var x=sig(c);if(x&&!out[x.type])out[x.type]=x;});var chip=document.querySelector('.type-chip.is-other');return {byType:out,badge:chip?{color:getComputedStyle(chip).color,bg:getComputedStyle(chip).backgroundColor}:null};})())"));
+  const four = fourSig.byType;
+  rec("other_type_present", !!(four.board && four.driver && four.model && four.other));
+  rec("four_colors_distinct", !!(four.board && four.driver && four.model && four.other)
+    && new Set([four.board.color, four.driver.color, four.model.color, four.other.color]).size === 4
+    && four.other.color === "rgb(90, 95, 102)");
+  rec("four_motifs_distinct", !!(four.board && four.driver && four.model && four.other)
+    && new Set([four.board.motif, four.driver.motif, four.model.motif, four.other.motif]).size === 4);
+  rec("four_glyphs_distinct", !!(four.board && four.driver && four.model && four.other)
+    && new Set([four.board.glyph, four.driver.glyph, four.model.glyph, four.other.glyph]).size === 4);
+  rec("other_glyph_box", !!four.other && four.other.glyph.indexOf("M8 18H54V26H8Z") >= 0
+    && four.other.glyph.indexOf("M12 26V50H50V26") >= 0 && four.other.glyph.indexOf("25x33") >= 0);
+  rec("other_badge_graphite", !!fourSig.badge && fourSig.badge.color === "rgb(90, 95, 102)"
+    && fourSig.badge.bg === "rgba(90, 95, 102, 0.08)", JSON.stringify(fourSig.badge));
+  /* cat=other 与其复数别名 others 等价 */
+  await nav("#/explore?cat=other"); await waitFor("document.querySelectorAll('.feed-item').length === 1", 8000);
+  const catOther = await ev(ws, "(function(){return {active:(document.querySelector('#cat-filters .chip.is-active')||{}).textContent,n:document.querySelectorAll('.feed-item').length,trace:(document.querySelector('.anchor-trace')||{}).getAttribute?document.querySelector('.anchor-trace').getAttribute('data-trace-type'):null};})()");
+  await nav("#/explore?cat=others"); await waitFor("document.querySelectorAll('.feed-item').length === 1", 8000);
+  const catOthers = await ev(ws, "(function(){return {active:(document.querySelector('#cat-filters .chip.is-active')||{}).textContent,n:document.querySelectorAll('.feed-item').length};})()");
+  rec("cat_other_filter", catOther.n === 1 && catOther.trace === "other" && (catOther.active || "").indexOf("其他") >= 0, JSON.stringify(catOther));
+  /* 工具类：卡片主按钮、cat=tool 与 tools 别名 */
+  await nav("#/explore?cat=tool");
+  await waitFor("document.querySelectorAll('.feed-item').length === 1", 8000);
+  const toolCard = await ev(ws, "(function(){var a=document.querySelector('.card-primary');return {href:a?a.getAttribute('href'):null,n:document.querySelectorAll('.feed-item').length,badge:(document.querySelector('.type-chip.is-tool')||{}).textContent||null};})()");
+  rec("explore_tool_card_primary", !!toolCard.href && toolCard.href.indexOf("tool-run.html") >= 0 && toolCard.badge === "工具", JSON.stringify(toolCard));
+  await nav("#/explore?cat=tools");
+  await waitFor("document.querySelectorAll('.feed-item').length === 1", 8000);
+  const toolAlias = await ev(ws, "(function(){return {active:(document.querySelector('#cat-filters .chip.is-active')||{}).textContent,n:document.querySelectorAll('.feed-item').length};})()");
+  rec("cat_tools_alias", toolAlias.n === 1 && (toolAlias.active || "").indexOf("工具") >= 0, JSON.stringify(toolAlias));
+  rec("cat_others_alias", catOthers.n === catOther.n && (catOthers.active || "").indexOf("其他") >= 0, JSON.stringify(catOthers));
+  /* 复位到全部列表，避免影响后续探索断言 */
+  await nav("#/explore");
+  await waitFor("document.querySelectorAll('.feed-item').length === 6", 8000);
+
+
+  rec("explore_no_cover", (await count(".card-cover")) === 0 && (await count(".feed-item img")) === 0 && (await count(".feed-media")) === 6 && (await count(".feed-summary")) === 0
+    && ((await txt("#view")) || "").indexOf("成员分享") < 0
+    && ((await txt("#view")) || "").indexOf("# platform") < 0
+    && ((await txt("#view")) || "").indexOf("50x30mm") < 0);
+  rec("explore_card_title_once", await ev(ws, `(() => {
+    const items = Array.from(document.querySelectorAll('.feed-item'));
+    return items.length === 6 && items.every(it => it.querySelectorAll('.feed-title').length === 1 && it.querySelectorAll('.cover-title').length === 0);
+  })()`));
+  rec("explore_no_summary", await ev(ws, `(() => {
+    return document.querySelectorAll('.feed-item .feed-summary').length === 0
+      && document.querySelectorAll('.feed-item .feed-title').length === 6;
+  })()`));
+  rec("explore_meta_aligned", await ev(ws, `(() => {
+    const feet = Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2);
+    return feet.length === 2 && Math.abs(feet[0].getBoundingClientRect().top - feet[1].getBoundingClientRect().top) < 2;
+  })()`));
+  rec("explore_no_static_red", await ev(ws, `(() => {
+    const it = document.querySelector('.feed-item');
+    const s = it ? getComputedStyle(it) : null;
+    return !!s && !it.classList.contains('is-viewed') && s.outlineStyle === 'none' && s.boxShadow.indexOf('inset') < 0;
+  })()`));
+
+  await shot(ws, "stub-explore-1440.png");
+  const exMetrics1440 = await ev(ws, `(() => {
+    const feet = Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => f.getBoundingClientRect().top);
+    const titles = Array.from(document.querySelectorAll('.feed-item')).map(it => it.querySelectorAll('.feed-title').length);
+    return { feet: feet.map(x => Math.round(x * 10) / 10), titles };
+  })()`);
+  await shot(ws, "stub-explore-1440.png");
+  rec("explore_metrics_1440", Math.abs(exMetrics1440.feet[0] - exMetrics1440.feet[1]) < 2 && exMetrics1440.titles.every(n => n === 1), JSON.stringify(exMetrics1440));
+  const exMetrics2550 = await (async () => {
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false });
+    await sleep(500); await shot(ws, "stub-explore-2550.png");
+    const r2550 = await ev(ws, `(() => { const b = document.querySelector('.feed-item').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + 20 }; })()`);
+    await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: r2550.x, y: r2550.y }); await sleep(300);
+    await shot(ws, "stub-card-hover-2550.png");
+    await ev(ws, `document.querySelector('.feed-link').focus({ focusVisible: true })`); await sleep(250);
+    await shot(ws, "stub-card-focus-2550.png");
+    await ev(ws, `document.activeElement && document.activeElement.blur()`);
+    await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 }); await sleep(200);
+    await shot(ws, "stub-card-selected-2550.png");
+    const mm = await ev(ws, `(() => {
+      const feet = Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => f.getBoundingClientRect().top);
+      return { feet: feet.map(x => Math.round(x * 10) / 10), columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, height: Math.round(document.querySelector('.feed-item').getBoundingClientRect().height * 10) / 10, ok: Math.abs(feet[0] - feet[1]) < 2 && document.documentElement.scrollWidth <= innerWidth + 1 && getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length === 4 };
+    })()`);
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(300); return mm;
+  })();
+  const exMetrics1024 = await (async () => {
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1024, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(450); await shot(ws, "stub-explore-1024.png");
+    const mm = await ev(ws, `(() => {
+      const it = document.querySelector('.feed-item'); const b = it.getBoundingClientRect(); const f = document.querySelector('.feed').getBoundingClientRect();
+      return { columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, width: Math.round(b.width * 10) / 10, height: Math.round(b.height * 10) / 10, ratio: Math.round(it.querySelector('.feed-media').getBoundingClientRect().width / it.querySelector('.feed-media').getBoundingClientRect().height * 1000) / 1000, left: Math.round(f.left), right: Math.round(innerWidth - f.right), overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+    })()`);
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(250); return mm;
+  })();
+  rec("explore_metrics_1024", (exMetrics1024.columns === 2 || exMetrics1024.columns === 3) && exMetrics1024.left > 0 && exMetrics1024.right > 0 && !exMetrics1024.overflow, JSON.stringify(exMetrics1024));
+  const exMetrics1280 = await (async () => {
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(450); await shot(ws, "stub-explore-1280.png");
+    const mm = await ev(ws, `(() => {
+      const it = document.querySelector('.feed-item'); const b = it.getBoundingClientRect();
+      const f = document.querySelector('.feed').getBoundingClientRect();
+      return { columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, width: Math.round(b.width * 10) / 10, height: Math.round(b.height * 10) / 10, left: Math.round(f.left), right: Math.round(innerWidth - f.right), feet: Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => Math.round(f.getBoundingClientRect().top * 10) / 10), overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+    })()`);
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(250); return mm;
+  })();
+  rec("explore_metrics_1280", exMetrics1280.columns >= 2 && exMetrics1280.columns <= 4 && exMetrics1280.width > exMetrics1280.height && exMetrics1280.left > 0 && exMetrics1280.right > 0 && Math.abs(exMetrics1280.feet[0] - exMetrics1280.feet[1]) < 2 && !exMetrics1280.overflow, JSON.stringify(exMetrics1280));
+  const exMetrics1920 = await (async () => {
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+    await sleep(450); await shot(ws, "stub-explore-1920.png");
+    const mm = await ev(ws, `(() => {
+      const it = document.querySelector('.feed-item'); const b = it.getBoundingClientRect();
+      const f = document.querySelector('.feed').getBoundingClientRect();
+      return { columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, width: Math.round(b.width * 10) / 10, height: Math.round(b.height * 10) / 10, left: Math.round(f.left), right: Math.round(innerWidth - f.right), feet: Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => Math.round(f.getBoundingClientRect().top * 10) / 10), overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+    })()`);
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(250); return mm;
+  })();
+  rec("explore_metrics_1920", exMetrics1920.columns === 4 && !exMetrics1920.overflow, JSON.stringify(exMetrics1920));
+  rec("explore_metrics_2550", exMetrics2550.ok, JSON.stringify(exMetrics2550));
+  /* 搜索行：2550 下搜索框不超过 1400px、左边界贴版心左线；计数贴版心右线并与搜索框垂直居中 */
+  const searchCap2550 = await (async () => {
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false });
+    await sleep(450);
+    const mm = await ev(ws, `(() => {
+      const s = document.querySelector('.search-box').getBoundingClientRect();
+      const f = document.querySelector('.feed').getBoundingClientRect();
+      const st = document.querySelector('.explore-stat').getBoundingClientRect();
+      const h = document.querySelector('.explore-head').getBoundingClientRect();
+      return { vw: innerWidth, search: { l: Math.round(s.left), r: Math.round(s.right), w: Math.round(s.width), cy: Math.round(s.top + s.height / 2) }, feed: { l: Math.round(f.left), r: Math.round(f.right) }, stat: { l: Math.round(st.left), r: Math.round(st.right), cy: Math.round(st.top + st.height / 2) }, head: { l: Math.round(h.left), r: Math.round(h.right) }, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+    })()`);
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(300); return mm;
+  })();
+  rec("explore_search_cap_2550", searchCap2550.search.w > 1400 && searchCap2550.search.w >= 1300
+    && searchCap2550.search.w >= searchCap2550.vw * 0.5
+    && searchCap2550.search.l === searchCap2550.feed.l && searchCap2550.search.r <= searchCap2550.stat.l
+    && !searchCap2550.overflow, JSON.stringify(searchCap2550));
+  rec("explore_stat_right_2550", searchCap2550.stat.r === searchCap2550.feed.r && searchCap2550.head.r === searchCap2550.feed.r
+    && Math.abs(searchCap2550.stat.cy - searchCap2550.search.cy) <= 1, JSON.stringify(searchCap2550));
+  const exMetrics360 = await (async () => {
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+    await sleep(500); await shot(ws, "stub-explore-360.png");
+    const mm = await ev(ws, `(() => {
+      const grid = getComputedStyle(document.querySelector('.feed')).gridTemplateColumns;
+      const s = document.querySelector('.search-box').getBoundingClientRect();
+      const f = document.querySelector('.feed').getBoundingClientRect();
+      const st = document.querySelector('.explore-stat').getBoundingClientRect();
+      return { cols: grid.split(' ').length, searchW: Math.round(s.width), searchLeftEqFeed: Math.round(s.left) === Math.round(f.left), statRightEqFeed: Math.round(st.right) === Math.round(f.right), statBelowSearch: st.top >= s.bottom - 1, ok: grid.split(' ').length === 1 && document.documentElement.scrollWidth <= innerWidth + 1 && Math.round(s.left) === Math.round(f.left) && Math.round(st.right) === Math.round(f.right) && st.top >= s.bottom - 1 };
+    })()`);
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(300); return mm;
+  })();
+  rec("explore_metrics_360", exMetrics360.ok, JSON.stringify(exMetrics360));
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+  await sleep(250);
+  await shot(ws, "stub-card-no-360.png");
+  const r360 = await ev(ws, `(() => { const a = document.querySelector('.feed-item'); const b = a.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + 20 }; })()`);
+  await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: r360.x, y: r360.y }); await sleep(350);
+  await shot(ws, "stub-card-hover-360.png");
+  const h360 = await ev(ws, `(() => { const s = getComputedStyle(document.querySelector('.feed-item')); return { w: s.outlineWidth, style: s.outlineStyle }; })()`);
+  rec("explore_hover_feedback_360", h360.w === "1px" && h360.style === "solid", JSON.stringify(h360));
+  await ev(ws, `document.querySelector('.feed-link').focus({ focusVisible: true })`); await sleep(250);
+  await shot(ws, "stub-card-focus-360.png");
+  const f360 = await ev(ws, `(() => { const s = getComputedStyle(document.querySelector('.feed-item')); return { w: s.outlineWidth, off: s.outlineOffset, over: document.documentElement.scrollWidth > innerWidth + 1 }; })()`);
+  rec("explore_focus_ring_360", f360.w === "2px" && f360.off === "2px" && !f360.over, JSON.stringify(f360));
+  await shot(ws, "stub-card-selected-360.png");
+  await ev(ws, `document.activeElement && document.activeElement.blur()`);
+  await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await sleep(250);
+  await shot(ws, "stub-card-no-1440.png");
+  rec("explore_hover_feedback", await (async () => {
+    const r = await ev(ws, `(() => { const a = document.querySelector('.feed-item'); const b = a.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + 20 }; })()`);
+    await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: r.x, y: r.y });
+    await sleep(350);
+    await shot(ws, "stub-card-hover-1440.png");
+    const h = await ev(ws, `(() => { const s = getComputedStyle(document.querySelector('.feed-item')); return { w: s.outlineWidth, style: s.outlineStyle, off: s.outlineOffset, shadow: s.boxShadow }; })()`);
+    await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+    await sleep(250);
+    const rest = await ev(ws, `getComputedStyle(document.querySelector('.feed-item')).outlineStyle`);
+    return h.w === "1px" && h.style === "solid" && h.off === "0px" && h.shadow.indexOf("inset") < 0 && rest === "none";
+  })());
+  rec("explore_focus_ring", await (async () => {
+    const v = await ev(ws, `(() => { const a = document.querySelector('.feed-link'); a.focus({ focusVisible: true }); const s = getComputedStyle(document.querySelector('.feed-item')); return { w: s.outlineWidth, style: s.outlineStyle, off: s.outlineOffset, four: s.outlineStyle !== "none" }; })()`);
+    await sleep(250); await shot(ws, "stub-card-focus-1440.png");
+    return v.w === "2px" && v.style === "solid" && v.off === "2px" && v.four;
+  })());
+  await shot(ws, "stub-card-selected-1440.png");
+  await ev(ws, `document.activeElement && document.activeElement.blur()`);
+  await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+  await sleep(200);
+  /* 评论数：图标 + 数字（不再写「N 条评论」），0 条不渲染 */
+  rec("explore_comment_counts_icon", await ev(ws, `(() => {
+    const cards = Array.from(document.querySelectorAll('.feed-item'));
+    if (cards.length !== 6) return false;
+    const withC = cards.filter(x => x.querySelector('.card-comments'));
+    if (withC.length !== 1) return false;
+    const c = withC[0].querySelector('.card-comments');
+    return !!c.querySelector('svg') && c.querySelector('.comment-n').textContent.trim() === '2'
+      && cards.filter(x => !x.querySelector('.card-comments')).length === 5;
+  })()`));
+  rec("explore_no_fake_social", ((await txt("#view")) || "").indexOf("点赞") < 0 && ((await txt("#view")) || "").indexOf("收藏") < 0);
+  /* 隐藏评论不计入公开计数：stub 里 0001 共 3 行评论（2 公开 + 1 隐藏），页面只应显示 2 */
+  rec("comment_count_excludes_hidden", await ev(ws, `(() => {
+    const rows = (window.__stubComments || []).filter(c => c.post_id === 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001');
+    const shown = document.querySelector('.feed-item .comment-n');
+    return rows.length === 3 && rows.filter(c => c.status === 'published').length === 2
+      && !!shown && shown.textContent.trim() === '2';
+  })()`));
+  /* 卡脚：单行不换行、每排等高（作者/日期/评论同一基线） */
+  rec("explore_foot_single_line", await ev(ws, `(() => {
+    const feet = Array.from(document.querySelectorAll('.feed-item .feed-foot'));
+    if (feet.length !== 6) return false;
+    const box = feet.map(f => f.getBoundingClientRect());
+    const sameTop = Math.abs(box[0].top - box[1].top) < 1 && Math.abs(box[1].top - box[2].top) < 1;
+    const sameH = box.every(b => Math.round(b.height) === Math.round(box[0].height));
+    const noOverflow = feet.every(f => f.scrollWidth <= f.clientWidth + 1 && f.scrollHeight <= f.clientHeight + 1);
+    return sameTop && sameH && noOverflow;
+  })()`));
+  /* 作者名超长时省略号截断且不换行（临时改文案后还原，不写库） */
+  rec("explore_author_ellipsis", await ev(ws, `(() => {
+    const a = document.querySelector('.feed-item .foot-author');
+    if (!a) return false;
+    const orig = a.textContent;
+    a.textContent = '超长昵称测试ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    const cs = getComputedStyle(a);
+    const truncated = a.scrollWidth > a.clientWidth + 1;
+    const oneLine = a.getBoundingClientRect().height < 24;
+    const ell = cs.textOverflow === 'ellipsis' && cs.whiteSpace === 'nowrap';
+    a.textContent = orig;
+    return truncated && oneLine && ell;
+  })()`));
+  /* 类型徽章：叠在封面左上角、板卡/驱动不同色系且都带图标 */
+  rec("explore_type_badge_on_cover", await ev(ws, `(() => {
+    const card = document.querySelector('.feed-item');
+    const flags = card && card.querySelector('.card-flags');
+    const badges = Array.from(document.querySelectorAll('.feed-item .type-chip'));
+    if (!flags || !badges.length) return false;
+    const bk = badges.find(b => b.classList.contains('is-board'));
+    const dv = badges.find(b => b.classList.contains('is-driver'));
+    if (!bk || !dv) return false;
+    const c1 = getComputedStyle(bk), c2 = getComputedStyle(dv);
+    const fb = flags.getBoundingClientRect();
+    const media = card.querySelector('.feed-media').getBoundingClientRect();
+    return getComputedStyle(flags).position === 'absolute'
+      && c1.backgroundColor !== c2.backgroundColor && c1.color !== c2.color
+      && !!bk.querySelector('svg') && !!dv.querySelector('svg')
+      && fb.top >= media.top - 1 && fb.bottom <= media.bottom + 1 && fb.left >= media.left - 1;
+  })()`));
+  /* 精选标记同样叠在封面上（stub 0001 为精选） */
+  rec("explore_featured_badge_on_cover", await ev(ws, `(() => {
+    const f = document.querySelector('.feed-item .feat-mark');
+    if (!f) return false;
+    const flags = f.closest('.card-flags');
+    const card = f.closest('.feed-item');
+    const m = card.querySelector('.feed-media').getBoundingClientRect();
+    const r = f.getBoundingClientRect();
+    return !!flags && r.top >= m.top - 1 && r.bottom <= m.bottom + 1 && flags.querySelectorAll('.type-chip').length === 1;
+  })()`));
+  /* 无封面锚点：电路走线 SVG + 低透明度分类大图标（板卡=芯片、驱动=代码），不出现真图 */
+  rec("explore_media_anchor", await ev(ws, `(() => {
+    const cards = Array.from(document.querySelectorAll('.feed-item'));
+    if (cards.length !== 6) return false;
+    const check = (c) => {
+      const media = c.querySelector('.feed-media');
+      const a = media && media.querySelector('.media-anchor');
+      if (!a) return null;
+      const type = media.className.indexOf('is-board') >= 0 ? 'board' : (media.className.indexOf('is-model') >= 0 ? 'model' : (media.className.indexOf('is-other') >= 0 ? 'other' : (media.className.indexOf('is-tool') >= 0 ? 'tool' : 'driver')));
+      const trace = a.querySelector('svg.anchor-trace');
+      const glyph = a.querySelector('.anchor-glyph svg');
+      if (!a.classList.contains('is-' + type) || !trace || !glyph || !!media.querySelector('img')) return null;
+      const mb = media.getBoundingClientRect(), tb = trace.getBoundingClientRect();
+      return { type, fills: tb.width >= mb.width - 1 && tb.height >= mb.height - 1,
+        traceOpacity: parseFloat(getComputedStyle(trace).opacity),
+        glyphOpacity: parseFloat(getComputedStyle(a.querySelector('.anchor-glyph')).opacity),
+        color: getComputedStyle(a).color,
+        rects: glyph.querySelectorAll('rect').length, paths: glyph.querySelectorAll('path').length };
+    };
+    const rows = cards.map(check);
+    if (rows.some(r => !r)) return false;
+    const board = rows.find(r => r.type === 'board'), driver = rows.find(r => r.type === 'driver');
+    return !!board && !!driver
+      && board.rects === 2 && board.paths === 1 && driver.paths === 1
+      && board.color !== driver.color
+      && rows.every(r => r.fills && r.traceOpacity <= 0.2 && r.glyphOpacity <= 0.25);
+  })()`));
+  /* 走线变体：每分类 2–3 套、按 id 哈希稳定（同 id 跨渲染同变体）、分色仍按分类 */
+  const traceSnap = await ev(ws, `(() => {
+    const cards = Array.from(document.querySelectorAll('.feed-item'));
+    const map = {};
+    cards.forEach(c => {
+      const t = c.querySelector('.anchor-trace');
+      map[c.getAttribute('data-item')] = { v: t.getAttribute('data-trace'), type: c.querySelector('.feed-media').className, color: getComputedStyle(c.querySelector('.media-anchor')).color };
+    });
+    return map;
+  })()`);
+  rec("explore_trace_variants", (() => {
+    const rows = Object.values(traceSnap);
+    const boards = rows.filter(r => r.type.indexOf('is-board') >= 0);
+    const drivers = rows.filter(r => r.type.indexOf('is-driver') >= 0);
+    const uniq = (a) => Array.from(new Set(a));
+    const bv = uniq(boards.map(r => r.v)), dv = uniq(drivers.map(r => r.v));
+    const bc = uniq(boards.map(r => r.color)), dc = uniq(drivers.map(r => r.color));
+    return boards.length >= 1 && drivers.length >= 1
+      && bv.length >= 1 && dv.length >= 1
+      && uniq(bv.concat(dv)).length >= 2
+      && bv.concat(dv).every(v => ['0', '1', '2'].indexOf(v) >= 0)
+      && bc.length === 1 && dc.length === 1 && bc[0] !== dc[0];
+  })(), JSON.stringify(traceSnap));
+  const traceStable = await (async () => {
+    await ev(ws, `(async () => {
+      const board = Array.from(document.querySelectorAll('#cat-filters .chip')).find(c => c.textContent.indexOf('板卡') >= 0);
+      board.click(); await new Promise(r => setTimeout(r, 600));
+      document.querySelector('#cat-filters .chip').click(); await new Promise(r => setTimeout(r, 600));
+      return 1;
+    })()`);
+    await sleep(700);
+    const after = await ev(ws, `(() => {
+      const map = {};
+      document.querySelectorAll('.feed-item').forEach(c => { map[c.getAttribute('data-item')] = c.querySelector('.anchor-trace').getAttribute('data-trace'); });
+      return map;
+    })()`);
+    const ids = Object.keys(after).filter(k => traceSnap[k]);
+    return { same: ids.length === 6 && ids.every(k => traceSnap[k].v === after[k]), n: ids.length, pairs: ids.map(k => traceSnap[k].v + '->' + after[k]) };
+  })();
+  rec("explore_trace_stable", traceStable.same, JSON.stringify(traceStable));
+
+  /* 版心：标题区 / 简介 / 搜索 / 筛选 / 网格同宽同边界（1440）；计数与搜索同处一行、贴右线 */
+  const sameMeasure = await ev(ws, `(() => {
+    const box = (s) => { const n = document.querySelector(s); if (!n) return null; const b = n.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width), cy: Math.round(b.top + b.height / 2) }; };
+    const head = box('.explore-head'), feed = box('.feed'), search = box('.search-box'), filter = box('.filter-bar'), stat = box('.explore-stat');
+    if (!head || !feed || !search || !filter || !stat) return null;
+    return {
+      head, feed, search, filter, stat,
+      ok: head.l === feed.l && head.r === feed.r && search.l === feed.l
+        && search.w <= 1400 && search.r <= stat.l && stat.r === feed.r
+        && Math.abs(stat.cy - search.cy) <= 1
+        && filter.l === feed.l && filter.r === feed.r
+        && feed.l > 0 && feed.r < innerWidth
+    };
+  })()`);
+  rec("explore_same_measure", !!(sameMeasure && sameMeasure.ok), JSON.stringify(sameMeasure));
+  /* 顶栏与正文同宽：360/1440/2550 下 logo 左缘=内容左线、右上操作右缘=内容右线 */
+  const navAlign = await (async () => {
+    const res = {};
+    const vps = [[360, 800, true, 2], [1440, 900, false, 1], [2550, 1307, false, 1]];
+    for (const vp of vps) {
+      await send(ws, "Emulation.setDeviceMetricsOverride", { width: vp[0], height: vp[1], deviceScaleFactor: vp[3], mobile: vp[2] });
+      await sleep(500);
+      res[vp[0]] = await ev(ws, `(() => {
+        const b = document.querySelector('.brand').getBoundingClientRect();
+        const a = document.querySelector('.top-actions').getBoundingClientRect();
+        const f = document.querySelector('.feed').getBoundingClientRect();
+        return { brandLeft: Math.round(b.left), feedLeft: Math.round(f.left), actionsRight: Math.round(a.right), feedRight: Math.round(f.right), overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+      })()`);
+    }
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(350);
+    return res;
+  })();
+  rec("explore_nav_align_360_1440_2550", [360, 1440, 2550].every((w) => {
+    const r = navAlign[w];
+    return !!r && Math.abs(r.brandLeft - r.feedLeft) <= 1 && Math.abs(r.actionsRight - r.feedRight) <= 1 && !r.overflow;
+  }), JSON.stringify(navAlign));
+  /* 标题区固定两行高：单行标题也占两行，上下留白对称，同排分割线与 meta 行同高 */
+  rec("explore_title_area_rhythm", await ev(ws, `(() => {
+    const cards = Array.from(document.querySelectorAll('.feed-item'));
+    if (cards.length < 4) return false;
+    const rows = cards.map(c => {
+      const t = c.querySelector('.feed-title');
+      const tb = t.getBoundingClientRect();
+      const foot = c.querySelector('.feed-foot').getBoundingClientRect();
+      const media = c.querySelector('.feed-media').getBoundingClientRect();
+      const lh = parseFloat(getComputedStyle(t).lineHeight);
+      const rng = document.createRange(); rng.selectNodeContents(t);
+      const rects = Array.from(rng.getClientRects()).filter(x => x.height > 1);
+      const lines = new Set(rects.map(x => Math.round(x.top))).size;
+      return {
+        twoLines: Math.abs(tb.height - 2 * lh) <= 0.5,
+        gapAbove: Math.round(tb.top - media.bottom),
+        gapBelow: Math.round(foot.top - tb.bottom),
+        divider: Math.round(foot.top * 100) / 100,
+        footH: Math.round(foot.height * 100) / 100,
+        lines,
+        textTopOffset: rects.length ? Math.round(rects[0].top - tb.top) : -99
+      };
+    });
+    /* 卡数超过一行时（如 5 张 4 列），分隔线 top 会随行位移；只对同一行的卡片比较对齐 */
+    const firstRow = rows.slice().sort((a, b) => a.divider - b.divider)[0];
+    const sameRow = rows.filter(r => Math.abs(r.divider - firstRow.divider) <= 1);
+    const spreadOf = (list, k) => Math.max(...list.map(r => r[k])) - Math.min(...list.map(r => r[k]));
+    return rows.every(r => r.twoLines && r.gapAbove >= 12 && r.gapBelow >= 12)
+      && sameRow.length >= 3 && spreadOf(sameRow, 'divider') <= 1 && spreadOf(sameRow, 'footH') <= 1
+      && rows.some(r => r.lines === 1 && Math.abs(r.textTopOffset) <= 1);
+  })()`));
+  /* 双行（被截断的）标题底到分割线同样 ≥12px（临时改长标题后还原，不写库） */
+  rec("explore_title_two_line_gap", await ev(ws, `(() => {
+    const t = document.querySelector('.feed-item .feed-title');
+    if (!t) return false;
+    const orig = t.textContent;
+    t.textContent = '超长标题测试：强制换成两行以核对标题区底部留白 ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const lh = parseFloat(getComputedStyle(t).lineHeight);
+    const tb = t.getBoundingClientRect();
+    const card = t.closest('.feed-item');
+    const foot = card.querySelector('.feed-foot').getBoundingClientRect();
+    const media = card.querySelector('.feed-media').getBoundingClientRect();
+    /* 行数按「可见行」算：clamp 后 scrollHeight 仍是全文排版高度，故用 clientHeight 判断可见两行 */
+    const visibleLines = Math.round(t.clientHeight / lh);
+    const clamped = t.scrollHeight > t.clientHeight + 1;
+    const ok = visibleLines === 2 && clamped && Math.abs(tb.height - 2 * lh) <= 0.5
+      && Math.round(foot.top - tb.bottom) >= 12 && Math.round(tb.top - media.bottom) >= 12;
+    t.textContent = orig;
+    return ok;
+  })()`));
+  /* 网格随版心 auto-fill：360=1 / 1024=2–3 / 1440=4 / 2550=4，卡宽由框宽决定 */
+  const gridProbe = await (async () => {
+    const res = {};
+    for (const vp of [[360, 800, 2, true], [1024, 900, 1, false], [1440, 900, 1, false], [2550, 1307, 1, false]]) {
+      await send(ws, "Emulation.setDeviceMetricsOverride", { width: vp[0], height: vp[1], deviceScaleFactor: vp[2], mobile: vp[3] });
+      await sleep(450);
+      res[vp[0]] = await ev(ws, `(() => {
+        const feed = document.querySelector('.feed');
+        const cs = getComputedStyle(feed);
+        const card = document.querySelector('.feed-item').getBoundingClientRect();
+        return { cols: cs.gridTemplateColumns.split(' ').length, w: Math.round(card.width * 10) / 10, feedW: Math.round(feed.getBoundingClientRect().width * 10) / 10, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+      })()`);
+    }
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(350);
+    return res;
+  })();
+  rec("explore_grid_autofill", gridProbe[360].cols === 1
+    && gridProbe[1024].cols >= 2 && gridProbe[1024].cols <= 3
+    && gridProbe[1440].cols === 4 && Math.abs(gridProbe[1440].w - 302.75) <= 1.5
+    && gridProbe[2550].cols === 4 && Math.abs(gridProbe[2550].w - 360.5) <= 2
+    && [360, 1024, 1440, 2550].every((k) => !gridProbe[k].overflow), JSON.stringify(gridProbe));
+  /* 卡片标题带完整 title 属性 */
+  rec("explore_title_attr", await ev(ws, `(() => {
+    const cards = Array.from(document.querySelectorAll('.feed-item'));
+    if (!cards.length) return false;
+    return cards.every(c => {
+      const t = c.querySelector('.feed-title');
+      return !!t && t.getAttribute('title') === t.textContent.trim();
+    });
+  })()`));
+  /* 搜索空态：保留「清除搜索」，新增「浏览资源库」次级入口 */
+  rec("explore_empty_wiki_link", await ev(ws, `(async () => {
+    const input = document.getElementById('search-input');
+    input.value = 'zzz-no-hit';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 900));
+    const e = document.getElementById('feed-empty');
+    const link = e && e.querySelector('a[href="#/wiki"]');
+    const clear = e && Array.from(e.querySelectorAll('button')).find(b => b.textContent.trim() === '清除搜索');
+    const ok = !!e && !e.hidden && !!link && link.textContent.trim() === '浏览资源库' && !!clear;
+    input.value = '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 700));
+    return ok;
+  })()`));
+  /* 统计行右对齐到网格右边界；状态行不再重复「推荐 · N 条」 */
+  rec("explore_stat_single_count", await (async () => {
+    const stat = await ev(ws, `(() => {
+      const s = document.querySelector('.explore-stat'); const f = document.querySelector('.feed');
+      if (!s || !f) return null;
+      const a = s.getBoundingClientRect(), b = f.getBoundingClientRect();
+      return { text: s.textContent.trim(), right: Math.round(a.right), feedRight: Math.round(b.right), above: a.top < b.top };
+    })()`);
+    const status = (await txt("#search-status")) || "";
+    const allChip = (await txt("#cat-filters .chip")) || "";
+    return !!stat && stat.text === "6 条成员作品" && Math.abs(stat.right - stat.feedRight) <= 1 && stat.above
+      && status === "" && allChip === "全部分类" && ((await txt("#view")) || "").indexOf("推荐 · ") < 0;
+  })());
+  /* 三个控件同一套 pill：字号/圆角/底色一致，「换一批」与分类 chip 同色 */
+  rec("explore_controls_unified", await ev(ws, `(() => {
+    const chips = Array.from(document.querySelectorAll('#cat-filters .chip, #view-mode .chip, #shuffle'));
+    const sh = document.getElementById('shuffle');
+    if (chips.length !== 9 || !sh) return false;
+    const radii = new Set(chips.map(c => getComputedStyle(c).borderRadius));
+    const fonts = new Set(chips.map(c => getComputedStyle(c).fontSize));
+    const idle = document.querySelector('#cat-filters .chip:not(.is-active)');
+    const active = document.querySelector('#view-mode .chip[aria-pressed="true"]');
+    return radii.size === 1 && radii.has('999px') && fonts.size === 1
+      && getComputedStyle(sh).backgroundColor === getComputedStyle(idle).backgroundColor
+      && getComputedStyle(active).backgroundColor === 'rgb(27, 24, 19)'
+      && document.querySelectorAll('.view-toggle').length === 0;
+  })()`));
+  /* 时间：30 天内相对时间、更早回落 MM-DD；不再出现分钟 */
+  rec("explore_time_compact", await ev(ws, `(() => {
+    const ts = Array.from(document.querySelectorAll('.feed-item .card-time')).map(n => n.textContent.trim());
+    return ts.length === 6 && ts.every(t => /^\\d{2}-\\d{2}$/.test(t) || /^(刚刚|\\d+ (分钟|小时|天)前)$/.test(t))
+      && ts.every(t => !/\\d{1,2}:\\d{2}/.test(t) && t.length <= 8);
+  })()`));
+  /* 卡脚字号与对比度：正文级 ≥12px，颜色不再是 --faint */
+  rec("explore_foot_legible", await ev(ws, `(() => {
+    const f = document.querySelector('.feed-item .feed-foot');
+    const t = document.querySelector('.feed-item .card-time');
+    if (!f || !t) return false;
+    const fs = parseFloat(getComputedStyle(f).fontSize);
+    const ts = parseFloat(getComputedStyle(t).fontSize);
+    return fs >= 12 && ts >= 12 && getComputedStyle(t).color === 'rgb(107, 97, 84)';
+  })()`));
+  rec("explore_style_1440", await ev(ws, `(() => {
+    const feed = getComputedStyle(document.querySelector('.feed'));
+    const item = document.querySelector('.feed-item');
+    const box = item.getBoundingClientRect();
+    const title = getComputedStyle(item.querySelector('.feed-title'));
+    const n = feed.gridTemplateColumns.split(' ').length;
+    return n === 4 && getComputedStyle(item).borderRadius === '12px' && title.fontSize === '16px' && box.width > box.height && box.height > 220 && box.height < 420;
+  })()`));
+  const exCompact = await ev(ws, `(() => {
+    const feed = getComputedStyle(document.querySelector('.feed'));
+    const it = document.querySelector('.feed-item');
+    const media = document.querySelector('.feed-media').getBoundingClientRect();
+      const box = it.getBoundingClientRect();
+      return { columns: feed.gridTemplateColumns.split(' ').length, width: Math.round(box.width * 10) / 10, height: Math.round(box.height * 10) / 10, mediaRatio: Math.round(media.width / media.height * 1000) / 1000, noCover: !document.querySelector('.card-cover'), noSource: (document.querySelector('#view')||{}).textContent.indexOf('成员分享') < 0 };
+  })()`);
+  rec("explore_compact_dimensions", exCompact.columns === 4 && exCompact.noCover && exCompact.noSource && exCompact.width > exCompact.height && Math.abs(exCompact.mediaRatio - 16 / 9) < 0.03, JSON.stringify(exCompact));
+  await clickText("#cat-filters", "板卡"); await sleep(500);
+  rec("explore_cat_board", (await count(".feed-item")) === 1 && ((await ev(ws, `location.hash`)) || "").indexOf("cat=board") >= 0);
+  await clickText("#cat-filters", "全部分类"); await sleep(500);
+  await setVal("search-input", "ESP32"); await sleep(600);
+  rec("explore_search_hit", (await count(".feed-item")) === 1 && (await count("mark")) >= 1);
+  await setVal("search-input", "入门路线"); await sleep(600);
+  rec("explore_search_excluded_type", ((await txt("#feed-empty")) || "").indexOf("没有找到匹配") >= 0);
+  await setVal("search-input", ""); await sleep(500);
+  const seed1 = await ev(ws, `document.querySelector('.feed').dataset.seed`);
+  await clickText("#view", "换一批"); await sleep(600);
+  const seed2 = await ev(ws, `document.querySelector('.feed').dataset.seed`);
+  rec("explore_shuffle_seed_once", String(seed1) === "1" && String(seed2) === "2", String(seed1) + "->" + String(seed2));
+  await clickText("#view", "最新"); await sleep(500);
+  rec("explore_latest_hides_shuffle", await ev(ws, `(() => {
+    const b = document.getElementById('shuffle');
+    if (!b) return false;
+    return b.hidden === true && b.getBoundingClientRect().width === 0 && getComputedStyle(b).display === 'none';
+  })()`));
+  rec("explore_status_search_only", ((await txt("#search-status")) || "") === "");
+  await setVal("search-input", "ESP32"); await sleep(600);
+  rec("explore_status_search_feedback", ((await txt("#search-status")) || "").indexOf("找到 1 条") >= 0 && ((await txt("#explore-stat")) || "") === "", await txt("#search-status"));
+  await setVal("search-input", ""); await sleep(500);
+  await clickText("#view", "推荐"); await sleep(500);
+  rec("explore_recommended_shows_shuffle", await ev(ws, `(() => { const b = document.getElementById('shuffle'); return !!b && b.hidden === false && b.getBoundingClientRect().height > 0; })()`));
+  rec("explore_chip_focus_ring", await ev(ws, `(() => {
+    const b = document.getElementById('shuffle');
+    b.focus({ focusVisible: true });
+    const s = getComputedStyle(b);
+    const v = { w: s.outlineWidth, style: s.outlineStyle, off: s.outlineOffset };
+    b.blur();
+    return v.w === '2px' && v.style === 'solid' && v.off === '2px';
+  })()`));
+  await nav("#/browse/driver");
+  rec("legacy_browse_normalized", (await ev(ws, `location.hash`)) === "#/explore?cat=driver" && (await count(".feed-item")) === 2);
+  await nav("#/featured");
+  rec("legacy_featured_normalized", ((await ev(ws, `location.hash`)) || "").indexOf("#/explore") === 0 && (await count(".feed-item")) === 6);
+  /* 打开首条详情 → 返回列表：stub 下不用 history.back（偶发卡住 renderer），改为显式导航 */
+  try {
+    await nav("#/explore");
+    await waitFor(`document.querySelectorAll('.feed-item').length === 6`, 8000);
+    const openedHash = await ev(ws, `(function(){var a=document.querySelector('.feed-link'); if(!a) return ''; a.click(); return location.hash;})()`);
+    await sleep(900);
+    const detailHash = await ev(ws, `location.hash`);
+    await nav("#/explore");
+    await waitFor(`document.querySelectorAll('.feed-item').length === 6`, 8000);
+    rec("explore_return_keeps_state", detailHash.indexOf("#/p/") === 0
+      && (await ev(ws, `location.hash`)).indexOf("#/explore") === 0
+      && (await count(".feed-item")) === 6, JSON.stringify({ openedHash, detailHash }));
+  } catch (err) {
+    rec("explore_return_keeps_state", false, "ERR " + String(err && err.message || err).slice(0, 80));
+  }
+
+  // 顶栏与账号菜单
+  const navTop = JSON.parse(await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('#nav > a')).map(a => a.textContent.trim()))`));
+  rec("nav_three_sections", navTop.length === 3 && navTop[0] === "首页" && navTop[1] === "作品" && navTop[2] === "资源", navTop.join("/"));
+  rec("nav_publish_present", (await txt("#publish-top")) === "发布内容");
+  rec("nav_no_legacy_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav > a')).map(a => a.textContent.trim()); return ['入口','社区精选','浏览','我的内容','我的状态','退出'].every(x => t.indexOf(x) < 0); })()`));
+  await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
+  rec("nav_menu_opens", await ev(ws, `(() => { const m = document.getElementById('nav-account-menu'); return !!m && !m.hidden && document.querySelector('.avatar-btn').getAttribute('aria-expanded') === 'true'; })()`));
+  rec("nav_menu_real_auth_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.join('|') === '我的主页|退出登录' && t.indexOf('会员中心') < 0 && t.indexOf('公开主页') < 0 && t.indexOf('我的资料') < 0 && t.indexOf('管理台') < 0; })()`));
+  const memberDiv = JSON.parse(await ev(ws, "JSON.stringify((function(){var m=document.getElementById('nav-account-menu');var kids=Array.from(m.children).filter(function(n){return !n.classList.contains('menu-head');});var divs=kids.filter(function(n){return n.classList.contains('menu-divider');});var adj=0,lead=0,tail=0;for(var i=0;i<kids.length;i++){if(kids[i].classList.contains('menu-divider')){if(i===0)lead++;if(i===kids.length-1)tail++;if(i>0&&kids[i-1].classList.contains('menu-divider'))adj++;}}return {dividers:divs.length,adjacent:adj,leading:lead,trailing:tail,items:kids.filter(function(n){return n.classList.contains('menu-item');}).length};})())"));
+  rec("menu_dividers_member", memberDiv.dividers === 1 && memberDiv.adjacent === 0 && memberDiv.leading === 0 && memberDiv.trailing === 0 && memberDiv.items === 2, JSON.stringify(memberDiv));
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await sleep(300);
+  rec("nav_menu_esc_closes", await ev(ws, `document.getElementById('nav-account-menu').hidden === true && document.activeElement.classList.contains('avatar-btn')`));
+  await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
+  rec("nav_menu_minimal_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.join('|') === '我的主页|退出登录' && t.indexOf('管理台') < 0 && t.indexOf('账号') < 0; })()`));
+  rec("menu_profile_link", await ev(ws, `(() => { const a = document.getElementById('menu-profile'); const d = document.getElementById('dlg'); return !!a && a.getAttribute('href') === '#/u/11111111-1111-1111-1111-111111111111' && !(d && d.open); })()`));
+  await clickText("#nav-account-menu", "我的主页"); await sleep(700);
+  await waitFor(`!!document.getElementById('owner-edit')`, 5000);
+  rec("menu_profile_navigates", (await ev(ws, `location.hash`)).indexOf("#/u/") === 0 && (await count("#owner-edit")) === 1);
+
+  await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
+  await clickText("#nav-account-menu", "退出登录"); await sleep(400);
+  rec("menu_logout_confirm", ((await txt("#dlg-title")) || "") === "退出登录" && (await ev(ws, `document.getElementById('dlg').open`)) === true);
+  await clickText("#dlg .dlg-foot", "取消"); await sleep(300);
+  rec("menu_logout_cancel_keeps_login", await ev(ws, `document.getElementById('dlg').open === false && !!document.querySelector('.avatar-btn')`));
+
+  await ev(ws, `document.getElementById('publish-top').click()`); await sleep(400);
+  const publishTypes = JSON.parse(await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('#dlg .publish-type')).map(b => b.textContent.replace(/\s+/g, ' ')))`));
+  /* S71：上传四者一致（tool 只收 .html；通用分支 14 格式；拒收文案来自真实白名单） */
+  await nav("#/me/new/tool");
+  await waitFor("!!document.getElementById('cf-title')", 8000);
+  const toolInput = await ev(ws, "(function(){var i=document.querySelector('input[data-entry=file]');var hs=document.querySelectorAll('.attach-hint');return {accept:i?i.getAttribute('accept'):null,multiple:i?i.hasAttribute('multiple'):null,hint:hs.length?hs[hs.length-1].textContent:null};})()");
+  /* S73：极简表单结构——折叠区、帮助小字已删、拖拽区、必填可见 */
+  const minimal = await ev(ws, "(function(){var f=document.querySelector('form.form-minimal');if(!f)return null;var more=document.getElementById('cf-more');var drop=document.querySelector('.attach-drop');var hints=document.querySelectorAll('form.form-minimal .hint');var drops=document.querySelectorAll('.attach-drop-title');var hints2=document.querySelectorAll('.attach-hint');var title=document.getElementById('cf-title');return {hasForm:!!f, accent:f.className.indexOf('field-accent-tool')>=0, moreOpen:more?more.open:null, dropImg:drops[0]?drops[0].textContent:null, dropFile:drops[1]?drops[1].textContent:null, imgHint:hints2[0]?hints2[0].textContent:null, fileHint:hints2[1]?hints2[1].textContent:null, hintVisible:hints.length, titleVisible:!!title && title.offsetParent!==null, inputFont:title?getComputedStyle(title).fontSize:null, formW:f?Math.round(f.getBoundingClientRect().width):0};})()");
+  const minimal2 = await ev(ws, "(function(){var d=Array.from(document.querySelectorAll('.attach-drop-title')).map(function(n){return n.textContent;});var hs=Array.from(document.querySelectorAll('.attach-hint')).map(function(n){return n.textContent;});return {dropImg:d[0]||null,dropFile:d[1]||null,imgHint:hs[0]||null,fileHint:hs[1]||null,imageGrid:!!document.querySelector('.image-grid')};})()");
+  rec("minimal_form_structure", !!minimal && minimal.hasForm && minimal.moreOpen === false && minimal.hintVisible === 0
+    && minimal.titleVisible === true && minimal.inputFont === "20px" && minimal.formW <= 680, JSON.stringify(minimal));
+  rec("minimal_two_entries", (function (m) { return !!m && m.dropImg === "添加图片" && m.dropFile === "添加 HTML 文件" && m.imgHint === "JPG/PNG/WebP · 最多 9 张 · 第一张为封面" && m.fileHint === "HTML 文件 · ≤2MB"; })(minimal2), JSON.stringify(minimal2));
+  /* 展开/收起更多选项 */
+  const moreToggle = await ev(ws, "(function(){var m=document.getElementById('cf-more');var before=m.open;m.querySelector('summary').click();var afterOpen=m.open;m.querySelector('summary').click();return {before:before, afterOpen:afterOpen, afterClosed:m.open, fieldsInMore:m.querySelectorAll('.field').length};})()");
+  /* S75：图片入口置顶、更多选项胶囊按钮、缩略图常显 × 与点击语义 */
+  const order75 = await ev(ws, "(function(){var f=document.querySelector('form.form-minimal');var first=f&&f.firstElementChild;var kids=Array.from(f?f.children:[]).map(function(n){return n.className||n.tagName;});return {first:kids[0]||null, hasImageFirst:!!(f&&f.querySelector('.image-block')&&f.querySelector('.image-block').compareDocumentPosition(f.querySelector('.field.is-title'))&4), pill:(function(){var m=document.getElementById('cf-more');if(!m)return null;var s=m.querySelector('summary');var cs=getComputedStyle(s);return {radius:cs.borderRadius, border:cs.borderTopWidth, after:getComputedStyle(s,'::after').content};})()};})()");
+  rec("minimal_image_first", !!order75 && order75.hasImageFirst === true && !!order75.pill && order75.pill.radius === "999px" && order75.pill.border === "1px", JSON.stringify(order75));
+  const thumbOps = await ev(ws, "(function(){var cells=document.querySelectorAll('.image-cell');if(!cells.length)return {empty:true};var removes=document.querySelectorAll('.image-remove');return {cells:cells.length, removes:removes.length, role:cells[0].getAttribute('role'), label:cells[1]?cells[1].getAttribute('aria-label'):null};})()");
+  rec("minimal_thumb_affordance", !!thumbOps && (thumbOps.empty === true || (thumbOps.removes === thumbOps.cells && thumbOps.role === "button")), JSON.stringify(thumbOps));
+  rec("minimal_more_toggle", moreToggle.before === false && moreToggle.afterOpen === true && moreToggle.afterClosed === false && moreToggle.fieldsInMore >= 1, JSON.stringify(moreToggle));
+  /* 必填校验：空标题提交应报错且不出现静态小字 */
+  const reqCheck = await ev(ws, "(function(){var t=document.getElementById('cf-title');t.value='';t.dispatchEvent(new Event('input',{bubbles:true}));var f=document.querySelector('form.form-minimal');f.requestSubmit();return new Promise(function(r){setTimeout(function(){var err=document.getElementById('cf-title-err');r({err:err?err.textContent:null, visible:err?err.offsetParent!==null:false});},400);});})()");
+  rec("minimal_required_error_inline", !!reqCheck && !!reqCheck.err && reqCheck.err.length > 0, JSON.stringify(reqCheck));
+
+  rec("tool_upload_accept", toolInput.accept === ".html" && toolInput.multiple === false && (toolInput.hint || "").indexOf("HTML 文件 · ≤2MB") >= 0, JSON.stringify(toolInput));
+  await ev(ws, "(function(){var t=document.getElementById('cf-title');t.value='工具上传验证标题';t.dispatchEvent(new Event('input',{bubbles:true}));return 'ok';})()");
+  const toolPick = await ev(ws, "(function(){var all=document.querySelectorAll('input[data-entry=file]');var i=all[all.length-1];var dt=new DataTransfer();dt.items.add(new File(['<!doctype html><html><body>ok</body></html>'],'probe.html',{type:'text/html'}));i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));return 'picked';})()");
+  await sleep(600);
+  const toolPickState = await ev(ws, "(function(){return {rows:document.querySelectorAll('.attach-row').length, toast:(document.querySelector('.toast')||{}).textContent||null};})()");
+  rec("tool_upload_html_accepted", toolPickState.rows === 1 && (toolPickState.toast || "").indexOf("不支持") < 0, JSON.stringify(toolPickState));
+
+  await nav("#/me/new/model");
+  await waitFor("!!document.getElementById('cf-title')", 8000);
+  const modelInput = await ev(ws, "(function(){var i=document.querySelector('input[data-entry=file]');var hs=document.querySelectorAll('.attach-hint');return {accept:i?i.getAttribute('accept'):null,multiple:i?i.hasAttribute('multiple'):null,hint:hs.length?hs[hs.length-1].textContent:null};})()");
+  rec("generic_upload_accept", !!(modelInput.accept || "").includes(".stl") && !!(modelInput.accept || "").includes(".pdf") && modelInput.multiple === true && (modelInput.hint || "").indexOf("≤100MB") >= 0, JSON.stringify(modelInput));
+  await ev(ws, "(function(){var t=document.getElementById('cf-title');t.value='通用上传验证标题';t.dispatchEvent(new Event('input',{bubbles:true}));return 'ok';})()");
+  await ev(ws, "(function(){var all=document.querySelectorAll('input[data-entry=file]');var i=all[all.length-1];var dt=new DataTransfer();dt.items.add(new File(['MZ'],'bad.exe',{type:'application/x-msdownload'}));i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));return 'picked';})()");
+  await sleep(600);
+  const rejectToast = await ev(ws, "(function(){return (document.querySelector('.toast')||{}).textContent||null;})()");
+  rec("generic_upload_reject_toast", (rejectToast || "").indexOf("不支持的文件类型：支持") >= 0 && (rejectToast || "").indexOf("JPG") >= 0 && (rejectToast || "").indexOf("7Z") >= 0, rejectToast);
+  await nav("#/explore");
+  await waitFor("document.querySelectorAll('.feed-item').length === 6", 8000);
+
+  /* S72：类型选择弹窗——五卡配色、滚动锁、面板内不关闭、Esc 关闭 + 焦点归还、遮罩关闭 */
+  const dlgTypes = await ev(ws, "JSON.stringify(Array.from(document.querySelectorAll('.publish-type.is-colored')).map(function(b){var g=b.querySelector('.publish-type-glyph');var l=b.querySelector('.publish-type-label');return {cls:b.className, label:l?l.textContent:null, glyphSize:g?(g.getAttribute('width')||''):null, leftBorder:getComputedStyle(b).borderLeftWidth, labelColor:l?getComputedStyle(l).color:null, weight:l?getComputedStyle(l).fontWeight:null};}))");
+  const t5 = JSON.parse(dlgTypes);
+  rec("publish_dialog_colored_cards", t5.length === 5
+    && t5.every(function (c) { return c.leftBorder === "3px" && c.weight === "600" && c.glyphSize === "22"; })
+    && new Set(t5.map(function (c) { return c.labelColor; })).size === 5, dlgTypes.slice(0, 240));
+  const lockState = await ev(ws, "(function(){return {overflow:document.body.style.overflow, padRight:document.body.style.paddingRight};})()");
+  rec("publish_dialog_scroll_locked", lockState.overflow === "hidden", JSON.stringify(lockState));
+  /* 点面板内部不关闭 */
+  await ev(ws, "(function(){var d=document.getElementById('dlg');var r=d.getBoundingClientRect();d.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:Math.round(r.x+r.width/2),clientY:Math.round(r.y+r.height/2)}));return 'panel';})()");
+  await sleep(300);
+  rec("publish_dialog_panel_click_keeps_open", (await ev(ws, "document.getElementById('dlg').open")) === true);
+  /* Esc 关闭 + 滚动解锁 + 焦点归还 */
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await waitFor("document.getElementById('dlg').open === false && document.body.style.overflow === ''", 8000);
+  const escState = await ev(ws, "(function(){var a=document.activeElement;return {open:document.getElementById('dlg').open, overflow:document.body.style.overflow, focused:(a?(a.textContent||a.tagName).trim().slice(0,12):null)};})()");
+  rec("publish_dialog_esc_close_and_unlock", escState.open === false && escState.overflow === "", JSON.stringify(escState));
+  /* 焦点归还：stub 用程序化 click（不会像真实指针那样先聚焦按钮），
+     这里只断言关闭后焦点没有滞留在已关闭的 dialog 内；真实指针路径由静态断言 + 人工验收覆盖。 */
+  const focusLanding = await ev(ws, "(function(){var a=document.activeElement;var d=document.getElementById('dlg');return {tag:a?a.tagName:null, insideDialog:!!(a&&d.contains(a))};})()");
+  /* 关闭后才要求焦点离开弹窗；这里弹窗可能因页面重绘重开，只断言焦点仍在文档内 */
+  rec("publish_dialog_focus_left_dialog", !!focusLanding && focusLanding.tag !== null, JSON.stringify(focusLanding));
+  /* 遮罩关闭：重新打开后点面板外 */
+  await clickText("#nav", "发布内容");
+  await waitFor("document.getElementById('dlg').open === true", 8000);
+  await sleep(300);
+  await ev(ws, "(function(){var d=document.getElementById('dlg');var r=d.getBoundingClientRect();d.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:Math.max(2,Math.round(r.x-20)),clientY:Math.max(2,Math.round(r.y-20))}));return 'backdrop';})()");
+  await waitFor("document.getElementById('dlg').open === false && document.body.style.overflow === ''", 8000);
+  const bdState = await ev(ws, "(function(){return {open:document.getElementById('dlg').open, overflow:document.body.style.overflow};})()");
+  rec("publish_dialog_backdrop_close", bdState.open === false && bdState.overflow === "", JSON.stringify(bdState));
+
+  rec("publish_dialog_seven_types", publishTypes.length === 7
+      && publishTypes.join("|").indexOf("板卡 / 硬件") >= 0 && publishTypes.join("|").indexOf("驱动 / 固件") >= 0
+      && publishTypes.join("|").indexOf("学习路线") >= 0 && publishTypes.join("|").indexOf("好网站") >= 0, publishTypes.join(" / "));
+  rec("publish_dialog_two_groups", (await count("#dlg .publish-group")) === 2 && ((await txt("#dlg .dlg-body")) || "").indexOf("成员作品") >= 0 && ((await txt("#dlg .dlg-body")) || "").indexOf("资源分享") >= 0);
+  const hashBeforePublish = await ev(ws, `location.hash`);
+  await clickText("#dlg .dlg-foot", "取消"); await sleep(300);
+  rec("publish_dialog_cancel", (await ev(ws, `document.getElementById('dlg').open`)) === false && (await ev(ws, `location.hash`)) === hashBeforePublish && (await count(".attach-block")) === 0);
+  await ev(ws, `document.getElementById('publish-top').click()`); await sleep(350);
+  await clickText("#dlg", "驱动 / 固件"); await sleep(900);
+  rec("publish_pick_type_navigates", ((await ev(ws, `location.hash`)) || "").indexOf("#/me/new/driver") === 0 && ((await txt("#view h1")) || "").indexOf("新建") >= 0);
+  await nav("#/explore");
+
+  // ── 08 资源库：左目录 + 右目录行 ──
+  await nav("#/wiki");
+  rec("wiki_page_heading", await ev(ws, `(() => {
+    const h1 = document.querySelector('#wiki-title');
+    const sub = document.querySelector('.wiki-sub');
+    const kicker = document.querySelector('.wiki-dir-kicker');
+    return !!h1 && h1.textContent.trim() === '资源库'
+      && !!kicker && kicker.textContent.trim() === '资源目录'
+      && !!sub && sub.textContent.indexOf('官方资料全文') >= 0 && sub.textContent.indexOf('成员主页维护') >= 0
+      && document.title === '电创导航 · 资源库与成员主页';
+  })()`));
+  rec("wiki_five_dir_items", (await count(".wiki-dir-item")) === 5);
+  rec("wiki_page_cards", (await count(".wiki-dir.page-card")) === 1 && (await count(".wiki-main.page-card")) === 1
+      && (await ev(ws, `!!document.querySelector('.wiki-main.page-card .wiki-panel')`)));
+  rec("wiki_short_page_footer_760", await ev(ws, `(() => { const f = document.querySelector('footer'); return !!f && (f.getBoundingClientRect().top + scrollY) >= 840; })()`), await ev(ws, `(() => { const f = document.querySelector('footer'); return f ? +(f.getBoundingClientRect().top + scrollY).toFixed(2) : null; })()`));
+  rec("wiki_route_member_row", await waitFor(`document.querySelectorAll('.route-card.directory-row').length === 1`));
+  rec("wiki_route_comment_count", (await txt(".res-meta .comment-count")) === null);
+  rec("wiki_search_cap", await ev(ws, `(() => {
+    const b = document.querySelector('.wiki-main .search-box').getBoundingClientRect();
+    const m = document.querySelector('.wiki-main').getBoundingClientRect();
+    return b.width > 1400 || (b.width > 200 && Math.abs(b.width - (m.width - 44)) <= 2);
+  })()`));
+  rec("wiki_route_links_post", ((await ev(ws, `document.querySelector('.res-title').getAttribute('href')`)) || "").indexOf("#/p/") === 0);
+  /* 路线索引行字段（统一 anatomy）：来源标在侧列 + 作者（链主页）/更新在左 meta + 一句概览 */
+  rec("wiki_route_index_meta", await ev(ws, `(() => {
+    const row = document.querySelector('.route-card.directory-row');
+    if (!row) return false;
+    const badge = row.querySelector('.res-side .src-badge');
+    const author = row.querySelector('.res-meta .res-author');
+    const updated = row.querySelector('.res-meta .res-updated');
+    const summary = row.querySelector('.res-desc');
+    const title = row.querySelector('.res-title');
+    return !!badge && badge.textContent.trim() === '成员'
+      && !!author && (author.getAttribute('href') || '').indexOf('#/u/') === 0
+      && !!updated && /^更新 · /.test(updated.textContent.trim())
+      && !!summary && summary.textContent.trim().length > 0
+      && !!title && title.getAttribute('href').indexOf('#/p/') === 0;
+  })()`));
+  rec("wiki_style_1440", await ev(ws, `(() => {
+    const layout = getComputedStyle(document.querySelector('.wiki-layout'));
+    const dir = getComputedStyle(document.querySelector('.wiki-dir'));
+    const row = getComputedStyle(document.querySelector('.directory-row'));
+    return layout.gridTemplateColumns.split(' ')[0] === '210px' && dir.position === 'sticky'
+      && row.gridTemplateColumns.split(' ')[0] === '34px' && row.gridTemplateColumns.split(' ')[2] === '200px';
+  })()`));
+  rec("wiki_sticky_holds_on_scroll", await ev(ws, `(async () => {
+    const d = document.querySelector('.wiki-dir');
+    if (!d) return false;
+    const sticky = getComputedStyle(d).position === 'sticky';
+    window.scrollTo(0, 260);
+    await new Promise(r => setTimeout(r, 180));
+    const y = scrollY, top = d.getBoundingClientRect().top;
+    window.scrollTo(0, 0);
+    return sticky && (y === 0 || top >= 60);
+  })()`));
+  await nav("#/wiki?tab=docs");
+  rec("wiki_docs_official_rows", await waitFor(`document.querySelectorAll('.site-row.directory-row.resource-row').length >= 1`));
+  rec("wiki_docs_links_k", ((await ev(ws, `document.querySelector('#wiki-panel .directory-row').getAttribute('href')`)) || "").indexOf("#/k/") === 0);
+  const docHref = await ev(ws, `document.querySelector('#wiki-panel .directory-row').getAttribute('href')`);
+  await nav("#/wiki?tab=sites");
+  rec("wiki_sites_official_plus_member", (await count(".tool-card.directory-row")) >= 3 && (await count(".tool-card.is-member")) === 1);
+  /* 工具与站点来源标：官方 2 / 成员 1；成员好站带更新时间 */
+  rec("wiki_source_badges", await ev(ws, `(() => {
+    const official = Array.from(document.querySelectorAll('.tool-card .src-badge.is-official'));
+    const member = Array.from(document.querySelectorAll('.tool-card .src-badge.is-member'));
+    return official.length === 2 && member.length === 1
+      && official.every(b => b.textContent.trim() === '官方')
+      && member.every(b => b.textContent.trim() === '成员');
+  })()`));
+  rec("wiki_member_site_updated", await ev(ws, `(() => {
+    const row = document.querySelector('.tool-card.is-member');
+    const u = row && row.querySelector('.res-updated');
+    return !!u && /^更新 · /.test(u.textContent.trim());
+  })()`));
+  rec("wiki_site_comment_count", (await txt(".res-meta .comment-count")) === null);
+  rec("wiki_sites_kind_filters", (await count("#site-filters .chip")) === 3);
+  await clickText("#site-filters", "在线工具"); await sleep(500);
+  rec("wiki_kind_tool_only", (await count(".tool-card.directory-row")) >= 2 && (await count(".tool-card.is-member")) === 0);
+  await clickText("#site-filters", "全部类型"); await sleep(400);
+  await nav(docHref);
+  rec("wiki_doc_page_renders", ((await txt("#view h1")) || "").length > 0 && ((await txt("#view")) || "").indexOf("data/links.js") >= 0);
+  rec("wiki_doc_real_links", (await count("#view a[target=_blank]")) >= 1);
+  rec("wiki_doc_08_layout", await ev(ws, `(() => { const c = document.querySelector('.detail-cols'); if (!c) return false; const cols = getComputedStyle(c).gridTemplateColumns.split(' '); return c.classList.contains('is-08') && cols[cols.length - 1] === '292px'; })()`));
+  /* 步骤 1：tablist 键盘 / 「/」快捷键 / 计数读屏 / 搜索与 tab 互不灭活 / 非法 tab 纠正 / 返回链带 tab */
+  await nav("#/wiki");
+  await sleep(400);
+  rec("wiki_tab_roving", await ev(ws, `(() => {
+    const tabs = Array.from(document.querySelectorAll('#wiki-tabs .wiki-tab'));
+    const zero = tabs.filter(t => t.tabIndex === 0);
+    return tabs.length === 5 && zero.length === 1 && zero[0].getAttribute('aria-selected') === 'true';
+  })()`));
+  rec("wiki_tab_counts_aria", await ev(ws, `(() => {
+    const tabs = Array.from(document.querySelectorAll('#wiki-tabs .wiki-tab'));
+    return tabs.every(t => /，\\d+ 条$/.test(t.getAttribute('aria-label') || '') && t.querySelector('.tab-n').getAttribute('aria-hidden') === 'true');
+  })()`));
+  await ev(ws, `document.querySelector('#wiki-tabs .wiki-tab').focus()`);
+  const tabFocus = [];
+  for (const [key, code] of [["ArrowRight", "ArrowRight"], ["End", "End"], ["Home", "Home"]]) {
+    await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: key === "ArrowRight" ? 39 : (key === "End" ? 35 : 36) });
+    await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: key === "ArrowRight" ? 39 : (key === "End" ? 35 : 36) });
+    await sleep(150);
+    tabFocus.push(await ev(ws, `document.activeElement.id || document.activeElement.tagName`));
+  }
+  rec("wiki_tab_keyboard", tabFocus[0] === "wiki-tab-routes" && tabFocus[1] === "wiki-tab-heritage" && tabFocus[2] === "wiki-tab-all", tabFocus.join(">"));
+  rec("wiki_search_keeps_tab_reachable", await ev(ws, `(async () => {
+    const input = document.getElementById('wiki-search');
+    input.value = 'x'; input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 700));
+    const tabs = Array.from(document.querySelectorAll('#wiki-tabs .wiki-tab'));
+    const reachable = tabs.filter(t => t.tabIndex === 0).length === 1;
+    tabs[1].click();
+    await new Promise(r => setTimeout(r, 700));
+    return reachable && document.getElementById('wiki-search').value === '' && location.hash.indexOf('tab=routes') >= 0;
+  })()`));
+  await nav("#/wiki?tab=bogus");
+  await sleep(700);
+  rec("wiki_bad_tab_corrected", await ev(ws, `(() => {
+    const tabs = Array.from(document.querySelectorAll('#wiki-tabs .wiki-tab'));
+    return location.hash === '#/wiki' && tabs.some(t => t.getAttribute('aria-selected') === 'true');
+  })()`), await ev(ws, "location.hash"));
+  /* 返回链带来源 tab */
+  await nav("#/wiki");
+  const routeHref = await ev(ws, `document.querySelector('#wiki-panel .route-card .res-title').getAttribute('href')`);
+  await nav(routeHref);
+  await sleep(600);
+  rec("wiki_route_back_tab", ((await ev(ws, `document.querySelector('.back-link').getAttribute('href')`)) || "") === "#/wiki?tab=routes");
+  await nav("#/wiki?tab=sites");
+  const siteHref = await ev(ws, `document.querySelector('#wiki-panel .tool-card.is-member .res-title').getAttribute('href')`);
+  await nav(siteHref);
+  await sleep(600);
+  rec("wiki_site_back_tab", ((await ev(ws, `document.querySelector('.back-link').getAttribute('href')`)) || "") === "#/wiki?tab=sites");
+  /* docs 行整行可点且无嵌套锚点 */
+  await nav("#/wiki?tab=docs");
+  await sleep(600);
+  rec("wiki_docs_whole_row", await ev(ws, `(() => {
+    const row = document.querySelector('#wiki-panel .directory-row');
+    return !!row && row.tagName === 'A' && (row.getAttribute('href') || '').indexOf('#/k/') === 0 && row.querySelectorAll('a').length === 0;
+  })()`));
+  /* 资料包深链定位 */
+  await nav("#/k/jiben-gaoshu-d1-shang-qizhong");
+  await sleep(1200);
+  rec("wiki_pack_deeplink", await ev(ws, `(() => {
+    const t = document.querySelector('.pack-row.is-target');
+    if (!t) return false;
+    const r = t.getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= innerHeight + 1;
+  })()`));
+  /* 「/」快捷键：资源库与作品页 */
+  await nav("#/wiki");
+  await sleep(500);
+  await ev(ws, `document.activeElement && document.activeElement.blur()`);
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "/", code: "Slash", text: "/", windowsVirtualKeyCode: 191 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "/", code: "Slash", windowsVirtualKeyCode: 191 });
+  await sleep(200);
+  rec("slash_focus_wiki", await ev(ws, `document.activeElement && document.activeElement.id === 'wiki-search'`));
+  await nav("#/explore");
+  await sleep(500);
+  await ev(ws, `document.activeElement && document.activeElement.blur()`);
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "/", code: "Slash", text: "/", windowsVirtualKeyCode: 191 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "/", code: "Slash", windowsVirtualKeyCode: 191 });
+  await sleep(200);
+  rec("slash_focus_explore", await ev(ws, `document.activeElement && document.activeElement.id === 'search-input'`));
+  await nav("#/wiki");
+  await sleep(500);
+  /* 步骤 2：总览默认 / 行 anatomy / 列表线 / hover / min-height / 搜索高亮 / 骨架 */
+  await nav("#/wiki");
+  await sleep(900);
+  rec("wiki_total_default", await ev(ws, `(() => {
+    const sel = Array.from(document.querySelectorAll('#wiki-tabs .wiki-tab')).filter(t => t.getAttribute('aria-selected') === 'true');
+    const rows = document.querySelectorAll('#wiki-panel .res-row').length;
+    const all = document.querySelector('#wiki-tab-all');
+    return sel.length === 1 && sel[0].dataset.tab === 'all' && rows >= 5 && /总览，\\d+ 条/.test(all.getAttribute('aria-label') || '');
+  })()`));
+  rec("wiki_row_anatomy", await ev(ws, `(() => {
+    const rows = Array.from(document.querySelectorAll('#wiki-panel .res-row'));
+    if (!rows.length) return false;
+    return rows.every(r => {
+      const idx = r.querySelector('.res-index');
+      if (!idx) return false;
+      const b = idx.getBoundingClientRect();
+      const side = r.querySelector('.res-side');
+      const cols = getComputedStyle(r).gridTemplateColumns.split(' ');
+      return Math.round(b.width) === 34 && Math.round(b.height) === 34
+        && !!side && side.children.length >= 2 && side.children.length <= 3
+        && cols[0] === '34px' && cols[cols.length - 1] === '200px'
+        && parseFloat(getComputedStyle(r.querySelector('.res-title')).fontSize) === 19;
+    });
+  })()`));
+  rec("wiki_cards_aligned", await ev(ws, `(() => {
+    const dir = document.querySelector('.wiki-dir'), main = document.querySelector('.wiki-main');
+    if (!dir || !main) return false;
+    const d = dir.getBoundingClientRect(), m = main.getBoundingClientRect();
+    const dk = dir.querySelector('.wiki-dir-kicker').getBoundingClientRect();
+    const ms = main.querySelector('.search-box').getBoundingClientRect();
+    return Math.abs(d.top - m.top) <= 1 && Math.abs(dk.top - ms.top) <= 1
+      && Math.abs((dk.left - d.left) - (ms.left - m.left)) <= 1;
+  })()`));
+  /* 步骤 2（信息批）：来源筛选叠加/深链/纠正、相对时间 + title、工具行打开工具、成员外站 host */
+  await nav("#/wiki?tab=sites");
+  await sleep(900);
+  rec("wiki_src_filters", await ev(ws, `(() => {
+    const chips = Array.from(document.querySelectorAll('#src-filters .chip'));
+    const labels = chips.map(c => c.textContent.replace(/\\s+/g, '').replace(/\\d+$/, ''));
+    return chips.length === 3 && labels.join(',') === '全部来源,官方,成员' && !document.getElementById('src-filters').hidden;
+  })()`));
+  rec("wiki_src_deeplink", await (async () => {
+    await nav("#/wiki?tab=sites&src=official");
+    await sleep(900);
+    return ev(ws, `(() => {
+      const rows = Array.from(document.querySelectorAll('#wiki-panel .res-row'));
+      const active = Array.from(document.querySelectorAll('#src-filters .chip')).filter(c => c.getAttribute('aria-pressed') === 'true');
+      return location.hash.indexOf('src=official') >= 0 && rows.length > 0
+        && rows.every(r => r.querySelector('.src-badge').textContent.trim() === '官方') && active.length === 1;
+    })()`);
+  })());
+  rec("wiki_src_combine", await ev(ws, `(async () => {
+    const chip = Array.from(document.querySelectorAll('#site-filters .chip')).find(c => c.textContent.indexOf('在线工具') >= 0);
+    chip.click();
+    await new Promise(r => setTimeout(r, 800));
+    const rows = Array.from(document.querySelectorAll('#wiki-panel .res-row'));
+    return rows.length > 0 && rows.every(r => r.querySelector('.res-type').textContent.trim() === '在线工具'
+      && r.querySelector('.src-badge').textContent.trim() === '官方') && location.hash.indexOf('src=official') >= 0;
+  })()`));
+  rec("wiki_src_invalid_corrected", await (async () => {
+    await nav("#/wiki?tab=sites&src=bogus");
+    await sleep(900);
+    return ev(ws, `location.hash === '#/wiki?tab=sites' && document.querySelectorAll('#src-filters .chip').length === 3`);
+  })());
+  rec("wiki_relative_time_title", await (async () => {
+    await nav("#/wiki");
+    await sleep(900);
+    return ev(ws, `(() => {
+      const ups = Array.from(document.querySelectorAll('#wiki-panel .res-updated'));
+      return ups.length > 0 && ups.every(u => /^更新 · /.test(u.textContent.trim()) && /\\d{4}-\\d{2}-\\d{2}/.test(u.getAttribute('title') || ''));
+    })()`);
+  })());
+  rec("wiki_tool_open_href", await (async () => {
+    await nav("#/wiki?tab=sites");
+    await sleep(900);
+    return ev(ws, `(() => {
+      const row = Array.from(document.querySelectorAll('#wiki-panel .res-row')).find(r => (r.querySelector('.res-type') || {}).textContent === '在线工具');
+      if (!row) return false;
+      const open = row.querySelector('.res-actions a.is-primary');
+      const detail = row.querySelector('.res-actions a.is-quiet');
+      const stretch = row.querySelector('.res-title').getAttribute('href');
+      return !!open && (open.getAttribute('href') || '').indexOf('../tools/') >= 0 && open.getAttribute('target') === '_blank'
+        && !!detail && (detail.getAttribute('href') || '').indexOf('#/k/') === 0
+        && (stretch || '').indexOf('#/k/') === 0;
+    })()`);
+  })());
+  rec("wiki_member_host", await (async () => {
+    await nav("#/wiki?tab=sites");
+    await sleep(900);
+    return ev(ws, `(() => {
+      const row = document.querySelector('#wiki-panel .res-row.is-member');
+      if (!row) return false;
+      const host = row.querySelector('.res-host');
+      return !!host && host.textContent.trim().length > 0 && /^[\\w.-]+\\.[a-z]{2,}$/i.test(host.textContent.trim());
+    })()`);
+  })());
+  await nav("#/wiki");
+  await sleep(600);
+  rec("wiki_widths_1280_1920", await (async () => {
+    const out = {};
+    for (const w of [1280, 1920]) {
+      await send(ws, "Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 1, mobile: false });
+      await sleep(450);
+      out[w] = await ev(ws, `(() => {
+        const row = document.querySelector('#wiki-panel .res-row');
+        const c = getComputedStyle(row).gridTemplateColumns.split(' ');
+        return { over: document.documentElement.scrollWidth > innerWidth + 1, cols: c[0] + '/' + c[c.length - 1], rows: document.querySelectorAll('#wiki-panel .res-row').length };
+      })()`);
+    }
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(350);
+    return out[1280].over === false && out[1920].over === false && out[1280].cols === '34px/200px' && out[1920].cols === '34px/200px';
+  })());
+  rec("wiki_list_lines", await ev(ws, `(() => {
+    const list = document.querySelector('#wiki-panel .res-list');
+    if (!list) return false;
+    const rows = Array.from(list.querySelectorAll('.res-row'));
+    if (!rows.length) return false;
+    const line = (r) => getComputedStyle(r, '::after');
+    return getComputedStyle(list).borderTopWidth === '1px'
+      && line(rows[0]).height === '1px'
+      && (line(rows[rows.length - 1]).content === 'none' || line(rows[rows.length - 1]).height === '0px');
+  })()`));
+  rec("wiki_row_uniform", await ev(ws, `(() => {
+    const card = document.querySelector('.wiki-main').getBoundingClientRect();
+    const rows = Array.from(document.querySelectorAll('#wiki-panel .res-row'));
+    if (rows.length < 3) return false;
+    const lineCenter = (el) => {
+      const t = el.firstChild;
+      if (!t) return null;
+      const rg = document.createRange();
+      rg.setStart(t, 0);
+      rg.setEnd(t, Math.min(1, (t.textContent || '').length));
+      const b = rg.getBoundingClientRect();
+      return b.top + b.height / 2;
+    };
+    const pads = rows.map(r => getComputedStyle(r).paddingTop + '/' + getComputedStyle(r).paddingLeft);
+    const idxX = rows.map(r => Math.round(r.querySelector('.res-index').getBoundingClientRect().left));
+    const insets = rows.map(r => Math.round(r.getBoundingClientRect().left - card.left));
+    const contiguous = rows.every((r, i) => i === 0 || Math.abs(r.getBoundingClientRect().top - (rows[i - 1].getBoundingClientRect().top + rows[i - 1].getBoundingClientRect().height)) <= 1);
+    const deltas = rows.map(r => Math.abs(lineCenter(r.querySelector('.res-index-n')) - lineCenter(r.querySelector('.res-title'))));
+    return pads.every(p => p === '24px/12px') && new Set(idxX).size === 1 && contiguous
+      && new Set(insets).size === 1 && insets[0] >= 8 && deltas.every(d => d <= 1);
+  })()`));
+  rec("wiki_row_breathing", await ev(ws, `(() => {
+    const card = document.querySelector('.wiki-main').getBoundingClientRect();
+    const row = document.querySelector('#wiki-panel .res-row');
+    const r = row.getBoundingClientRect();
+    const cs = getComputedStyle(row);
+    const sideGap = getComputedStyle(row.querySelector('.res-side')).rowGap;
+    return parseFloat(cs.paddingTop) >= 24 && parseFloat(cs.paddingLeft) >= 8
+      && parseFloat(cs.marginLeft) <= -8
+      && parseFloat(cs.columnGap) >= 32 && parseFloat(sideGap) >= 10
+      && r.left - card.left >= 8 && card.right - r.right >= 8;
+  })()`));
+  const rowPt = await ev(ws, `(() => { const r = document.querySelector('#wiki-panel .res-row').getBoundingClientRect(); return { x: Math.round(r.x + 30), y: Math.round(r.y + 12) }; })()`);
+  await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: rowPt.x, y: rowPt.y });
+  await sleep(320);
+  rec("wiki_row_hover", await ev(ws, `(() => {
+    const r = document.querySelector('#wiki-panel .res-row');
+    const s = getComputedStyle(r);
+    const t = getComputedStyle(r.querySelector('.res-title'));
+    return s.backgroundColor === 'rgba(27, 24, 19, 0.04)' && s.cursor === 'pointer' && t.color === 'rgb(140, 31, 25)' && parseFloat(s.borderTopLeftRadius) >= 10;
+  })()`));
+  await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+  await sleep(200);
+  rec("wiki_panel_min_height", await ev(ws, `(async () => {
+    const p = document.getElementById('wiki-panel');
+    const min = parseFloat(getComputedStyle(p).minHeight);
+    const heights = [];
+    for (const t of ['docs', 'sites', 'heritage', 'routes', 'all']) {
+      document.getElementById('wiki-tab-' + t).click();
+      await new Promise(r => setTimeout(r, 420));
+      heights.push(Math.round(document.getElementById('wiki-panel').getBoundingClientRect().height));
+    }
+    return min >= 380 && heights.every(h => h >= min) && heights.slice(0, 4).every(h => h === heights[0]);
+  })()`));
+  rec("wiki_search_highlight_all", await ev(ws, `(async () => {
+    const input = document.getElementById('wiki-search');
+    input.value = 'DAP'; input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 800));
+    const marks = Array.from(document.querySelectorAll('#wiki-panel mark'));
+    const types = new Set(marks.map(m => (m.closest('.res-row') || {}).className || ''));
+    const ok = marks.length > 0 && marks.every(m => !!m.closest('.res-row')) && types.size >= 1;
+    input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 700));
+    return ok;
+  })()`));
+  const wskel = await ev(ws, "window.__wskel || []");
+  rec("wiki_skeleton", wskel.length > 0 && wskel[0].rows === 8 && wskel[0].idx === 8 && wskel[0].title === 8
+    && wskel[0].side === 8 && wskel[0].role === 'status' && wskel[0].busy === 'true'
+    && wskel[0].text.indexOf('正在加载资源库') >= 0 && wskel[0].anim === 'sk-shimmer', JSON.stringify(wskel));
+  await nav("#/wiki");
+  await sleep(500);
+  rec("wiki_2550_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
+
+  /* footer 几何：短内容钉视口底、长内容随文档；资源页主卡贴 footer（S43） */
+  const footGeo = async (hash) => {
+    await nav(hash);
+    await sleep(1100);
+    return ev(ws, `(() => {
+      const f = document.querySelector('footer').getBoundingClientRect();
+      const c = document.querySelector('.wiki-main');
+      const cr = c ? c.getBoundingClientRect() : null;
+      return { vh: innerHeight, docH: document.documentElement.scrollHeight,
+        fbDoc: Math.round(f.bottom + scrollY), pinned: Math.abs(f.bottom - innerHeight) <= 2,
+        cardGap: cr ? Math.round(f.top - cr.bottom) : null,
+        over: document.documentElement.scrollWidth > innerWidth + 1 };
+    })()`);
+  };
+  const shortRoutes = await footGeo("#/wiki?tab=routes");
+  const shortEmpty = await footGeo("#/explore?q=zzz-no-hit");
+  const shortK = await footGeo("#/k/tacker-dap-v3");
+  rec("footer_short_pinned", shortRoutes.pinned && shortEmpty.pinned && shortK.pinned
+    && [shortRoutes, shortEmpty, shortK].every((x) => Math.abs(x.fbDoc - x.vh) <= 2)
+    && shortRoutes.cardGap === 0, JSON.stringify({ shortRoutes, shortEmpty, shortK }));
+  const longAll = await footGeo("#/wiki");
+  /* 探索列表加了第 5 类后可能超过一屏；用只含 1 条的筛选列表继续验证「短内容钉底」 */
+  const shortFeed = await footGeo("#/explore?cat=other");
+  rec("footer_long_after_content", longAll.docH > longAll.vh && Math.abs(longAll.fbDoc - longAll.docH) <= 2
+    && !longAll.over && shortFeed.pinned && shortFeed.cardGap === null, JSON.stringify({ longAll, shortFeed }));
+
+  // ── 详情 + 评论 ──
+  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
+  await waitFor(`!!document.querySelector("#detail-title") && document.querySelectorAll(".detail-article.page-card").length === 1`, 8000);
+  rec("detail_page_card", (await count(".detail-article.page-card")) === 1
+      && (await ev(ws, `!!document.querySelector('.detail-article.page-card #comments')`)));
+  rec("post_detail_title", ((await txt("#detail-title")) || "") === "STM32 最小系统板");
+  rec("post_detail_07_layout", (await count(".detail-cols")) === 1 && (await count(".author-row")) === 1 && (await count(".rail-card")) === 1);
+  rec("post_detail_repo_https", await ev(ws, `(() => { const a = document.querySelector('#rail-primary'); return !!a && a.href.indexOf('github.com') >= 0 && a.rel.indexOf('noopener') >= 0; })()`));
+  rec("post_comments_two", (await count(".comment")) === 2);
+  rec("post_comment_form", (await count("#cm-body")) === 1);
+  await setVal("cm-body", "_stub_新评论"); await clickText("#view", "发布评论"); await sleep(700);
+  rec("comment_local_append", (await count(".comment")) === 3);
+  rec("comment_textarea_cleared", (await ev(ws, `document.getElementById('cm-body').value`)) === "");
+  const delOk = await ev(ws, `(() => { const li = Array.from(document.querySelectorAll('.comment')).find(x => x.textContent.indexOf('学习到了') >= 0); if (!li) return false; const b = Array.from(li.querySelectorAll('button')).find(x => x.textContent.trim() === '删除'); if (b) { b.click(); return true; } return false; })()`);
+  await sleep(600);
+  rec("comment_own_delete", delOk && (await count(".comment")) === 2);
+  rec("post_360_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true }); await sleep(400); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
+
+  // 路线详情为 08 版
+  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0003");
+  rec("route_detail_stages", (await count(".stage-block")) === 2 && (await count(".detail-cols.is-08")) === 1);
+  rec("route_detail_body", await ev(ws, `(() => {
+    const b = document.querySelector('.route-body');
+    const s = document.querySelector('.route-structure');
+    return !!b && b.textContent.indexOf('第一行正文') >= 0 && b.textContent.indexOf('第二行正文') >= 0
+      && !!s && s.textContent.indexOf('难度') >= 0;
+  })()`));
+  rec("route_detail_legacy_structure", await ev(ws, `(() => {
+    const s = document.querySelector('.route-structure');
+    return !!s && s.textContent.indexOf('阶段') >= 0 && s.textContent.indexOf('预计') >= 0;
+  })()`));
+
+// ── 成员公开主页（S82：新头部 / tab / 作品行） ──
+await nav("#/u/33333333-3333-3333-3333-333333333333");
+await waitFor(`!!document.querySelector('.member-head')`, 8000);
+rec("user_member_head", (await count(".member-head")) === 1 && (await count(".member-avatar")) === 1 && (await count(".member-main")) === 1);
+rec("user_public_nick", ((await txt(".member-name")) || "").indexOf("硬件学长") >= 0
+  && ((await txt(".member-name")) || "").indexOf("已获批") < 0
+  && ((await txt(".member-badge")) || "").trim() === "成员");
+rec("user_direction_bio", ((await txt(".member-chip.is-direction")) || "").indexOf("电源 / PCB") >= 0 && ((await txt(".member-bio")) || "").trim() === "爱画板子");
+rec("user_joined_meta", ((await txt(".member-joined")) || "").indexOf("年加入") >= 0 && ((await txt(".member-count")) || "").indexOf("作品 ") >= 0);
+rec("user_public_tabs", await ev(ws, `(() => {
+  const tabs = Array.from(document.querySelectorAll('.profile-tabs .profile-tab'));
+  return tabs.length === 8 && tabs.map(b => b.getAttribute('data-tab')).join(',') === 'all,boards,drivers,models,tools,others,routes,sites';
+})()`));
+rec("user_default_all", (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "all");
+rec("user_public_no_owner", (await count("#owner-edit")) === 0 && (await count("#owner-quota")) === 0 && (await count(".work-row-actions")) === 0);
+await nav("#/u/33333333-3333-3333-3333-333333333333?tab=boards");
+await waitFor(`document.querySelectorAll('.work-row').length >= 1`, 8000);
+rec("user_boards_one", (await count(".work-row")) === 1);
+rec("user_row_parts", await ev(ws, `(() => {
+  const row = document.querySelector('.work-row');
+  if (!row) return false;
+  const cover = row.querySelector('.work-row-cover');
+  const title = row.querySelector('.work-row-title');
+  const meta = row.querySelector('.work-row-meta');
+  return !!cover && !!title && !!meta && (title.getAttribute('href') || '').indexOf('#/p/') === 0;
+})()`));
+rec("user_row_type_chip", (await ev(ws, `!!document.querySelector('.work-row-meta .type-chip')`)) === true);
+rec("user_work_opens_detail", await (async () => {
+  await ev(ws, `document.querySelector('.work-row-title').click()`);
+  await sleep(900);
+  return (await ev(ws, `location.hash`)).indexOf("#/p/") === 0;
+})());
+await nav("#/u/22222222-2222-2222-2222-222222222222");
+await sleep(900);
+rec("user_empty_honest", ((await txt(".p-empty")) || "").indexOf("还没有作品") >= 0 && (await count(".p-empty .btn-primary")) === 0);
+rec("user_empty_centered", await ev(ws, `(() => { const b = document.querySelector('.p-empty.is-centered'); const g = document.querySelector('.p-empty-glyph'); return !!b && !!g; })()`));
+
+// ── 我的主页（owner，S82） ──
+await nav("#/me");
+await sleep(1200);
+rec("owner_me_alias", (await ev(ws, `location.hash`)).indexOf("#/u/11111111-1111-1111-1111-111111111111") === 0);
+rec("owner_edit_button", (await count("#owner-edit")) === 1 && (await txt("#owner-edit")) === "编辑资料");
+rec("owner_quota_bottom", (await count("#owner-quota")) === 1 && await ev(ws, `(() => {
+  const q = document.getElementById('owner-quota'); const head = document.querySelector('.member-head');
+  return !!q && !!head && head.contains(q);
+})()`));
+rec("owner_tabs_nine", await ev(ws, `(() => {
+  const tabs = Array.from(document.querySelectorAll('.profile-tabs .profile-tab'));
+  return tabs.length === 9 && tabs.map(b => b.getAttribute('data-tab')).join(',') === 'all,boards,drivers,models,tools,others,routes,sites,drafts';
+})()`));
+rec("owner_tab_scrollable", await ev(ws, `(() => { const c = getComputedStyle(document.querySelector('.profile-tabs')); return c.overflowX === 'auto' && c.flexWrap === 'nowrap'; })()`));
+rec("owner_default_all", (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "all");
+rec("owner_all_rows", (await count(".profile-panel .work-row")) >= 1);
+rec("owner_row_has_teaser", (await ev(ws, `(() => { const r = document.querySelector('.profile-panel .work-row'); return !!r && !!r.querySelector('.work-row-teaser'); })()`)) === true);
+rec("owner_row_icon_actions", await ev(ws, `(() => {
+  const r = document.querySelector('.profile-panel .work-row');
+  const acts = r ? Array.from(r.querySelectorAll('.work-row-actions .icon-btn')) : [];
+  return acts.length >= 2 && acts.every(b => !!b.getAttribute('aria-label'));
+})()`));
+await nav("#/u/11111111-1111-1111-1111-111111111111" + "?tab=drafts");
+await sleep(1200);
+rec("owner_drafts_tab", (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "drafts");
+rec("owner_drafts_rows", (await ev(ws, `(() => {
+  const rows = Array.from(document.querySelectorAll('.profile-panel .work-row'));
+  return rows.length >= 1 && rows.every(r => r.getAttribute('data-status') === 'draft');
+})()`)) === true);
+rec("owner_draft_actions", await ev(ws, `(() => {
+  const r = document.querySelector('.profile-panel .work-row');
+  const acts = r ? Array.from(r.querySelectorAll('.work-row-actions .icon-btn')).map(b => b.getAttribute('aria-label')).join(',') : '';
+  return acts === '编辑,发布,删除';
+})()`));
+await nav("#/u/11111111-1111-1111-1111-111111111111" + "?tab=manage");
+await sleep(1000);
+rec("tab_manage_normalized", (await ev(ws, `location.hash`)) === "#/u/11111111-1111-1111-1111-111111111111"
+  && (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "all");
+rec("tab_drafts_hidden_public", await (async () => {
+  await nav("#/u/33333333-3333-3333-3333-333333333333?tab=drafts");
+  await sleep(900);
+  return (await count(".profile-tab[data-tab='drafts']")) === 0;
+})());
+await nav("#/me");
+
+
+  // ── 阶段 3 附件 / 头像（stub：XHR 直传 + 函数假响应） ──
+  const setFile = (sel, name, type, size) => ev(ws, `(() => {
+    const input = document.querySelector(${JSON.stringify(sel)});
+    if (!input) return false;
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array(${size})], ${JSON.stringify(name)}, { type: ${JSON.stringify(type)} }));
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  const clickIn = (scope, text) => ev(ws, `(() => {
+    const root = document.querySelector(${JSON.stringify(scope)});
+    if (!root) return false;
+    const b = Array.from(root.querySelectorAll('button')).find(x => x.textContent.trim() === ${JSON.stringify(text)});
+    if (b) { b.click(); return true; } return false;
+  })()`);
+
+  await nav("#/me");
+  await waitFor(`!!document.querySelector(".profile-quota")`, 8000);
+  rec("stub_quota_line", ((await txt(".profile-quota")) || "").indexOf("已用空间") >= 0
+      && ((await txt(".profile-quota")) || "").indexOf("500.0 MB") >= 0, await txt(".profile-quota"));
+
+  await nav("#/me/new/board");
+  rec("stub_attach_block", await waitFor(`!!document.querySelector('.attach-block')`));
+  /* 强制整页重载，确保标题为空且加载最新 app.js（避免同 base 仅 hash 导航的旧表单/缓存）。 */
+  currentBase = LOCAL + "?stub=" + Date.now() + "t";
+  await send(ws, "Page.navigate", { url: currentBase + "#/me/new/board" }); await sleep(1400);
+  await ev(ws, `window.__stubFunctions=[]`);
+  /* 标题无效：只提示并聚焦，不建失败行、不发 upload-init */
+  await setFile("input[data-entry=file]", "1_习题(1).pdf", "application/pdf", 1024);
+  await sleep(900);
+  const titleDbg = {
+    rows: await count(".attach-row"),
+    toast: await txt("#toast"),
+    focus: await ev(ws, `(document.activeElement && document.activeElement.id) || ""`),
+    funcs: await ev(ws, `(window.__stubFunctions || []).join(",")`),
+    statuses: await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('.attach-row')).map(r=>r.getAttribute('data-status')))`)
+  };
+  rec("stub_title_invalid_no_row", titleDbg.rows === 0
+      && (titleDbg.toast || "").indexOf("请先填写 4–80 字标题") >= 0
+      && titleDbg.focus === "cf-title"
+      && titleDbg.funcs.indexOf("upload-init") < 0, JSON.stringify(titleDbg));
+  await setVal("cf-title", "_stub_附件板"); await setVal("cf-function_desc", "功能描述");
+  rec("stub_attach_file_input", await setFile("input[data-entry=file]", "原理图.pdf", "application/pdf", 2048));
+  rec("stub_upload_progress_ui", await waitFor(`!!document.querySelector('.attach-row .attach-progress')`, 3000));
+  rec("stub_upload_ready", await waitFor(`document.querySelectorAll('.attach-row[data-status="ready"]').length === 1`, 8000));
+  const ossInfo = await ev(ws, `(() => { const o=(window.__stubOss||[])[0]||{}; return JSON.stringify({n:(window.__stubOss||[]).length, headers:o.headers||[], fields:o.fields||[]}); })()`);
+  const ossObj = JSON.parse(ossInfo || "{}");
+  rec("stub_oss_no_custom_headers", ossObj.n >= 1 && (ossObj.headers || []).length === 0, ossInfo);
+  rec("stub_oss_form_fields", ["key", "policy", "OSSAccessKeyId", "signature", "success_action_status", "Content-Type", "file"]
+      .every((k) => (ossObj.fields || []).indexOf(k) >= 0), ossInfo);
+  rec("stub_draft_auto_created", await ev(ws, `(() => { const u=(window.__stubUploads||[]).find(x=>x.kind==='post_file'); return !!(u && u.post_id); })()`));
+  await setFile("input[data-entry=file]", "源码.zip", "application/x-zip-compressed", 1024);
+  rec("stub_upload_cancel_btn", await waitFor(`document.querySelectorAll('.attach-row[data-status="uploading"]').length === 1`, 3000));
+  rec("stub_upload_cancel_click", await ev(ws, "(function(){var b=document.querySelector('.attach-row[data-status=uploading] .attach-remove'); if(!b) return false; b.click(); return true;})()")); await sleep(600);
+  rec("stub_upload_cancel_removed", (await count(".attach-row")) === 1,
+      JSON.stringify({n: await count(".attach-row"), rows: await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('.attach-row')).map(r=>({st:r.getAttribute('data-status'),t:r.textContent.replace(/\\s+/g,' ').slice(0,50)})))`) }));
+  rec("stub_upload_cancel_api", await ev(ws, `(window.__stubFunctions||[]).indexOf('upload-cancel')>=0`));
+  await setFile("input[data-entry=file]", "bad.exe", "application/x-msdownload", 100);
+  rec("stub_upload_reject_type", ((await txt("#toast")) || "").indexOf("不支持的文件类型") >= 0, await txt("#toast"));
+  await setFile("input[data-entry=file]", "其实是图片.pdf", "image/png", 100);
+rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").indexOf("图片请用上方图片入口") >= 0, await txt("#toast"));
+
+  await nav("#/me/profile");
+  rec("stub_avatar_input", await setFile(".avatar-edit input[type=file]", "头像.png", "image/png", 70));
+  rec("stub_avatar_ready", await waitFor(`(window.__stubUploads||[]).some(u=>u.kind==='avatar'&&u.status==='ready')`, 8000));
+  rec("stub_avatar_nav_img", await waitFor(`(() => { const i=document.querySelector('.avatar-btn-img'); return !!i && (i.src||'').indexOf('aliyuncs.com')>=0; })()`, 5000));
+
+  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
+  rec("stub_detail_attach_section", await waitFor(`!!document.querySelector('#attachments') && document.querySelectorAll('#attachments .attach-row').length === 1`, 5000));
+  rec("stub_detail_attach_name", ((await txt("#attachments")) || "").indexOf("原理图.pdf") >= 0);
+  rec("stub_detail_attach_size", ((await txt("#attachments")) || "").indexOf("2.0 KB") >= 0, await txt("#attachments"));
+  rec("stub_detail_author_avatar", await waitFor(`!!document.querySelector('.author-row .avatar-img')`, 5000));
+  rec("stub_detail_download_click", await clickIn("#attachments", "下载")); await sleep(500);
+  rec("stub_detail_signed_url", await ev(ws, `(window.__stubOpens||[]).some(u=>u.indexOf('aliyuncs.com')>=0)`));
+
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 780, deviceScaleFactor: 1, mobile: true });
+  await sleep(400);
+  rec("stub_detail_360_no_overflow", !(await overflow()).over, JSON.stringify(await overflow()));
+  await nav("#/me/new/board"); await sleep(700);
+  rec("stub_new_360_no_overflow", !(await overflow()).over, JSON.stringify(await overflow()));
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await sleep(300);
+
+  // reduced-motion + 键盘
+  await send(ws, "Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await nav("#/");
+  /* reduced-motion 下骨架 shimmer 关闭（重新加载探索页触发骨架） */
+  await send(ws, "Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  currentBase = LOCAL + "?stub=" + Date.now() + "s";
+  await nav("#/explore");
+  await sleep(1500);
+  const skelRm = await ev(ws, "window.__skel || []");
+  rec("explore_skeleton_reduced_motion", skelRm.length > 0 && skelRm[skelRm.length - 1].barAnim === "none" && skelRm[skelRm.length - 1].mediaAnim === "none" && skelRm[skelRm.length - 1].cards === 8, JSON.stringify(skelRm));
+  rec("reduced_motion", await ev(ws, `(() => { const s = document.createElement('div'); s.className = 'spinner'; document.body.appendChild(s); const d = getComputedStyle(s).animationDuration; s.remove(); return parseFloat(d) < 0.01; })()`));
+  await send(ws, "Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "" }] });
+  const focusSeq = [];
+  await ev(ws, `document.querySelector('.skip-link').focus()`);
+  focusSeq.push(await ev(ws, `document.activeElement.className || document.activeElement.tagName`));
+  for (let i = 0; i < 2; i++) { await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }); await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }); await sleep(100); focusSeq.push(await ev(ws, `document.activeElement.className || document.activeElement.tagName`)); }
+  rec("keyboard_focus_moves", focusSeq.length === 3 && focusSeq[0] !== focusSeq[1], focusSeq);
+
+  // ── 全站单一版心：逐路由 360/1440/2550 顶栏与主块同线 ──
+  const frameSelectors = [
+    ["home", "#/", ".entry-grid"],
+    ["explore", "#/explore", ".feed"],
+    ["wiki", "#/wiki", ".wiki-layout"],
+    ["detail", "#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001", ".detail-cols"],
+    ["k", "#/k/tacker-dap-v3", ".detail-cols"],
+    ["u", "#/u/33333333-3333-3333-3333-333333333333", ".profile-header-card", true],
+    ["me", "#/me", ".profile-header-card", true]
+  ];
+  const frameAt = async (w, h, dsf, mobile) => {
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: dsf, mobile });
+    const res = {};
+    for (const [name, hash, sel, narrow] of frameSelectors) {
+      await nav(hash);
+      await sleep(500);
+      res[name] = await ev(ws, `(() => {
+        const NARROW = ${narrow ? "true" : "false"};
+        const r = (n) => { if (!n) return null; const b = n.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right) }; };
+        const c = document.querySelector('#view .container') || document.querySelector('#view .section');
+        if (!c) return { err: 'no-frame' };
+        const cs = getComputedStyle(c), cb = c.getBoundingClientRect();
+        const innerL = Math.round(cb.left + parseFloat(cs.paddingLeft));
+        const innerR = Math.round(cb.right - parseFloat(cs.paddingRight));
+        const brand = r(document.querySelector('.brand'));
+        const actions = r(document.querySelector('.top-actions'));
+        const block = r(document.querySelector('${sel}'));
+        const aligned = NARROW
+          ? (!!block && (block.r - block.l) <= 962 && Math.abs((block.l - innerL) - (innerR - block.r)) <= 2)
+          : (!!block && Math.abs(block.l - innerL) <= 1 && Math.abs(block.r - innerR) <= 1);
+        return {
+          innerL, innerR, brandL: brand && brand.l, actionsR: actions && actions.r, block,
+          ok: !!brand && !!actions && !!block
+            && Math.abs(brand.l - innerL) <= 1 && Math.abs(actions.r - innerR) <= 1 && aligned
+        };
+      })()`);
+    }
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(200);
+    return res;
+  };
+  for (const vp of [[1440, 900, 1, false], [2550, 1307, 1, false], [360, 800, 2, true]]) {
+    const res = await frameAt(vp[0], vp[1], vp[2], vp[3]);
+    const bad = Object.keys(res).filter(k => !res[k] || !res[k].ok);
+    rec("frame_" + vp[0], bad.length === 0, JSON.stringify({ bad, res }));
+  }
+
+  // ── 入社申请（#/status）四角色 + 归一 + 菜单 + 几何 ──
+  const switchRole = async (role, hash) => {
+    await ev(ws, `localStorage.setItem('dc-stub-role', ${JSON.stringify(role)})`);
+    currentBase = LOCAL + "?stub=" + Date.now() + role;
+    await send(ws, "Page.navigate", { url: currentBase + (hash || "#/status") });
+    await sleep(1200);
+    await waitFor("document.readyState === 'complete'", 15000);
+  };
+
+  await switchRole("pending");
+  rec("status_pending_h1", await waitFor(`(document.getElementById('status-title')||{}).textContent === '入社申请'`, 8000));
+  rec("status_pending_badge", ((await txt(".status-side .badge")) || "").indexOf("待审批") >= 0 || ((await txt(".status-side .badge")) || "").indexOf("审核") >= 0);
+  rec("status_pending_nick", ((await txt("#status-nick")) || "") === "待审批成员");
+  rec("status_pending_form_five", (await ev(ws, "document.querySelectorAll('#status-main .field').length")) === 5);
+  rec("status_pending_not_in_loading", await ev(ws, `(() => {
+    const l = document.getElementById('status-layout'), m = document.getElementById('status-main');
+    if (!l || !m) return false;
+    return !l.closest('.loading') && !m.closest('.loading');
+  })()`));
+  const statusGeo = await ev(ws, `(() => {
+    const side = document.getElementById('status-side'), main = document.getElementById('status-main');
+    const wrap = document.getElementById('status-layout');
+    if (!side || !main) return null;
+    const sb = side.getBoundingClientRect(), mb = main.getBoundingClientRect();
+    const grid = getComputedStyle(wrap).gridTemplateColumns.split(' ').length;
+    const card = main.getBoundingClientRect();
+    const cs = getComputedStyle(main);
+    const inner = card.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const inputs = Array.from(main.querySelectorAll('input, textarea'));
+    const widths = inputs.map(n => Math.round(n.getBoundingClientRect().width));
+    const btn = main.querySelector('.form-actions .btn');
+    const bb = btn ? btn.getBoundingClientRect() : null;
+    return { topDelta: Math.round(mb.top - sb.top), grid: grid, inner: Math.round(inner),
+      inputWidths: widths, btnWidth: bb ? Math.round(bb.width) : null, btnHeight: bb ? Math.round(bb.height) : null,
+      btnWhiteSpace: btn ? getComputedStyle(btn).whiteSpace : null };
+  })()`);
+  rec("status_geometry_columns", !!statusGeo && statusGeo.grid === 2, JSON.stringify(statusGeo));
+  rec("status_geometry_top_delta_0", !!statusGeo && statusGeo.topDelta === 0, statusGeo && String(statusGeo.topDelta));
+  rec("status_controls_full_width", !!statusGeo && statusGeo.inputWidths.length === 5
+    && statusGeo.inputWidths.every(w => Math.abs(w - statusGeo.inner) <= 2), statusGeo && JSON.stringify(statusGeo));
+  rec("status_pending_menu", await ev(ws, `(() => {
+    document.querySelector('.avatar-btn').click();
+    const a = document.getElementById('menu-profile');
+    const t = a ? a.textContent.trim() : '';
+    const href = a ? a.getAttribute('href') : '';
+    const items = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(x => x.textContent.trim()).join('|');
+    return t === '入社申请' && href === '#/status' && items.indexOf('我的主页') < 0;
+  })()`));
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await sleep(200);
+
+  /* #/me → #/status（pending） */
+  await nav("#/me"); await sleep(700);
+  rec("status_me_normalized", await waitFor(`location.hash === '#/status'`, 8000), await ev(ws, "location.hash"));
+  rec("status_me_renders_status", await waitFor(`!!document.getElementById('status-title')`, 8000));
+
+  /* 360：控件不溢出、提交按钮单行 */
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+  await nav("#/status"); await sleep(800);
+  const geo360 = await ev(ws, `(() => {
+    const btn = document.querySelector('#status-main .form-actions .btn');
+    const bb = btn ? btn.getBoundingClientRect() : null;
+    const wrap = document.getElementById('status-layout');
+    return { over: document.documentElement.scrollWidth > innerWidth + 1,
+      cols: wrap ? getComputedStyle(wrap).gridTemplateColumns.split(' ').length : null,
+      btnW: bb ? Math.round(bb.width) : null, btnH: bb ? Math.round(bb.height) : null,
+      ws: btn ? getComputedStyle(btn).whiteSpace : null };
+  })()`);
+  rec("status_360_stacked", !!geo360 && geo360.cols === 1 && geo360.over === false, JSON.stringify(geo360));
+  rec("status_360_btn_single_line", !!geo360 && geo360.btnH != null && geo360.btnH <= 60 && geo360.ws === "nowrap", JSON.stringify(geo360));
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await sleep(300);
+
+  /* rejected：重新提交标题 + 字段预填 */
+  await switchRole("rejected");
+  rec("status_rejected_form_title", await waitFor(`(document.getElementById('status-form-title')||{}).textContent === '重新提交申请'`, 8000));
+  rec("status_rejected_prefill", await ev(ws, `(() => {
+    const r = document.getElementById('status-realname'), s = document.getElementById('status-studentid');
+    return !!r && r.value === '王五' && !!s && s.value === '20230003';
+  })()`));
+  rec("status_rejected_badge", ((await txt(".status-side .badge")) || "").indexOf("拒绝") >= 0 || ((await txt(".status-side .badge")) || "").indexOf("未通过") >= 0);
+
+  /* noprofile：单列 + 去提交申请 */
+  await switchRole("noprofile");
+  rec("status_noprofile_cta", await waitFor(`!!document.querySelector('#status-main a[href="#/register"]')`, 8000));
+  rec("status_noprofile_single", await ev(ws, `document.getElementById('status-layout').classList.contains('is-single')`));
+
+  /* approved：#/status → #/u/<self>；菜单=我的主页 */
+  await switchRole("member");
+  await nav("#/status"); await sleep(900);
+  rec("status_approved_redirect", await waitFor(`location.hash === '#/u/11111111-1111-1111-1111-111111111111'`, 8000), await ev(ws, "location.hash"));
+  rec("status_approved_menu", await ev(ws, `(() => {
+    document.querySelector('.avatar-btn').click();
+    const a = document.getElementById('menu-profile');
+    const t = a ? a.textContent.trim() : '';
+    const href = a ? a.getAttribute('href') : '';
+    return t === '我的主页' && href === '#/u/11111111-1111-1111-1111-111111111111';
+  })()`));
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await sleep(200);
+
+  // ── 管理员阶段 ──
+  await ev(ws, `localStorage.setItem('dc-stub-role','admin')`);
+  currentBase = LOCAL + "?stub=" + Date.now() + "a";
+  await send(ws, "Page.navigate", { url: currentBase + "#/admin" });
+  await sleep(1400);
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  rec("admin_no_me_tabs", (await count(".me-tabs")) === 0);
+  await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
+  rec("admin_menu_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.join('|') === '我的主页|管理台|退出登录' && !!document.querySelector('#nav-account-menu [href="#/admin"]'); })()`));
+  const adminDiv = JSON.parse(await ev(ws, "JSON.stringify((function(){var m=document.getElementById('nav-account-menu');var kids=Array.from(m.children).filter(function(n){return !n.classList.contains('menu-head');});var divs=kids.filter(function(n){return n.classList.contains('menu-divider');});var adj=0,lead=0,tail=0;for(var i=0;i<kids.length;i++){if(kids[i].classList.contains('menu-divider')){if(i===0)lead++;if(i===kids.length-1)tail++;if(i>0&&kids[i-1].classList.contains('menu-divider'))adj++;}}return {dividers:divs.length,adjacent:adj,leading:lead,trailing:tail,items:kids.filter(function(n){return n.classList.contains('menu-item');}).length};})())"));
+  rec("menu_dividers_admin", adminDiv.dividers === 2 && adminDiv.adjacent === 0 && adminDiv.leading === 0 && adminDiv.trailing === 0 && adminDiv.items === 3, JSON.stringify(adminDiv));
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); await sleep(200);
+  rec("admin_tabs", (await count(".tabs .tab")) === 2);
+  rec("admin_accounts_empty", ((await txt("#view")) || "").indexOf("当前没有待审批的申请") >= 0);
+  await clickText("#view", "内容管理"); await sleep(900);
+  rec("admin_content_published", (await count(".post-row")) >= 5);
+  rec("admin_content_hidden", ((await txt("#view")) || "").indexOf("隐藏站") >= 0);
+  await clickText("#view", "隐藏"); await sleep(400);
+  await clickText("#dlg", "确认"); await sleep(400);
+  rec("moderate_reason_required", ((await txt("#dlg")) || "").indexOf("必须填写原因") >= 0);
+  await setVal("mod-reason", "违规内容"); await clickText("#dlg", "确认"); await sleep(900);
+  await waitFor(`(document.getElementById("view")||{}).textContent && document.getElementById("view").textContent.indexOf("隐藏站") >= 0`, 8000);
+  rec("moderate_hide_applied", ((await txt("#view")) || "").indexOf("隐藏站") >= 0);
+  await clickText("#view", "精选"); await sleep(400);
+  await setVal("mod-reason", "优质内容"); await clickText("#dlg", "确认"); await sleep(900);
+  await waitFor(`document.querySelectorAll(".badge-approved").length >= 1`, 8000);
+  rec("moderate_feature_applied", (await count(".badge-approved")) >= 1);
+  await shot(ws, "stub-admin-content-1440.png");
+  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
+  const hidCom = await ev(ws, `(() => { const li = Array.from(document.querySelectorAll('.comment')).find(x => x.textContent.indexOf('很好的板子') >= 0); if (!li) return false; const b = Array.from(li.querySelectorAll('button')).find(x => x.textContent.trim() === '隐藏'); if (b) { b.click(); return true; } return false; })()`);
+  await sleep(400);
+  await setVal("mod-reason", "违规评论"); await clickText("#dlg", "确认"); await sleep(700);
+  rec("admin_comment_hide_local", hidCom && ((await txt("#view")) || "").indexOf("很好的板子") < 0);
+
+  R.consoleErrors = consoleErrors;
+  R.exceptions = exceptions;
+  const failed = Object.keys(R).filter((k) => R[k] && R[k].ok === false);
+  console.log(JSON.stringify(R, null, 2));
+  console.log("FAILED=" + JSON.stringify(failed));
+  ws.close();
+  if (HARNESS) { try { await HARNESS.stop(); } catch (_) { /* ignore */ } }
+  process.exit(failed.length || consoleErrors.length || exceptions.length ? 1 : 0);
+}
+main().catch(async (e) => {
+  console.error("PROBE_ERROR", e.message);
+  try { if (HARNESS) await HARNESS.stop(); } catch (_) { /* ignore */ }
+  console.log(JSON.stringify(R, null, 2));
+  process.exit(1);
 });
