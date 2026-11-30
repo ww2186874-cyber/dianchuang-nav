@@ -2575,7 +2575,7 @@ a.post-title:hover { color: var(--red-deep); }
   padding: 11px 14px;
   color: var(--ink);
   background: var(--paper-3);
-  border: 1px solid transparent;
+  border: 1px solid var(--rule-2);
   border-radius: 12px;
   outline: none;
   transition: background .15s ease, box-shadow .15s ease, border-color .15s ease;
@@ -2617,8 +2617,13 @@ a.post-title:hover { color: var(--red-deep); }
 .form-minimal .cf-more > summary::-webkit-details-marker { display: none; }
 .form-minimal .cf-more > summary::after {
   content: "⌄";
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1em;
+  line-height: 1;
   font-size: 12px;
+  transform-origin: center;
   transition: transform .18s ease;
 }
 .form-minimal .cf-more[open] > summary { color: var(--ink); border-color: var(--rule-strong); }
@@ -2637,7 +2642,7 @@ a.post-title:hover { color: var(--red-deep); }
   gap: 4px;
   padding: 28px;
   border-radius: 12px;
-  border: 1px solid transparent;
+  border: 1.5px dashed var(--rule-2);
   background: var(--paper-3);
   cursor: pointer;
   text-align: center;

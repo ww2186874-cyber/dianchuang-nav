@@ -2694,7 +2694,8 @@
     function moreArea() {
       if (more) return more;
       more = el("details", { class: "cf-more", id: "cf-more" });
-      more.appendChild(el("summary", { class: "cf-more-summary" }, "更多选项 ⌄"));
+      /* 箭头只由 CSS ::after 提供（单一来源，避免双箭头与基线不齐） */
+      more.appendChild(el("summary", { class: "cf-more-summary" }, "更多选项"));
       var moreBody = el("div", { class: "cf-more-body" });
       more.appendChild(moreBody);
       more._body = moreBody;
@@ -4525,7 +4526,7 @@
 
   /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
   function toolRunUrl(postId) {
-    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=69";
+    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=70";
   }
 
   function redirectToToolRun() {
