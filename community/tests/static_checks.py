@@ -45,7 +45,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v93/base.js", "assets/js/v93/upload.js", "assets/js/v93/stores.js", "assets/js/v93/core.js", "assets/js/v93/account.js", "assets/js/v93/explore.js", "assets/js/v93/wiki.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v94/base.js", "assets/js/v94/upload.js", "assets/js/v94/stores.js", "assets/js/v94/core.js", "assets/js/v94/account.js", "assets/js/v94/explore.js", "assets/js/v94/wiki.js", "assets/js/v94/media.js"]
 
 def read_app_js():
     parts = []
@@ -53,6 +53,12 @@ def read_app_js():
         if exists(rel):
             parts.append(read(rel))
     return "\n".join(parts)
+
+
+def read_module(name):
+    """按模块名从 manifest 取单个模块源码（拆分后仍可做模块内切片断言）。"""
+    rel = next((r for r in APP_JS_MANIFEST if r.endswith("/" + name + ".js")), "")
+    return read(rel) if rel and exists(rel) else ""
 
 
 def asset_version(html_src):
@@ -1739,7 +1745,7 @@ def main():
           'return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=' in app_js)
 
     # S89 我的资料弹窗改版 + 头像超限自动压缩 + 消息层级
-    avatar_block = app_js.split("function avatarEditor")[1].split("function badge")[0] if "function avatarEditor" in app_js else ""
+    avatar_block = read_module("media")
     thumb_css = css_x.split(".dlg::-webkit-scrollbar-thumb {")[1].split("}")[0] if ".dlg::-webkit-scrollbar-thumb {" in css_x else ""
     check("S89-1 头像 >2MB 客户端压缩：长边 1024 + 质量阶梯 + 尺寸阶梯，压后仍超限判失败",
           "var AVATAR_LONG_EDGE = 1024;" in app_js
