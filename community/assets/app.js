@@ -3431,11 +3431,16 @@
 
   /* ══════════ 对话框（原生 dialog） ══════════ */
   var lastFocused = null;
-  /* 弹窗打开时锁背景滚动（补偿滚动条宽度防布局跳动），关闭时恢复 */
+  /* 弹窗打开时锁背景滚动。补偿只按「内容区实际变宽量」加：
+   * html 已有 scrollbar-gutter: stable，滚动条隐藏时布局宽度不变（S90 实测 body 宽度 1393→1393），
+   * 旧写法用 innerWidth - documentElement.clientWidth 会把这根常驻槽当成被释放的空间，
+   * 于是给 body 补等宽 padding，把居中版心推左「半根滚动条」（S90 bug① 根因）。 */
   function lockScroll() {
-    var sbw = window.innerWidth - document.documentElement.clientWidth;
-    document.body.style.overflow = "hidden";
-    if (sbw > 0) document.body.style.paddingRight = sbw + "px";
+    var body = document.body;
+    var before = body.getBoundingClientRect().width;
+    body.style.overflow = "hidden";
+    var grow = Math.round(body.getBoundingClientRect().width - before);
+    if (grow > 0) body.style.paddingRight = grow + "px";
   }
   function unlockScroll() {
     document.body.style.overflow = "";
@@ -3485,13 +3490,32 @@
     ev.preventDefault();
     try { open.close(); } catch (_) { /* ignore */ }
   }, true);
-  /* 点遮罩关闭：点面板内部不关闭（面板事件不冒泡到 dialog 的空白区域判定） */
+  /* 点遮罩关闭：按下与松开都必须落在 backdrop（dialog 元素自身）。
+   * 只按 click 位置判定时，「框内按下 → 拖到框外松开」（选文本、拖拽）也会误关；
+   * 这里记录 pointerdown/mousedown 的落点，click 时要求按下点在框外且松开点也在框外：
+   *   内→内：不关（面板点击）；内→外：不关（拖出）；外→内：不关（松开点在框内）；
+   *   外→外：关闭。Esc 与关闭按钮不受影响；触屏 tap 走同一 pointerdown→click 序列。 */
+  var dlgPressOnBackdrop = false;
+  function noteDialogPress(ev) {
+    var node = ev.target;
+    var onBackdrop = false;
+    if (node && node.id === "dlg" && node.open) {
+      var r = node.getBoundingClientRect();
+      onBackdrop = ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+    }
+    dlgPressOnBackdrop = onBackdrop;
+  }
+  document.addEventListener("pointerdown", noteDialogPress, true);
+  document.addEventListener("mousedown", noteDialogPress, true);
   document.addEventListener("click", function (ev) {
     var node = ev.target;
-    if (!node || node.id !== "dlg" || !node.open) return;
+    var pressedOnBackdrop = dlgPressOnBackdrop;
+    dlgPressOnBackdrop = false;
+    if (!node || node.id !== "dlg" || !node.open || !pressedOnBackdrop) return;
     var r = node.getBoundingClientRect();
-    var inside = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
-    if (!inside) { try { node.close(); } catch (_) { /* ignore */ } }
+    var outside = ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+    if (!outside) return;
+    try { node.close(); } catch (_) { /* ignore */ }
   }, true);
 
   function openDialog(title, bodyNodes, footNodes, trigger) {
@@ -5557,7 +5581,7 @@
 
   /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
   function toolRunUrl(postId) {
-    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=80";
+    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=81";
   }
 
   function redirectToToolRun() {

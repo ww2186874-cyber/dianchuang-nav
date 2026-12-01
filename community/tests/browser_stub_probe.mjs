@@ -1268,9 +1268,17 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   const lockState = await ev(ws, "(function(){return {overflow:document.body.style.overflow, padRight:document.body.style.paddingRight};})()");
   rec("publish_dialog_scroll_locked", lockState.overflow === "hidden", JSON.stringify(lockState));
   /* 点面板内部不关闭 */
-  await ev(ws, "(function(){var d=document.getElementById('dlg');var r=d.getBoundingClientRect();d.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:Math.round(r.x+r.width/2),clientY:Math.round(r.y+r.height/2)}));return 'panel';})()");
+  await ev(ws, "(function(){var d=document.getElementById('dlg');var r=d.getBoundingClientRect();var px=Math.round(r.x+r.width/2),py=Math.round(r.y+r.height/2);var inner=d.querySelector('.dlg-body')||d;inner.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,clientX:px,clientY:py}));inner.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,clientX:px,clientY:py}));inner.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:px,clientY:py}));return 'panel';})()");
   await sleep(300);
   rec("publish_dialog_panel_click_keeps_open", (await ev(ws, "document.getElementById('dlg').open")) === true);
+  /* S90：框内按下 → 框外松开（选文本/拖拽）不得关闭 */
+  await ev(ws, "(function(){var d=document.getElementById('dlg');var r=d.getBoundingClientRect();var inner=d.querySelector('.dlg-body')||d;inner.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,clientX:Math.round(r.x+r.width/2),clientY:Math.round(r.y+r.height/2)}));d.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:Math.max(2,Math.round(r.x-20)),clientY:Math.max(2,Math.round(r.y-20))}));return 'drag-out';})()");
+  await sleep(200);
+  rec("publish_dialog_drag_out_keeps_open", (await ev(ws, "document.getElementById('dlg').open")) === true);
+  /* S90：框外按下 → 框内松开也不得关闭 */
+  await ev(ws, "(function(){var d=document.getElementById('dlg');var r=d.getBoundingClientRect();var bx=Math.max(2,Math.round(r.x-20)),by=Math.max(2,Math.round(r.y-20));d.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,clientX:bx,clientY:by}));d.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:Math.round(r.x+r.width/2),clientY:Math.round(r.y+r.height/2)}));return 'outside-in';})()");
+  await sleep(200);
+  rec("publish_dialog_outside_press_inside_release_keeps_open", (await ev(ws, "document.getElementById('dlg').open")) === true);
   /* Esc 关闭 + 滚动解锁 + 焦点归还 */
   await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
@@ -1286,7 +1294,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   await clickText("#nav", "发布内容");
   await waitFor("document.getElementById('dlg').open === true", 8000);
   await sleep(300);
-  await ev(ws, "(function(){var d=document.getElementById('dlg');var r=d.getBoundingClientRect();d.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:Math.max(2,Math.round(r.x-20)),clientY:Math.max(2,Math.round(r.y-20))}));return 'backdrop';})()");
+  await ev(ws, "(function(){var d=document.getElementById('dlg');var r=d.getBoundingClientRect();var bx=Math.max(2,Math.round(r.x-20)),by=Math.max(2,Math.round(r.y-20));function pressBackdrop(t){t.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,clientX:bx,clientY:by}));t.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,clientX:bx,clientY:by}));}pressBackdrop(d);d.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:bx,clientY:by}));return 'backdrop';})()");
   await waitFor("document.getElementById('dlg').open === false && document.body.style.overflow === ''", 8000);
   const bdState = await ev(ws, "(function(){return {open:document.getElementById('dlg').open, overflow:document.body.style.overflow};})()");
   rec("publish_dialog_backdrop_close", bdState.open === false && bdState.overflow === "", JSON.stringify(bdState));

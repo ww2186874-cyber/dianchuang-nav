@@ -1591,14 +1591,14 @@ def main():
           and "function modelGlyphNode(" in app_js and "function toolGlyphNode(size)" in app_js
           and "分享自己写的小工具，上传一个 HTML 文件，大家即可在线使用。" in app_js
           and "分享教程、经验、求助、资料与社团事务等。" in app_js)
-    check("S72-2 滚动锁与遮罩关闭：body overflow 锁定 + 滚动条补偿 + 委托式遮罩/Esc 关闭",
-          "function lockScroll()" in app_js and "document.body.style.overflow = \"hidden\";" in app_js
-          and "document.body.style.paddingRight = sbw + \"px\";" in app_js
+    check("S72-2 滚动锁与遮罩关闭：body overflow 锁定 + 按实际变宽补偿 + 委托式遮罩/Esc 关闭",
+          "function lockScroll()" in app_js and 'body.style.overflow = "hidden";' in app_js
+          and "if (grow > 0) body.style.paddingRight = grow + \"px\";" in app_js
           and "function unlockScroll()" in app_js
           and 'document.addEventListener("close", onDialogClosed, true);' in app_js
           and 'document.addEventListener("cancel", onDialogCancel, true);' in app_js
           and 'if (ev.key !== "Escape") return;' in app_js
-          and "if (!inside) { try { node.close(); }" in app_js
+          and 'if (!node || node.id !== "dlg" || !node.open || !pressedOnBackdrop) return;' in app_js
           and "new MutationObserver" in app_js
           and "lockScroll();" in app_js and "unlockScroll();" in app_js)
     check("S71-1 上传四者一致：accept / 客户端校验 / 拒绝 toast / 帮助文案 = 14 档 + html",
@@ -1718,6 +1718,38 @@ def main():
           and "保存后自动替换旧头像" not in app_js
           and ".dlg .form-profile .avatar-edit {" in css_x
           and ".dlg-foot:empty { display: none; }" in css_x)
+
+    # S90 对话框基座：锁背景滚动零跳动 + 遮罩关闭按「按下落点 + 松开落点」双判定
+    lock_block = app_js.split("function lockScroll()")[1].split("function unlockScroll()")[0] if "function lockScroll()" in app_js else ""
+    unlock_block = app_js.split("function unlockScroll()")[1].split("function onDialogClosed")[0] if "function unlockScroll()" in app_js else ""
+    press_block = app_js.split("function noteDialogPress(ev)")[1].split("function openDialog(")[0] if "function noteDialogPress(ev)" in app_js else ""
+    probe_src = read("tests/browser_stub_probe.mjs") if exists("tests/browser_stub_probe.mjs") else ""
+    check("S90-1 锁滚动补偿按内容区实际变宽（不再用 innerWidth - clientWidth，避免推左半根滚动条）",
+          "var before = body.getBoundingClientRect().width;" in lock_block
+          and 'body.style.overflow = "hidden";' in lock_block
+          and "var grow = Math.round(body.getBoundingClientRect().width - before);" in lock_block
+          and "if (grow > 0) body.style.paddingRight" in lock_block
+          and "innerWidth - document.documentElement.clientWidth" not in lock_block)
+    check("S90-2 滚动条槽常驻：html scrollbar-gutter: stable（锁滚动不改布局宽度）",
+          "html { color-scheme: light; scroll-behavior: smooth; scrollbar-gutter: stable; }" in css_x)
+    check("S90-3 关弹窗还原：unlockScroll 同时清 overflow 与 paddingRight",
+          'document.body.style.overflow = "";' in unlock_block
+          and 'document.body.style.paddingRight = "";' in unlock_block)
+    check("S90-4 遮罩关闭先记按下落点：pointerdown/mousedown 且要求落在框外",
+          'document.addEventListener("pointerdown", noteDialogPress, true);' in app_js
+          and 'document.addEventListener("mousedown", noteDialogPress, true);' in app_js
+          and "dlgPressOnBackdrop = onBackdrop;" in press_block
+          and "ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom" in press_block)
+    check("S90-5 点外关闭保留，但要求按下+松开都不在框内（拖出/外→内不误关）",
+          "if (!node || node.id !== \"dlg\" || !node.open || !pressedOnBackdrop) return;" in press_block
+          and "dlgPressOnBackdrop = false;" in press_block
+          and "if (!outside) return;" in press_block
+          and "try { node.close(); } catch (_) { /* ignore */ }" in press_block
+          and "var inside = ev.clientX >=" not in app_js)
+    check("S90-6 probe 遮罩用例按真实指针序列（pointerdown/mousedown + click），含内→外/外→内负例",
+          "pressBackdrop(d);" in probe_src
+          and "publish_dialog_drag_out_keeps_open" in probe_src
+          and "publish_dialog_outside_press_inside_release_keeps_open" in probe_src)
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)

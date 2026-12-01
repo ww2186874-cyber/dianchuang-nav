@@ -65,6 +65,7 @@
 }
 
 * { box-sizing: border-box; }
+/* scrollbar-gutter: stable —— 滚动条槽常驻，弹窗锁背景滚动时版心不跳动（S90：lockScroll 只按内容区实际变宽补偿，不再按视口差补偿） */
 html { color-scheme: light; scroll-behavior: smooth; scrollbar-gutter: stable; }
 html, body { margin: 0; padding: 0; }
 body {
