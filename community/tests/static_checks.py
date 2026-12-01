@@ -45,7 +45,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v91/base.js", "assets/js/v91/upload.js", "assets/js/v91/stores.js", "assets/js/v91/core.js", "assets/js/v91/account.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v92/base.js", "assets/js/v92/upload.js", "assets/js/v92/stores.js", "assets/js/v92/core.js", "assets/js/v92/account.js", "assets/js/v92/explore.js"]
 
 def read_app_js():
     parts = []
@@ -611,7 +611,7 @@ def main():
           "function fmtRelativeDate" in app_js and "fmtRelativeDate(row.published_at)" in app_js
           and "fmtDate(row.published_at)" not in app_js.split("function exploreCard")[1].split("function exploreEmptyIcon")[0]
           and 'class: "card-comments"' in app_js and 'class: "comment-n"' in app_js
-          and "var c = feedCommentTotal(row);\n    if (!c) return null;" in app_js)
+          and "var c = feedCommentTotal(row);\n  if (!c) return null;" in app_js)
     search_block = css_x.split(".search-box {")[1].split("}")[0] if ".search-box {" in css_x else ""
     check("P10i 搜索框跟随版心（删除 --search-max 死 token，无页面私有上限）",
           "--search-max" not in css_x
@@ -621,7 +621,7 @@ def main():
           and ".search-box { max-width: 680px; }" not in css_x)
     check("P10j 无封面锚点：三类母题各 3 套确定性变体（按 id+type 哈希）",
             "var MOTIFS = {" in app_js
-            and app_js.count("        paths: [") >= 3
+            and app_js.count("      paths: [") >= 3
             and "function traceVariantOf(type, id)" in app_js
             and "h = (h * 31 + s.charCodeAt(i)) >>> 0" in app_js
             and "return h % 3;" in app_js
@@ -1938,11 +1938,54 @@ def main():
           and "仅加载最近" not in app_js)
 
     # S95 加载更多不得重渲染视图头（用户验收发现的回归）
+    # R5+ 拆分后函数体可能跨模块、缩进不同：用括号配平切函数体，不再依赖固定缩进。
     def fn_body(name):
         if name not in app_js:
             return ""
-        tail = app_js.split(name, 1)[1]
-        return tail.split("\n    function ", 1)[0]
+        i = app_js.index(name)
+        b = app_js.index("{", i)
+        depth = 0
+        j = b
+        quote = None
+        in_block = False
+        while j < len(app_js):
+            c = app_js[j]
+            if in_block:
+                if c == "*" and app_js[j + 1:j + 2] == "/":
+                    in_block = False
+                    j += 2
+                    continue
+                j += 1
+                continue
+            if quote:
+                if c == "\\":
+                    j += 2
+                    continue
+                if c == quote:
+                    quote = None
+                j += 1
+                continue
+            if c == "/" and app_js[j + 1:j + 2] == "*":
+                in_block = True
+                j += 2
+                continue
+            if c == "/" and app_js[j + 1:j + 2] == "/":
+                nl = app_js.find("\n", j)
+                j = len(app_js) if nl < 0 else nl
+                continue
+            if c in "\"'":
+                quote = c
+                j += 1
+                continue
+            if c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+                if depth == 0:
+                    j += 1
+                    break
+            j += 1
+        return app_js[b:j]
 
     explore_more = fn_body("function loadMoreExplore(done)")
     works_more = fn_body("function loadMoreWorks()")

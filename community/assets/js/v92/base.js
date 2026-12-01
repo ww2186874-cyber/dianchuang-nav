@@ -10,6 +10,9 @@
 
 
 
+
+
+
 // 电创导航 · 成员社区 前端基础模块（拆分 R2）
 // 只放「常量 + 纯 DOM/格式化工具」，不持有状态、不向上引用视图/网络层（静态检查 S96 约束）。
 // 版本目录：assets/js/<vN>/ 与 index.html 的 ?v=N 同值；升版整目录 git mv + 入口引用改名。
@@ -234,7 +237,7 @@ export function fmtRelativeDate(iso) {
 
 /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
 export function toolRunUrl(postId) {
-  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=91";
+  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=92";
 }
 
 export function fmtBytes(n) {
@@ -359,3 +362,57 @@ export function avatarPh(nickname) {
   return el("span", { class: "avatar-ph", "aria-hidden": "true" }, ch);
 }
 export function isHttps(u) { return typeof u === "string" && /^https:\/\/\S+$/i.test(u.trim()); }
+
+/* 主描述键（按类型）：板卡 function_desc / 驱动 features / 模型·工具·其他 body */
+export function primaryDescOf(row) {
+  var d = row.details || {};
+  if (d.body) return String(d.body);
+  if (d.function_desc) return String(d.function_desc);
+  if (Array.isArray(d.features) && d.features.length) return d.features.join("；");
+  return "";
+}
+/* 卡片 teaser：旧帖 details.summary 优先 → 主描述前 100 字 → 标题兜底；截断补省略号 */
+export function teaserOf(row) {
+  var d = row.details || {};
+  var text = String(d.summary || "").trim();
+  if (!text) text = primaryDescOf(row).replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  if (text.length <= 100) return text;
+  return text.slice(0, 100).replace(/[，。、；：,.\s]+$/, "") + "…";
+}
+/* 搜索命中高亮：纯 DOM 组装，不用 innerHTML */
+export function highlightInto(node, text, tokens) {
+  var s = String(text == null ? "" : text);
+  if (!tokens || !tokens.length || !s) { node.appendChild(document.createTextNode(s)); return node; }
+  var lower = s.toLowerCase();
+  var marks = [];
+  tokens.forEach(function (t) {
+    var from = 0, at;
+    while ((at = lower.indexOf(t, from)) !== -1) { marks.push([at, at + t.length]); from = at + t.length; }
+  });
+  marks.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+  var merged = [];
+  marks.forEach(function (m) {
+    var last = merged[merged.length - 1];
+    if (last && m[0] <= last[1]) last[1] = Math.max(last[1], m[1]);
+    else merged.push([m[0], m[1]]);
+  });
+  var pos = 0;
+  merged.forEach(function (m) {
+    if (m[0] > pos) node.appendChild(document.createTextNode(s.slice(pos, m[0])));
+    node.appendChild(el("mark", { class: "hit" }, s.slice(m[0], m[1])));
+    pos = m[1];
+  });
+  if (pos < s.length) node.appendChild(document.createTextNode(s.slice(pos)));
+  return node;
+}
+/* 探索卡类型徽章：板卡=红系芯片图标，驱动=墨绿系代码图标；叠在封面左上角，省掉一行高度 */
+export function feedTypeBadge(type) {
+  var label = FEED_TYPE_LABEL[type] || type;
+  var ico = type === "other" ? otherGlyphNode(12, 1.6)
+    : (type === "tool" ? toolGlyphNode(12) : svgIcon(type === "board" ? "chip" : "code", 12));
+  return el("span", { class: "type-chip is-" + type }, [
+    ico,
+    el("span", null, label)
+  ]);
+}
