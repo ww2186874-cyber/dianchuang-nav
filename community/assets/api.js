@@ -485,6 +485,110 @@
     } catch (_) { return { ok: false, error: makeError("NETWORK", "") }; }
   }
 
+  /* ══════════ S94：服务端分页 / 计数 / 搜索（RPC，security invoker，RLS 生效） ══════════
+   * 0027 迁移提供 posts_list_published / posts_count_published / posts_counts_published /
+   * posts_list_mine / posts_count_mine / posts_counts_mine；limit 在函数内夹紧，
+   * 前端只做游标推进（键集分页），首屏成本与总条数无关。 */
+  async function rpcCall(name, args) {
+    if (!client) return { ok: false, error: notConfigured() };
+    try {
+      var r = await client.rpc(name, args || {});
+      if (r.error) return { ok: false, error: mapDbError(r.error) };
+      return { ok: true, data: r.data };
+    } catch (_) { return { ok: false, error: makeError("NETWORK", "") }; }
+  }
+
+  function pageResult(rows, limit, tsField) {
+    var list = Array.isArray(rows) ? rows : [];
+    list.forEach(function (row) {
+      if (!row || typeof row !== "object") return;
+      row.comment_count = Number(row.comment_count) || 0;
+    });
+    var last = list.length ? list[list.length - 1] : null;
+    return {
+      rows: list,
+      has_more: list.length === limit,
+      cursor: last ? { ts: last[tsField], id: last.id } : null
+    };
+  }
+
+  async function listPublishedPage(opts) {
+    opts = opts || {};
+    var limit = Math.min(Math.max(opts.limit || 20, 1), 50);
+    var r = await rpcCall("posts_list_published", {
+      p_type: opts.type || null,
+      p_types: opts.types || null,
+      p_q: opts.q ? String(opts.q).trim() || null : null,
+      p_tag: opts.tag || null,
+      p_author: opts.authorId || null,
+      p_cursor_published: opts.cursor ? opts.cursor.ts : null,
+      p_cursor_id: opts.cursor ? opts.cursor.id : null,
+      p_limit: limit
+    });
+    if (!r.ok) return r;
+    return { ok: true, data: pageResult(r.data, limit, "published_at") };
+  }
+
+  async function countPublished(opts) {
+    opts = opts || {};
+    var r = await rpcCall("posts_count_published", {
+      p_type: opts.type || null,
+      p_types: opts.types || null,
+      p_q: opts.q ? String(opts.q).trim() || null : null,
+      p_tag: opts.tag || null,
+      p_author: opts.authorId || null
+    });
+    if (!r.ok) return r;
+    return { ok: true, data: Number(r.data) || 0 };
+  }
+
+  async function publishedTypeCounts(opts) {
+    opts = opts || {};
+    var r = await rpcCall("posts_counts_published", {
+      p_q: opts.q ? String(opts.q).trim() || null : null,
+      p_tag: opts.tag || null,
+      p_author: opts.authorId || null
+    });
+    if (!r.ok) return r;
+    var map = {};
+    (Array.isArray(r.data) ? r.data : []).forEach(function (row) {
+      if (row && row.type) map[row.type] = Number(row.n) || 0;
+    });
+    return { ok: true, data: map };
+  }
+
+  async function listMyPostsPage(opts) {
+    opts = opts || {};
+    var limit = Math.min(Math.max(opts.limit || 20, 1), 100);
+    var r = await rpcCall("posts_list_mine", {
+      p_status: opts.status || null,
+      p_types: opts.types || null,
+      p_q: opts.q ? String(opts.q).trim() || null : null,
+      p_cursor_updated: opts.cursor ? opts.cursor.ts : null,
+      p_cursor_id: opts.cursor ? opts.cursor.id : null,
+      p_limit: limit
+    });
+    if (!r.ok) return r;
+    return { ok: true, data: pageResult(r.data, limit, "updated_at") };
+  }
+
+  async function countMyPosts(opts) {
+    opts = opts || {};
+    var r = await rpcCall("posts_count_mine", {
+      p_status: opts.status || null,
+      p_types: opts.types || null,
+      p_q: opts.q ? String(opts.q).trim() || null : null
+    });
+    if (!r.ok) return r;
+    return { ok: true, data: Number(r.data) || 0 };
+  }
+
+  async function myPostCounts() {
+    var r = await rpcCall("posts_counts_mine", {});
+    if (!r.ok) return r;
+    return { ok: true, data: Array.isArray(r.data) ? r.data : [] };
+  }
+
   async function createDraft(fields) {
     if (!client) return { ok: false, error: notConfigured() };
     var uid = await requireUid();
@@ -663,6 +767,12 @@
     adminContentWrite: adminContentWrite,
     adminReview: adminReview,
     listPublished: listPublished,
+    listPublishedPage: listPublishedPage,
+    countPublished: countPublished,
+    publishedTypeCounts: publishedTypeCounts,
+    listMyPostsPage: listMyPostsPage,
+    countMyPosts: countMyPosts,
+    myPostCounts: myPostCounts,
     getPost: getPost,
   toolServeUrl: toolServeUrl,
     listComments: listComments,
@@ -685,3 +795,6 @@
     getMyQuota: getMyQuota
   };
 })();
+
+
+

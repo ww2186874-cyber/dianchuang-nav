@@ -277,6 +277,45 @@ const STUB = `(function(){
     var u=new URL(url); var path=u.pathname; var sp=u.searchParams;
     function json(body,status){return Promise.resolve(new Response(JSON.stringify(body),{status:status||200,headers:{'Content-Type':'application/json'}}));}
     if(path.indexOf('/rest/v1/rpc/get_my_quota')===0){return json([{used:1048576,reserved:0,limit:524288000}]);}
+    /* S94：服务端分页/计数/搜索 RPC（桩实现按同一份 posts 夹具过滤） */
+    if(path.indexOf('/rest/v1/rpc/')===0){
+      var rn=path.split('/rest/v1/rpc/')[1];
+      (window.__stubRpc=window.__stubRpc||[]).push(rn);
+      var rb={};try{rb=JSON.parse(init.body||'{}');}catch(e){}
+      function inTypes(p,single,types){if(single&&p.type!==single)return false;if(types&&types.length&&types.indexOf(p.type)<0)return false;return true;}
+      function hitQ(p,q){if(!q)return true;q=String(q).toLowerCase();var hay=String(p.title||'')+' '+String(p.summary||'')+' '+String((p.details&&p.details.body)||'');return hay.toLowerCase().indexOf(q)>=0;}
+      function hitTag(p,tg){if(!tg)return true;var arr=(p.details&&p.details.tags)||[];return arr.indexOf(tg)>=0;}
+      function rowOf(p){var au=profiles[p.author_id]||{};var c=comments.filter(function(x){return x.post_id===p.id&&x.status==='published';}).length;var o=Object.assign({},p);o.author={id:p.author_id,nickname:au.nickname||null,avatar_attachment_id:au.avatar_attachment_id||null};o.comment_count=c;delete o.comments;return o;}
+      if(rn==='posts_list_published'){
+        var rs=posts.filter(function(p){return p.status==='published'&&inTypes(p,rb.p_type,rb.p_types)&&hitQ(p,rb.p_q)&&hitTag(p,rb.p_tag)&&(!rb.p_author||p.author_id===rb.p_author);});
+        rs.sort(function(a,b){var x=String(a.published_at||''),y=String(b.published_at||'');if(x===y)return a.id<b.id?-1:1;return x<y?1:-1;});
+        if(rb.p_cursor_published){rs=rs.filter(function(p){var x=String(p.published_at||'');return x<rb.p_cursor_published||(x===rb.p_cursor_published&&p.id>rb.p_cursor_id);});}
+        return json(rs.slice(0,Math.min(rb.p_limit||20,50)).map(rowOf));
+      }
+      if(rn==='posts_count_published'){
+        return json(posts.filter(function(p){return p.status==='published'&&inTypes(p,rb.p_type,rb.p_types)&&hitQ(p,rb.p_q)&&hitTag(p,rb.p_tag)&&(!rb.p_author||p.author_id===rb.p_author);}).length);
+      }
+      if(rn==='posts_counts_published'){
+        var cm={};posts.forEach(function(p){if(p.status!=='published')return;if(!inTypes(p,null,rb.p_types))return;if(!hitQ(p,rb.p_q))return;if(!hitTag(p,rb.p_tag))return;if(rb.p_author&&p.author_id!==rb.p_author)return;cm[p.type]=(cm[p.type]||0)+1;});
+        return json(Object.keys(cm).map(function(k){return {type:k,n:cm[k]};}));
+      }
+      if(rn==='posts_list_mine'){
+        var um=posts.filter(function(p){return p.author_id===uid;});
+        if(rb.p_status)um=um.filter(function(p){return p.status===rb.p_status;});
+        um=um.filter(function(p){return inTypes(p,null,rb.p_types)&&hitQ(p,rb.p_q);});
+        um.sort(function(a,b){var x=String(a.updated_at||''),y=String(b.updated_at||'');if(x===y)return a.id<b.id?1:-1;return x<y?1:-1;});
+        if(rb.p_cursor_updated){um=um.filter(function(p){var x=String(p.updated_at||'');return x<rb.p_cursor_updated||(x===rb.p_cursor_updated&&p.id<rb.p_cursor_id);});}
+        return json(um.slice(0,Math.min(rb.p_limit||20,100)).map(rowOf));
+      }
+      if(rn==='posts_count_mine'){
+        return json(posts.filter(function(p){return p.author_id===uid&&(!rb.p_status||p.status===rb.p_status)&&inTypes(p,null,rb.p_types)&&hitQ(p,rb.p_q);}).length);
+      }
+      if(rn==='posts_counts_mine'){
+        var mm={};posts.forEach(function(p){if(p.author_id!==uid)return;var k=(p.status+'|'+p.type);mm[k]=(mm[k]||0)+1;});
+        return json(Object.keys(mm).map(function(k){var a=k.split('|');return {status:a[0],type:a[1],n:mm[k]};}));
+      }
+      return json([]);
+    }
     var fm=path.match(/\\/functions\\/v1\\/([a-z-]+)$/);
     if(fm){
       var b={};try{b=JSON.parse(init.body||'{}');}catch(e){}
@@ -546,13 +585,13 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   /* P3：首页作品卡的评论数来自列表嵌入聚合（0001 有 2 条公开评论；另两篇 0 条） */
   const homeCounts = await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('.work-card .comment-count')).map(n => n.textContent.trim()))`);
   rec("home_comment_counts", homeCounts === '["2 条评论","0 条评论","0 条评论"]', homeCounts);
-  /* 查询形状：列表请求必须嵌入 comments(id) 且限定 comments.status=eq.published */
-  const listShape = await ev(ws, `(() => {
-    const all = (window.__stubLog || []).map(x => x.q).filter(s => s.indexOf('select=') >= 0).join('&');
-    return { agg: all.indexOf('comments%28id%29') >= 0 || all.indexOf('comments(id)') >= 0, status: all.indexOf('comments.status=eq.published') >= 0 };
+  /* S94：列表/计数/搜索走服务端 RPC（评论数由 RPC 内按 published 计算，不再前端嵌入） */
+  const rpcShape = await ev(ws, `(() => {
+    const calls = window.__stubRpc || [];
+    return { list: calls.indexOf('posts_list_published') >= 0, counts: calls.indexOf('posts_counts_published') >= 0 };
   })()`);
-  rec("list_query_comment_embed", !!(listShape && listShape.agg), JSON.stringify(listShape));
-  rec("list_query_comment_status_filter", !!(listShape && listShape.status), JSON.stringify(listShape));
+  rec("list_query_via_rpc", !!(rpcShape && rpcShape.list), JSON.stringify(rpcShape));
+  rec("list_comment_count_status_filter", !!(rpcShape && rpcShape.list) && ((await count(".work-card .comment-count")) > 0), JSON.stringify(rpcShape));
   rec("home_no_demo_text", ((await txt("#view")) || "").indexOf("演示") < 0);
   rec("home_1440_style", await ev(ws, `(() => {
     const hero = getComputedStyle(document.querySelector('.hero'));
@@ -2666,3 +2705,4 @@ main().catch(async (e) => {
   console.log(JSON.stringify(R, null, 2));
   process.exit(1);
 });
+

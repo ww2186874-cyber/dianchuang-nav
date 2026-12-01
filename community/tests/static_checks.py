@@ -457,7 +457,7 @@ def main():
     check("L1 公开主页为 08 开放头部结构（member-head/avatar/main/name）",
           all(c in user_block for c in ['"member-head"', '"member-avatar"', '"member-main"', '"member-name"']))
     check("L2 公开主页只读公开列 + published 作品",
-          bool(user_block) and "Api.getPublicProfile(id)" in user_block and "Api.listPublished({ authorId: id" in user_block
+          bool(user_block) and "Api.getPublicProfile(id)" in user_block and "Api.listPublishedPage({ authorId: id" in user_block
           and "getMyPrivate" not in user_code and "profile_private" not in user_code
           and not re.search(r"\breal_name\b|\bstudent_id\b", user_code))
     check("L3 作品行为目录行、链到详情、时间走相对（无行内类型标）",
@@ -467,7 +467,7 @@ def main():
     check("L4 无内容时空态只留状态句（作品/草稿/隐藏/资源分享）",
           "还没有作品" in user_block and "还没有草稿" in user_block
           and "还没有隐藏内容" in user_block and "还没有资源分享" in user_block
-          and "Api.listPublished({ authorId: id" in user_block)
+          and "Api.listPublishedPage({ authorId: id" in user_block)
     check("L5 不可用状态统一措辞、不枚举个体状态",
           "该成员主页不可访问" in user_block and "未获批" not in user_code and "已停用" not in user_code)
     check("L6 空字段整块不渲染（无方向/无简介/无链接不占位）",
@@ -596,7 +596,7 @@ def main():
           'class: "explore-stat", id: "explore-stat"' in app_js
           and 'chip("全部分类", null' in app_js
           and '"推荐 · "' not in app_js and '"共 "' not in app_js
-          and 'statEl.textContent = (!cur.q && data.length) ? data.length + " 条成员作品" : "";' in app_js)
+          and 'statEl.textContent = (!cur.q && exploreCache.total) ? exploreCache.total + " 条成员作品" : "";' in app_js)
     check("P10h 卡片时间为相对时间 / MM-DD，评论数为图标+数字且 0 条不渲染",
           "function fmtRelativeDate" in app_js and "fmtRelativeDate(row.published_at)" in app_js
           and "fmtDate(row.published_at)" not in app_js.split("function exploreCard")[1].split("function exploreEmptyIcon")[0]
@@ -1797,12 +1797,12 @@ def main():
           "function tabTypes(key) { return key === \"all\" ? WORK_TYPES : (TAB_TYPES[key] || []); }" in app_js
           and "function listFor(key, status) {" in app_js
           and "return statusWorks(status).filter(function (x) { return types.indexOf(x.type) >= 0; });" in app_js
-          and "TABS.forEach(function (t) { if (countNodes[t.key]) countNodes[t.key].textContent = String(listFor(t.key, curStatus).length); });" in app_js)
+          and "TABS.forEach(function (t) { if (countNodes[t.key]) countNodes[t.key].textContent = String(countFor(t.key, curStatus)); });" in app_js and "function countFor(key, status) {" in app_js)
     check("S91-2 状态 segmented 仅 owner 渲染、radiogroup 语义、计数=当前主行类型 ∩ 该状态",
           'if (ownAccount) {\n      toolbar = el("div", { class: "profile-toolbar", id: "profile-toolbar" });' in app_js
           and 'role: "radio", "data-status": s' in app_js
           and '"aria-checked": s === curStatus ? "true" : "false"' in app_js
-          and "if (ownAccount) STATUS_KEYS.forEach(function (s) { segCountNodes[s].textContent = String(listFor(curTab, s).length); });" in app_js
+          and "if (ownAccount) STATUS_KEYS.forEach(function (s) { segCountNodes[s].textContent = String(countFor(curTab, s)); });" in app_js
           and "toolbar ? [tabsRow, toolbar, panel, resPanel] : [tabsRow, panel, resPanel]" in app_js)
     check("S91-3 资源分享面板：网格下方独立区块 + 标题计数 + 不随类型 tab 隐藏",
           'el("section", { class: "res-share", id: "res-share", "aria-labelledby": "res-share-title" }' in app_js
@@ -1864,6 +1864,55 @@ def main():
           and 'var cfg = window.COMMUNITY_CONFIG || {};' in read("assets/tool-run.js")
           and 'var BASE = String(cfg.supabaseUrl || "").replace(/\\/$/, "");' in read("assets/tool-run.js"))
 
+    # S94 服务端分页 / 计数 / 搜索（T34：公开 20 / 本人 100 截断）
+    mig27_path = os.path.join(ROOT, "..", "supabase", "migrations", "0027_list_pagination.sql")
+    mig27 = ""
+    if os.path.exists(mig27_path):
+        with open(mig27_path, encoding="utf-8") as fh:
+            mig27 = fh.read()
+    check("S94-1 迁移 0027：6 个 RPC + 键集索引 + limit 夹紧 + down 路径",
+          "create or replace function public.posts_list_published(" in mig27
+          and "create or replace function public.posts_list_mine(" in mig27
+          and "create or replace function public.posts_counts_published(" in mig27
+          and "create or replace function public.posts_counts_mine(" in mig27
+          and "create or replace function public.posts_count_published(" in mig27
+          and "create or replace function public.posts_count_mine(" in mig27
+          and "posts_published_keyset_idx" in mig27 and "posts_updated_keyset_idx" in mig27
+          and "least(coalesce(p_limit, 20), 50)" in mig27 and "least(coalesce(p_limit, 20), 100)" in mig27
+          and "security invoker" in mig27 and "回滚（down）" in mig27)
+    check("S94-2 api.js 走 RPC：limit 前端夹紧 + p_types 多类型 + 键集游标",
+          "async function listPublishedPage(opts)" in api and "async function listMyPostsPage(opts)" in api
+          and "var limit = Math.min(Math.max(opts.limit || 20, 1), 50);" in api
+          and "var limit = Math.min(Math.max(opts.limit || 20, 1), 100);" in api
+          and "p_cursor_published: opts.cursor ? opts.cursor.ts : null" in api
+          and "p_cursor_updated: opts.cursor ? opts.cursor.ts : null" in api
+          and "p_types: opts.types || null" in api)
+    check("S94-3 三个列表首屏走分页 RPC + 加载更多（探索/资源库/成员主页）",
+          "Api.listPublishedPage({ limit: EXPLORE_PAGE, type: p.cat || undefined, types: EXPLORE_TYPES, q: q })" in app_js
+          and "function loadMoreExplore(done)" in app_js and "加载更多作品" in app_js
+          and "Api.listPublishedPage({ type: \"route\", limit: WIKI_PAGE, q: key || undefined })" in app_js
+          and "function loadMoreWiki(done)" in app_js and "加载更多资料" in app_js
+          and "Api.listPublishedPage({ authorId: id, limit: 20, types: workTypes })" in app_js
+          and "function loadMoreWorks()" in app_js and "加载更多作品" in app_js
+          and "Api.listMyPostsPage({ limit: 30, types: workTypes })" in app_js)
+    check("S94-4 计数来自服务端矩阵（状态∩类型；全部=Σ类型；资源面板同源）",
+          "var countsP = ownAccount ? Api.myPostCounts() : Api.publishedTypeCounts({ authorId: id });" in app_js
+          and "function countFor(key, status) {" in app_js
+          and "serverCounts.byStatus[status]" in app_js and "serverCounts.byType[t]" in app_js
+          and "function shareCountTotal() {" in app_js
+          and "if (n) n.textContent = String(shareCountTotal());" in app_js)
+    check("S94-5 搜索走服务端：p_q 传参 + pg_trgm 索引 + 复用的匹配函数",
+          "p_q: opts.q ? String(opts.q).trim() || null : null" in api
+          and "create extension if not exists pg_trgm with schema extensions;" in mig27
+          and "posts_title_trgm_idx" in mig27 and "gin_trgm_ops" in mig27
+          and "public.posts_search_match(p.title, p.summary, p.details, p_q)" in mig27
+          and "loadWikiMembers(q)" in app_js)
+    check("S94-6 旧截断退场：列表不再靠单次 limit 拉全量",
+          "Api.listPublished({ limit: 6 })" not in app_js
+          and "Api.listPublished({ type: \"route\", limit: EXPLORE_LIMIT })" not in app_js
+          and "exploreCache.full" not in app_js
+          and "仅加载最近" not in app_js)
+
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)
     print(f"合计 {total} 项，通过 {total - len(failed)}，失败 {len(failed)}。")
@@ -1878,3 +1927,7 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+
+

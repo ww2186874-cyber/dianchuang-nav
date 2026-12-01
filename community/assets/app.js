@@ -1892,7 +1892,7 @@
     appendChildren(viewEl, [hero, entries, works]);
     setupReveal();
 
-    var latest = await Api.listPublished({ limit: 6 });
+    var latest = await Api.listPublishedPage({ limit: 6, types: EXPLORE_TYPES });
     if (state.route !== "/") return;
     clear(grid);
     if (!latest.ok) {
@@ -1901,7 +1901,7 @@
         : errorBox(latest.error, function () { renderHome(); }));
       return;
     }
-    var rows = (Array.isArray(latest.data) ? latest.data : [])
+    var rows = (latest.ok && latest.data.rows ? latest.data.rows : [])
       .filter(function (row) { return EXPLORE_TYPES.indexOf(row.type) >= 0; })
       .slice(0, 3);
     if (!rows.length) {
@@ -3979,26 +3979,67 @@
     exploreCache.error = null;
     exploreCache.inflight = null;
     exploreCache.loadedAt = 0;
+    exploreCache.cursor = null;
+    exploreCache.hasMore = false;
+    exploreCache.total = 0;
+    exploreCache.counts = null;
+    exploreCache.key = "";
+    exploreCache.loadingMore = false;
   }
 
-  /* 只读公开 published 列表（服务端已按 RLS 过滤）；只做类型边界过滤，不做任何权限补丁 */
-  function loadExploreRows() {
+  /* S94：服务端分页 + 服务端计数/搜索。首屏只取一页（12 条），与总条数无关；
+     计数与关键词命中数来自 RPC；「加载更多」按 cursor 推进。 */
+  var EXPLORE_PAGE = 12;
+  function exploreKey(p) { return (p.cat || "") + "|" + (p.q || ""); }
+  function loadExploreRows(p) {
+    p = p || exploreParams();
+    var key = exploreKey(p);
     /* 缓存加 TTL：别人新发布的内容最多 60s 后可见；本人写操作会立即 invalidate。 */
-    if (exploreCache.rows && exploreCache.loadedAt && Date.now() - exploreCache.loadedAt < EXPLORE_CACHE_TTL) {
+    if (exploreCache.rows && exploreCache.key === key && exploreCache.loadedAt && Date.now() - exploreCache.loadedAt < EXPLORE_CACHE_TTL) {
       return Promise.resolve(exploreCache);
     }
-    if (exploreCache.inflight) return exploreCache.inflight;
-    exploreCache.inflight = Api.listPublished({ limit: EXPLORE_LIMIT }).then(function (r) {
+    if (exploreCache.inflight && exploreCache.key === key) return exploreCache.inflight;
+    exploreCache.key = key;
+    exploreCache.rows = null;
+    exploreCache.cursor = null;
+    exploreCache.hasMore = false;
+    exploreCache.total = 0;
+    exploreCache.counts = null;
+    exploreCache.error = null;
+    var q = p.q || undefined;
+    exploreCache.inflight = Promise.all([
+      Api.listPublishedPage({ limit: EXPLORE_PAGE, type: p.cat || undefined, types: EXPLORE_TYPES, q: q }),
+      Api.publishedTypeCounts({ q: q, types: EXPLORE_TYPES }),
+      Api.countPublished({ q: q, types: EXPLORE_TYPES })
+    ]).then(function (res) {
       exploreCache.inflight = null;
-      if (!r.ok) { exploreCache.error = r.error; exploreCache.rows = null; return exploreCache; }
-      var all = Array.isArray(r.data) ? r.data : [];
-      exploreCache.full = all.length >= EXPLORE_LIMIT;
-      exploreCache.rows = all.filter(function (row) { return EXPLORE_TYPES.indexOf(row.type) >= 0; });
+      var bad = res.filter(function (r) { return !r.ok; })[0];
+      if (bad) { exploreCache.error = bad.error; exploreCache.rows = null; return exploreCache; }
+      exploreCache.rows = res[0].data.rows;
+      exploreCache.cursor = res[0].data.cursor;
+      exploreCache.hasMore = res[0].data.has_more;
+      exploreCache.counts = res[1].data;
+      exploreCache.total = res[2].data;
       exploreCache.loadedAt = Date.now();
       exploreCache.error = null;
       return exploreCache;
     });
     return exploreCache.inflight;
+  }
+
+  function loadMoreExplore(done) {
+    if (!exploreCache.hasMore || exploreCache.loadingMore) { if (done) done(); return; }
+    exploreCache.loadingMore = true;
+    var p = exploreParams();
+    Api.listPublishedPage({ limit: EXPLORE_PAGE, type: p.cat || undefined, q: p.q || undefined, cursor: exploreCache.cursor }).then(function (r) {
+      exploreCache.loadingMore = false;
+      if (r.ok) {
+        exploreCache.rows = (exploreCache.rows || []).concat(r.data.rows);
+        exploreCache.cursor = r.data.cursor;
+        exploreCache.hasMore = r.data.has_more;
+      }
+      if (done) done();
+    });
   }
 
   function seedScore(id, seed) {
@@ -4591,12 +4632,12 @@
          搜索态由状态行给出命中数，统计行让位（不并列两个数字）。 */
       chipsBox.appendChild(chip("全部分类", null, !cur.cat, function () { exploreNav({ cat: "" }, { focusChip: "all" }); }, "all"));
       EXPLORE_TYPES.forEach(function (t) {
-        var n = data.filter(function (r) { return r.type === t; }).length;
+        var n = (exploreCache.counts && exploreCache.counts[t]) || 0;
         chipsBox.appendChild(chip(FEED_TYPE_LABEL[t], n, cur.cat === t, function () {
           exploreNav({ cat: cur.cat === t ? "" : t }, { focusChip: cur.cat === t ? "all" : t });
         }, t));
       });
-      statEl.textContent = (!cur.q && data.length) ? data.length + " 条成员作品" : "";
+      statEl.textContent = (!cur.q && exploreCache.total) ? exploreCache.total + " 条成员作品" : "";
 
       var recBtn = document.getElementById("view-recommended");
       var latestBtn = document.getElementById("view-latest");
@@ -4606,9 +4647,8 @@
       shuffleBtn.hidden = cur.view === "latest";
 
       statusEl.textContent = cur.q
-        ? (res.list.length ? "找到 " + res.list.length + " 条与「" + cur.q + "」匹配的成员作品" : "没有与「" + cur.q + "」匹配的成员作品")
+        ? (exploreCache.total ? "找到 " + exploreCache.total + " 条与「" + cur.q + "」匹配的成员作品" : "没有与「" + cur.q + "」匹配的成员作品")
         : "";
-      if (exploreCache.full && statusEl.textContent) statusEl.textContent += " · 仅加载最近 " + EXPLORE_LIMIT + " 篇";
 
       clear(feedEl);
       clear(emptyEl);
@@ -4620,7 +4660,7 @@
         emptyEl.appendChild(errorBox(exploreCache.error, function () { invalidateExplore(); renderExplore(); }));
         return;
       }
-      if (!data.length) {
+      if (!data.length && !cur.q) {
         feedEl.hidden = true;
         emptyEl.hidden = false;
         emptyEl.appendChild(exploreEmptyIcon("inbox"));
@@ -4650,6 +4690,16 @@
       feedEl.dataset.view = cur.view;
       feedEl.dataset.seed = String(exploreSeed);
       res.list.forEach(function (row, i) { feedEl.appendChild(exploreCard(row, tokens, i)); });
+      if (exploreCache.hasMore) {
+        var moreBox = el("li", { class: "feed-more" });
+        var moreBtn = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, "加载更多作品");
+        moreBtn.addEventListener("click", function () {
+          moreBtn.disabled = true;
+          loadMoreExplore(function () { renderExplore(); });
+        });
+        moreBox.appendChild(moreBtn);
+        feedEl.appendChild(moreBox);
+      }
       if (cur.q) {
         var marks = feedEl.querySelectorAll("mark");
         if (marks.length) { /* 命中高亮由 mark 样式承担 */ }
@@ -4693,6 +4743,13 @@
     state.routeParams.cat = p.cat;
     state.routeParams.view = p.view;
     state.routeParams.q = p.q;
+    /* S94：关键词/分类变化时先按新查询走服务端（首屏一页），再重绘 */
+    if ((exploreCache.key !== exploreKey(p) || !exploreCache.rows) && state.route === "/explore") {
+      loadExploreRows(p).then(function () {
+        if (explorePaint && state.route === "/explore") explorePaint(opts);
+      });
+      return;
+    }
     if (explorePaint) explorePaint(opts);
   }
 
@@ -4728,6 +4785,12 @@
     wikiCache.sites = null;
     wikiCache.error = null;
     wikiCache.inflight = null;
+    wikiCache.q = null;
+    wikiCache.routesCursor = null;
+    wikiCache.sitesCursor = null;
+    wikiCache.routesMore = false;
+    wikiCache.sitesMore = false;
+    wikiCache.loadingMore = false;
   }
 
   function navData() {
@@ -4844,22 +4907,56 @@
     return tokens.every(function (t) { return hay.indexOf(t) !== -1; });
   }
 
-  function loadWikiMembers() {
-    if (wikiCache.routes && wikiCache.sites) return Promise.resolve(wikiCache);
-    if (wikiCache.inflight) return wikiCache.inflight;
+  /* S94：资源库成员条目走服务端分页 + 服务端搜索（官方链接仍是本地静态数据，客户端过滤）。 */
+  var WIKI_PAGE = 20;
+  function loadWikiMembers(q) {
+    var key = q || "";
+    if (wikiCache.routes && wikiCache.sites && wikiCache.q === key) return Promise.resolve(wikiCache);
+    if (wikiCache.inflight && wikiCache.q === key) return wikiCache.inflight;
+    wikiCache.q = key;
     wikiCache.inflight = Promise.all([
-      Api.listPublished({ type: "route", limit: EXPLORE_LIMIT }),
-      Api.listPublished({ type: "site", limit: EXPLORE_LIMIT })
+      Api.listPublishedPage({ type: "route", limit: WIKI_PAGE, q: key || undefined }),
+      Api.listPublishedPage({ type: "site", limit: WIKI_PAGE, q: key || undefined })
     ]).then(function (res) {
       wikiCache.inflight = null;
       var bad = res.filter(function (r) { return !r.ok; })[0];
       if (bad) { wikiCache.error = bad.error; return wikiCache; }
-      wikiCache.routes = Array.isArray(res[0].data) ? res[0].data : [];
-      wikiCache.sites = Array.isArray(res[1].data) ? res[1].data : [];
+      wikiCache.routes = res[0].data.rows;
+      wikiCache.sites = res[1].data.rows;
+      wikiCache.routesCursor = res[0].data.cursor;
+      wikiCache.sitesCursor = res[1].data.cursor;
+      wikiCache.routesMore = res[0].data.has_more;
+      wikiCache.sitesMore = res[1].data.has_more;
       wikiCache.error = null;
       return wikiCache;
     });
     return wikiCache.inflight;
+  }
+
+  function loadMoreWiki(done) {
+    if (wikiCache.loadingMore || (!wikiCache.routesMore && !wikiCache.sitesMore)) { if (done) done(); return; }
+    wikiCache.loadingMore = true;
+    var q = state.routeParams.q || "";
+    var jobs = [];
+    if (wikiCache.routesMore) {
+      jobs.push(Api.listPublishedPage({ type: "route", limit: WIKI_PAGE, q: q || undefined, cursor: wikiCache.routesCursor }).then(function (r) {
+        if (r.ok) {
+          wikiCache.routes = (wikiCache.routes || []).concat(r.data.rows);
+          wikiCache.routesCursor = r.data.cursor;
+          wikiCache.routesMore = r.data.has_more;
+        }
+      }));
+    }
+    if (wikiCache.sitesMore) {
+      jobs.push(Api.listPublishedPage({ type: "site", limit: WIKI_PAGE, q: q || undefined, cursor: wikiCache.sitesCursor }).then(function (r) {
+        if (r.ok) {
+          wikiCache.sites = (wikiCache.sites || []).concat(r.data.rows);
+          wikiCache.sitesCursor = r.data.cursor;
+          wikiCache.sitesMore = r.data.has_more;
+        }
+      }));
+    }
+    Promise.all(jobs).then(function () { wikiCache.loadingMore = false; if (done) done(); });
   }
 
   /* 资源库统一行 anatomy：索引 34×34 / 主体 1fr / 侧列 200；
@@ -5158,6 +5255,13 @@
       srcBox.appendChild(chip("成员", memberCount, "member"));
     }
 
+    function wikiMoreRow() {
+      var box = el("div", { class: "btn-row load-more-row" });
+      var b = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, "加载更多资料");
+      b.addEventListener("click", function () { b.disabled = true; loadMoreWiki(paint); });
+      box.appendChild(b);
+      return box;
+    }
     function renderList() {
       var rows = wikiRowsFor(tab).filter(function (r) { return wikiMatch(r, tokens); });
       if (tab === "sites" && siteKind) {
@@ -5192,6 +5296,7 @@
         group("器件与手册", "docs", docs);
         group("工具与站点", "sites", sites);
         group("课业传承", "heritage", heritage);
+        if ((wikiCache.routesMore || wikiCache.sitesMore) && groups) panel.appendChild(wikiMoreRow());
         if (!groups) {
           panel.appendChild(emptyBlock({
             icon: "search", title: "没有找到匹配内容",
@@ -5218,6 +5323,7 @@
       var list = el("div", { class: "res-list " + (tab === "routes" ? "route-grid" : (tab === "sites" ? "tool-grid" : "resource-list")) });
       rows.forEach(function (r, i) { list.appendChild(wikiRenderRow(r, i, tokens)); });
       panel.appendChild(list);
+      if (wikiCache.routesMore || wikiCache.sitesMore) panel.appendChild(wikiMoreRow());
     }
 
     function paint() {
@@ -5235,6 +5341,7 @@
     wikiPaint = paint;
 
     function wikiGo(nextTab, nextQ, nextSrc) {
+      var qChanged = nextQ != null && nextQ !== q;
       var parts = [];
       if (nextTab && nextTab !== "all") parts.push("tab=" + encodeURIComponent(nextTab));
       var nq = nextQ == null ? q : nextQ;
@@ -5251,13 +5358,20 @@
       state.routeParams.q = q;
       state.routeParams.src = src;
       if (nextQ == null) window.scrollTo({ top: 0, behavior: "instant" });
+      /* 关键词变化 → 成员条目重新走服务端搜索（官方链接仍本地过滤） */
+      if (qChanged) {
+        loadWikiMembers(q).then(function () {
+          if (state.route === "/wiki") { if (!wikiCache.error) paint(); }
+        });
+        return;
+      }
       paint();
     }
     searchInput.addEventListener("input", function () { wikiGo(tab, searchInput.value); });
     clearBtn.addEventListener("click", function () { wikiGo(tab, ""); try { searchInput.focus(); } catch (_) {} });
 
     panel.appendChild(wikiSkeleton());
-    await loadWikiMembers();
+    await loadWikiMembers(q);
     if (state.route !== "/wiki") return;
     paint();
     if (wikiCache.error) {
@@ -5575,7 +5689,7 @@
 
   /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
   function toolRunUrl(postId) {
-    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=83";
+    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=84";
   }
 
   function redirectToToolRun() {
@@ -5937,7 +6051,6 @@
     appendChildren(viewEl, [el("section", { class: "view view-in", id: "view-profile" }, el("div", { class: "container" }, loadSlot))]);
     focusHeading();
     var profP = Api.getPublicProfile(id);
-    var postsP = Api.listPublished({ authorId: id, limit: 20 });
     var pr = await profP;
     if (state.route !== "/u" || state.routeParams.id !== id) return;
     if (!pr.ok) {
@@ -5964,17 +6077,44 @@
       viewEl.appendChild(el("section", { class: "view view-in", id: "view-profile" }, nfWrap));
       return;
     }
-    var postsR = await postsP;
+    /* S94：服务端分页 + 服务端计数 —— 首屏只取第一页，计数走 RPC 矩阵，与总条数无关。 */
+    var workTypes = ["board", "driver", "model", "tool", "other"];
+    var worksP = ownAccount
+      ? Api.listMyPostsPage({ limit: 30, types: workTypes })
+      : Api.listPublishedPage({ authorId: id, limit: 20, types: workTypes });
+    var routesP = ownAccount
+      ? Api.listMyPostsPage({ limit: 10, types: ["route"] })
+      : Api.listPublishedPage({ authorId: id, limit: 10, types: ["route"] });
+    var sitesP = ownAccount
+      ? Api.listMyPostsPage({ limit: 10, types: ["site"] })
+      : Api.listPublishedPage({ authorId: id, limit: 10, types: ["site"] });
+    var countsP = ownAccount ? Api.myPostCounts() : Api.publishedTypeCounts({ authorId: id });
+    var fetched = await Promise.all([worksP, routesP, sitesP, countsP]);
     if (state.route !== "/u" || state.routeParams.id !== id) return;
-    var rows = postsR.ok && Array.isArray(postsR.data) ? postsR.data : [];
-    var nick = (p.nickname && String(p.nickname).trim()) || "成员";
-    var myPosts = [];
-    if (ownAccount) {
-      var myR = await Api.listMyPosts();
-      if (state.route !== "/u") return;
-      if (myR.ok && Array.isArray(myR.data)) myPosts = myR.data;
-      state.myPosts = myPosts;
+    var worksR = fetched[0], routesR = fetched[1], sitesR = fetched[2], countsR = fetched[3];
+    var workRows = worksR.ok ? worksR.data.rows : [];
+    var routeRows = routesR.ok ? routesR.data.rows : [];
+    var siteRows = sitesR.ok ? sitesR.data.rows : [];
+    var pageState = {
+      works: { cursor: worksR.ok ? worksR.data.cursor : null, hasMore: worksR.ok ? worksR.data.has_more : false, loading: false },
+      routes: { cursor: routesR.ok ? routesR.data.cursor : null, hasMore: routesR.ok ? routesR.data.has_more : false, loading: false },
+      sites: { cursor: sitesR.ok ? sitesR.data.cursor : null, hasMore: sitesR.ok ? sitesR.data.has_more : false, loading: false }
+    };
+    /* 服务端计数：owner 为 [status][type] 矩阵；公开为 {type: n}（S91 口径：状态∩类型，全部=Σ类型） */
+    var serverCounts = { owner: ownAccount, byStatus: {}, byType: {} };
+    if (countsR.ok) {
+      if (ownAccount) {
+        (Array.isArray(countsR.data) ? countsR.data : []).forEach(function (row) {
+          if (!row || !row.status || !row.type) return;
+          if (!serverCounts.byStatus[row.status]) serverCounts.byStatus[row.status] = {};
+          serverCounts.byStatus[row.status][row.type] = Number(row.n) || 0;
+        });
+      } else {
+        serverCounts.byType = countsR.data || {};
+      }
     }
+    if (ownAccount) state.myPosts = workRows.concat(routeRows, siteRows);
+    var nick = (p.nickname && String(p.nickname).trim()) || "成员";
     /* ── 数据模型（S91）：主行 6 类型只统计「作品」5 类；路线/站点进资源分享面板 ── */
     var WORK_TYPES = ["board", "driver", "model", "tool", "other"];
     var TAB_TYPES = {
@@ -5994,23 +6134,38 @@
     function byUpdatedDesc(a, b) {
       return String(b.updated_at || b.published_at || "").localeCompare(String(a.updated_at || a.published_at || ""));
     }
-    /* 公开视角 = 公开列表（已发布）；owner = 本人全量，按状态分组 */
-    var publishedWorks = (ownAccount ? myPosts.filter(function (x) { return x.status === "published"; }) : rows)
-      .filter(function (x) { return isWorkType(x.type); }).slice().sort(byUpdatedDesc);
-    var draftWorks = ownAccount
-      ? myPosts.filter(function (x) { return x.status === "draft" && isWorkType(x.type); }).slice().sort(byUpdatedDesc) : [];
-    var hiddenWorks = ownAccount
-      ? myPosts.filter(function (x) { return x.status === "hidden" && isWorkType(x.type); }).slice().sort(byUpdatedDesc) : [];
-    var shareRoutes = (ownAccount ? myPosts.filter(function (x) { return x.type === "route"; })
-      : rows.filter(function (x) { return x.type === "route"; })).slice().sort(byUpdatedDesc);
-    var shareSites = (ownAccount ? myPosts.filter(function (x) { return x.type === "site"; })
-      : rows.filter(function (x) { return x.type === "site"; })).slice().sort(byUpdatedDesc);
+    /* 公开视角 = 公开列表（已发布）；owner = 本人全量，按状态分组（行来自服务端分页） */
+    var publishedWorks = [], draftWorks = [], hiddenWorks = [], shareRoutes = [], shareSites = [];
+    function rebuildLists() {
+      publishedWorks = (ownAccount
+        ? workRows.filter(function (x) { return x.status === "published"; })
+        : workRows.slice())
+        .filter(function (x) { return isWorkType(x.type); }).slice().sort(byUpdatedDesc);
+      draftWorks = ownAccount
+        ? workRows.filter(function (x) { return x.status === "draft" && isWorkType(x.type); }).slice().sort(byUpdatedDesc) : [];
+      hiddenWorks = ownAccount
+        ? workRows.filter(function (x) { return x.status === "hidden" && isWorkType(x.type); }).slice().sort(byUpdatedDesc) : [];
+      shareRoutes = routeRows.slice().sort(byUpdatedDesc);
+      shareSites = siteRows.slice().sort(byUpdatedDesc);
+    }
+    rebuildLists();
     function statusWorks(status) {
       if (!ownAccount) return publishedWorks;
       return status === "draft" ? draftWorks : status === "hidden" ? hiddenWorks : publishedWorks;
     }
     function tabTypes(key) { return key === "all" ? WORK_TYPES : (TAB_TYPES[key] || []); }
-    /* 计数口径：当前状态 ∩ 类型；「全部」= Σ 五个类型 */
+    /* 计数：服务端矩阵（状态 ∩ 类型；「全部」= Σ 五个类型），与已加载行数无关 */
+    function countFor(key, status) {
+      var types = tabTypes(key);
+      var total = 0;
+      types.forEach(function (t) {
+        total += ownAccount
+          ? (((serverCounts.byStatus[status] || {})[t]) || 0)
+          : (serverCounts.byType[t] || 0);
+      });
+      return total;
+    }
+    /* 当前面板的行仍按已加载页过滤（分页推进由「加载更多」负责） */
     function listFor(key, status) {
       var types = tabTypes(key);
       return statusWorks(status).filter(function (x) { return types.indexOf(x.type) >= 0; });
@@ -6239,8 +6394,67 @@
       }
     }
     function syncCounts() {
-      TABS.forEach(function (t) { if (countNodes[t.key]) countNodes[t.key].textContent = String(listFor(t.key, curStatus).length); });
-      if (ownAccount) STATUS_KEYS.forEach(function (s) { segCountNodes[s].textContent = String(listFor(curTab, s).length); });
+      /* S94：计数来自服务端矩阵（状态∩类型；全部=Σ类型），与已加载页数无关 */
+      TABS.forEach(function (t) { if (countNodes[t.key]) countNodes[t.key].textContent = String(countFor(t.key, curStatus)); });
+      if (ownAccount) STATUS_KEYS.forEach(function (s) { segCountNodes[s].textContent = String(countFor(curTab, s)); });
+    }
+    /* 分页推进：作品面板与资源分享面板各自「加载更多」 */
+    function moreRow(label, onClick) {
+      var box = el("div", { class: "btn-row load-more-row" });
+      var b = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, label);
+      b.addEventListener("click", function () { b.disabled = true; onClick(); });
+      box.appendChild(b);
+      return box;
+    }
+    function loadMoreWorks() {
+      var st = pageState.works;
+      if (!st.hasMore || st.loading) return;
+      st.loading = true;
+      var p = ownAccount
+        ? Api.listMyPostsPage({ limit: 30, types: workTypes, cursor: st.cursor })
+        : Api.listPublishedPage({ authorId: id, limit: 20, types: workTypes, cursor: st.cursor });
+      p.then(function (r) {
+        st.loading = false;
+        if (r.ok) {
+          workRows = workRows.concat(r.data.rows);
+          st.cursor = r.data.cursor;
+          st.hasMore = r.data.has_more;
+          rebuildLists();
+        }
+        renderMain();
+      });
+    }
+    function loadMoreShare() {
+      var jobs = [];
+      if (pageState.routes.hasMore && !pageState.routes.loading) {
+        pageState.routes.loading = true;
+        var rq = ownAccount
+          ? Api.listMyPostsPage({ limit: 10, types: ["route"], cursor: pageState.routes.cursor })
+          : Api.listPublishedPage({ authorId: id, limit: 10, types: ["route"], cursor: pageState.routes.cursor });
+        jobs.push(rq.then(function (r) {
+          pageState.routes.loading = false;
+          if (r.ok) {
+            routeRows = routeRows.concat(r.data.rows);
+            pageState.routes.cursor = r.data.cursor;
+            pageState.routes.hasMore = r.data.has_more;
+          }
+        }));
+      }
+      if (pageState.sites.hasMore && !pageState.sites.loading) {
+        pageState.sites.loading = true;
+        var sq = ownAccount
+          ? Api.listMyPostsPage({ limit: 10, types: ["site"], cursor: pageState.sites.cursor })
+          : Api.listPublishedPage({ authorId: id, limit: 10, types: ["site"], cursor: pageState.sites.cursor });
+        jobs.push(sq.then(function (r) {
+          pageState.sites.loading = false;
+          if (r.ok) {
+            siteRows = siteRows.concat(r.data.rows);
+            pageState.sites.cursor = r.data.cursor;
+            pageState.sites.hasMore = r.data.has_more;
+          }
+        }));
+      }
+      Promise.all(jobs).then(function () { rebuildLists(); renderShare(); });
     }
     function hashFor() {
       var parts = [];
@@ -6259,6 +6473,7 @@
       var emptyText = curStatus === "draft" ? "还没有草稿" : curStatus === "hidden" ? "还没有隐藏内容" : "还没有作品";
       var glyph = curTab === "all" ? "board" : (TAB_TYPES[curTab] || ["board"])[0];
       renderWorkList(items, emptyText, glyph);
+      if (items.length && pageState.works.hasMore) panel.appendChild(moreRow("加载更多作品", loadMoreWorks));
     }
     function selectTab(key) {
       curTab = key;
@@ -6552,14 +6767,24 @@
         shown += shareSites.length;
       }
       if (!shown) resBody.appendChild(el("p", { class: "p-empty" }, "还没有资源分享"));
+      if (shown && (pageState.routes.hasMore || pageState.sites.hasMore)) resBody.appendChild(moreRow("加载更多资源", loadMoreShare));
       var n = document.getElementById("res-share-n");
-      if (n) n.textContent = String(shown);
+      if (n) n.textContent = String(shareCountTotal());
     }
-    resPanel.hidden = !ownAccount && !shareRoutes.length && !shareSites.length;
+    /* 资源分享计数：owner 为三状态之和；公开为已发布（服务端矩阵，与已加载行数无关） */
+    function shareCountTotal() {
+      if (!ownAccount) return (serverCounts.byType["route"] || 0) + (serverCounts.byType["site"] || 0);
+      var total = 0;
+      STATUS_KEYS.forEach(function (s) {
+        ["route", "site"].forEach(function (ty) { total += ((serverCounts.byStatus[s] || {})[ty] || 0); });
+      });
+      return total;
+    }
+    resPanel.hidden = !ownAccount && shareCountTotal() === 0;
 
-    if (!postsR.ok) {
+    if (!worksR.ok) {
       clear(panel);
-      panel.appendChild(errorBox(postsR.error, function () { onRoute(); }));
+      panel.appendChild(errorBox(worksR.error, function () { onRoute(); }));
       clear(resBody);
     } else {
       syncTabAria();
@@ -7100,3 +7325,14 @@
 
   boot();
 })();
+
+
+
+
+
+
+
+
+
+
+
