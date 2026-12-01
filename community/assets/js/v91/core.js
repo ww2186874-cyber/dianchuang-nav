@@ -36,12 +36,10 @@ export function initToastLayer() {
 export var state = {
   session: null, user: null, profile: null, route: "/", routeParams: {},
   profileStatusHint: null,
-  pendingRoute: null, loginEmail: "", loginNotice: "",
-  draftApply: null, registerError: null,
+  pendingRoute: null, loginNotice: "",
   adminTab: "accounts", adminCounts: null,
   adminAccounts: { q: "", status: "pending", page: 0, rows: [], hasMore: false, selected: {} },
   adminContent: { q: "", type: "", status: "all", sort: "updated_desc", page: 0, rows: [], hasMore: false, selected: {} },
-  myPosts: [],
   loggingOut: false
 };
 

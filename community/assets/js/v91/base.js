@@ -6,6 +6,10 @@
 
 
 
+
+
+
+
 // 电创导航 · 成员社区 前端基础模块（拆分 R2）
 // 只放「常量 + 纯 DOM/格式化工具」，不持有状态、不向上引用视图/网络层（静态检查 S96 约束）。
 // 版本目录：assets/js/<vN>/ 与 index.html 的 ?v=N 同值；升版整目录 git mv + 入口引用改名。
@@ -230,7 +234,7 @@ export function fmtRelativeDate(iso) {
 
 /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
 export function toolRunUrl(postId) {
-  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=90";
+  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=91";
 }
 
 export function fmtBytes(n) {
@@ -338,3 +342,20 @@ export function modelGlyphNode() {
   });
   return svg;
 }
+
+export function badge(status) {
+  var label = STATUS_LABEL[status] || status || "未知";
+  return el("span", { class: "badge badge-" + (status || "unknown") }, label);
+}
+/* 列表评论数：只读 Api 归一后的 comment_count（缺失/异常按 0），零评论也显示，
+ * 四处列表（首页/作品页/资源库/公开主页）共用同一口径，不渲染聚合原始对象。 */
+export function commentCountChip(row) {
+  var n = row && row.comment_count;
+  var c = (typeof n === "number" && isFinite(n) && n > 0) ? Math.floor(n) : 0;
+  return el("span", { class: "comment-count" }, c + " 条评论");
+}
+export function avatarPh(nickname) {
+  var ch = (nickname || "?").trim().charAt(0).toUpperCase() || "?";
+  return el("span", { class: "avatar-ph", "aria-hidden": "true" }, ch);
+}
+export function isHttps(u) { return typeof u === "string" && /^https:\/\/\S+$/i.test(u.trim()); }
