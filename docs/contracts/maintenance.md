@@ -60,6 +60,7 @@
 4. 部署命令：`supabase functions deploy <fn> --project-ref <ref> --yes`；secrets 用 `supabase secrets set --yes`。
 5. 任何部署轮结束都要记录：部署了哪些函数、secrets 是否变更（只记名字不记值）、冒烟结果。
 6. **双环境（S92 起）**：dev = `wkmhpfcsgixhxoabhwns`（`dianchuang-nav-dev`），prod = `dlveuxllnuydzlpmzcqn`（`dianchuang-community-dev`，历史命名沿用，承载线上真实数据）。日常开发、迁移与函数部署默认只推 dev；prod 的迁移/函数变更须用户明确批准、单独记录，并在真实链路冒烟后才算完成（§F）。
+7. **函数授权（S94 踩坑固化）**：Supabase 在**新建函数时会显式**给 `anon` / `authenticated` 授 EXECUTE，`revoke … from public` 撤不掉这层显式授权。迁移在 `grant execute …` 之后**必须显式** `revoke all on function … from anon, authenticated;`（公开读函数除外，按需保留 anon）；否则「只给 authenticated」的名义授权实际对 anon 生效（S94 的 mine 三函数曾如此：`security invoker` + `auth.uid()` 为空，返回 0 行、无数据泄露，但违反最小权限）。
 
 ---
 
@@ -149,7 +150,7 @@
 | 资源 | 当前值 | 规则 |
 | --- | --- | --- |
 | 根 `index.html` | **无 ?v** | 仅极简跳转页，不加载 CSS/JS/数据；不适用版本号 |
-| 社区 `community/` 资源 | **`?v=83`** | 全部登记点位同值（共 10 处）。点位清单：① `community/index.html` 六处——`assets/community.css`、`vendor/supabase-js-2.119.2.min.js`、`config.js`、`../data/links.js`、`assets/api.js`、`assets/app.js`；② `community/tool-run.html` 三处——`assets/tool-run.css`、`config.js`、`assets/tool-run.js`；③ `community/assets/app.js` 的工具深链 `toolRunUrl()` 的 `&v=` 参数（跳转 `tool-run.html?post=<id>&v=N`）。升版规则：CSS/JS/数据/config/vendor 任一变化 → 全部登记点位同步 +1 并强刷验证（打包成一轮只加一次；不再只数「六处」） |
+| 社区 `community/` 资源 | **`?v=84`** | 全部登记点位同值（共 10 处）。点位清单：① `community/index.html` 六处——`assets/community.css`、`vendor/supabase-js-2.119.2.min.js`、`config.js`、`../data/links.js`、`assets/api.js`、`assets/app.js`；② `community/tool-run.html` 三处——`assets/tool-run.css`、`config.js`、`assets/tool-run.js`；③ `community/assets/app.js` 的工具深链 `toolRunUrl()` 的 `&v=` 参数（跳转 `tool-run.html?post=<id>&v=N`）。升版规则：CSS/JS/数据/config/vendor 任一变化 → 全部登记点位同步 +1 并强刷验证（打包成一轮只加一次；不再只数「六处」） |
 | `og-image.png` | `?v=26` | 品牌资产保留；仅图片本身变化时升级，不与社区 N 同步 |
 
 注意：改站点名/副标题需同步重生成 `og-image.png`（1200×630）；根跳转页与社区资源版本完全独立。
@@ -248,8 +249,10 @@
 | T31 | `supabase/manual/edge/node_load_check.mjs` 只加载 15 个函数 | 文件清单未包含 `admin-content-write`（S83 新增，`supabase/config.toml` 已登记，实际共 16 个），该函数的 bundle 可加载性在 Node 侧无覆盖，只经静态检查与线上部署验证。补一行即可，本轮只登记不改 | `supabase/manual/edge/node_load_check.mjs` |
 | T32 | `supabase/README.md` 目录描述滞后 | 仍写 `migrations/0001–0014`、「`0015` 清理任务尚未创建」与「7 个 Edge 函数」；实际 migrations 已到 `0026`（25 个文件）、`functions/` 已 16 个，manual 安装包与 tests 编号也更多。属目录说明陈旧、不影响运行，待用户点名的文档专项同步 | `supabase/README.md` |
 | T33 | `community/assets/api.js` 仍导出已废弃的 `toolServeUrl` | S70 起工具走独立运行页 `tool-run.html`，`toolServeUrl`（api.js L432 定义、L667 导出）全仓无调用点（static `S69-5` 只断言 app.js 不含它）。删除属代码清理、需单独一轮回归，本轮只登记 | `community/assets/api.js` |
-| T34 | 成员主页计数被取数上限截断 | 公开主页用 `listPublished({ authorId, limit: 20 })`、owner 用 `listMyPosts()`（`.limit(100)`），超过上限后统计带与 tab 计数会小于真实总数（当前数据量未触发）。真值需服务端 `count` + 分页，属展示层限制、不改前端契约。已立项队列 task-17，本轮只记不改 | `community/assets/api.js`、`community/assets/app.js` |
+| T34 | ~~成员主页计数被取数上限截断~~ | **已关闭（S94，2026-12-02）**：迁移 0027 提供键集分页 RPC + 计数矩阵（`posts_list_published` / `posts_counts_published` / `posts_count_published` / `posts_list_mine` / `posts_counts_mine` / `posts_count_mine`）；首屏只取一页、计数来自服务端矩阵（状态∩类型，全部=Σ五类），与已加载行数无关；探索 / 资源库成员条目 / 成员主页三列表均为「首屏一页 + 加载更多」。 | `supabase/migrations/0027_list_pagination.sql`、`community/assets/app.js`、`community/assets/api.js` |
 | T35 | ~~前端 key 体系统一为 publishable（legacy anon key 退出 config）~~ | **已关闭（S92，2026-12-02）**：`community/config.js` 双环境的 `supabaseAnonKey` 均为 `sb_publishable_`，不再出现 `eyJ` JWT anon key；prod 的 URL/key 逐字保留未改；由 D2/S92-4 断言与 G1 敏感模式扫描兜底（D2 的 legacy `eyJ` 豁免已移除）。 | `community/config.js`、`community/tests/static_checks.py` |
+| T36 | ~~新建 checkout / 新 worktree 下 vendor 的 UMD SHA256 校验失败（行尾被 autocrlf 转换）~~ | **已关闭（S94，2026-12-02）**：根因是 Windows `core.autocrlf=true` 时新检出把 `community/vendor/*.js` 转成 CRLF，与 `vendor/SHA256SUMS.txt` 的 LF 哈希不符（主工作树因历史检出保持 LF 才一直绿）。修复：新增仓库根 `.gitattributes` 一行 `community/vendor/*.js -text`；在临时 git worktree 的新检出上复验 F1 绿（vendor 保持 LF），验毕清理 worktree。 | `.gitattributes` |
+| T37 | 中文 1–2 字关键词的搜索召回与性能 | 0027 的服务端搜索用 `ILIKE '%q%'` + pg_trgm GIN；trgm 对 1–2 字中文词基本不产生可用索引项，实际退化为全表扫描（召回正确、成本随行数增长）。万级行下的延迟未测，也未引入分词 / `tsvector`。属搜索能力边界，另立项（task 队列），本轮只登记。 | `supabase/migrations/0027_list_pagination.sql` |
 
 ### G.3 已解决（S1–S93）
 

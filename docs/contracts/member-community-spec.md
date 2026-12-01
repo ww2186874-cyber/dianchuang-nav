@@ -1178,8 +1178,8 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 
 | 用途 | 请求 |
 | --- | --- |
-| 公开列表 | `GET /rest/v1/posts?select=id,type,title,summary,details,published_at,is_featured,author_id,author:profiles(id,nickname,avatar_attachment_id),comments(id)&status=eq.published&comments.status=eq.published&order=published_at.desc&limit=20&offset=0`（`comments(id)` 仅供列表评论数；响应形状与计数口径见下方「列表评论数」） |
-| 我的内容 | `GET /rest/v1/posts?select=id,type,title,summary,details,status,published_at,updated_at&author_id=eq.<self>&order=updated_at.desc`（显式列：前端据此区分草稿/已发布） |
+| 公开列表（S94） | `POST /rest/v1/rpc/posts_list_published`（`p_type` / `p_types` / `p_q` / `p_tag` / `p_author` / `p_cursor_published` / `p_cursor_id` / `p_limit`；键集分页 `published_at desc, id asc`；limit 函数内夹紧 ≤50；返回 `author` 与 RPC 内算的 `comment_count`）；计数 `posts_count_published`（同过滤条件下的总数）、`posts_counts_published`（按类型矩阵，前端「全部 = Σ五类」） |
+| 我的内容（S94） | `POST /rest/v1/rpc/posts_list_mine`（`p_status` / `p_types` / `p_q` / `p_cursor_updated` / `p_cursor_id` / `p_limit`；键集 `updated_at desc, id desc`；limit ≤100）；计数 `posts_counts_mine`（状态×类型矩阵）、`posts_count_mine`（状态∩类型∩关键词）；RLS `posts_select_own` 生效，**函数仅授 authenticated / service_role**（已显式 `revoke … from anon`） |
 | 内容详情 | `GET /rest/v1/posts?id=eq.<id>&select=id,type,title,summary,details,status,published_at,created_at,attachments(id,kind,file_name,mime_type,size_bytes,status)`（附件策略过滤） |
 | 评论 | `GET /rest/v1/comments?post_id=eq.<id>&select=id,body,created_at,author:profiles(id,nickname)&order=created_at.asc` |
 | 成员公开资料 | `GET /rest/v1/profiles?id=eq.<id>&select=id,nickname,avatar_attachment_id,bio,direction,homepage_url,status` |
@@ -1189,20 +1189,22 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | 删自己评论 | `DELETE /rest/v1/comments?id=eq.<id>&author_id=eq.<self>` |
 
 - **没有** `DELETE /rest/v1/posts` 的客户端路径；删草稿必须调 `post-delete`。
-- 分页：公开列表固定 `limit<=50`；第一版不做全文搜索（不建 `tsvector`）。
+- **分页（S94 起）**：列表一律走 RPC 键集分页（`posts_list_published` / `posts_list_mine`），`limit` 在函数内夹紧（公开 ≤50、本人 ≤100），前端只做游标推进；首屏成本与总行数无关，不再用「单次大 limit 拉全量再截断」。旧口径「公开列表固定 `limit<=50`」作废。
+- **搜索（S94 起）**：关键词由服务端 `posts_search_match()` 做 `ILIKE '%q%'`，覆盖标题 / 摘要 / `details.body`，配 pg_trgm GIN 索引（`title` / `coalesce(summary,'')` / `coalesce(details->>'body','')`）；前端只传 `p_q`。**1–2 字中文词的 trgm 召回退化为全表扫描**（召回正确、成本随行数增长；万级性能未测，见 maintenance T37）。
+- **计数（S94 起）**：计数来自服务端矩阵（公开按类型、本人按状态×类型），口径仍是「状态 ∩ 类型，全部 = Σ 五类」，与已加载页数无关；前端不得再用已加载行数当计数。
+- **混合口径**：资源库的「成员条目」（学习路线 / 网站推荐）走上述 RPC；「官方资料链接」仍来自 `data/links.js` 静态数据并在客户端过滤（不服务端化）。
+- **「换一批」（探索页）**：只对**已加载页**做确定性重排，不重新请求、不保证覆盖未加载页；分页后语义是「已加载范围内换序」。
+- **键集并发特性（已知，不做快照）**：分页途中若有人新发布 / 删除 / 改时间，可能漏掉或重复少量条目（keyset 无事务快照）；这是接受的特性，不引入游标快照表。
 - 统一使用显式列清单的理由：`profiles` 的配额列未授权、`attachments.object_key` 不得下发；即使某表当前全部列都可见，也按显式列书写，避免未来加列时默认泄露。
 - **PostgREST 双向 FK 必须显式 hint**：`profiles` 与 `attachments` 之间有两条外键（`attachments.owner_id`、`profiles.avatar_attachment_id`），自动推断会产生歧义。嵌入时必须写明约束/列 hint，例如 `attachments!attachments_owner_id_fkey(...)` 与 `avatar:attachments!profiles_avatar_attachment_id_fkey(...)`；所有 `select` 仍必须显式列，**禁止** `select=*`。
 - `posts` 与 `attachments` 只有 `attachments.post_id` 一条 FK，可从 posts 侧 `attachments(...)` 嵌入；但也必须显式列，且不含 `object_key`。
 
-**列表评论数（v1.2.1 定稿，P3）**：
+**列表评论数（S94 起；v1.2.1 的嵌入 `comments(id)` 口径作废）**：
 
-- **形状**：公开列表按上表带 `comments(id)` 嵌入，并固定带 `comments.status=eq.published`（嵌入筛选只作用于评论行，不影响父行，父行仍由 `status=eq.published` 决定）。
-- **计数口径**：评论数 = 响应中该帖 `comments` **数组长度**（归一化字段 `comment_count`，前端随后删除原始嵌入对象，不把嵌入结构交给渲染层）；无嵌入或非数组一律按 0，零评论也显示「0 条评论」。
-- **只计公开评论**：显式 `comments.status=eq.published` 叠加既有 RLS（`comments_select_published`），使作者本人可见的隐藏评论**不计入**公开计数；该口径的登录态真实表现**尚未验收**。
-- **不得启用的替代方案**：真实 dev 实测 ① 顶层聚合 `comments(id.count())` → `400 PGRST123 Use of aggregate functions is not allowed`（项目未开启 `db-aggregates`）；② 嵌入聚合 `comments(count)` → `401 / 42501 permission denied for table comments`（`anon` 仅列级 SELECT 授权）。因此本契约**不要求也不允许**为此启用 `db-aggregates`、放宽表级授权、建聚合表或触发器，或新增 SQL/Edge 读端点；如将来启用聚合或改授权，必须先变更本行并重新验收。
-- **已知限制（不承诺扩展性）**：列表响应会带回每条帖子的可见评论行（每行仅 `id`），响应体随可见评论行数**线性增长**；评论量很大时需另行评估（分页、聚合开关、缓存），当前实现未做上限，也不宣称可支撑大评论量。
-- **与详情的关系**：详情页评论仍走既有 `listComments`（显式列 `id,body,created_at,author_id,author:profiles(id,nickname)`）；列表计数不替代详情真实评论列表，两者数据源不同但都来自 `comments` 的 published 行。
-- **验收状态**：匿名真实只读已验（列表请求 200、页面出现真实计数）；登录态下评论提交/删除、管理隐藏与「本人隐藏评论不计入」均**未做真实登录验收**（仅 stub 覆盖），不得据此宣称评论功能整体通过。
+- **形状**：列表 RPC 在函数内用 `(select count(c.id) from comments c where c.post_id = p.id and c.status = 'published')` 计算并返回 `comment_count`；前端不再请求 `comments(id)` 嵌入，也不再依赖 `comments.status=eq.published` 请求参数。
+- **计数口径**：只计 `status='published'` 的评论（RLS 仍适用于 RPC 调用者；作者可见的隐藏评论不计入）；0 条仍显示「0 条评论」，前端把 `comment_count` 归一为数字。
+- **不得启用的替代方案（历史证据保留）**：顶层聚合 `comments(id.count())` → 400 `PGRST123`（未开 `db-aggregates`）；嵌入聚合 `comments(count)` → 401 / 42501（anon 无表级 SELECT）。scalar 子查询 + RPC 内算是当前唯一可用口径。
+- **扩展性**：每条先按 `comments(post_id)` 索引做一次 scalar count，成本随页大小而非总评论量增长；超大评论量下的逐行子查询成本未压测。
 
 ### 12.4 状态冲突与幂等约定
 
