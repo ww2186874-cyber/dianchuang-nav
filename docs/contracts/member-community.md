@@ -7,7 +7,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档路径 | `docs/contracts/member-community.md` |
-| 版本 | v1.2.35（2026-12-02：成员主页 S91 大改版——单卡四块（身份 / bio / meta / 统计带）+ 6 主 tab + owner 状态 segmented + 资源分享独立面板 + 计数口径统一 + 溢出 / 键盘 / 深链，`?v=82`，详见 §20.2）；v1.2.34（2026-11-30：搜索框限宽 1400px，宽屏不再拉到 2000+（E-33，**已上线核实**），`?v=32`；v1.2.33（2026-11-30：探索页六项反馈修复——统一版心/卡脚单行/类型分色叠封面/控件同套 pill/计数只留一处/时间与对比（E-32，**已上线核实**），`?v=31`；v1.2.32（2026-11-29：背景压深/卡片描边投影（E-31 调整），`?v=30`；v1.2.31（2026-11-29：桌面最少 4 列/两侧留白/卡片缩 8–10%，`?v=28`；v1.2.30（2026-11-29：探索卡片响应式列数分档（E-31 调整），`?v=27`；v1.2.29（2026-11-29：探索卡片 16:9 横版、1440 3 列/2550 4 列（E-31 调整），`?v=25`；v1.2.27（2026-11-29：探索卡片恢复媒体位、去摘要、4/6/1 列（E-31），`?v=24`；v1.2.26（2026-11-29：探索卡片紧凑化/删来源徽章/去封面（E-31），`?v=23`；v1.2.25（2026-11-29：探索卡片状态红框改为整圈 outline（E-30），`?v=22`；v1.2.24（2026-11-29：社区探索卡片去重/固定槽位/红边语义统一（E-29），`?v=21`；v1.2.23（2026-11-29：用户与真实成员完成注册/登录/上传/下载人工验收（E-28）；v1.2.22（2026-11-29：上传 complete 跨国 OSS 读取降级（E-27），`?v=20` 不变；v1.2.21（2026-11-29：根站废除为跳转页、官方工具链接归一化，社区 `?v=20`（E-26）；v1.2.20（2026-11-29：#/me 重排、移除账号块与解释性小字（E-25），`?v=19`；v1.2.19（2026-11-29：#/me 全内联——资料/内容/账号纵向分区，查看/编辑/撤回/公开主页预览均不跳路由，`?v=18`（E-24）；v1.2.18（2026-11-29：合并「我的主页/成员中心」为 #/me、拆出仅管理员可见的管理台入口（E-23），`?v=17`；v1.2.17（2026-11-28：页面白卡底座统一（E-22）——公开成员主页/成员中心/知识库/内容详情按语义分卡，空态在卡内，`?v=16`；v1.2.16（2026-11-28：菜单与成员中心账号入口去重——头像菜单移除「账号与权限」（#/status 深链与成员中心 tab 保留），`?v=15`（E-21）；v1.2.15（2026-11-28：导航交互最小版——发布类型弹窗、成员中心单入口、我的资料弹窗、退出确认、菜单瘦身、知识库缓存失效（E-20）；社区资源 `?v=14`；v1.2.14（2026-11-28：修复探索页公开列表缓存陈旧，发布后返回探索不刷新（E-19）；TTL 60s + 进入页刷新 + 写操作失效；社区资源 `?v=13`；v1.2.13（2026-11-28：修复标题无效时选文件产生伪失败行，改为提示+聚焦且不建行/不发 upload-init（E-18）；v1.2.12（2026-11-28：社区前端附件/头像上传接入并真实浏览器验收（E-17），§18 E6 改「通过」；CSP 放行 OSS 桶、community 资源 `?v=11`；v1.2.11（2026-11-28：修复复验 E-16——C5 加后缀-MIME 一致性校验（`899c7d6`）后 mismatch 400 `VALIDATION_FAILED`/reservations=0、一致 200，B16 经 `account-delete` 注入删除失败返回 502 `UPSTREAM_ERROR`（`5d75281`）复验通过，C13b 桶 CORS `AllowedHeader` 收窄为 `content-type` 后复验通过；F9 记「部分通过（冷态 `orphans` 待加固）」；v1.2.10（2026-11-28：C13a 预期经用户同意修正为直传架构实际（非允许源不回 CORS 头、对象可能已写入；签名门槛限制残余风险），状态改判「已接受」；v1.2.9（2026-11-28：上传 37 项系统验收完成，31 通过/4 失败/2 未实现/0 未验证，失败项 C5/C13a/C13b/F9 与未实现 C12/E6 均已落债务台账）；v1.2.8（2026-11-28：对账更正 E-13 关于 0015 与 001–004 的表述——dev 实测 0015 已生效、001–004 重跑通过）；v1.2.7（2026-11-28：修复 upload-init PostObject 桶根 action 与 OSS_ENDPOINT 解析，重部署 8/8 Edge 函数，真实上传→complete→签名下载→越权→删除链路通过；0015 未执行、001–004 本轮未重跑）；v1.2.6（2026-11-28：阶段 3 上传/下载/删除/清理/重置 8 个 Edge 函数、config.toml、0015 模板与本地测试落盘；仅本地检查，未部署、未执行 0015、未连真实 OSS/dev）；v1.2.5（2026-11-28：追加 20.1 E-11 收尾轮——B14/B9/H9/A30/A31 共 5 项取得通过证据，矩阵更新为 **48 通过 / 14 未验证 / 37 未实现**；v1.2.4（2026-11-28：追加 20.1 E-10 全授权行为级核验——4 个检查脚本在 dev 执行通过，7 个临时测试账号覆盖 7 种状态，43 项行为断言通过；第 18 节矩阵更正为 99 项：通过 43 / 未验证 19 / 未实现 37；新增 §18.7 汇总；v1.2.3：追加 20.1 E-09 CLI/只读 DB 核验——CLI v3.4.0 已定位并登录，README 所述「本机无 DB 访问方式」按实测更正；只读目录核对与 001 的策略/EXECUTE/列授权断言一致，DO 脚本因 CLI 只读白名单未执行；v1.2.2：追加 20.1 E-08 只读核验证据——6 组可跑脚本全通过，第 18 节 98 项中 11 通过/8 部分/79 未验证，上传/OSS 相关项按「未实现」记录；v1.2.1：P3 列表评论数定稿——公开列表查询形状改为嵌入 `comments(id)` + `comments.status=eq.published`，评论数由嵌入数组长度得出；v1.2.0：无 OSS 内容发布纵向切片；0014 四事务 RPC；post-mutation / post-update-published / comment-create / admin-moderate） |
+| 版本 | v1.2.36（2026-12-02：环境分离——新建 dev 项目、prod 保留真实数据、前端 hostname 双环境与 CSP 双域、key 统一 publishable（详见 §4.7），`?v=83`）；v1.2.35（2026-12-02：成员主页 S91 大改版——单卡四块（身份 / bio / meta / 统计带）+ 6 主 tab + owner 状态 segmented + 资源分享独立面板 + 计数口径统一 + 溢出 / 键盘 / 深链，`?v=82`，详见 §20.2）；v1.2.34（2026-11-30：搜索框限宽 1400px，宽屏不再拉到 2000+（E-33，**已上线核实**），`?v=32`；v1.2.33（2026-11-30：探索页六项反馈修复——统一版心/卡脚单行/类型分色叠封面/控件同套 pill/计数只留一处/时间与对比（E-32，**已上线核实**），`?v=31`；v1.2.32（2026-11-29：背景压深/卡片描边投影（E-31 调整），`?v=30`；v1.2.31（2026-11-29：桌面最少 4 列/两侧留白/卡片缩 8–10%，`?v=28`；v1.2.30（2026-11-29：探索卡片响应式列数分档（E-31 调整），`?v=27`；v1.2.29（2026-11-29：探索卡片 16:9 横版、1440 3 列/2550 4 列（E-31 调整），`?v=25`；v1.2.27（2026-11-29：探索卡片恢复媒体位、去摘要、4/6/1 列（E-31），`?v=24`；v1.2.26（2026-11-29：探索卡片紧凑化/删来源徽章/去封面（E-31），`?v=23`；v1.2.25（2026-11-29：探索卡片状态红框改为整圈 outline（E-30），`?v=22`；v1.2.24（2026-11-29：社区探索卡片去重/固定槽位/红边语义统一（E-29），`?v=21`；v1.2.23（2026-11-29：用户与真实成员完成注册/登录/上传/下载人工验收（E-28）；v1.2.22（2026-11-29：上传 complete 跨国 OSS 读取降级（E-27），`?v=20` 不变；v1.2.21（2026-11-29：根站废除为跳转页、官方工具链接归一化，社区 `?v=20`（E-26）；v1.2.20（2026-11-29：#/me 重排、移除账号块与解释性小字（E-25），`?v=19`；v1.2.19（2026-11-29：#/me 全内联——资料/内容/账号纵向分区，查看/编辑/撤回/公开主页预览均不跳路由，`?v=18`（E-24）；v1.2.18（2026-11-29：合并「我的主页/成员中心」为 #/me、拆出仅管理员可见的管理台入口（E-23），`?v=17`；v1.2.17（2026-11-28：页面白卡底座统一（E-22）——公开成员主页/成员中心/知识库/内容详情按语义分卡，空态在卡内，`?v=16`；v1.2.16（2026-11-28：菜单与成员中心账号入口去重——头像菜单移除「账号与权限」（#/status 深链与成员中心 tab 保留），`?v=15`（E-21）；v1.2.15（2026-11-28：导航交互最小版——发布类型弹窗、成员中心单入口、我的资料弹窗、退出确认、菜单瘦身、知识库缓存失效（E-20）；社区资源 `?v=14`；v1.2.14（2026-11-28：修复探索页公开列表缓存陈旧，发布后返回探索不刷新（E-19）；TTL 60s + 进入页刷新 + 写操作失效；社区资源 `?v=13`；v1.2.13（2026-11-28：修复标题无效时选文件产生伪失败行，改为提示+聚焦且不建行/不发 upload-init（E-18）；v1.2.12（2026-11-28：社区前端附件/头像上传接入并真实浏览器验收（E-17），§18 E6 改「通过」；CSP 放行 OSS 桶、community 资源 `?v=11`；v1.2.11（2026-11-28：修复复验 E-16——C5 加后缀-MIME 一致性校验（`899c7d6`）后 mismatch 400 `VALIDATION_FAILED`/reservations=0、一致 200，B16 经 `account-delete` 注入删除失败返回 502 `UPSTREAM_ERROR`（`5d75281`）复验通过，C13b 桶 CORS `AllowedHeader` 收窄为 `content-type` 后复验通过；F9 记「部分通过（冷态 `orphans` 待加固）」；v1.2.10（2026-11-28：C13a 预期经用户同意修正为直传架构实际（非允许源不回 CORS 头、对象可能已写入；签名门槛限制残余风险），状态改判「已接受」；v1.2.9（2026-11-28：上传 37 项系统验收完成，31 通过/4 失败/2 未实现/0 未验证，失败项 C5/C13a/C13b/F9 与未实现 C12/E6 均已落债务台账）；v1.2.8（2026-11-28：对账更正 E-13 关于 0015 与 001–004 的表述——dev 实测 0015 已生效、001–004 重跑通过）；v1.2.7（2026-11-28：修复 upload-init PostObject 桶根 action 与 OSS_ENDPOINT 解析，重部署 8/8 Edge 函数，真实上传→complete→签名下载→越权→删除链路通过；0015 未执行、001–004 本轮未重跑）；v1.2.6（2026-11-28：阶段 3 上传/下载/删除/清理/重置 8 个 Edge 函数、config.toml、0015 模板与本地测试落盘；仅本地检查，未部署、未执行 0015、未连真实 OSS/dev）；v1.2.5（2026-11-28：追加 20.1 E-11 收尾轮——B14/B9/H9/A30/A31 共 5 项取得通过证据，矩阵更新为 **48 通过 / 14 未验证 / 37 未实现**；v1.2.4（2026-11-28：追加 20.1 E-10 全授权行为级核验——4 个检查脚本在 dev 执行通过，7 个临时测试账号覆盖 7 种状态，43 项行为断言通过；第 18 节矩阵更正为 99 项：通过 43 / 未验证 19 / 未实现 37；新增 §18.7 汇总；v1.2.3：追加 20.1 E-09 CLI/只读 DB 核验——CLI v3.4.0 已定位并登录，README 所述「本机无 DB 访问方式」按实测更正；只读目录核对与 001 的策略/EXECUTE/列授权断言一致，DO 脚本因 CLI 只读白名单未执行；v1.2.2：追加 20.1 E-08 只读核验证据——6 组可跑脚本全通过，第 18 节 98 项中 11 通过/8 部分/79 未验证，上传/OSS 相关项按「未实现」记录；v1.2.1：P3 列表评论数定稿——公开列表查询形状改为嵌入 `comments(id)` + `comments.status=eq.published`，评论数由嵌入数组长度得出；v1.2.0：无 OSS 内容发布纵向切片；0014 四事务 RPC；post-mutation / post-update-published / comment-create / admin-moderate） |
 | 文档 owner | `community-contract`（本轮）；后续移交主会话指定的唯一社区集成子代理，见第 6 节 |
 | 适用范围 | 成员社区（`community/`）：账号审批、四种内容、评论、附件、管理后台能力 |
 | 不适用范围 | 正式静态首页的四个文件与 `data/links.js`，本轮及社区实施阶段均不改动 |
@@ -168,7 +168,7 @@
 ### 4.5 请求链路
 
 ```text
-浏览器（community/，anon key）
+浏览器（community/，publishable key；hostname 判定 dev/prod）
   ├─ 公开读：PostgREST GET /rest/v1/*（RLS 过滤；匿名可读公开内容）──► Supabase Postgres
   ├─ 写草稿/资料/删评论：PostgREST INSERT/PATCH/DELETE（RLS + 列权限）
   ├─ 敏感动作：POST /functions/v1/<name>（多数需用户 JWT）────────► Edge Function ─► Postgres（service role 事务）
@@ -183,12 +183,28 @@
 - **链接规则**：`homepage_url`、`repo_url`、`site_url`、`resource_urls` 只允许 `https://`；渲染为 `<a rel="noopener noreferrer nofollow" target="_blank">`，且 href 由服务端已校验的值直接设置（不经 HTML 拼接）。
 - **Markdown**：第一版不启用；如后续启用，必须先经白名单 sanitize（禁止原始 HTML、事件属性、`javascript:`/`data:` URL），且仍不得把渲染结果拼进 `innerHTML` 以外的危险 sink。
 - **CSP 基线**（`community/index.html` 的 `<meta http-equiv="Content-Security-Policy">`，实施时把占位符换成真实域名）：
-  - `default-src 'none'`；`script-src 'self'`；`style-src 'self'`；`img-src 'self' https://<bucket>.<region>.aliyuncs.com data:`；
-  - `connect-src 'self' https://<project-ref>.supabase.co https://<bucket>.<region>.aliyuncs.com`；
+  - `default-src 'none'`；`script-src 'self'`；`style-src 'self'`；`img-src 'self' https://<prod-bucket>.<region>.aliyuncs.com https://<dev-bucket>.<region>.aliyuncs.com data:`；
+  - `connect-src 'self' https://<prod-ref>.supabase.co https://<dev-ref>.supabase.co https://<prod-bucket>.<region>.aliyuncs.com https://<dev-bucket>.<region>.aliyuncs.com`；
   - `form-action https://<bucket>.<region>.aliyuncs.com`；`base-uri 'none'`；`object-src 'none'`；如使用本地字体再补 `font-src 'self'`。
   - 不使用 inline script / inline style（需要样式改用 class）；CSP 的 OSS 源必须与实际桶域名一致。
+  - **双环境（S92 起）**：`img-src` / `connect-src` 必须同时列 dev 与 prod 的项目域和 OSS 桶；实现见 `community/index.html` 与 `community/tool-run.html`，精确集合由静态断言 D6 / D6b / S92-3 锁定。新增环境时必须同步这两处，否则浏览器会拦截对应环境的请求。
 - **点击劫持防护明确缺失（残余风险）**：`frame-ancestors` **不能**通过 `<meta>` 生效（规范规定 meta 中的该指令被忽略），GitHub Pages 也无法自定义响应头，因此本方案**不承诺**点击劫持防护，也不得把 `frame-ancestors` 写进 CSP 基线来“看起来已防护”。该风险记入 19.1。
 - **验收**：存储型 XSS 用例见 18.5 E9；CSP 违规检查见 E10；任何 `innerHTML` 出现处都必须在评审中解释为何不含用户数据。
+
+### 4.7 双环境（dev / prod，S92 起）
+
+| 项 | prod | dev |
+| --- | --- | --- |
+| 用途 | 线上真实数据（GitHub Pages 访问） | 开发、迁移与冒烟 |
+| Supabase ref | `dlveuxllnuydzlpmzcqn`（项目名 `dianchuang-community-dev`，历史命名沿用） | `wkmhpfcsgixhxoabhwns`（`dianchuang-nav-dev`） |
+| Supabase URL | `https://dlveuxllnuydzlpmzcqn.supabase.co` | `https://wkmhpfcsgixhxoabhwns.supabase.co` |
+| OSS 桶 | `dianchuang-nav-files`（`oss-cn-hangzhou`，私有） | `dianchuang-nav-dev-files`（`oss-cn-hangzhou`，私有） |
+| RAM / AK | `dc-nav-oss` + `dc-nav-oss-minimal` | `dc-nav-oss-dev` + `dc-nav-oss-dev-minimal`（独立 AK，不复用 prod） |
+| 前端 key | `sb_publishable_`（prod 值） | `sb_publishable_`（dev 值） |
+
+**判定规则**：`community/config.js` 读取 `location.hostname`——`127.0.0.1` / `localhost` / `::1` / `[::1]` → dev，其余（含 GitHub Pages）→ prod；`env: "dev" | "prod"` 只是公开环境标记，不参与鉴权。`api.js` 与 `tool-run.js` 仍读 `window.COMMUNITY_CONFIG.supabaseUrl` / `supabaseAnonKey` 两个平铺字段（读取方式不变）。
+
+**纪律**：迁移、函数部署与 `supabase/tests/001–005` 默认对 dev；prod 变更需用户明确批准、单独记录并在真实链路冒烟后才算完成。prod 真实数据只读；dev 只做可清理的测试写入。**首管理员首次登录后应立即改密**（初始凭据只在仓库外 `dc-nav-private/`）。
 
 ---
 
@@ -298,14 +314,23 @@
 ### 5.3 `community/config.js` 允许内容（精确边界）
 
 ```js
-// 仅以下两项，值来自 Supabase 控制台可公开信息
-window.COMMUNITY_CONFIG = {
-  supabaseUrl: "https://<project-ref>.supabase.co",
-  supabaseAnonKey: "<publishable/anon key>"
-};
+// 双环境（S92）：文件内只出现两项公开信息；dev/prod 由 hostname 判定
+// 本地 → dev 项目；其余（GitHub Pages 等）→ prod 项目（原值逐字保留）
+(function () {
+  var DEV  = { supabaseUrl: "https://<dev-ref>.supabase.co",  supabaseAnonKey: "<dev-publishable-key>" };
+  var PROD = { supabaseUrl: "https://<prod-ref>.supabase.co", supabaseAnonKey: "<prod-publishable-key>" };
+  var host = (typeof location !== "undefined" && location.hostname) || "";
+  var isLocal = host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
+  var active = isLocal ? DEV : PROD;
+  window.COMMUNITY_CONFIG = {
+    supabaseUrl: active.supabaseUrl,
+    supabaseAnonKey: active.supabaseAnonKey,
+    env: isLocal ? "dev" : "prod"
+  };
+})();
 ```
 
-**禁止**出现在该文件或任何前端文件中：`service_role` key、数据库连接串、数据库密码、OSS AccessKeyId/Secret、OSS 签名密钥、管理员恢复链接、任何用户私密字段。anon key 的安全性完全依赖 RLS 与函数内二次校验；不得以「key 已隐藏」作为安全措施。
+**禁止**出现在该文件或任何前端文件中：`service_role` key、数据库连接串、数据库密码、OSS AccessKeyId/Secret、OSS 签名密钥、管理员恢复链接、任何用户私密字段。两个环境都必须用 `sb_publishable_` key（禁止 `sb_secret_`、禁止 `eyJ` JWT anon key 回填）；`env` 字段只作环境标记。anon key 的安全性完全依赖 RLS 与函数内二次校验；不得以「key 已隐藏」作为安全措施。
 
 ### 5.4 vendor 清单与升级规则
 
@@ -1215,6 +1240,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | 加密 | 建议开启服务端加密（SSE-OSS）；是否产生额外计费项以官方计费说明为准（本轮未逐项核对） |
 | 版本控制 | 第一版不开启（避免覆盖与新键策略冲突、避免额外存储费） |
 | 地域 | 实施时确定（建议华东 1 或华东 2，靠近主要访问地）；写入参数记录，不进仓库密钥 |
+| 环境与桶（S92） | **prod**：`dianchuang-nav-files`；**dev**：`dianchuang-nav-dev-files`（均 `oss-cn-hangzhou`、私有、签名 GET TTL 120s）。两环境使用独立 RAM/AK，不共用桶 |
 | 对象键 | `u/<uid>/<uuid4>.<ext>`，仅服务端生成；`<uid>` 用于排查，不用于权限判定（权限只看数据库记录） |
 | 日志/清单 | 可选开启访问日志（会产生额外费用与存储），第一版**不**默认开启 |
 
@@ -1695,6 +1721,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | v1.2.18 | 2026-11-29 | 唯一社区集成子代理（本轮由 lead 指派执行代理 bob 实施） | 信息架构调整（E-23）：① #/me 合并本人主页+成员中心（资料卡/tabs 内容与账号/类型分组/草稿筛选）；② #/u/<自己id>→#/me，`?public=1` 预览公开页；③ 管理台拆为 #/admin 独立入口，仅管理员菜单可见，页面无 meTabs；④ 菜单最终 我的主页/我的资料/管理台/退出；⑤ `?v=17`、static 126、stub 断言、真实浏览器 1440/360 通过。**未改后端/真实数据，未 push** | 本文档 §20.1 E-23；`community/assets/app.js`、`community/index.html`、`community/tests/**`、本文件；prototype-integration.md、maintenance.md S15 |
 | v1.2.19 | 2026-11-29 | 唯一社区集成子代理（本轮由 lead 指派执行代理 bob 实施） | #/me 全内联（E-24）：资料/内容/账号纵向分区；查看行内预览、编辑弹窗、撤回/删除原地确认、公开主页预览弹窗，全部不换 hash；旧 `#/status`/`#/p`/`#/me/edit`/`#/u` 深链保留；`?v=18`、static 127、stub 内联断言、真实浏览器 1440/360 管理员+pending 通过。**未改后端/真实数据，未 push** | 本文档 §20.1 E-24；`community/assets/app.js`、`community/assets/community.css`、`community/index.html`、`community/tests/**`、本文件 |
 | v1.2.20 | 2026-11-29 | 唯一社区集成子代理（本轮由 lead 指派执行代理 bob 实施） | #/me 重排 + 文案清理（E-25）：资料卡操作右置、移除账号块、pending 内联申请表单、内容工具行；删除红框解释句及同批纯说明/科普；`?v=19`、static 127、stub、真实浏览器 1440/360 管理员+pending（实际提交）通过。**未改后端/真实数据，未 push** | 本文档 §20.1 E-25；`community/assets/app.js`、`community/assets/community.css`、`community/index.html`、`community/tests/**`、本文件；maintenance.md C.1/S17 |
+| v1.2.36 | 2026-12-02 | 唯一社区集成子代理（本轮由 lead 指派执行代理 alice 实施，emma 集成提交） | 环境分离（双环境拓扑，详见 §4.7）：① 新建 dev 项目 `wkmhpfcsgixhxoabhwns`（`dianchuang-nav-dev`），prod 仍为 `dlveuxllnuydzlpmzcqn`（历史项目名沿用、承载线上真实数据）；② `community/config.js` 改双环境 IIFE，按 `location.hostname` 判定 dev/prod，两环境均用 `sb_publishable_` key，prod 值逐字保留；③ `index.html` / `tool-run.html` CSP 放行两个项目域与两个 OSS 桶；④ 静态断言 D1–D6b 重写、新增 S92-1…5；⑤ `supabase/tests/001` 附件尺寸断言按 0018 修正为 `104857600`。`?v=83`；static 330→336、probe 344 `FAILED=[]`；dev `001–005` 全绿、首管理员 publishable 登录 200+JWT | `community/config.js`、`community/index.html`、`community/tool-run.html`、`community/assets/app.js`、`community/tests/static_checks.py`、`supabase/tests/001_schema_contract_checks.sql`、本文件 §4.5/§4.6/§4.7/§5.3/§14.1、maintenance §B/§D/§F/§G.3 S92 |
 | v1.2.35 | 2026-12-02 | 唯一社区集成子代理（本轮由 lead 指派执行代理 alice 实施，emma 集成提交） | 成员主页 S91 大改版（IA 详见 §20.2）：① 头部单卡四块（身份行 / bio / meta / 统计带），meta 用 `·` 分隔并新增双视角作品主页链接，配额由独立行降级为统计带单元格（失败「暂不可用」）；② 主行 6 作品类型 tab + owner 状态 segmented（已发布 / 草稿 / 隐藏），学习路线与网站推荐移出为「资源分享」独立面板；③ 计数口径统一「当前状态 ∩ 类型，全部 = Σ 五类」，owner 与公开同源 `listFor`；④ 溢出 priority+（`MAX_VISIBLE_TABS = 8`，当前 6 项未触发）、≤700px 横滑 + 渐隐箭头、←/→/Home/End 与 `aria-controls`；⑤ `?tab=` 深链映射与 hash 纠正（works→boards、drafts→all+status=draft、routes/sites→面板定位、公开 drafts 归一）；⑥ 命名统一 `site`=网站推荐（数据键不变，知识库「工具与站点」保留）。`?v=82`；static 322→330、probe 335→344 `FAILED=[]` | `community/assets/app.js`、`community/assets/community.css`、`community/index.html`、`community/tool-run.html`、`community/tests/static_checks.py`、`community/tests/browser_stub_probe.mjs`、本文件 §20.2、maintenance §D/§G.3 S91 |
 | v1.2.34 | 2026-11-30 | 唯一社区集成子代理（本轮由 lead 指派执行代理 dave 实施） | 搜索框限宽（E-33）：`--search-max: 1400px`；探索页搜索框由与网格同宽（2550 下 1496）收窄到 1400，仍左对齐版心；知识库同一上限（列宽 918，无视觉变化）；删除 1600 档失效的 760px 上限；统计行右对齐不变（含 360 换行）。`?v=32`；static 141/141、stub `FAILED=[]`；真实数据六档 + 线上 1440/2550 实测通过 | `community/assets/community.css`、`community/index.html`、`community/tests/static_checks.py`、`community/tests/browser_stub_probe.mjs`、本文件、maintenance §D/S32 |
 | v1.2.33 | 2026-11-30 | 唯一社区集成子代理（本轮由 lead 指派执行代理 dave 实施） | 探索页六项用户反馈修复（E-32）：① 统一版心（`.container` 单一宽度权威 + 搜索框取消固定窄宽 + 页头右侧统计行）；② 卡脚固定单行、作者名省略号、评论数改图标+数字且 0 条不渲染；③ 类型徽章叠封面左上角并按板卡红系/驱动墨绿系分色加图标；④ 分类/换一批/推荐·最新统一为同一套 pill，「换一批」在最新模式隐藏；⑤ 计数只留一处（统计行总数 + 分类 chip 计数，删掉「推荐 · N 条」与「全部分类 N」）；⑥ 卡脚字号与对比度上调（2.93→5.58）、时间改相对时间/MM-DD。`?v=31`；static 140/140、stub 204 条 `FAILED=[]`；真实数据 24 条七档宽度实测通过 | `community/assets/app.js`、`community/assets/community.css`、`community/index.html`、`community/tests/static_checks.py`、`community/tests/browser_stub_probe.mjs`、本文件、maintenance §C/§D/S31 |
