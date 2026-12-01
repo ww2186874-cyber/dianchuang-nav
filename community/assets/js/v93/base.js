@@ -13,6 +13,10 @@
 
 
 
+
+
+
+
 // 电创导航 · 成员社区 前端基础模块（拆分 R2）
 // 只放「常量 + 纯 DOM/格式化工具」，不持有状态、不向上引用视图/网络层（静态检查 S96 约束）。
 // 版本目录：assets/js/<vN>/ 与 index.html 的 ?v=N 同值；升版整目录 git mv + 入口引用改名。
@@ -237,7 +241,7 @@ export function fmtRelativeDate(iso) {
 
 /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
 export function toolRunUrl(postId) {
-  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=92";
+  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=93";
 }
 
 export function fmtBytes(n) {
@@ -415,4 +419,30 @@ export function feedTypeBadge(type) {
     ico,
     el("span", null, label)
   ]);
+}
+
+export function safeLink(url, label) {
+  if (isHttps(url)) return el("a", { href: url.trim(), target: "_blank", rel: "noopener noreferrer nofollow" }, label || url);
+  return el("span", { class: "muted" }, label || url || "—");
+}
+export var DIFF_LABEL = { beginner: "入门", intermediate: "进阶", advanced: "高级" };
+/* ══════════ 内容空态小部件（06/07/08 开放式引导） ══════════ */
+export function emptyBlock(o) {
+  var box = el("div", { class: "empty-block" + (o.compact ? " compact" : "") }, [
+    o.icon ? svgIcon(o.icon, 30) : null,
+    el("h2", null, o.title),
+    o.text ? el("p", null, o.text) : null
+  ]);
+  var actions = o.actions || [];
+  if (actions.length) {
+    box.appendChild(el("div", { class: "empty-actions btn-row" }, actions));
+  }
+  return box;
+}
+export function hostNote(url) {
+  var s = String(url || "");
+  var m = s.match(/^https?:\/\/([^/?#]+)/i);
+  if (m) return m[1];
+  if (/^tools\//.test(s)) return "站内工具";
+  return "";
 }
