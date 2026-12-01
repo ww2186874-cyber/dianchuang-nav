@@ -92,6 +92,8 @@ const STUB = `(function(){
   profiles[UL]={id:UL,nickname:'超长昵称LONGNICKNAME0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ',avatar_attachment_id:null,
     bio:'这是一段用于验证换行与溢出的超长简介：'.repeat(6)+'LONGBIO0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
     direction:'嵌入式硬件 / 电源完整性与信号完整性联合方向测试',homepage_url:'https://example.com/very/long/path?with=query&and=more',status:'approved',created_at:'2026-01-01T00:00:00Z'};
+  /* S95：探针专用批量加帖（仅在收尾断言块使用，不影响既有夹具计数） */
+  window.__stubBulkAdd=function(list){(list||[]).forEach(function(x){posts.push(P(x.id||nid(),x.type||'board',x.title||'dc-test-bulk','published',false,x.details||{body:'bulk 正文'},x.author_id||UM));});};
   function author(id){var p=profiles[id];return p?{id:p.id,nickname:p.nickname,avatar_attachment_id:p.avatar_attachment_id||null}:null;}
   function P(id,type,title,status,feat,details,aid){return {id:id,type:type,title:title,summary:title+'摘要',details:details,status:status,is_featured:!!feat,author_id:aid,author:author(aid),published_at:status==='published'?'2026-02-01T00:00:00Z':null,created_at:'2026-01-01T00:00:00Z',updated_at:'2026-02-01T00:00:00Z'};}
   var posts=[
@@ -290,7 +292,8 @@ const STUB = `(function(){
         var rs=posts.filter(function(p){return p.status==='published'&&inTypes(p,rb.p_type,rb.p_types)&&hitQ(p,rb.p_q)&&hitTag(p,rb.p_tag)&&(!rb.p_author||p.author_id===rb.p_author);});
         rs.sort(function(a,b){var x=String(a.published_at||''),y=String(b.published_at||'');if(x===y)return a.id<b.id?-1:1;return x<y?1:-1;});
         if(rb.p_cursor_published){rs=rs.filter(function(p){var x=String(p.published_at||'');return x<rb.p_cursor_published||(x===rb.p_cursor_published&&p.id>rb.p_cursor_id);});}
-        return json(rs.slice(0,Math.min(rb.p_limit||20,50)).map(rowOf));
+        var cap=parseInt(localStorage.getItem('dc-stub-page-cap')||'0',10)||0; var lim=Math.min(rb.p_limit||20,50); if(cap)lim=Math.min(lim,cap);
+        return json(rs.slice(0,lim).map(rowOf));
       }
       if(rn==='posts_count_published'){
         return json(posts.filter(function(p){return p.status==='published'&&inTypes(p,rb.p_type,rb.p_types)&&hitQ(p,rb.p_q)&&hitTag(p,rb.p_tag)&&(!rb.p_author||p.author_id===rb.p_author);}).length);
@@ -305,7 +308,8 @@ const STUB = `(function(){
         um=um.filter(function(p){return inTypes(p,null,rb.p_types)&&hitQ(p,rb.p_q);});
         um.sort(function(a,b){var x=String(a.updated_at||''),y=String(b.updated_at||'');if(x===y)return a.id<b.id?1:-1;return x<y?1:-1;});
         if(rb.p_cursor_updated){um=um.filter(function(p){var x=String(p.updated_at||'');return x<rb.p_cursor_updated||(x===rb.p_cursor_updated&&p.id<rb.p_cursor_id);});}
-        return json(um.slice(0,Math.min(rb.p_limit||20,100)).map(rowOf));
+        var capM=parseInt(localStorage.getItem('dc-stub-page-cap')||'0',10)||0; var limM=Math.min(rb.p_limit||20,100); if(capM)limM=Math.min(limM,capM);
+        return json(um.slice(0,limM).map(rowOf));
       }
       if(rn==='posts_count_mine'){
         return json(posts.filter(function(p){return p.author_id===uid&&(!rb.p_status||p.status===rb.p_status)&&inTypes(p,null,rb.p_types)&&hitQ(p,rb.p_q);}).length);
@@ -2690,6 +2694,57 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   await setVal("mod-reason", "违规评论"); await clickText("#dlg", "确认"); await sleep(700);
   rec("admin_comment_hide_local", hidCom && ((await txt("#view")) || "").indexOf("很好的板子") < 0);
 
+  /* ── S95：加载更多不得把整个视图头再渲染一遍（探索/成员主页/资源库） ── */
+  await nav("#/");
+  /* 灌足条数，让三个列表都真实跨页（探索 12/页、主页 20/页、资源库 20/页） */
+  await ev(ws, `(() => {
+    const boards = [];
+    for (let i = 0; i < 16; i++) boards.push({ id: 'dddddddd-dddd-dddd-dddd-dddddddddd' + String(10 + i), type: 'board', title: 'dc-test-s95-board-' + i, author_id: '33333333-3333-3333-3333-333333333333', details: { body: 'S95 bulk 正文 ' + i } });
+    window.__stubBulkAdd(boards);
+    const routes = [], sites = [];
+    for (let i = 0; i < 20; i++) {
+      routes.push({ id: 'dddddddd-dddd-dddd-dddd-eeeeeeeeee' + String(10 + i), type: 'route', title: 'dc-test-s95-route-' + i, author_id: '33333333-3333-3333-3333-333333333333', details: { body: 'S95 路线 ' + i } });
+      sites.push({ id: 'dddddddd-dddd-dddd-dddd-ffffffffff' + String(10 + i), type: 'site', title: 'dc-test-s95-site-' + i, author_id: '33333333-3333-3333-3333-333333333333', details: { site_name: 'S95 站 ' + i, site_url: 'https://example.com/s95-' + i } });
+    }
+    window.__stubBulkAdd(routes); window.__stubBulkAdd(sites);
+    return true;
+  })()`);
+
+  /* 探索：首屏 12 张（共 22 张作品）→ 点加载更多 → 卡片增加、视图头仍各一份 */
+  await nav("#/explore");
+  await waitFor(`document.querySelectorAll('.feed-item').length >= 12`, 8000);
+  const s95ExploreBefore = await ev(ws, `({ cards: document.querySelectorAll('.feed-item').length, head: document.querySelectorAll('.explore-head').length, title: document.querySelectorAll('#explore-title').length, search: document.querySelectorAll('#search-input').length, chips: document.querySelectorAll('#cat-filters').length, stat: document.querySelectorAll('.explore-stat').length })`);
+  const s95ExploreClicked = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多作品'); if (!b) return false; b.click(); return true; })()`);
+  await sleep(1500);
+  const s95ExploreAfter = await ev(ws, `({ cards: document.querySelectorAll('.feed-item').length, head: document.querySelectorAll('.explore-head').length, title: document.querySelectorAll('#explore-title').length, search: document.querySelectorAll('#search-input').length, chips: document.querySelectorAll('#cat-filters').length, stat: document.querySelectorAll('.explore-stat').length })`);
+  rec("s95_explore_load_more_no_header_dup", s95ExploreClicked && s95ExploreAfter.cards > s95ExploreBefore.cards
+    && s95ExploreAfter.head === 1 && s95ExploreAfter.title === 1 && s95ExploreAfter.search === 1
+    && s95ExploreAfter.chips === 1 && s95ExploreAfter.stat === 1,
+    JSON.stringify({ before: s95ExploreBefore, after: s95ExploreAfter, clicked: s95ExploreClicked }));
+
+  /* 成员主页（公开）：作品 21 条（20/页）→ 加载更多 → 行数增加、头部与 tab 仍各一份 */
+  await nav("#/u/33333333-3333-3333-3333-333333333333");
+  await waitFor(`document.querySelectorAll('.profile-panel .work-row').length >= 20`, 8000);
+  const s95ProfileBefore = await ev(ws, `({ rows: document.querySelectorAll('.profile-panel .work-row').length, name: document.querySelectorAll('.member-name').length, tabs: document.querySelectorAll('.profile-tabs').length, stats: document.querySelectorAll('#member-stats').length })`);
+  const s95ProfileClicked = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多作品'); if (!b) return false; b.click(); return true; })()`);
+  await sleep(1500);
+  const s95ProfileAfter = await ev(ws, `({ rows: document.querySelectorAll('.profile-panel .work-row').length, name: document.querySelectorAll('.member-name').length, tabs: document.querySelectorAll('.profile-tabs').length, stats: document.querySelectorAll('#member-stats').length })`);
+  rec("s95_profile_load_more_no_header_dup", s95ProfileClicked && s95ProfileAfter.rows > s95ProfileBefore.rows
+    && s95ProfileAfter.name === 1 && s95ProfileAfter.tabs === 1 && s95ProfileAfter.stats === 1,
+    JSON.stringify({ before: s95ProfileBefore, after: s95ProfileAfter, clicked: s95ProfileClicked }));
+
+  /* 资源库：路线/站点各 21 条（20/页）→ 加载更多资料 → 行数增加、视图头仍各一份 */
+  await nav("#/wiki");
+  await waitFor(`document.querySelectorAll('.wiki-panel .res-row').length >= 1`, 8000);
+  const s95WikiBefore = await ev(ws, `({ rows: document.querySelectorAll('.wiki-panel .res-row').length, head: document.querySelectorAll('.wiki-head').length, search: document.querySelectorAll('#wiki-search').length, tabs: document.querySelectorAll('#wiki-tabs').length })`);
+  const s95WikiClicked = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多资料'); if (!b) return false; b.click(); return true; })()`);
+  await sleep(1500);
+  const s95WikiAfter = await ev(ws, `({ rows: document.querySelectorAll('.wiki-panel .res-row').length, head: document.querySelectorAll('.wiki-head').length, search: document.querySelectorAll('#wiki-search').length, tabs: document.querySelectorAll('#wiki-tabs').length })`);
+  rec("s95_wiki_load_more_no_header_dup", s95WikiClicked && s95WikiAfter.rows > s95WikiBefore.rows
+    && s95WikiAfter.head === 1 && s95WikiAfter.search === 1 && s95WikiAfter.tabs === 1,
+    JSON.stringify({ before: s95WikiBefore, after: s95WikiAfter, clicked: s95WikiClicked }));
+
+
   R.consoleErrors = consoleErrors;
   R.exceptions = exceptions;
   const failed = Object.keys(R).filter((k) => R[k] && R[k].ok === false);
@@ -2705,4 +2760,5 @@ main().catch(async (e) => {
   console.log(JSON.stringify(R, null, 2));
   process.exit(1);
 });
+
 

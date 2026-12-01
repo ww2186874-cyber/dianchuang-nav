@@ -4695,7 +4695,7 @@
         var moreBtn = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, "加载更多作品");
         moreBtn.addEventListener("click", function () {
           moreBtn.disabled = true;
-          loadMoreExplore(function () { renderExplore(); });
+          loadMoreExplore(function () { if (explorePaint) explorePaint(); });
         });
         moreBox.appendChild(moreBtn);
         feedEl.appendChild(moreBox);
@@ -5689,7 +5689,7 @@
 
   /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
   function toolRunUrl(postId) {
-    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=84";
+    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=85";
   }
 
   function redirectToToolRun() {
@@ -7325,6 +7325,7 @@
 
   boot();
 })();
+
 
 
 

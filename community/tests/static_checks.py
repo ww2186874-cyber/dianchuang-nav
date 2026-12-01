@@ -1913,6 +1913,34 @@ def main():
           and "exploreCache.full" not in app_js
           and "仅加载最近" not in app_js)
 
+    # S95 加载更多不得重渲染视图头（用户验收发现的回归）
+    def fn_body(name):
+        if name not in app_js:
+            return ""
+        tail = app_js.split(name, 1)[1]
+        return tail.split("\n    function ", 1)[0]
+
+    explore_more = fn_body("function loadMoreExplore(done)")
+    works_more = fn_body("function loadMoreWorks()")
+    share_more = fn_body("function loadMoreShare()")
+    wiki_more = fn_body("function loadMoreWiki(done)")
+    check("S95-1 探索加载更多只重绘列表（不得调用整页 renderExplore）",
+          "loadMoreExplore(function () { if (explorePaint) explorePaint(); });" in app_js
+          and "loadMoreExplore(function () { renderExplore(); })" not in app_js
+          and "renderExplore()" not in explore_more
+          and "explorePaint()" in app_js)
+    check("S95-2 成员主页加载更多只更新 panel/resBody（不得重渲染 renderUser）",
+          "renderMain()" in works_more and "renderShare()" in share_more
+          and "renderUser()" not in works_more and "renderUser()" not in share_more
+          and "onRoute()" not in works_more and "onRoute()" not in share_more)
+    check("S95-3 资源库加载更多只重绘 panel（loadMoreWiki(paint)）",
+          "loadMoreWiki(paint)" in app_js and "wikiPaint = paint;" in app_js
+          and app_js.count("renderWiki()") == 3)
+    check("S95-4 页面级渲染调用总数不变（加载更多不再触发整页渲染）",
+          app_js.count("renderExplore()") == 3 and app_js.count("renderWiki()") == 3
+          and app_js.count("renderUser()") == 2
+          and "renderExplore()" not in explore_more)
+
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)
     print(f"合计 {total} 项，通过 {total - len(failed)}，失败 {len(failed)}。")
@@ -1927,6 +1955,8 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
 
 
 
