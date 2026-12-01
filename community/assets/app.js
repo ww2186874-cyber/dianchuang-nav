@@ -23,6 +23,19 @@
   var toastEl = document.getElementById("toast");
   var dlg = document.getElementById("dlg");
 
+  /* S89：消息层必须盖过 dialog。原生 dialog 走 top layer，普通 z-index 压不过它的
+   * ::backdrop，所以支持 Popover API 时把 toast 提成 manual popover（同属 top layer，
+   * 后开的在更上层）；不支持时退回固定定位（非 modal 场景行为不变）。 */
+  var toastTopLayer = (function () {
+    try {
+      if (toastEl && typeof toastEl.showPopover === "function") {
+        toastEl.setAttribute("popover", "manual");
+        return true;
+      }
+    } catch (_) { /* ignore */ }
+    return false;
+  })();
+
   var STATUS_LABEL = {
     pending: "待审批", approved: "已获批", rejected: "已拒绝",
     disabled: "已停用", deleting: "注销中"
@@ -359,6 +372,115 @@
     }
     if (file.size < 1) return { ok: false, msg: "文件为空，无法上传。" };
     return { ok: true, mime: mime };
+  }
+
+  /* ══════════ 头像自动压缩（S89） ══════════
+   * 只在客户端做：>2 MB 的 JPG/PNG/WebP 先缩到长边 ≤1024px 再上传，
+   * 服务端（Edge _shared / DB 0021）的 2 MiB 校验与白名单一律不变。
+   * 解码优先 createImageBitmap（默认按 EXIF 方向摆正），失败回退 <img>（现代浏览器同为 from-image）。
+   * blob: 本地对象 URL 同源，canvas 不会被污染；失败/仍超限时由调用方给头像区内联错误。 */
+  var AVATAR_LONG_EDGE = 1024;
+  var AVATAR_QUALITY_STEPS = [0.9, 0.8, 0.7, 0.6, 0.5];
+  var AVATAR_EDGE_STEPS = [AVATAR_LONG_EDGE, 896, 768, 640, 512];
+
+  function avatarCanvasSource(file) {
+    return new Promise(function (resolve, reject) {
+      function fromImageElement() {
+        var url = null;
+        try { url = URL.createObjectURL(file); } catch (_) { reject(new Error("IMAGE_DECODE")); return; }
+        var img = new Image();
+        img.onload = function () {
+          resolve({
+            draw: img, width: img.naturalWidth, height: img.naturalHeight,
+            release: function () { try { URL.revokeObjectURL(url); } catch (_) { /* ignore */ } }
+          });
+        };
+        img.onerror = function () {
+          try { URL.revokeObjectURL(url); } catch (_) { /* ignore */ }
+          reject(new Error("IMAGE_DECODE"));
+        };
+        img.src = url;
+      }
+      if (typeof createImageBitmap !== "function") { fromImageElement(); return; }
+      createImageBitmap(file, { imageOrientation: "from-image" }).then(function (bmp) {
+        resolve({
+          draw: bmp, width: bmp.width, height: bmp.height,
+          release: function () { try { bmp.close(); } catch (_) { /* ignore */ } }
+        });
+      }, function () {
+        createImageBitmap(file).then(function (bmp) {
+          resolve({
+            draw: bmp, width: bmp.width, height: bmp.height,
+            release: function () { try { bmp.close(); } catch (_) { /* ignore */ } }
+          });
+        }, fromImageElement);
+      });
+    });
+  }
+
+  function canvasToBlobAsync(canvas, mime, quality) {
+    return new Promise(function (resolve) {
+      try {
+        canvas.toBlob(function (blob) { resolve(blob || null); }, mime, quality);
+      } catch (_) { resolve(null); }
+    });
+  }
+
+  /* 压缩后浏览器可能回退成别的可编码类型：按真实 blob.type 归一名，保持后缀-MIME 一致 */
+  function avatarCompressedFile(blob, name, fallbackMime) {
+    var mime = String(blob.type || fallbackMime || "").toLowerCase();
+    if (IMAGE_MIME.indexOf(mime) < 0) mime = "image/jpeg";
+    var suffixes = MIME_SUFFIX[mime] || [];
+    var outName = suffixes.indexOf(fileExtOf(name)) >= 0 ? name : ("avatar." + (suffixes[0] || "jpg"));
+    try {
+      return new File([blob], outName, { type: mime, lastModified: Date.now() });
+    } catch (_) {
+      blob.name = outName;
+      return blob;
+    }
+  }
+
+  /* 成功返回 { file, mime }；解码/编码/仍超限都 reject，交给调用方内联报错。 */
+  function compressAvatarFile(file, mime) {
+    var type = IMAGE_MIME.indexOf(mime) >= 0 ? mime : "image/jpeg";
+    return avatarCanvasSource(file).then(function (src) {
+      var canvas = document.createElement("canvas");
+      var w = Math.max(1, src.width || 1), h = Math.max(1, src.height || 1);
+      function drawAt(longEdge) {
+        var scale = Math.min(1, longEdge / Math.max(w, h));
+        canvas.width = Math.max(1, Math.round(w * scale));
+        canvas.height = Math.max(1, Math.round(h * scale));
+        var ctx = canvas.getContext("2d");
+        if (!ctx) return false;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (type === "image/jpeg") { ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+        ctx.drawImage(src.draw, 0, 0, canvas.width, canvas.height);
+        return true;
+      }
+      /* PNG 保透明且忽略质量参数，只按尺寸收敛；JPEG/WebP 尺寸 + 质量双层收敛 */
+      var quals = type === "image/png" ? [undefined] : AVATAR_QUALITY_STEPS;
+      var best = null;
+      function step(ei, qi) {
+        if (ei >= AVATAR_EDGE_STEPS.length) return Promise.resolve(best);
+        if (!drawAt(AVATAR_EDGE_STEPS[ei])) return Promise.reject(new Error("CANVAS_UNAVAILABLE"));
+        return canvasToBlobAsync(canvas, type, quals[qi]).then(function (blob) {
+          if (blob) {
+            if (!best || blob.size < best.size) best = blob;
+            if (blob.size <= MAX_AVATAR_BYTES) return blob;
+          }
+          if (qi + 1 < quals.length) return step(ei, qi + 1);
+          return step(ei + 1, 0);
+        });
+      }
+      return step(0, 0).then(function (out) {
+        try { src.release(); } catch (_) { /* ignore */ }
+        if (!out || !out.size || out.size > MAX_AVATAR_BYTES) throw new Error("COMPRESS_TOO_LARGE");
+        return { file: avatarCompressedFile(out, file.name, type), mime: String(out.type || type).toLowerCase() };
+      }, function (err) {
+        try { src.release(); } catch (_) { /* ignore */ }
+        throw err;
+      });
+    });
   }
 
   function trackUploadAbort(fn) {
@@ -1106,14 +1228,21 @@
     var nick = (profile && profile.nickname) ? String(profile.nickname).trim() : "";
     var initial = nick ? nick.charAt(0).toUpperCase() : "我";
     var preview = el("span", { class: "avatar avatar-lg", "aria-hidden": "true" }, initial);
-    var status = el("p", { class: "attach-meta" }, "支持 JPG / PNG / WebP，≤2 MB；保存后自动替换旧头像。");
+    /* 只承载状态（压缩中 / 上传中 / 已取消）；格式与大小约束由 accept、title 与内联错误承载 */
+    var status = el("p", { class: "avatar-status", role: "status", "aria-live": "polite" });
     var barWrap = el("div", { class: "attach-progress", hidden: true }, el("span", { class: "attach-bar" }));
     var input = el("input", { type: "file", accept: ".jpg,.jpeg,.png,.webp", hidden: true, tabindex: "-1" });
-    var btn = el("button", { class: "btn btn-quiet btn-sm", type: "button" }, "更换头像");
+    var btn = el("button", {
+      class: "btn btn-quiet btn-sm", type: "button",
+      title: "JPG / PNG / WebP；超过 2 MB 会先在本地压缩"
+    }, "更换头像");
     var cancelBtn = el("button", { class: "btn-quiet attach-btn", type: "button", hidden: true }, "取消");
     var errSlot = el("div");
+    var fieldErr = el("p", { class: "avatar-error", role: "alert" });
     var attachmentId = profile && profile.avatar_attachment_id ? profile.avatar_attachment_id : null;
     var abortFn = null, untrack = null;
+
+    function setAvatarError(msg) { fieldErr.textContent = msg || ""; }
 
     function paintPreview(url) {
       clear(preview);
@@ -1128,18 +1257,13 @@
       barWrap.firstChild.style.width = "0%";
       btn.disabled = false;
       cancelBtn.hidden = true;
-      status.textContent = "支持 JPG / PNG / WebP，≤2 MB；保存后自动替换旧头像。";
+      status.textContent = "";
       if (untrack) { untrack(); untrack = null; }
       abortFn = null;
     }
 
-    input.addEventListener("change", function () {
-      var file = input.files && input.files[0];
-      input.value = "";
-      if (!file) return;
+    function beginUpload(file, mime) {
       clear(errSlot);
-      var v = validateUploadFile(file, true);
-      if (!v.ok) { toast(v.msg); return; }
       /* 本地预览（blob: 已由 CSP img-src 放行） */
       try { paintPreview(URL.createObjectURL(file)); } catch (_) { /* ignore */ }
       var item = { attachmentId: null, canceled: false };
@@ -1151,7 +1275,7 @@
         kind: "avatar",
         postId: null,
         file: file,
-        mime: v.mime,
+        mime: mime,
         onProgress: function (loaded, total) {
           var pct = total ? Math.min(100, Math.round(loaded / total * 100)) : 0;
           barWrap.firstChild.style.width = pct + "%";
@@ -1178,6 +1302,39 @@
         renderNav();
         toast("头像已更新");
       });
+    }
+
+    input.addEventListener("change", function () {
+      var file = input.files && input.files[0];
+      input.value = "";
+      if (!file) return;
+      clear(errSlot);
+      setAvatarError("");
+      var overSize = file.size > MAX_AVATAR_BYTES;
+      /* 超限图片只跳过「大小」这一条；格式/后缀白名单仍按原校验走（不放大服务端允许范围） */
+      var guess = normalizeUploadMime(file);
+      var v;
+      if (!overSize) {
+        v = validateUploadFile(file, true);
+      } else if (IMAGE_MIME.indexOf(guess) < 0) {
+        v = { ok: false, msg: "头像只支持 JPG / PNG / WebP 图片。" };
+      } else if (!mimeSuffixOk(file.name, guess)) {
+        v = { ok: false, msg: "头像文件后缀与实际类型不一致，请换文件或改成正确后缀。" };
+      } else {
+        v = { ok: true, mime: guess };
+      }
+      if (!v.ok) { setAvatarError(v.msg); return; }
+      if (!overSize) { beginUpload(file, v.mime); return; }
+      btn.disabled = true;
+      status.textContent = "压缩中…";
+      compressAvatarFile(file, v.mime).then(function (out) {
+        status.textContent = "";
+        beginUpload(out.file, out.mime);
+      }, function () {
+        btn.disabled = false;
+        status.textContent = "";
+        setAvatarError("图片超过 2 MB，压缩失败或压缩后仍超限，请换一张更小的图片。");
+      });
     });
 
     function cancelAvatar(id) {
@@ -1202,7 +1359,7 @@
 
     var host = el("div", { class: "avatar-edit" }, [
       el("div", { class: "avatar-edit-preview" }, preview),
-      el("div", { class: "avatar-edit-main" }, [status, barWrap, errSlot, el("div", { class: "btn-row" }, [btn, cancelBtn]), input])
+      el("div", { class: "avatar-edit-main" }, [status, barWrap, fieldErr, errSlot, el("div", { class: "btn-row" }, [btn, cancelBtn]), input])
     ]);
     return {
       root: host,
@@ -1220,16 +1377,34 @@
 
   /* ══════════ 提示 / 错误 ══════════ */
   var toastTimer = null;
+  function toastShow() {
+    if (!toastTopLayer) { toastEl.hidden = false; return; }
+    toastEl.removeAttribute("hidden");
+    try {
+      if (!toastEl.matches(":popover-open")) toastEl.showPopover();
+    } catch (_) {
+      /* 提层失败（老浏览器 / 顶层被占用等）：退回普通固定定位，至少非 modal 场景可见 */
+      toastTopLayer = false;
+      try { toastEl.removeAttribute("popover"); } catch (_e) { /* ignore */ }
+      toastEl.hidden = false;
+    }
+  }
+  function toastHide() {
+    if (toastTopLayer) {
+      try { if (toastEl.matches(":popover-open")) toastEl.hidePopover(); } catch (_) { /* ignore */ }
+    }
+    toastEl.hidden = true;
+  }
   function toast(msg) {
     toastEl.textContent = msg;
-    toastEl.hidden = false;
+    toastShow();
     // 强制 reflow 以触发过渡
     void toastEl.offsetWidth;
     toastEl.classList.add("show");
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(function () {
       toastEl.classList.remove("show");
-      setTimeout(function () { toastEl.hidden = true; }, 220);
+      setTimeout(toastHide, 220);
     }, 6000);
   }
 
@@ -5382,7 +5557,7 @@
 
   /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
   function toolRunUrl(postId) {
-    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=79";
+    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=80";
   }
 
   function redirectToToolRun() {
@@ -6457,7 +6632,8 @@
     await onReady();
   }
 
-  /* 公开资料编辑：整页与弹窗共用（最小版，仅公开列）。 */
+  /* 公开资料编辑：整页与弹窗共用（最小版，仅公开列）。
+   * 资料编辑走 Api.updateMyProfile，不走 account-apply（后者只用于入社申请）。 */
   function buildProfileEditor(p, opts) {
     opts = opts || {};
     p = p || {};
@@ -6467,12 +6643,16 @@
     var homepage = makeField({ id: "pf-homepage", label: "公开作品主页（可选）", type: "url", value: p.homepage_url || "", placeholder: "https://…" });
     var errSlot = el("div", null);
     var submit = el("button", { class: "btn btn-primary", type: "submit" }, "保存资料");
+    var actions = [];
+    if (opts.onCancel) {
+      actions.push(el("button", { class: "btn btn-ghost", type: "button", onclick: opts.onCancel }, "关闭"));
+    }
+    actions.push(submit);
     var avatarEdit = avatarEditor(p);
-    var f = el("form", { class: "form", novalidate: true }, [
+    var f = el("form", { class: "form form-profile", novalidate: true }, [
       avatarEdit.root,
       nickname.root, bio.root, direction.root, homepage.root, errSlot,
-      el("div", { class: "form-actions" }, submit),
-      el("p", { class: "form-foot" }, "此表单仅更新公开资料列，不走 account-apply；不展示/不修改真实姓名、学号等私密字段。")
+      el("div", { class: "form-actions" }, actions)
     ]);
     f.addEventListener("submit", async function (ev) {
       ev.preventDefault(); clear(errSlot);
@@ -6523,11 +6703,10 @@
             var b = document.getElementById("account-btn");
             if (b) { try { b.focus({ preventScroll: true }); } catch (_) { b.focus(); } }
           }, 0);
-        }
+        },
+        onCancel: function () { try { dlg.close(); } catch (_) { /* ignore */ } }
       });
-      openDialog("我的资料", [built.root], [
-        el("button", { class: "btn btn-ghost", type: "button", onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } } }, "关闭")
-      ]);
+      openDialog("我的资料", [built.root], []);
       var input = dlg.querySelector("#pf-nickname");
       if (input) { try { input.focus({ preventScroll: true }); } catch (_) { input.focus(); } }
     });

@@ -1673,6 +1673,52 @@ def main():
     check("V2 app.js 工具深链形态稳定：tool-run.html?post=<id>&v=<版本>",
           'return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=' in app_js)
 
+    # S89 我的资料弹窗改版 + 头像超限自动压缩 + 消息层级
+    avatar_block = app_js.split("function avatarEditor")[1].split("function badge")[0] if "function avatarEditor" in app_js else ""
+    thumb_css = css_x.split(".dlg::-webkit-scrollbar-thumb {")[1].split("}")[0] if ".dlg::-webkit-scrollbar-thumb {" in css_x else ""
+    check("S89-1 头像 >2MB 客户端压缩：长边 1024 + 质量阶梯 + 尺寸阶梯，压后仍超限判失败",
+          "var AVATAR_LONG_EDGE = 1024;" in app_js
+          and "var AVATAR_QUALITY_STEPS = [0.9, 0.8, 0.7, 0.6, 0.5];" in app_js
+          and "var AVATAR_EDGE_STEPS = [AVATAR_LONG_EDGE, 896, 768, 640, 512];" in app_js
+          and "function compressAvatarFile(file, mime)" in app_js
+          and "out.size > MAX_AVATAR_BYTES" in app_js)
+    check("S89-2 头像选择路径：超限先压缩、格式/压缩失败走头像区内联错误（不靠全局 toast）",
+          "compressAvatarFile(file, v.mime).then(" in app_js
+          and 'msg: "头像只支持 JPG / PNG / WebP 图片。"' in avatar_block
+          and "setAvatarError(v.msg)" in avatar_block
+          and "setAvatarError(\"图片超过 2 MB，压缩失败或压缩后仍超限" in avatar_block
+          and 'class: "avatar-error"' in app_js
+          and "toast(v.msg)" not in avatar_block
+          and "validateUploadFile(file, true)" in avatar_block)
+    check("S89-3 压缩解码与编码边界：EXIF 摆正、<img> 回退、JPEG 补白底、toBlob 异步",
+          'imageOrientation: "from-image"' in app_js
+          and "new Image()" in app_js
+          and 'ctx.fillStyle = "#ffffff";' in app_js
+          and "canvas.toBlob(" in app_js
+          and "createImageBitmap" in app_js)
+    check("S89-4 dialog 滚动槽圆角：细轨 + 透明槽 + 胶囊滑块（WebKit 定制不被标准属性顶掉）",
+          ".dlg { scrollbar-width: thin; scrollbar-color:" in css_x
+          and "@supports selector(::-webkit-scrollbar) {" in css_x
+          and ".dlg { scrollbar-width: auto; scrollbar-color: auto; }" in css_x
+          and ".dlg::-webkit-scrollbar {" in css_x
+          and ".dlg::-webkit-scrollbar-track { background: transparent;" in css_x
+          and "border-radius: 999px;" in thumb_css
+          and "background-clip: padding-box;" in thumb_css)
+    check("S89-5 消息层高于 dialog：toast 提为 manual popover（top layer）+ 抵消 UA 居中",
+          'toastEl.setAttribute("popover", "manual")' in app_js
+          and "toastEl.showPopover()" in app_js
+          and "toastEl.hidePopover()" in app_js
+          and ".toast[popover] {" in css_x
+          and "inset: auto auto 28px 50%;" in css_x)
+    check("S89-6 我的资料弹窗布局与文案：紧凑头像区、主次按钮同排、删解释性小字",
+          'class: "form form-profile"' in app_js
+          and "onCancel: function () { try { dlg.close();" in app_js
+          and 'openDialog("我的资料", [built.root], [])' in app_js
+          and "此表单仅更新公开资料列" not in app_js
+          and "保存后自动替换旧头像" not in app_js
+          and ".dlg .form-profile .avatar-edit {" in css_x
+          and ".dlg-foot:empty { display: none; }" in css_x)
+
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)
     print(f"合计 {total} 项，通过 {total - len(failed)}，失败 {len(failed)}。")
