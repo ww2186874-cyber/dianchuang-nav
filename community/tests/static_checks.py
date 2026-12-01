@@ -45,7 +45,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v87/base.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v88/base.js", "assets/js/v88/upload.js"]
 
 def read_app_js():
     parts = []
@@ -153,8 +153,8 @@ def main():
           "blob:" in img_src and "https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com" in img_src,
           "img-src 未放行 OSS 桶或 blob:")
 
-    # C. JS 安全
-    for rel in ["assets/api.js", "assets/app.js"]:
+    # C. JS 安全（api.js + 入口与全部拆分模块）
+    for rel in ["assets/api.js"] + APP_JS_MANIFEST:
         src = read(rel) if exists(rel) else ""
         code = strip_js_comments(src)
         check(f"C1 {rel} 无 innerHTML/insertAdjacentHTML/outerHTML/document.write",
@@ -1172,7 +1172,7 @@ def main():
         # 词边界排除 WEAK_PASSWORD 等错误码键；排除中文文案值，只抓 ascii 秘密
         (r"(?i)\b(password|passwd|pwd)\b\s*[:=]\s*['\"][^'\"\u4e00-\u9fff]{6,}['\"]", "硬编码密码"),
     ]
-    scan_files = ["index.html", "config.js", "config.example.js", "assets/api.js", "assets/app.js", "assets/community.css"]
+    scan_files = ["index.html", "config.js", "config.example.js", "assets/api.js", "assets/community.css"] + APP_JS_MANIFEST
     hits = []
     for rel in scan_files:
         if not exists(rel):

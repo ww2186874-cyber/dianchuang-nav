@@ -1,3 +1,8 @@
+
+
+
+
+
 // 电创导航 · 成员社区 前端基础模块（拆分 R2）
 // 只放「常量 + 纯 DOM/格式化工具」，不持有状态、不向上引用视图/网络层（静态检查 S96 约束）。
 // 版本目录：assets/js/<vN>/ 与 index.html 的 ?v=N 同值；升版整目录 git mv + 入口引用改名。
@@ -220,4 +225,18 @@ export function fmtRelativeDate(iso) {
   function p(n) { return (n < 10 ? "0" : "") + n; }
   var md = p(d.getMonth() + 1) + "-" + p(d.getDate());
   return d.getFullYear() === now.getFullYear() ? md : d.getFullYear() + "-" + md;
+}
+
+/* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
+export function toolRunUrl(postId) {
+  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=88";
+}
+
+export function fmtBytes(n) {
+  n = Number(n);
+  if (!isFinite(n) || n < 0) return "—";
+  if (n < 1024) return n + " B";
+  if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+  if (n < 1073741824) return (n / 1048576).toFixed(1) + " MB";
+  return (n / 1073741824).toFixed(1) + " GB";
 }
