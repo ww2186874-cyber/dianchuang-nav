@@ -63,6 +63,7 @@ const STUB = `(function(){
   var ROLE='member'; try{ ROLE=localStorage.getItem('dc-stub-role')||'member'; }catch(e){}
   var UM='11111111-1111-1111-1111-111111111111', UA='22222222-2222-2222-2222-222222222222', UAU='33333333-3333-3333-3333-333333333333';
   var UP='55555555-5555-5555-5555-555555555555', UR='66666666-6666-6666-6666-666666666666', UN='77777777-7777-7777-7777-777777777777';
+  var UP2='88888888-8888-8888-8888-888888888888', UP3='99999999-9999-9999-9999-999999999999', UP4='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
   var uid=ROLE==='admin'?UA:(ROLE==='pending'?UP:(ROLE==='rejected'?UR:(ROLE==='noprofile'?UN:UM)));
   var nick=ROLE==='admin'?'管理员':(ROLE==='pending'?'待审批成员':(ROLE==='rejected'?'被拒成员':(ROLE==='noprofile'?'无申请成员':'测试成员')));
   window.__stubLog=[];
@@ -77,10 +78,16 @@ const STUB = `(function(){
   profiles[UAU].avatar_attachment_id='eeeeeeee-eeee-eeee-eeee-eeeeeeeeaaaa';
   profiles[UP]={id:UP,nickname:'待审批成员',avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'pending',created_at:'2026-02-01T00:00:00Z'};
   profiles[UR]={id:UR,nickname:'被拒成员',avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'rejected',created_at:'2026-02-02T00:00:00Z'};
+  profiles[UP2]={id:UP2,nickname:'赵六',avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'pending',created_at:'2026-02-03T00:00:00Z'};
+  profiles[UP3]={id:UP3,nickname:'孙七',avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'pending',created_at:'2026-02-04T00:00:00Z'};
+  profiles[UP4]={id:UP4,nickname:'周八',avatar_attachment_id:null,bio:'',direction:'',homepage_url:null,status:'pending',created_at:'2026-02-05T00:00:00Z'};
   var privateRows={};
   privateRows[UM]={user_id:UM,real_name:'张三',student_id:'20230001',apply_note:'加入',contact:'wechat:zhangsan'};
   privateRows[UP]={user_id:UP,real_name:'李四',student_id:'20230002',apply_note:'想学电源',contact:'qq:123456'};
   privateRows[UR]={user_id:UR,real_name:'王五',student_id:'20230003',apply_note:'旧备注',contact:'mail:a@b.c'};
+  privateRows[UP2]={user_id:UP2,real_name:'赵六',student_id:'20230004',apply_note:'想学嵌入式，已经自学 C 语言一学期',contact:'wechat:zhaoliu'};
+  privateRows[UP3]={user_id:UP3,real_name:'孙七',student_id:'20230005',apply_note:'重复提交',contact:'qq:7654321'};
+  privateRows[UP4]={user_id:UP4,real_name:'周八',student_id:'20230006',apply_note:'',contact:''};
   var UL='44444444-4444-4444-4444-444444444444';
   profiles[UL]={id:UL,nickname:'超长昵称LONGNICKNAME0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ',avatar_attachment_id:null,
     bio:'这是一段用于验证换行与溢出的超长简介：'.repeat(6)+'LONGBIO0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
@@ -102,6 +109,27 @@ const STUB = `(function(){
   ];
   /* 回归用：第二张卡无摘要，验证固定摘要槽位不会让元信息行错位。 */
   posts[1].summary = '';
+  /* 管理台内容分页/筛选夹具：只参与 admin_content 查询，不进入公开列表/主页/资源库，
+     避免改动其它断言的固定数据量。共 13 published + 2 hidden = 15 条。 */
+  var adminMore=[];
+  function AM(id,type,title,status,feat,aid,updated){var p=P(id,type,title,status,feat,{tags:[]},aid);p.updated_at=updated;p.summary='';return p;}
+  adminMore.push(
+    AM('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0001','board','合成板卡 A','published',false,UAU,'2026-03-01T00:00:00Z'),
+    AM('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0002','driver','合成驱动 B','published',true,UAU,'2026-03-02T00:00:00Z'),
+    AM('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0003','model','合成模型 C','published',false,UM,'2026-03-03T00:00:00Z'),
+    AM('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0004','tool','合成工具 D','published',false,UAU,'2026-03-04T00:00:00Z'),
+    AM('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0005','other','合成其他 E','published',false,UM,'2026-03-05T00:00:00Z'),
+    AM('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0006','route','合成路线 F','published',false,UAU,'2026-03-06T00:00:00Z'),
+    AM('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0007','site','合成网站 G','published',false,UM,'2026-03-07T00:00:00Z'),
+    AM('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0008','board','合成板卡 H','published',false,UAU,'2026-03-08T00:00:00Z'),
+    AM('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0009','driver','合成驱动 I','published',false,UM,'2026-03-09T00:00:00Z'),
+    AM('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb000a','model','合成模型 J','published',false,UAU,'2026-03-10T00:00:00Z'),
+    AM('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb000b','tool','合成工具 K','hidden',false,UAU,'2026-03-11T00:00:00Z'),
+    AM('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb000c','other','合成其他 L','hidden',false,UM,'2026-03-12T00:00:00Z'),
+    AM('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb000d','board','合成板卡 M','published',true,UAU,'2026-03-13T00:00:00Z'),
+    AM('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb000e','driver','合成驱动 N','published',false,UM,'2026-03-14T00:00:00Z'),
+    AM('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb000f','site','合成网站 O','published',false,UAU,'2026-03-15T00:00:00Z')
+  );
   var comments=[
     {id:'cccccccc-cccc-cccc-cccc-cccccccc0001',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UAU,author:author(UAU),body:'很好的板子',status:'published',created_at:'2026-02-02T00:00:00Z'},
     {id:'cccccccc-cccc-cccc-cccc-cccccccc0002',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UM,author:author(UM),body:'学习到了',status:'published',created_at:'2026-02-03T00:00:00Z'},
@@ -117,6 +145,45 @@ const STUB = `(function(){
   var seq=100; function nid(){seq++;return 'dddddddd-dddd-dddd-dddd-dddddddd'+String(seq).padStart(4,'0');}
   function iso(){return new Date().toISOString();}
   function findPost(id){for(var i=0;i<posts.length;i++)if(posts[i].id===id)return posts[i];return null;}
+  function findAnyPost(id){var p=findPost(id);if(p)return p;for(var i=0;i<adminMore.length;i++)if(adminMore[i].id===id)return adminMore[i];return null;}
+  function adminAllPosts(){return posts.concat(adminMore);}
+  function adminCountsNow(){
+    var all=adminAllPosts();
+    return {
+      pending:Object.keys(profiles).filter(function(k){return profiles[k].status==='pending';}).length,
+      hidden:all.filter(function(p){return p.status==='hidden';}).length,
+      featured:all.filter(function(p){return p.status==='published'&&p.is_featured;}).length,
+      total:all.filter(function(p){return p.status==='published'||p.status==='hidden';}).length
+    };
+  }
+  function adminAccountHistory(b){
+    var rows=Object.keys(profiles).map(function(k){return profiles[k];}).filter(function(p){
+      if(b.status&&b.status!=='all'&&p.status!==b.status)return false;
+      var q=String(b.q||'').trim().toLowerCase();
+      if(!q)return true;
+      var pr=privateRows[p.id]||{};
+      return String(p.nickname||'').toLowerCase().indexOf(q)>=0
+        ||String(pr.real_name||'').toLowerCase().indexOf(q)>=0
+        ||String(pr.student_id||'').toLowerCase().indexOf(q)>=0;
+    });
+    rows.sort(function(a,b2){return a.created_at<b2.created_at?-1:a.created_at>b2.created_at?1:0;});
+    if((b.status||'pending')!=='pending')rows.reverse();
+    var off=b.offset||0,lim=b.limit||20,page=rows.slice(off,off+lim);
+    return {rows:page.map(function(p){var pr=privateRows[p.id]||{};return {user_id:p.id,nickname:p.nickname,status:p.status,created_at:p.created_at,approved_at:p.status==='approved'?'2026-02-10T00:00:00Z':null,apply_note:pr.apply_note||null};}),has_more:rows.length>off+lim};
+  }
+  function adminContentRows(b){
+    var rows=adminAllPosts().filter(function(p){return p.status==='published'||p.status==='hidden';});
+    if(b.status==='published'||b.status==='hidden')rows=rows.filter(function(p){return p.status===b.status;});
+    else if(b.status==='featured')rows=rows.filter(function(p){return p.status==='published'&&p.is_featured;});
+    if(b.type)rows=rows.filter(function(p){return p.type===b.type;});
+    var q=String(b.q||'').trim().toLowerCase();
+    if(q)rows=rows.filter(function(p){return String(p.title||'').toLowerCase().indexOf(q)>=0
+      ||String((profiles[p.author_id]||{}).nickname||'').toLowerCase().indexOf(q)>=0;});
+    rows.sort(function(a,c){return a.updated_at<c.updated_at?1:a.updated_at>c.updated_at?-1:0;});
+    if(b.sort==='updated_asc')rows.reverse();
+    var off=b.offset||0,lim=b.limit||20,page=rows.slice(off,off+lim);
+    return {rows:page.map(function(p){var au=profiles[p.author_id]||{};return {id:p.id,type:p.type,title:p.title,status:p.status,is_featured:!!p.is_featured,author:{id:p.author_id,nickname:au.nickname||null},cover_attachment_id:(p.details&&p.details.image_ids&&p.details.image_ids[0])||null,updated_at:p.updated_at,published_at:p.published_at};}),has_more:rows.length>off+lim};
+  }
   function handleFunction(name,b){
     window.__stubFunctions.push(name);
     if(name==='upload-init'){
@@ -141,7 +208,7 @@ const STUB = `(function(){
       p2.title=b.title;p2.summary=b.summary;p2.details=b.details;p2.updated_at=iso();return {ok:true,data:{status:'published',updated_at:p2.updated_at},request_id:'r'};}
     if(name==='comment-create'){var c={id:nid(),post_id:b.post_id,author_id:uid,author:author(uid),body:b.body,status:'published',created_at:iso()};comments.push(c);return {ok:true,data:{comment:{id:c.id,created_at:c.created_at}},request_id:'r'};}
     if(name==='admin-moderate'){
-      if(b.target_type==='post'){var p3=findPost(b.target_id);if(!p3)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
+      if(b.target_type==='post'){var p3=findAnyPost(b.target_id);if(!p3)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
         if(b.action==='hide'){p3.status='hidden';p3.is_featured=false;}
         else if(b.action==='restore'){p3.status='published';}
         else if(b.action==='feature'){p3.is_featured=true;}
@@ -153,7 +220,38 @@ const STUB = `(function(){
     if(name==='admin-read'){
       if(b.action==='hidden_content')return {ok:true,data:{posts:posts.filter(function(p){return p.status==='hidden';}),comments:[hiddenComment],attachments:[]},request_id:'r'};
       if(b.action==='pending_applications')return {ok:true,data:[],request_id:'r'};
+      if(b.action==='dashboard_counts')return {ok:true,data:adminCountsNow(),request_id:'r'};
+      if(b.action==='account_history')return {ok:true,data:adminAccountHistory(b),request_id:'r'};
+      if(b.action==='admin_content')return {ok:true,data:adminContentRows(b),request_id:'r'};
+      if(b.action==='application_detail'){
+        var ap=profiles[b.target_user_id];
+        if(!ap)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
+        var apr=privateRows[b.target_user_id]||{};
+        return {ok:true,data:{user_id:ap.id,nickname:ap.nickname,status:ap.status,created_at:ap.created_at,approved_at:ap.status==='approved'?'2026-02-10T00:00:00Z':null,real_name:apr.real_name||null,student_id:apr.student_id||null,apply_note:apr.apply_note||null,contact:apr.contact||null},request_id:'r'};
+      }
       return {ok:true,data:{},request_id:'r'};
+    }
+    if(name==='admin-review'){
+      var rv=profiles[b.target_user_id];
+      if(!rv)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
+      rv.status=b.decision==='approve'?'approved':'rejected';
+      return {ok:true,data:{status:rv.status},request_id:'r'};
+    }
+    if(name==='admin-content-write'){
+      var pool=adminAllPosts();
+      if(b.action==='delete'){
+        var dp=findAnyPost(b.post_id);
+        if(!dp)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
+        dp.status='deleted';dp.is_featured=false;
+        return {ok:true,data:{status:'deleted',changed:true},request_id:'r'};
+      }
+      var hid=0,skip=0;
+      (b.post_ids||[]).forEach(function(id){
+        var pp=findAnyPost(id);
+        if(!pp||pp.status!=='published'){skip++;return;}
+        pp.status='hidden';pp.is_featured=false;hid++;
+      });
+      return {ok:true,data:{hidden:hid,skipped:skip},request_id:'r'};
     }
     return {ok:true,data:{},request_id:'r'};
   }
@@ -180,7 +278,14 @@ const STUB = `(function(){
     function json(body,status){return Promise.resolve(new Response(JSON.stringify(body),{status:status||200,headers:{'Content-Type':'application/json'}}));}
     if(path.indexOf('/rest/v1/rpc/get_my_quota')===0){return json([{used:1048576,reserved:0,limit:524288000}]);}
     var fm=path.match(/\\/functions\\/v1\\/([a-z-]+)$/);
-    if(fm){var b={};try{b=JSON.parse(init.body||'{}');}catch(e){} return json(handleFunction(fm[1],b));}
+    if(fm){
+      var b={};try{b=JSON.parse(init.body||'{}');}catch(e){}
+      var hres=handleFunction(fm[1],b);
+      if(fm[1]==='admin-read'){
+        return new Promise(function(resolve){setTimeout(function(){resolve(json(hres));},180);});
+      }
+      return json(hres);
+    }
     if(path.indexOf('/rest/v1/posts')===0){
       if(method==='POST'){var nb={};try{nb=JSON.parse(init.body||'{}');}catch(e){}
         var np=P(nid(),nb.type,nb.title,'draft',false,nb.details,nb.author_id);posts.push(np);return json([{id:np.id,type:np.type,title:np.title,status:np.status}]);}
@@ -325,6 +430,23 @@ async function main() {
     new MutationObserver(scan).observe(document, { childList: true, subtree: true });
   })()`;
   await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: WIKI_SKEL_OBS });
+  const ADMIN_SKEL_OBS = `(function(){
+    window.__askel = [];
+    function scan(){
+      var el = document.querySelector('#view .admin-skeleton');
+      if (!el) return;
+      var rec = {
+        rows: el.querySelectorAll('.admin-sk-row').length,
+        bars: el.querySelectorAll('.sk-bar').length,
+        role: el.getAttribute('role'), busy: el.getAttribute('aria-busy'),
+        text: el.textContent.replace(/\s+/g, ' ').trim()
+      };
+      var last = window.__askel[window.__askel.length - 1];
+      if (!last || last.rows !== rec.rows) window.__askel.push(rec);
+    }
+    new MutationObserver(scan).observe(document, { childList: true, subtree: true });
+  })()`;
+  await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: ADMIN_SKEL_OBS });
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 
   /* 夹具卫生：清掉该 origin 的旧会话（真实登录态/stub 假会话）。
@@ -353,7 +475,7 @@ async function main() {
       const bs = Array.from(root.querySelectorAll('button, a'));
       const b = bs.find(x => x.textContent.trim() === ${JSON.stringify(text)}) || bs.find(x => x.textContent.trim().indexOf(${JSON.stringify(text)}) >= 0);
       if (b) { b.click(); return true; } return false;
-    })()`);
+    })()`);
     await sleep(120);
     return ok;
   };
@@ -1799,26 +1921,26 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
     for (const [name, hash, sel, narrow] of frameSelectors) {
       await nav(hash);
       await sleep(500);
-      res[name] = await ev(ws, `(() => {
-        const NARROW = ${narrow ? "true" : "false"};
-        const r = (n) => { if (!n) return null; const b = n.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right) }; };
-        const c = document.querySelector('#view .container') || document.querySelector('#view .section');
-        if (!c) return { err: 'no-frame' };
-        const cs = getComputedStyle(c), cb = c.getBoundingClientRect();
-        const innerL = Math.round(cb.left + parseFloat(cs.paddingLeft));
-        const innerR = Math.round(cb.right - parseFloat(cs.paddingRight));
-        const brand = r(document.querySelector('.brand'));
-        const actions = r(document.querySelector('.top-actions'));
-        const block = r(document.querySelector('${sel}'));
-        const aligned = NARROW
-          ? (!!block && (block.r - block.l) <= 962 && Math.abs((block.l - innerL) - (innerR - block.r)) <= 2)
-          : (!!block && Math.abs(block.l - innerL) <= 1 && Math.abs(block.r - innerR) <= 1);
-        return {
-          innerL, innerR, brandL: brand && brand.l, actionsR: actions && actions.r, block,
-          ok: !!brand && !!actions && !!block
-            && Math.abs(brand.l - innerL) <= 1 && Math.abs(actions.r - innerR) <= 1 && aligned
-        };
-      })()`);
+      res[name] = await ev(ws, `(() => {
+        const NARROW = ${narrow ? "true" : "false"};
+        const r = (n) => { if (!n) return null; const b = n.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right) }; };
+        const c = document.querySelector('#view .container') || document.querySelector('#view .section');
+        if (!c) return { err: 'no-frame' };
+        const cs = getComputedStyle(c), cb = c.getBoundingClientRect();
+        const innerL = Math.round(cb.left + parseFloat(cs.paddingLeft));
+        const innerR = Math.round(cb.right - parseFloat(cs.paddingRight));
+        const brand = r(document.querySelector('.brand'));
+        const actions = r(document.querySelector('.top-actions'));
+        const block = r(document.querySelector('${sel}'));
+        const aligned = NARROW
+          ? (!!block && (block.r - block.l) <= 962 && Math.abs((block.l - innerL) - (innerR - block.r)) <= 2)
+          : (!!block && Math.abs(block.l - innerL) <= 1 && Math.abs(block.r - innerR) <= 1);
+        return {
+          innerL, innerR, brandL: brand && brand.l, actionsR: actions && actions.r, block,
+          ok: !!brand && !!actions && !!block
+            && Math.abs(brand.l - innerL) <= 1 && Math.abs(actions.r - innerR) <= 1 && aligned
+        };
+      })()`);
     }
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(200);
@@ -1933,12 +2055,15 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await sleep(200);
 
-  // ── 管理员阶段 ──
+  // ── 管理员阶段（S83 管理台） ──
   await ev(ws, `localStorage.setItem('dc-stub-role','admin')`);
   currentBase = LOCAL + "?stub=" + Date.now() + "a";
   await send(ws, "Page.navigate", { url: currentBase + "#/admin" });
-  await sleep(1400);
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await waitFor(`document.querySelectorAll('.admin-account-row').length === 4`, 12000);
+  await waitFor(`(document.querySelector('.admin-stat[data-key="pending"] .admin-stat-n')||{}).textContent === '4'`, 8000);
+  await sleep(250);
+
   rec("admin_no_me_tabs", (await count(".me-tabs")) === 0);
   await ev(ws, `document.querySelector('.avatar-btn').click()`); await sleep(300);
   rec("admin_menu_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav-account-menu .menu-item')).map(a => a.textContent.trim()); return t.join('|') === '我的主页|管理台|退出登录' && !!document.querySelector('#nav-account-menu [href="#/admin"]'); })()`));
@@ -1946,22 +2071,337 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   rec("menu_dividers_admin", adminDiv.dividers === 2 && adminDiv.adjacent === 0 && adminDiv.leading === 0 && adminDiv.trailing === 0 && adminDiv.items === 3, JSON.stringify(adminDiv));
   await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); await sleep(200);
-  rec("admin_tabs", (await count(".tabs .tab")) === 2);
-  rec("admin_accounts_empty", ((await txt("#view")) || "").indexOf("当前没有待审批的申请") >= 0);
-  await clickText("#view", "内容管理"); await sleep(900);
-  rec("admin_content_published", (await count(".post-row")) >= 5);
-  rec("admin_content_hidden", ((await txt("#view")) || "").indexOf("隐藏站") >= 0);
-  await clickText("#view", "隐藏"); await sleep(400);
-  await clickText("#dlg", "确认"); await sleep(400);
-  rec("moderate_reason_required", ((await txt("#dlg")) || "").indexOf("必须填写原因") >= 0);
-  await setVal("mod-reason", "违规内容"); await clickText("#dlg", "确认"); await sleep(900);
-  await waitFor(`(document.getElementById("view")||{}).textContent && document.getElementById("view").textContent.indexOf("隐藏站") >= 0`, 8000);
-  rec("moderate_hide_applied", ((await txt("#view")) || "").indexOf("隐藏站") >= 0);
-  await clickText("#view", "精选"); await sleep(400);
-  await setVal("mod-reason", "优质内容"); await clickText("#dlg", "确认"); await sleep(900);
-  await waitFor(`document.querySelectorAll(".badge-approved").length >= 1`, 8000);
-  rec("moderate_feature_applied", (await count(".badge-approved")) >= 1);
+
+  /* 结构：白卡 1100 居中 + h1 + 看板 */
+  const shellInfo = JSON.parse(await ev(ws, `JSON.stringify((function(){
+    var page = document.querySelector('.admin-page');
+    var card = document.querySelector('.admin-card');
+    if (!page || !card) return { missing: true };
+    var r = page.getBoundingClientRect();
+    var c = getComputedStyle(card);
+    var cont = document.querySelector('#view .container');
+    var cr = cont.getBoundingClientRect();
+    var cs = getComputedStyle(cont);
+    var ccx = (cr.left + parseFloat(cs.paddingLeft) + cr.right - parseFloat(cs.paddingRight)) / 2;
+    return {
+      w: +r.width.toFixed(1), cx: +((r.left + r.right) / 2).toFixed(1), frameCx: +ccx.toFixed(1),
+      radius: c.borderRadius, shadow: c.boxShadow,
+      title: (document.querySelector('#admin-title') || {}).textContent
+    };
+  })())`));
+  rec("admin_shell_card", !shellInfo.missing && Math.abs(shellInfo.w - 1100) <= 2
+    && Math.abs(shellInfo.cx - shellInfo.frameCx) <= 2
+    && shellInfo.radius === '18px' && shellInfo.shadow !== 'none'
+    && shellInfo.title === '管理台', JSON.stringify(shellInfo));
+  const adminStats = JSON.parse(await ev(ws, `JSON.stringify((function(){
+    var o = {};
+    document.querySelectorAll('.admin-stat').forEach(function(s){ o[s.dataset.key] = s.querySelector('.admin-stat-n').textContent.trim(); });
+    return o;
+  })())`));
+  rec("admin_counts_initial", adminStats.pending === '4' && adminStats.hidden === '4' && adminStats.featured === '3' && adminStats.total === '25', JSON.stringify(adminStats));
+  const adminTabsInfo = JSON.parse(await ev(ws, `JSON.stringify([...document.querySelectorAll('.admin-tabs .profile-tab')].map(function(t){return {tab:t.dataset.tab,sel:t.getAttribute('aria-selected'),n:t.querySelector('.tab-n').textContent.trim()};}))`));
+  rec("admin_tabs_counts", adminTabsInfo.length === 2 && adminTabsInfo[0].tab === 'accounts' && adminTabsInfo[0].sel === 'true'
+    && adminTabsInfo[0].n === '4'
+    && adminTabsInfo[1].tab === 'content' && adminTabsInfo[1].n === '25', JSON.stringify(adminTabsInfo));
+  const adminSkel = await ev(ws, "window.__askel || []");
+  rec("admin_skeleton_seen", Array.isArray(adminSkel) && adminSkel.some(function(r){ return r.rows >= 5 && r.bars > 0 && r.role === 'status' && r.busy === 'true' && r.text.indexOf('正在加载') >= 0; }), JSON.stringify(adminSkel));
+
+  const accRows = JSON.parse(await ev(ws, `JSON.stringify([...document.querySelectorAll('.admin-account-row')].map(function(r){
+    return {
+      id: r.getAttribute('data-user-id'),
+      nick: (r.querySelector('.admin-row-title')||{}).textContent,
+      meta: (r.querySelector('.admin-row-meta')||{}).textContent.trim(),
+      note: (r.querySelector('.admin-row-note')||{}).textContent,
+      badge: (r.querySelector('.badge')||{}).textContent,
+      check: !!r.querySelector('.admin-check')
+    };
+  }))`));
+  rec("admin_account_rows", accRows.length === 4 && accRows[0].nick === '待审批成员'
+    && accRows.every(function(r){ return r.badge === '待审批' && r.check && /申请 \d{4}-\d{2}-\d{2}/.test(r.meta); })
+    && accRows[0].note.indexOf('想学电源') >= 0, JSON.stringify(accRows));
+
+  /* 搜索（昵称 / 姓名 / 学号） */
+  await setVal("admin-account-search", "赵");
+  await waitFor(`document.querySelectorAll('.admin-account-row').length === 1`, 8000);
+  const accSearch = JSON.parse(await ev(ws, `JSON.stringify((function(){var r=document.querySelector('.admin-account-row');return {nick:(r.querySelector('.admin-row-title')||{}).textContent,note:(r.querySelector('.admin-row-note')||{}).textContent,meta:(r.querySelector('.admin-row-meta')||{}).textContent};})())`));
+  rec("admin_account_search", accSearch.nick === '赵六' && accSearch.note.indexOf('想学嵌入式') >= 0 && accSearch.meta.indexOf('2026-02-03') >= 0, JSON.stringify(accSearch));
+  await setVal("admin-account-search", "");
+  await waitFor(`document.querySelectorAll('.admin-account-row').length === 4`, 8000);
+  await setVal("admin-account-search", "20230005");
+  await waitFor(`document.querySelectorAll('.admin-account-row').length === 1`, 8000);
+  rec("admin_account_student_search", await ev(ws, `(document.querySelector('.admin-account-row .admin-row-title')||{}).textContent === '孙七'`));
+  await setVal("admin-account-search", "");
+  await waitFor(`document.querySelectorAll('.admin-account-row').length === 4`, 8000);
+
+  /* 详情 dialog：字段层级 / 语义色 / Esc 焦点归还 */
+  await setVal("admin-account-search", "赵");
+  await waitFor(`document.querySelectorAll('.admin-account-row').length === 1`, 8000);
+  await ev(ws, `(() => { const b=document.querySelector('.admin-account-row .admin-view-btn'); b.focus(); b.click(); return true; })()`);
+  await waitFor(`!!document.querySelector('#dlg[open] .admin-kv')`, 8000);
+  const dlg1 = JSON.parse(await ev(ws, `JSON.stringify((function(){
+    var d = document.querySelector('#dlg[open]');
+    if (!d) return null;
+    var kv = [...d.querySelectorAll('.admin-kv dt')].map(function(x){return x.textContent.trim();});
+    var vals = [...d.querySelectorAll('.admin-kv dd')].map(function(x){return x.textContent.trim();});
+    var btns = [...d.querySelectorAll('.dlg-foot .btn')];
+    var ap = btns.filter(function(b){return b.textContent.trim()==='批准';})[0];
+    var rj = btns.filter(function(b){return b.textContent.trim()==='拒绝';})[0];
+    return {
+      title: (d.querySelector('#dlg-title')||{}).textContent.trim(),
+      nick: (d.querySelector('.admin-detail-nick')||{}).textContent,
+      kv: kv, vals: vals,
+      approve: ap ? { cls: ap.className, bg: getComputedStyle(ap).backgroundColor } : null,
+      reject: rj ? { cls: rj.className, bg: getComputedStyle(rj).backgroundColor, border: getComputedStyle(rj).borderColor } : null
+    };
+  })())`));
+  rec("admin_detail_dialog", !!dlg1 && dlg1.title === '申请详情' && dlg1.nick === '赵六'
+    && dlg1.kv.join('|') === '姓名|学号|申请备注|联系方式'
+    && dlg1.vals[0] === '赵六' && dlg1.vals[1] === '20230004'
+    && dlg1.vals[2].indexOf('想学嵌入式') >= 0 && dlg1.vals[3] === 'wechat:zhaoliu', JSON.stringify(dlg1));
+  rec("admin_detail_semantic_colors", !!dlg1 && !!dlg1.approve && dlg1.approve.cls.indexOf('btn-approve') >= 0
+    && dlg1.approve.bg === 'rgb(27, 24, 19)'
+    && !!dlg1.reject && dlg1.reject.cls.indexOf('btn-danger') >= 0
+    && dlg1.reject.bg === 'rgb(255, 255, 255)' && dlg1.reject.border.indexOf('176, 42, 34') >= 0,
+    JSON.stringify(dlg1 && { approve: dlg1.approve, reject: dlg1.reject }));
+  await shot(ws, "stub-admin-detail-1440.png");
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await sleep(300);
+  const escDiag = await ev(ws, `JSON.stringify({
+    open: !!document.querySelector('#dlg[open]'),
+    active: document.activeElement ? { tag: document.activeElement.tagName, cls: document.activeElement.className, text: (document.activeElement.textContent||'').slice(0,24) } : null,
+    viewBtns: document.querySelectorAll('.admin-view-btn').length,
+    rows: document.querySelectorAll('.admin-account-row').length
+  })`);
+  rec("admin_detail_esc_focus", await waitFor(`(() => {
+    const d = document.querySelector('#dlg[open]');
+    return !d && document.activeElement && document.activeElement.classList.contains('admin-view-btn');
+  })()`, 3000), escDiag);
+
+  /* 批准：直接执行（非破坏性），行移出待审批 + 计数更新 */
+  await ev(ws, `(() => { const b=document.querySelector('.admin-account-row .admin-view-btn'); b.focus(); b.click(); return true; })()`);
+  await waitFor(`!!document.querySelector('#dlg[open] .admin-kv')`, 8000);
+  await ev(ws, `(() => { const b=[...document.querySelectorAll('#dlg .dlg-foot .btn')].find(function(x){return x.textContent.trim()==='批准';}); if(!b) return false; b.click(); return true; })()`);
+  await waitFor(`!document.querySelector('#dlg[open]')`, 8000);
+  await waitFor(`(document.querySelector('.admin-stat[data-key="pending"] .admin-stat-n')||{}).textContent === '3'`, 8000);
+  await waitFor(`document.querySelectorAll('.admin-account-row').length === 0`, 8000);
+  rec("admin_approve_updates", await ev(ws, `(document.querySelector('.admin-empty .p-empty-text')||{}).textContent === '没有匹配的申请'
+    && (document.querySelector('.admin-stat[data-key="pending"] .admin-stat-n')||{}).textContent === '3'`));
+  await setVal("admin-account-search", "");
+  await waitFor(`document.querySelectorAll('.admin-account-row').length === 3`, 8000);
+
+  /* 拒绝：二次确认 + 必填原因 */
+  await setVal("admin-account-search", "孙");
+  await waitFor(`document.querySelectorAll('.admin-account-row').length === 1`, 8000);
+  await ev(ws, `(() => { const b=document.querySelector('.admin-account-row .admin-view-btn'); b.focus(); b.click(); return true; })()`);
+  await waitFor(`!!document.querySelector('#dlg[open] .admin-kv')`, 8000);
+  await ev(ws, `(() => { const b=[...document.querySelectorAll('#dlg .dlg-foot .btn')].find(function(x){return x.textContent.trim()==='拒绝';}); if(!b) return false; b.click(); return true; })()`);
+  await waitFor(`!!document.getElementById('admin-reject-reason')`, 8000);
+  rec("admin_reject_confirm_step", ((await txt("#dlg")) || "").indexOf("确定拒绝「孙七」") >= 0
+    && ((await txt("#dlg")) || "").indexOf("拒绝原因") >= 0);
+  await clickText("#dlg", "确认拒绝"); await sleep(300);
+  rec("admin_reject_requires_reason", ((await txt("#dlg")) || "").indexOf("拒绝必须填写原因") >= 0);
+  await setVal("admin-reject-reason", "资料不完整");
+  await clickText("#dlg", "确认拒绝");
+  await waitFor(`!document.querySelector('#dlg[open]')`, 8000);
+  await waitFor(`(document.querySelector('.admin-stat[data-key="pending"] .admin-stat-n')||{}).textContent === '2'`, 8000);
+  await setVal("admin-account-search", "");
+  await waitFor(`document.querySelectorAll('.admin-account-row').length === 2`, 8000);
+  await setVal("admin-account-status", "rejected");
+  await waitFor(`document.querySelectorAll('.admin-account-row').length === 2`, 8000);
+  rec("admin_reject_updates", await ev(ws, `[...document.querySelectorAll('.admin-account-row .admin-row-title')].map(function(x){return x.textContent;}).join('|') === '孙七|被拒成员'`));
+  await setVal("admin-account-status", "pending");
+  await waitFor(`document.querySelectorAll('.admin-account-row').length === 2`, 8000);
+
+  /* 批量批准：选择 + 确认 + 自动刷新 */
+  await ev(ws, `(() => { document.querySelectorAll('.admin-account-row .admin-check').forEach(function(c){ c.click(); }); return true; })()`);
+  await waitFor(`!!document.querySelector('.admin-batch:not([hidden])')`, 4000);
+  rec("admin_batch_bar", ((await txt(".admin-batch")) || "").indexOf("已选 2 项") >= 0);
+  await clickText("#view", "批量批准");
+  await waitFor(`!!document.querySelector('#dlg[open]')`, 4000);
+  await clickText("#dlg", "确认批准");
+  await waitFor(`!document.querySelector('#dlg[open]')`, 8000);
+  await waitFor(`(document.querySelector('.admin-stat[data-key="pending"] .admin-stat-n')||{}).textContent === '0'`, 8000);
+  rec("admin_batch_approve", await ev(ws, `(document.querySelector('.admin-empty .p-empty-text')||{}).textContent === '当前没有待审批的申请'`));
+  await setVal("admin-account-status", "approved");
+  await waitFor(`document.querySelectorAll('.admin-account-row').length === 7`, 8000);
+  rec("admin_account_history", await ev(ws, `document.querySelectorAll('.admin-account-row .badge-approved').length === 7`));
+  await setVal("admin-account-status", "pending");
+  await waitFor(`!!document.querySelector('.admin-empty')`, 8000);
+  await shot(ws, "stub-admin-accounts-1440.png");
+
+  /* 内容管理：深链 + 结构 + 分页 */
+  await ev(ws, `document.getElementById('admin-tab-content').click()`);
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 20`, 12000);
+  rec("admin_tab_deeplink", await ev(ws, `location.hash === '#/admin?tab=content'
+    && document.querySelector('#admin-tab-content').getAttribute('aria-selected') === 'true'`));
+  await nav("#/admin?tab=content");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 20`, 12000);
+  rec("admin_tab_deeplink_reload", await ev(ws, `location.hash === '#/admin?tab=content'
+    && document.querySelector('#admin-tab-content').getAttribute('aria-selected') === 'true'`));
+  await nav("#/admin?tab=bogus");
+  await waitFor(`!!document.querySelector('.admin-account-row, .admin-empty')`, 12000);
+  rec("admin_tab_invalid", await ev(ws, `location.hash === '#/admin'
+    && document.querySelector('#admin-tab-accounts').getAttribute('aria-selected') === 'true'`));
+  await nav("#/admin?tab=content");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 20`, 12000);
+
+  const crow = JSON.parse(await ev(ws, `JSON.stringify((function(){
+    var r = document.querySelector('.admin-content-row');
+    var cover = r.querySelector('.admin-cover');
+    var t = r.querySelector('.admin-row-title');
+    return {
+      coverW: +cover.getBoundingClientRect().width.toFixed(1),
+      glyph: !!cover.querySelector('svg'),
+      type: (r.querySelector('.badge-type')||{}).textContent,
+      author: (r.querySelector('.admin-row-author')||{}).textContent,
+      badge: (r.querySelector('.badge-public, .badge-hidden, .badge-featured')||{}).textContent,
+      time: (r.querySelector('.admin-row-time')||{}).textContent,
+      acts: [...r.querySelectorAll('.admin-row-actions a, .admin-row-actions button')].map(function(x){return x.textContent.trim();}),
+      href: t.getAttribute('href')
+    };
+  })())`));
+  rec("admin_content_rows", crow.coverW === 48 && crow.glyph && !!crow.type && !!crow.author
+    && !!crow.badge && /更新 \d{4}-\d{2}-\d{2}/.test(crow.time)
+    && crow.acts.indexOf('查看详情') >= 0 && crow.acts.indexOf('精选') >= 0 && crow.acts.indexOf('⋯') >= 0
+    && /^#\/p\//.test(crow.href), JSON.stringify(crow));
+  rec("admin_content_pagination", await ev(ws, `(document.querySelector('.admin-page-n')||{}).textContent === '第 1 页'
+    && document.querySelectorAll('.admin-content-row').length === 20`));
+  await clickText("#view", "下一页");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 5`, 8000);
+  rec("admin_content_page2", await ev(ws, `(document.querySelector('.admin-page-n')||{}).textContent === '第 2 页'`));
+  await clickText("#view", "上一页");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 20`, 8000);
+
+  /* 搜索 / 类型 / 状态 / 排序 */
+  await setVal("admin-content-search", "合成");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 15`, 8000);
+  rec("admin_content_search", await ev(ws, `[...document.querySelectorAll('.admin-content-row .admin-row-title')].every(function(x){return x.textContent.indexOf('合成')>=0;})`));
+  await setVal("admin-content-type", "model");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 3`, 8000);
+  rec("admin_content_type_filter", await ev(ws, `[...document.querySelectorAll('.admin-content-row .badge-type')].every(function(x){return x.textContent==='模型';})`));
+  await setVal("admin-content-type", "");
+  await setVal("admin-content-search", "");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 20`, 8000);
+  await setVal("admin-content-status", "hidden");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 4`, 8000);
+  rec("admin_content_status_filter", await ev(ws, `document.querySelectorAll('.admin-content-row .badge-hidden').length === 4`));
+  await setVal("admin-content-status", "featured");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 3`, 8000);
+  rec("admin_content_featured", await ev(ws, `document.querySelectorAll('.admin-content-row .badge-featured').length === 3`));
+  await setVal("admin-content-status", "all");
+  await setVal("admin-content-sort", "updated_asc");
+  await waitFor(`((document.querySelector('.admin-content-row .admin-row-time')||{}).textContent||'').indexOf('2026-02-01') >= 0`, 8000);
+  await setVal("admin-content-sort", "updated_desc");
+  await waitFor(`((document.querySelector('.admin-content-row .admin-row-time')||{}).textContent||'').indexOf('2026-03-15') >= 0`, 8000);
+  rec("admin_content_sort", true);
+
+  /* 隐藏（确认）→ 恢复 → 精选切换 */
+  await setVal("admin-content-search", "合成板卡 A");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 1`, 8000);
+  await ev(ws, `document.querySelector('.admin-content-row .admin-more').click()`);
+  await waitFor(`!!document.querySelector('#dlg[open]')`, 4000);
+  await clickText("#dlg", "隐藏");
+  await waitFor(`!!document.getElementById('admin-hide-reason')`, 4000);
+  await clickText("#dlg", "确认隐藏");
+  await waitFor(`((document.getElementById('dlg')||{}).textContent||'').indexOf('必须填写原因') >= 0`, 4000);
+  rec("admin_hide_requires_reason", true);
+  await setVal("admin-hide-reason", "测试隐藏");
+  await clickText("#dlg", "确认隐藏");
+  await waitFor(`!document.querySelector('#dlg[open]')`, 8000);
+  await waitFor(`!!document.querySelector('.admin-content-row .badge-hidden')`, 8000);
+  rec("admin_hide_applied", await ev(ws, `(document.querySelector('.admin-content-row .badge-hidden')||{}).textContent === '已隐藏'`));
+  await ev(ws, `document.querySelector('.admin-content-row .admin-more').click()`);
+  await waitFor(`!!document.querySelector('#dlg[open]')`, 4000);
+  await clickText("#dlg", "恢复");
+  await waitFor(`!document.querySelector('#dlg[open]')`, 8000);
+  await waitFor(`!!document.querySelector('.admin-content-row .badge-public')`, 8000);
+  rec("admin_restore_applied", true);
+  await ev(ws, `(() => { const r=document.querySelector('.admin-content-row'); const b=[...r.querySelectorAll('.admin-act')].find(function(x){return x.textContent.trim()==='精选';}); if(!b) return false; b.click(); return true; })()`);
+  await waitFor(`!!document.querySelector('.admin-content-row .badge-featured')`, 8000);
+  await ev(ws, `(() => { const r=document.querySelector('.admin-content-row'); const b=[...r.querySelectorAll('.admin-act')].find(function(x){return x.textContent.trim()==='取消精选';}); if(!b) return false; b.click(); return true; })()`);
+  await waitFor(`!!document.querySelector('.admin-content-row .badge-public')`, 8000);
+  rec("admin_feature_toggle", true);
+
+  /* 删除：红危险 + 确认 */
+  await ev(ws, `document.querySelector('.admin-content-row .admin-more').click()`);
+  await waitFor(`!!document.querySelector('#dlg[open]')`, 4000);
+  const delBtnCls = await ev(ws, `(() => { const b=[...document.querySelectorAll('#dlg .dlg-foot .btn')].find(function(x){return x.textContent.trim()==='删除';}); return b ? b.className + '|' + getComputedStyle(b).backgroundColor : 'none'; })()`);
+  await clickText("#dlg", "删除");
+  await waitFor(`!!document.querySelector('#dlg[open]')`, 4000);
+  const delTitle = ((await txt("#dlg")) || "");
+  rec("admin_delete_confirm", delBtnCls.indexOf("btn-danger") >= 0 && delTitle.indexOf("确定删除「合成板卡 A」") >= 0 && delTitle.indexOf("确认删除") >= 0, delBtnCls);
+  await clickText("#dlg", "确认删除");
+  await waitFor(`!document.querySelector('#dlg[open]')`, 8000);
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 0`, 8000);
+  await waitFor(`(document.querySelector('.admin-stat[data-key="total"] .admin-stat-n')||{}).textContent === '24'`, 8000);
+  rec("admin_delete_applied", await ev(ws, `(document.querySelector('.admin-empty .p-empty-text')||{}).textContent === '没有匹配的内容'
+    && (document.querySelector('.admin-stat[data-key="total"] .admin-stat-n')||{}).textContent === '24'`));
+  await setVal("admin-content-search", "");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 20`, 8000);
+
+  /* 批量隐藏：选择 2 条 + 确认 + reason */
+  await setVal("admin-content-search", "合成驱动");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 3`, 8000);
+  await ev(ws, `(() => { const cs=[...document.querySelectorAll('.admin-content-row .admin-check')]; cs[0].click(); cs[1].click(); return true; })()`);
+  await waitFor(`!!document.querySelector('.admin-batch:not([hidden])')`, 4000);
+  rec("admin_content_batch_bar", ((await txt(".admin-batch")) || "").indexOf("已选 2 项") >= 0);
+  await clickText("#view", "批量隐藏");
+  await waitFor(`!!document.getElementById('admin-batch-hide-reason')`, 4000);
+  await setVal("admin-batch-hide-reason", "批量测试");
+  await clickText("#dlg", "确认隐藏");
+  await waitFor(`!document.querySelector('#dlg[open]')`, 8000);
+  await waitFor(`document.querySelectorAll('.admin-content-row .badge-hidden').length === 2`, 8000);
+  await waitFor(`(document.querySelector('.admin-stat[data-key="hidden"] .admin-stat-n')||{}).textContent === '6'`, 8000);
+  rec("admin_batch_hide", await ev(ws, `document.querySelectorAll('.admin-content-row .badge-hidden').length === 2
+    && (document.querySelector('.admin-stat[data-key="hidden"] .admin-stat-n')||{}).textContent === '6'
+    && (document.querySelector('.admin-stat[data-key="total"] .admin-stat-n')||{}).textContent === '24'`));
+  await setVal("admin-content-search", "");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 20`, 8000);
   await shot(ws, "stub-admin-content-1440.png");
+
+  /* 360：单行横滑 tab + 无溢出 + 行操作换行 */
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: true });
+  await nav("#/admin?tab=content");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 20`, 12000);
+  const m360 = await ev(ws, `(() => {
+    const tabs = document.querySelector('.admin-tabs');
+    const c = getComputedStyle(tabs);
+    const row = document.querySelector('.admin-content-row');
+    const main = row.querySelector('.admin-row-main').getBoundingClientRect();
+    const acts = row.querySelector('.admin-row-actions').getBoundingClientRect();
+    return {
+      over: document.documentElement.scrollWidth > innerWidth + 1,
+      wrap: c.flexWrap, overflowX: c.overflowX,
+      actsBelow: acts.top > main.bottom - 2
+    };
+  })()`);
+  rec("admin_360_layout", !m360.over && m360.wrap === 'nowrap' && m360.overflowX === 'auto' && m360.actsBelow, JSON.stringify(m360));
+  await shot(ws, "stub-admin-content-360.png");
+  await nav("#/admin?tab=accounts");
+  await waitFor(`!!document.querySelector('.admin-empty, .admin-account-row')`, 12000);
+  rec("admin_360_no_overflow", !(await overflow()).over);
+  await shot(ws, "stub-admin-accounts-360.png");
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+
+  /* 六档无横向溢出（内容页 + 账号页） */
+  const widthResults = {};
+  for (const w of [360, 700, 1280, 1440, 1920, 2550]) {
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 1, mobile: false });
+    await nav("#/admin?tab=content");
+    await waitFor(`document.querySelectorAll('.admin-content-row').length === 20`, 12000);
+    const o1 = await overflow();
+    const pageW = await ev(ws, `Math.round(document.querySelector('.admin-page').getBoundingClientRect().width)`);
+    await nav("#/admin?tab=accounts");
+    await waitFor(`!!document.querySelector('.admin-empty, .admin-account-row')`, 12000);
+    const o2 = await overflow();
+    widthResults[w] = { content: o1.over, accounts: o2.over, pageW: pageW };
+    if (w === 2550) await shot(ws, "stub-admin-content-2550.png");
+  }
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  rec("admin_widths", Object.keys(widthResults).every(function(k){ return widthResults[k].content === false && widthResults[k].accounts === false; }), JSON.stringify(widthResults));
+
+  /* 评论隐藏（沿用既有 moderate 弹窗流程，验证 admin 评论操作未回归） */
   await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
   const hidCom = await ev(ws, `(() => { const li = Array.from(document.querySelectorAll('.comment')).find(x => x.textContent.indexOf('很好的板子') >= 0); if (!li) return false; const b = Array.from(li.querySelectorAll('button')).find(x => x.textContent.trim() === '隐藏'); if (b) { b.click(); return true; } return false; })()`);
   await sleep(400);

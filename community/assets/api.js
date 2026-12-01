@@ -321,7 +321,23 @@
     opts = opts || {};
     var body = { action: action, limit: opts.limit || 50, offset: opts.offset || 0 };
     if (opts.targetUserId) body.target_user_id = opts.targetUserId;
+    if (opts.status) body.status = opts.status;
+    if (opts.q) body.q = opts.q;
+    if (opts.type) body.type = opts.type;
+    if (opts.sort) body.sort = opts.sort;
     return callFunction("admin-read", body);
+  }
+
+  function adminDashboardCounts() {
+    return callFunction("admin-read", { action: "dashboard_counts" });
+  }
+
+  function adminContentWrite(action, opts) {
+    opts = opts || {};
+    var body = { action: action, reason: opts.reason || "管理员操作" };
+    if (action === "delete") body.post_id = opts.postId;
+    else body.post_ids = opts.postIds || [];
+    return callFunction("admin-content-write", body);
   }
 
   function adminReview(targetUserId, decision, reason) {
@@ -450,7 +466,12 @@
     try {
       var r = await client.from("posts").select(MY_POST_COLS)
         .eq("author_id", uid).order("updated_at", { ascending: false }).limit(100);
-      return dbResult(r);
+      if (r.error) return { ok: false, error: mapDbError(r.error) };
+      /* 管理员软删除的帖子仍能被作者 RLS 读到；本人列表不展示 deleted。 */
+      var rows = Array.isArray(r.data)
+        ? r.data.filter(function (row) { return row && row.status !== "deleted"; })
+        : r.data;
+      return { ok: true, data: rows };
     } catch (_) { return { ok: false, error: makeError("NETWORK", "") }; }
   }
 
@@ -638,6 +659,8 @@
     getMyPrivate: getMyPrivate,
     apply: apply,
     adminRead: adminRead,
+    adminDashboardCounts: adminDashboardCounts,
+    adminContentWrite: adminContentWrite,
     adminReview: adminReview,
     listPublished: listPublished,
     getPost: getPost,

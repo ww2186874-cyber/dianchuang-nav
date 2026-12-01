@@ -127,8 +127,8 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=75（根页无 ?v）",
-          html.count("?v=75") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", html) is None,
+    check("B13 community 静态资源 ?v=76（根页无 ?v）",
+          html.count("?v=76") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None,
           "community 资源版本不是 v=75")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
@@ -178,19 +178,65 @@ def main():
     check("C15 app.js 四处列表渲染评论数（首页/探索/知识库/公开主页）",
           chip_sites >= 6 and '" 条评论"' in app_js_c, f"commentCountChip 调用 {chip_sites} 处")
 
-    # I. P0/P1：审批成功本地更新、状态页私密读取并行/失败安全
+# I. 管理台 S83：白卡 + 看板 + 账号审批 + 内容管理（危险操作确认/批量/深链）
     app_js = read("assets/app.js") if exists("assets/app.js") else ""
-    success_start = app_js.find("function afterReviewSuccess")
-    conflict_start = app_js.find("function afterReviewConflict")
-    approve_start = app_js.find("function openApproveDialog")
-    success_block = app_js[success_start:conflict_start] if success_start >= 0 and conflict_start > success_start else ""
-    conflict_block = app_js[conflict_start:approve_start] if conflict_start >= 0 and approve_start > conflict_start else ""
-    check("I1 审批成功不再整表 refetch", bool(success_block) and "loadAdminList" not in success_block)
-    check("I2 审批成功本地重绘并更新计数/空态", "renderAdminRowsFromState" in success_block and "adminRows.filter" in success_block)
-    check("I3 仅冲突失败重新拉取列表", bool(conflict_block) and "loadAdminList" in conflict_block)
-    check("I4 待审行可定位/移除且保留手动刷新", 'data-user-id' in app_js and "renderAdminRowsFromState" in app_js and "刷新列表" in app_js)
-    check("I5 状态页有 pending/rejected 预取提示与 privatePromise", "profileStatusHint" in app_js and "privatePromise" in app_js)
-    check("I6 private 读取失败不渲染表单并提供重试", "appendPrivateLoadFailure" in app_js and "本次不能提交" in app_js and "重试读取" in app_js)
+    admin_start = app_js.find("/* ══════════ 视图：管理台（S83 重构） ══════════ */")
+    admin_end = app_js.find("/* ══════════ 对话框（原生 dialog） ══════════ */")
+    admin_block = app_js[admin_start:admin_end] if admin_start >= 0 and admin_end > admin_start else ""
+    check("I1 管理台白卡 1100px 容器 + 看板计数（待审批/已隐藏/精选/内容总数）",
+          "admin-page" in admin_block and "admin-card" in admin_block
+          and "admin-stats" in admin_block and "内容总数" in admin_block
+          and "Api.adminDashboardCounts()" in admin_block)
+    check("I2 管理 tab 深链 ?tab=accounts|content 且刷新保持",
+          'state.routeParams.tab === "content"' in admin_block
+          and 'history.replaceState(null, "", "#/admin?tab=" + tab)' in admin_block
+          and 'aTab !== "accounts" && aTab !== "content"' in app_js)
+    check("I3 账号行含昵称/申请时间/备注摘要/状态徽章，搜索+状态筛选+分页",
+          'class: "admin-row admin-account-row"' in admin_block
+          and '"申请 " + fmtDate(row.created_at)' in admin_block
+          and "admin-row-note" in admin_block
+          and 'Api.adminRead("account_history"' in admin_block
+          and "ADMIN_PAGE_SIZE" in admin_block and "admin-pager" in admin_block)
+    check("I4 申请详情走正式 dialog（label/value 层级），批准正向、拒绝红描边",
+          'openDialog("申请详情"' in admin_block and "admin-kv" in admin_block
+          and 'class: "btn btn-approve"' in admin_block
+          and 'class: "btn btn-danger"' in admin_block)
+    check("I5 拒绝二次确认必填原因，批准/拒绝后列表与计数自动刷新",
+          "openAdminRejectDialog" in admin_block and "拒绝必须填写原因" in app_js
+          and 'Api.adminReview(d.user_id, "reject", text)' in admin_block
+          and "loadAdminAccounts(true);" in admin_block and "loadAdminCounts();" in admin_block)
+    check("I6 批量选择 + 批量批准（确认弹窗）",
+          'class: "admin-check"' in admin_block and "openAdminBatchApprove" in admin_block
+          and 'title: "批量批准"' in admin_block and "确认批准选中的" in admin_block)
+    check("I7 内容行=封面 48 + 标题 + 类型 + 作者 + 状态 + 更新时间 + 操作，搜索/类型/状态/排序/分页",
+          'class: "admin-row admin-content-row"' in admin_block and "ADMIN_TYPE_LABEL" in admin_block
+          and 'Api.adminRead("admin_content"' in admin_block
+          and "admin-content-type" in admin_block and "admin-content-status" in admin_block
+          and "admin-content-sort" in admin_block)
+    check("I8 内容操作：隐藏需确认、恢复/精选直连、删除红危险+确认，危险操作收进「⋯」",
+          'class: "icon-btn admin-more"' in admin_block
+          and "openAdminHideDialog" in admin_block and "openAdminDeleteDialog" in admin_block
+          and 'okLabel: "确认删除"' in admin_block
+          and 'Api.adminContentWrite("delete"' in admin_block
+          and 'runAdminModerate(row, "restore"' in admin_block)
+    check("I9 内容批量隐藏（确认 + 必填原因）并刷新列表/计数",
+          "openAdminBatchHide" in admin_block and 'Api.adminContentWrite("bulk_hide"' in admin_block
+          and "确定隐藏选中的" in admin_block)
+    check("I10 管理台加载骨架 + 居中空态 + aria-label 图标操作",
+          "adminSkeleton" in admin_block and 'role: "status"' in admin_block
+          and "adminEmpty" in admin_block and "p-empty is-centered" in admin_block
+          and '"aria-label": "更多操作"' in admin_block)
+    check("I11 管理详情缓存按 user_id，并在退出/重置时清空",
+          "adminDetailCache = new Map()" in admin_block
+          and "adminDetailInflight" in admin_block
+          and "adminDetailCache.get(row.user_id)" in admin_block
+          and "resetAdminState" in app_js)
+    check("I12 管理台错误态可重试，且鉴权失败走统一登录处理",
+          "errorBox(r.error, function () { loadAdminAccounts(); })" in admin_block
+          and "errorBox(r.error, function () { loadAdminContent(); })" in admin_block
+          and "maybeHandleAuthError" in admin_block)
+    check("I5b 状态页仍有 pending/rejected 预取提示与 privatePromise", "profileStatusHint" in app_js and "privatePromise" in app_js)
+    check("I6b private 读取失败不渲染表单并提供重试", "appendPrivateLoadFailure" in app_js and "本次不能提交" in app_js and "重试读取" in app_js)
     handle_start = app_js.find("function handleAuthEvent")
     boot_start = app_js.find("async function boot")
     handle_block = app_js[handle_start:boot_start] if handle_start >= 0 and boot_start > handle_start else ""
@@ -201,18 +247,21 @@ def main():
     check("I9 不注册 focus/visibility 触发全量重绘",
           not re.search(r'addEventListener\(\s*["\'](?:focus["\']|visibilitychange)', app_js))
 
-    # J. P3：管理初始并行、详情缓存、局部刷新、状态首登并行
+    # J. 管理初始鉴权、骨架与深链
     admin_fn = app_js.find("async function renderAdmin")
-    admin_end = app_js.find("function appendAdminEmptyState")
-    admin_block = app_js[admin_fn:admin_end] if admin_fn >= 0 and admin_end > admin_fn else ""
-    check("J1 管理初始 profile/list 并行且先过 admin hint",
-          "isAdminHint()" in admin_block and "var profilePromise = Api.getMyProfile();" in admin_block and "var listPromise = Api.adminRead" in admin_block and admin_block.find("var listPromise") < admin_block.find("var pr = await profilePromise"))
-    check("J2 详情按 user_id 内存缓存并在审/刷新/退出清空",
-          "adminDetailCache" in app_js and "adminDetailInflight" in app_js and "clearAdminDetailCache" in app_js and "adminDetailCache.get(userId)" in app_js and "clearAdminDetailCache();" in app_js)
-    check("J3 手动刷新保留旧列表且局部状态/失败不清空",
-          '刷新失败，已保留当前列表' in app_js and 'aria-busy' in app_js and 'manual: true' in app_js and 'focusWasInList' in app_js)
-    check("J4 状态首登 profile/private 同刻启动且 approved 忽略 private",
-            "var profilePromise = Api.getMyProfile();" in app_js and "var privatePromise = Api.getMyPrivate();" in app_js)
+    admin_end2 = app_js.find("function renderAdminBody")
+    admin_head_block = app_js[admin_fn:admin_end2] if admin_fn >= 0 and admin_end2 > admin_fn else ""
+    check("J1 管理台先过 admin hint 与本人 approved 校验，再拉列表",
+          "isAdminHint()" in admin_head_block and "await Api.getMyProfile()" in admin_head_block
+          and "pr.data.status !== \"approved\"" in admin_head_block
+          and "loadAdminCounts();" in admin_head_block
+          and "renderAdminBody();" in admin_head_block)
+    check("J2 详情按 user_id 内存缓存并在动作后失效/退出清空",
+          "adminDetailCache" in app_js and "clearAdminDetailCache" in app_js
+          and "adminDetailInflight" in app_js and "resetAdminState" in app_js)
+    check("J3 列表加载先出骨架，失败给重试且保留当前筛选",
+          "adminSkeleton(5)" in app_js and "adminSkeleton(6)" in app_js
+          and "errorBox(r.error, function () { loadAdminAccounts(); })" in app_js)
     # K. 内容切片（v1.2.0）：公开读 / 四类型 / 评论 / 管理 / 资料编辑
     check("K1 api.js 内容函数齐全", all(f in api for f in [
         "listPublished", "getPost", "listComments", "getPublicProfile", "listMyPosts",
@@ -238,7 +287,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=75", idx.count("?v=75") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", idx) is None)
+    check("K12 社区资源版本 v=76", idx.count("?v=76") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", idx) is None)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -430,8 +479,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=75 且旧版 v=69 不在 community 内出现",
-          html.count("?v=75") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
+    check("P10 资源版本 ?v=76 且旧版 v=69 不在 community 内出现",
+          html.count("?v=76") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -1470,7 +1519,7 @@ def main():
           and "allow_download" not in open(os.path.join(ROOT, "..", "supabase", "functions", "attachment-download-url", "index.ts"), encoding="utf-8").read()
           and not os.path.isfile(os.path.join(ROOT, "..", "supabase", "migrations", "0023_tool_allow_download.sql")))
     check("S70-1 tool-run.html：最小脚本/样式引用 + 沙箱属性白名单（禁 same-origin/popups/top-navigation）",
-          "tool-run.js?v=75" in tool_run and "tool-run.css?v=75" in tool_run
+          "tool-run.js?v=76" in tool_run and "tool-run.css?v=76" in tool_run
           and "allow-same-origin" not in tool_run and "allow-popups" not in tool_run
           and "allow-top-navigation" not in tool_run
           and "allow-scripts allow-forms allow-modals allow-downloads" in tool_run_js

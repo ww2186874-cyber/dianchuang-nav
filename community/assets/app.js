@@ -34,8 +34,10 @@
     profileStatusHint: null,
     pendingRoute: null, loginEmail: "", loginNotice: "",
     draftApply: null, registerError: null,
-    adminRows: [], adminOffset: 0, adminHasMore: false, adminDetail: null,
-    adminTab: "accounts", myPosts: [],
+    adminTab: "accounts", adminCounts: null,
+    adminAccounts: { q: "", status: "pending", page: 0, rows: [], hasMore: false, selected: {} },
+    adminContent: { q: "", type: "", status: "all", sort: "updated_desc", page: 0, rows: [], hasMore: false, selected: {} },
+    myPosts: [],
     loggingOut: false
   };
 
@@ -1490,8 +1492,8 @@
   /* 合并后的「我的主页」分栏：内容 / 账号与权限；管理台已拆成独立入口 */
   function finishLogout() {
     setSession(null);
-    clearAdminDetailCache();
-    state.profile = null; state.profileStatusHint = null; state.adminRows = []; state.adminHasMore = false; state.adminDetail = null; state.draftApply = null; state.myPosts = [];
+    resetAdminState();
+    state.profile = null; state.profileStatusHint = null; state.draftApply = null; state.myPosts = [];
     renderNav();
     toast("已退出登录");
     navigate("/");
@@ -1586,6 +1588,17 @@
       if (seg[1] === "edit" && seg[2]) { state.routeParams.id = seg[2]; return "/me/edit"; }
       if (seg[1] === "profile") return "/me/profile";
       return "/me";
+    }
+    if (seg[0] === "admin") {
+      var aParams = new URLSearchParams(qs);
+      var aTab = aParams.get("tab") || "";
+      if (aTab !== "accounts" && aTab !== "content") {
+        if (aTab) { try { history.replaceState(null, "", "#/admin"); } catch (_) { /* ignore */ } }
+        state.routeParams.tab = "";
+      } else {
+        state.routeParams.tab = aTab;
+      }
+      return "/admin";
     }
     if (["/login", "/register", "/status", "/admin"].indexOf(base) >= 0) return base;
     return "/";
@@ -2086,296 +2099,960 @@
     }
   }
 
-  /* ══════════ 视图：管理员审批 ══════════ */
-  var adminListEl = null, adminDetailEl = null, adminCountEl = null, adminBodyEl = null;
-  var adminRefreshBtn = null, adminRefreshStatusEl = null;
+/* ══════════ 视图：管理台（S83 重构） ══════════ */
+  var ADMIN_PAGE_SIZE = 20;
+  var ADMIN_ACCOUNT_STATUS = [
+    { value: "pending", label: "待审批" },
+    { value: "approved", label: "已批准" },
+    { value: "rejected", label: "已拒绝" }
+  ];
+  var ADMIN_CONTENT_STATUS = [
+    { value: "all", label: "全部" },
+    { value: "published", label: "公开" },
+    { value: "hidden", label: "已隐藏" },
+    { value: "featured", label: "精选" }
+  ];
+  var ADMIN_CONTENT_TYPE = [
+    { value: "", label: "全部类型" },
+    { value: "board", label: "板卡" },
+    { value: "driver", label: "驱动" },
+    { value: "model", label: "模型" },
+    { value: "tool", label: "工具" },
+    { value: "other", label: "其他" },
+    { value: "route", label: "学习路线" },
+    { value: "site", label: "网站" }
+  ];
+  var ADMIN_SORT = [
+    { value: "updated_desc", label: "最近更新" },
+    { value: "updated_asc", label: "最早更新" }
+  ];
+  var ADMIN_TYPE_LABEL = {
+    board: "板卡", driver: "驱动", model: "模型", tool: "工具",
+    other: "其他", route: "学习路线", site: "网站"
+  };
+
   var adminDetailCache = new Map(), adminDetailInflight = new Map();
-  var adminDetailEpoch = 0, adminDetailSeq = 0;
+  var adminStatsEl = null, adminTabBarEl = null, adminBodyEl = null;
+  var adminAccountListEl = null, adminAccountBatchEl = null, adminAccountPagerEl = null;
+  var adminContentListEl = null, adminContentBatchEl = null, adminContentPagerEl = null;
+  var adminAccountSeq = 0, adminContentSeq = 0;
 
   function clearAdminDetailCache() {
-    adminDetailEpoch++;
     adminDetailCache.clear();
     adminDetailInflight.clear();
   }
 
-  function setAdminRefreshBusy(busy) {
-    if (adminRefreshBtn) {
-      adminRefreshBtn.disabled = !!busy;
-      adminRefreshBtn.textContent = busy ? "刷新中…" : "刷新列表";
+  function resetAdminState() {
+    clearAdminDetailCache();
+    state.adminCounts = null;
+    state.adminAccounts = { q: "", status: "pending", page: 0, rows: [], hasMore: false, selected: {} };
+    state.adminContent = { q: "", type: "", status: "all", sort: "updated_desc", page: 0, rows: [], hasMore: false, selected: {} };
+  }
+
+  function adminDebounce(fn, ms) {
+    var timer = null;
+    return function () {
+      var args = arguments, self = this;
+      clearTimeout(timer);
+      timer = setTimeout(function () { fn.apply(self, args); }, ms);
+    };
+  }
+
+  function adminCountText(value) {
+    return (typeof value === "number" && isFinite(value) && value >= 0)
+      ? String(Math.floor(value))
+      : "—";
+  }
+
+  function adminSelect(id, options, value, label) {
+    var sel = el("select", { class: "admin-select", id: id, "aria-label": label });
+    options.forEach(function (opt) {
+      sel.appendChild(el("option", {
+        value: opt.value,
+        selected: opt.value === value ? "selected" : null
+      }, opt.label));
+    });
+    return sel;
+  }
+
+  function adminEmpty(text, iconName) {
+    var box = el("div", { class: "p-empty is-centered admin-empty" });
+    box.appendChild(el("span", { class: "p-empty-glyph" }, svgIcon(iconName || "inbox", 44)));
+    box.appendChild(el("p", { class: "p-empty-text" }, text));
+    return box;
+  }
+
+  function adminSkeleton(rows) {
+    var box = el("div", {
+      class: "admin-skeleton", role: "status", "aria-busy": "true", "aria-live": "polite"
+    });
+    box.appendChild(el("span", { class: "visually-hidden" }, "正在加载管理列表…"));
+    var list = el("div", { class: "admin-sk-rows", "aria-hidden": "true" });
+    for (var i = 0; i < (rows || 5); i++) {
+      list.appendChild(el("div", { class: "admin-sk-row" }, [
+        el("span", { class: "sk-bar admin-sk-check" }),
+        el("span", { class: "sk-bar admin-sk-cover" }),
+        el("span", { class: "sk-bar admin-sk-main" }),
+        el("span", { class: "sk-bar admin-sk-side" })
+      ]));
     }
-    if (adminListEl) {
-      if (busy) adminListEl.setAttribute("aria-busy", "true");
-      else adminListEl.removeAttribute("aria-busy");
+    box.appendChild(list);
+    return box;
+  }
+
+  function adminTypeGlyph(type, size) {
+    var node;
+    if (type === "model") {
+      node = modelGlyphNode();
+      node.setAttribute("width", String(size));
+      node.setAttribute("height", String(size));
+    } else if (type === "tool") {
+      node = toolGlyphNode(size);
+    } else if (type === "other") {
+      node = otherGlyphNode(size, 1.6);
+    } else {
+      node = svgIcon(type === "board" ? "chip" : type === "driver" ? "code" : "star", size);
     }
+    return node;
+  }
+
+  function renderAdminStats() {
+    if (!adminStatsEl) return;
+    clear(adminStatsEl);
+    var counts = state.adminCounts || {};
+    var items = [
+      { key: "pending", label: "待审批" },
+      { key: "hidden", label: "已隐藏" },
+      { key: "featured", label: "精选" },
+      { key: "total", label: "内容总数" }
+    ];
+    items.forEach(function (item) {
+      adminStatsEl.appendChild(el("div", { class: "admin-stat", "data-key": item.key }, [
+        el("span", { class: "admin-stat-n" }, adminCountText(counts[item.key])),
+        el("span", { class: "admin-stat-l" }, item.label)
+      ]));
+    });
+  }
+
+  function adminTabBtn(tab, label) {
+    var btn = el("button", {
+      class: "profile-tab", type: "button", role: "tab",
+      id: "admin-tab-" + tab,
+      "aria-selected": state.adminTab === tab ? "true" : "false",
+      "aria-controls": "admin-body",
+      dataset: { tab: tab }
+    }, [el("span", null, label), el("span", { class: "tab-n", "aria-hidden": "true" })]);
+    btn.addEventListener("click", function () { setAdminTab(tab, false); });
+    return btn;
+  }
+
+  function updateAdminTabs() {
+    if (!adminTabBarEl) return;
+    var counts = state.adminCounts || null;
+    var tabs = adminTabBarEl.querySelectorAll(".profile-tab");
+    for (var i = 0; i < tabs.length; i++) {
+      var tab = tabs[i].dataset.tab;
+      tabs[i].setAttribute("aria-selected", tab === state.adminTab ? "true" : "false");
+      var n = tab === "accounts"
+        ? (counts ? counts.pending : null)
+        : (counts ? counts.total : null);
+      var nEl = tabs[i].querySelector(".tab-n");
+      if (nEl) nEl.textContent = (typeof n === "number" && isFinite(n)) ? String(n) : "";
+    }
+  }
+
+  function setAdminTab(tab, focusTab) {
+    if (tab !== "accounts" && tab !== "content") return;
+    if (state.adminTab === tab && adminBodyEl && adminBodyEl.childNodes.length) return;
+    state.adminTab = tab;
+    try { history.replaceState(null, "", "#/admin?tab=" + tab); } catch (_) { /* ignore */ }
+    updateAdminTabs();
+    renderAdminBody();
+    if (focusTab) {
+      var btn = adminTabBarEl && adminTabBarEl.querySelector('[data-tab="' + tab + '"]');
+      if (btn) { try { btn.focus({ preventScroll: true }); } catch (_) { btn.focus(); } }
+    }
+  }
+
+  function adminGuard(title, sub, action) {
+    var box = el("div", { class: "admin-gate" });
+    box.appendChild(el("p", { class: "admin-gate-title" }, title));
+    if (sub) box.appendChild(el("p", { class: "admin-gate-sub" }, sub));
+    if (action) box.appendChild(el("div", { class: "btn-row" }, action));
+    return box;
   }
 
   async function renderAdmin() {
     var container = el("div", { class: "container" });
+    var page = el("div", { class: "admin-page" });
+    var card = el("div", { class: "page-card admin-card", id: "admin-page-card" });
     var h1 = heading("h1", "管理台");
     h1.id = "admin-title";
-    container.appendChild(el("header", { class: "me-head" }, h1));
-    var panel = el("div", { class: "me-panel", id: "admin-body" });
-    container.appendChild(panel);
+    adminStatsEl = el("div", { class: "admin-stats", "aria-label": "管理看板" });
+    var head = el("header", { class: "admin-head" }, [h1, adminStatsEl]);
+    var note = el("p", { class: "admin-note" }, "后端实时校验管理员身份；私密资料仅用于审批。");
+    appendChildren(card, [head, note]);
+    page.appendChild(card);
+    container.appendChild(page);
     viewEl.appendChild(container);
-
-    if (!state.session) {
-      panel.appendChild(card([
-        el("p", { class: "lead" }, "请先使用管理员账号登录。"),
-        el("div", { class: "btn-row" }, el("button", {
-          class: "btn btn-primary", type: "button",
-          onclick: function () { state.pendingRoute = "/admin"; navigate("/login"); }
-        }, "去登录")),
-        el("p", { class: "admin-guard" }, "前端判断仅为引导；真正的安全边界在后端，每次调用都会实时校验管理员身份与本人获批状态。")
-      ]));
-      focusHeading(); return;
-    }
-    if (!isAdminHint()) {
-      panel.appendChild(card([
-        el("p", { class: "lead" }, "该页面仅管理员可用。你的账号不是管理员。"),
-        el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost", href: "#/status" }, "返回账号与权限")),
-        el("p", { class: "admin-guard" }, "管理员身份只来自服务端 app_metadata，前端无法提权；后端会再次校验。")
-      ]));
-      focusHeading(); return;
-    }
-
-    var loadSlot = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在校验管理员状态…"]);
-    panel.appendChild(loadSlot);
     focusHeading();
 
-    // session app_metadata 角色只是前置；profile 校验与 list 并行启动，后端 admin-read 仍是权限边界。
-    var profilePromise = Api.getMyProfile();
-    var listPromise = Api.adminRead("pending_applications", { limit: 50, offset: 0 });
-    var pr = await profilePromise;
+    if (!state.session) {
+      adminStatsEl.hidden = true;
+      card.appendChild(adminGuard("请先使用管理员账号登录。", null, el("button", {
+        class: "btn btn-primary", type: "button",
+        onclick: function () { state.pendingRoute = "/admin"; navigate("/login"); }
+      }, "去登录")));
+      return;
+    }
+    if (!isAdminHint()) {
+      adminStatsEl.hidden = true;
+      card.appendChild(adminGuard("该页面仅管理员可用。", "当前账号不是管理员。", el("a", {
+        class: "btn btn-ghost", href: "#/me"
+      }, "返回我的主页")));
+      return;
+    }
+
+    adminTabBarEl = el("div", {
+      class: "profile-tabs admin-tabs", role: "tablist", "aria-label": "管理视图"
+    }, [adminTabBtn("accounts", "账号审批"), adminTabBtn("content", "内容管理")]);
+    card.appendChild(adminTabBarEl);
+    adminBodyEl = el("div", { class: "admin-body", id: "admin-body", role: "tabpanel" });
+    card.appendChild(adminBodyEl);
+    state.adminTab = state.routeParams.tab === "content" ? "content" : "accounts";
+    updateAdminTabs();
+    renderAdminStats();
+    adminBodyEl.appendChild(adminSkeleton(6));
+
+    var pr = await Api.getMyProfile();
     if (state.route !== "/admin") return;
     if (!pr.ok) {
-      clear(loadSlot);
       if (maybeHandleAuthError(pr.error)) return;
-      loadSlot.appendChild(errorBox(pr.error, function () { onRoute(); }));
+      clear(adminBodyEl);
+      adminBodyEl.appendChild(errorBox(pr.error, function () { onRoute(); }));
       return;
     }
     if (!pr.data || pr.data.status !== "approved") {
-      clear(loadSlot);
+      clear(adminBodyEl);
       var st = pr.data ? pr.data.status : "无资料";
-      loadSlot.appendChild(card([
-        el("p", { class: "lead" }, "管理员账号需处于「已获批」状态才能审批。当前状态：" + (STATUS_LABEL[st] || st) + "。"),
-        el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost", href: "#/status" }, "返回我的状态")),
-        el("p", { class: "admin-guard" }, "后端会实时校验本人 profiles.status='approved'，停用/注销立即失效。")
-      ]));
+      adminBodyEl.appendChild(adminGuard(
+        "管理员账号需处于「已获批」状态。",
+        "当前状态：" + (STATUS_LABEL[st] || st) + "。",
+        el("a", { class: "btn btn-ghost", href: "#/status" }, "查看账号状态")
+      ));
       return;
     }
     state.profile = pr.data;
-
-    clear(panel);
-    var tabBar = el("div", { class: "tabs", role: "tablist", "aria-label": "管理视图" }, [
-      adminTabBtn("accounts", "账号审批"),
-      adminTabBtn("content", "内容管理")
-    ]);
-    adminBodyEl = el("div", null);
-    appendChildren(panel, [
-      el("p", { class: "admin-guard" }, "后端才是安全边界；前端判断仅为引导。私密资料仅用于审批，请勿外传；不展示邮箱。"),
-      tabBar, adminBodyEl
-    ]);
-    focusHeading();
-    await renderAdminBody(adminBodyEl, listPromise);
+    loadAdminCounts();
+    renderAdminBody();
   }
 
-  function adminTabBtn(tab, label) {
-    return el("button", {
-      class: "tab", type: "button", role: "tab", dataset: { tab: tab },
-      "aria-selected": state.adminTab === tab ? "true" : "false",
-      onclick: function () {
-        if (state.adminTab === tab) return;
-        state.adminTab = tab;
-        updateAdminTabs();
-        renderAdminBody(adminBodyEl, null);
+  function renderAdminBody() {
+    if (!adminBodyEl) return;
+    clear(adminBodyEl);
+    if (state.adminTab === "content") renderAdminContentPanel();
+    else renderAdminAccountsPanel();
+  }
+
+  function loadAdminCounts() {
+    Api.adminDashboardCounts().then(function (r) {
+      if (state.route !== "/admin") return;
+      if (r.ok && r.data) {
+        state.adminCounts = {
+          pending: Number(r.data.pending) || 0,
+          hidden: Number(r.data.hidden) || 0,
+          featured: Number(r.data.featured) || 0,
+          total: Number(r.data.total) || 0
+        };
       }
-    }, label);
+      renderAdminStats();
+      updateAdminTabs();
+    }, function () { /* ignore */ });
   }
 
-  function updateAdminTabs() {
-    var tabs = viewEl.querySelectorAll(".tab");
-    for (var i = 0; i < tabs.length; i++) {
-      tabs[i].setAttribute("aria-selected", tabs[i].dataset.tab === state.adminTab ? "true" : "false");
+  /* ── 账号审批 ── */
+  function renderAdminAccountsPanel() {
+    var st = state.adminAccounts;
+    var search = el("input", {
+      type: "search", id: "admin-account-search", autocomplete: "off",
+      placeholder: "搜索昵称 / 姓名 / 学号", "aria-label": "搜索账号",
+      value: st.q
+    });
+    var searchBox = el("div", { class: "search-box admin-search" }, [
+      el("span", { class: "search-ic" }, svgIcon("search", 16)), search
+    ]);
+    var statusSel = adminSelect("admin-account-status", ADMIN_ACCOUNT_STATUS, st.status, "账号状态");
+    var toolbar = el("div", { class: "admin-toolbar" }, [searchBox, statusSel]);
+    adminAccountBatchEl = el("div", { class: "admin-batch", hidden: true });
+    adminAccountListEl = el("div", { class: "admin-list" });
+    adminAccountPagerEl = el("div", { class: "admin-pager" });
+    appendChildren(adminBodyEl, [toolbar, adminAccountBatchEl, adminAccountListEl, adminAccountPagerEl]);
+
+    search.addEventListener("input", adminDebounce(function () {
+      st.q = search.value.trim();
+      st.page = 0;
+      st.selected = {};
+      loadAdminAccounts();
+    }, 300));
+    statusSel.addEventListener("change", function () {
+      st.status = statusSel.value;
+      st.page = 0;
+      st.selected = {};
+      loadAdminAccounts();
+    });
+    loadAdminAccounts();
+  }
+
+  function loadAdminAccounts(silent) {
+    var st = state.adminAccounts;
+    if (!adminAccountListEl) return;
+    var seq = ++adminAccountSeq;
+    if (!silent) {
+      clear(adminAccountListEl);
+      adminAccountListEl.appendChild(adminSkeleton(5));
+      clear(adminAccountPagerEl);
     }
-  }
-
-  async function renderAdminBody(container, listPromise) {
-    if (!container) return;
-    clear(container);
-    if (state.adminTab === "content") { renderAdminContent(container); return; }
-    await renderAdminAccounts(container, listPromise);
-  }
-
-  // 账号审批视图：保留既有缓存/并行/不 refetch 优化
-  async function renderAdminAccounts(container, listPromise) {
-    adminListEl = el("div", null);
-    adminDetailEl = el("div", { hidden: true });
-    adminCountEl = el("span", { class: "admin-count" });
-    adminRefreshStatusEl = el("span", { class: "muted small admin-refresh-status", "aria-live": "polite" });
-    adminRefreshBtn = el("button", {
-      class: "btn btn-ghost btn-sm", type: "button",
-      onclick: function () { loadAdminList(0, false, { manual: true }); }
-    }, "刷新列表");
-    var toolbar = el("div", { class: "admin-toolbar" }, [adminRefreshBtn, adminRefreshStatusEl, adminCountEl]);
-    appendChildren(container, [toolbar, adminListEl, adminDetailEl]);
-
-    // 切回账号 tab 不 refetch：直接用内存列表
-    if (state.adminRows.length) { renderAdminRowsFromState(false); return; }
-    if (listPromise) {
-      var lr = await listPromise;
-      if (state.route !== "/admin" || state.adminTab !== "accounts") return;
-      applyAdminListResult(lr, 0, false, { focus: true });
-      return;
-    }
-    loadAdminList(0, false);
-  }
-
-  function appendAdminEmptyState() {
-    adminListEl.appendChild(el("div", { class: "empty" }, [
-      el("h2", { tabindex: "-1", "data-autofocus": "true" }, "当前没有待审批的申请"),
-      el("p", null, "有新申请时会出现在这里。可点击「刷新列表」重新检查。")
-    ]));
-  }
-
-  function focusAdminFirst() {
-    var h = adminListEl.querySelector("[data-autofocus]");
-    if (!h) { var first = adminListEl.querySelector(".app-nick"); if (first) { first.setAttribute("tabindex", "-1"); first.setAttribute("data-autofocus", "true"); h = first; } }
-    if (h) { try { h.focus({ preventScroll: true }); } catch (_) { /* ignore */ } }
-  }
-
-  function renderAdminRowsFromState(focus) {
-    if (!adminListEl) return;
-    clear(adminListEl);
-    if (adminCountEl) adminCountEl.textContent = "已加载 " + state.adminRows.length + " 条";
-    if (state.adminRows.length === 0) {
-      appendAdminEmptyState();
-      if (focus) focusAdminFirst();
-      return;
-    }
-    var ul = el("ul", { class: "app-list" });
-    state.adminRows.forEach(function (row) { ul.appendChild(adminRow(row)); });
-    adminListEl.appendChild(ul);
-    if (state.adminHasMore) {
-      adminListEl.appendChild(el("div", { class: "btn-row" }, el("button", {
-        class: "btn btn-ghost btn-sm", type: "button",
-        onclick: function () { loadAdminList(state.adminRows.length, true); }
-      }, "加载更多")));
-    }
-    if (focus) focusAdminFirst();
-  }
-
-  function applyAdminListResult(r, offset, append, opts) {
-    var manual = !!(opts && opts.manual);
-    if (!r.ok) {
-      if (maybeHandleAuthError(r.error)) return;
-      if (manual) {
-        if (adminRefreshStatusEl) adminRefreshStatusEl.textContent = "刷新失败，已保留当前列表";
-        if (adminListEl) {
-          adminListEl.insertBefore(errorBox(r.error, function () { loadAdminList(0, false, { manual: true }); }), adminListEl.firstChild);
-        }
+    Api.adminRead("account_history", {
+      status: st.status, q: st.q, limit: ADMIN_PAGE_SIZE, offset: st.page * ADMIN_PAGE_SIZE
+    }).then(function (r) {
+      if (seq !== adminAccountSeq || state.route !== "/admin" || state.adminTab !== "accounts") return;
+      if (!r.ok) {
+        if (maybeHandleAuthError(r.error)) return;
+        clear(adminAccountListEl);
+        adminAccountListEl.appendChild(errorBox(r.error, function () { loadAdminAccounts(); }));
         return;
       }
-      if (!append) clear(adminListEl);
-      adminListEl.appendChild(errorBox(r.error, function () { loadAdminList(0, false); }));
-      if (r.error.code === "STATE_CONFLICT") loadAdminList(0, false);
+      var data = r.data || {};
+      st.rows = Array.isArray(data.rows) ? data.rows : [];
+      st.hasMore = !!data.has_more;
+      if (!st.rows.length && st.page > 0) { st.page -= 1; loadAdminAccounts(); return; }
+      renderAdminAccountRows();
+      renderAdminAccountPager();
+      updateAdminBatch("accounts");
+    });
+  }
+
+  function renderAdminAccountRows() {
+    var st = state.adminAccounts;
+    clear(adminAccountListEl);
+    if (!st.rows.length) {
+      var text = st.q ? "没有匹配的申请"
+        : (st.status === "pending" ? "当前没有待审批的申请"
+          : (st.status === "approved" ? "还没有已批准的账号" : "还没有已拒绝的账号"));
+      adminAccountListEl.appendChild(adminEmpty(text, "inbox"));
       return;
     }
-    var rows = Array.isArray(r.data) ? r.data : [];
-    if (!append) state.adminRows = [];
-    state.adminRows = state.adminRows.concat(rows);
-    state.adminOffset = offset;
-    state.adminHasMore = rows.length === 50;
-    renderAdminRowsFromState(manual ? false : !append);
-    if (manual && adminRefreshStatusEl) adminRefreshStatusEl.textContent = "";
+    var list = el("ul", { class: "admin-rows" });
+    st.rows.forEach(function (row) { list.appendChild(adminAccountRow(row)); });
+    adminAccountListEl.appendChild(list);
   }
 
-  async function loadAdminList(offset, append, opts) {
-    var manual = !!(opts && opts.manual);
-    var focusWasInList = !!(adminListEl && adminListEl.contains(document.activeElement));
-    if (manual) {
-      clearAdminDetailCache();
-      if (adminDetailEl) { adminDetailEl.hidden = true; clear(adminDetailEl); state.adminDetail = null; }
-      if (adminRefreshStatusEl) adminRefreshStatusEl.textContent = "正在刷新…";
-      setAdminRefreshBusy(true);
-    } else if (!append) {
-      clear(adminListEl);
-      adminListEl.appendChild(el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在加载待审批列表…"]));
+  function adminAccountRow(row) {
+    var st = state.adminAccounts;
+    var id = row.user_id;
+    var li = el("li", {
+      class: "admin-row admin-account-row", "data-user-id": id,
+      "data-status": row.status || ""
+    });
+    var selectable = st.status === "pending" && row.status === "pending";
+    if (selectable) {
+      var cb = el("input", {
+        type: "checkbox", class: "admin-check",
+        "aria-label": "选择 " + (row.nickname || "该申请"),
+        checked: st.selected[id] ? "checked" : null
+      });
+      cb.addEventListener("change", function () {
+        if (cb.checked) st.selected[id] = true; else delete st.selected[id];
+        li.classList.toggle("is-selected", !!st.selected[id]);
+        updateAdminBatch("accounts");
+      });
+      li.appendChild(cb);
+    } else {
+      li.appendChild(el("span", { class: "admin-check-spacer", "aria-hidden": "true" }));
     }
-    var r = await Api.adminRead("pending_applications", { limit: 50, offset: offset });
-    if (manual) setAdminRefreshBusy(false);
-    if (manual && state.route !== "/admin") return;
-    applyAdminListResult(r, offset, append, { manual: manual });
-    if (manual && focusWasInList && r.ok) focusAdminFirst();
-  }
 
-  function adminRow(row) {
-    var nick = row.nickname || "（未填写昵称）";
-    return el("li", { class: "app-row", "data-user-id": row.user_id }, [
-      el("span", { class: "app-nick" }, nick),
-      badge(row.status || "pending"),
-      el("span", { class: "app-time" }, fmtDate(row.created_at)),
-      el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: function () { openDetail(row.user_id); } }, "查看详情")
-    ]);
-  }
-
-  function renderAdminDetail(d) {
-    state.adminDetail = d;
-    clear(adminDetailEl);
-
-    function val(x) { return (x == null || x === "") ? "（未填写）" : String(x); }
-    var fields = el("dl", { class: "detail-fields" }, [
-      el("dt", null, "昵称"), el("dd", null, val(d.nickname)),
-      el("dt", null, "状态"), el("dd", null, badge(d.status)),
-      el("dt", null, "申请时间"), el("dd", null, fmtDate(d.created_at)),
-      el("dt", null, "真实姓名"), el("dd", { class: "private" }, val(d.real_name)),
-      el("dt", null, "学号"), el("dd", { class: "private" }, val(d.student_id)),
-      el("dt", null, "申请备注"), el("dd", { class: "private" }, val(d.apply_note)),
-      el("dt", null, "联系方式"), el("dd", { class: "private" }, val(d.contact))
-    ]);
-    var canReview = d.status === "pending";
-    var actions = el("div", { class: "btn-row" }, canReview ? [
-      el("button", { class: "btn btn-primary", type: "button", onclick: function () { openApproveDialog(d); } }, "批准"),
-      el("button", { class: "btn btn-danger", type: "button", onclick: function () { openRejectDialog(d); } }, "拒绝")
-    ] : [el("span", { class: "muted small" }, "当前状态非待审批，不能批准/拒绝。")]);
-
-    adminDetailEl.appendChild(card([
-      el("h2", { tabindex: "-1", "data-autofocus": "true" }, "申请详情"),
-      el("p", { class: "private-note" }, "私密资料仅用于审批，请勿外传；不展示邮箱。"),
-      fields, actions
+    var main = el("div", { class: "admin-row-main" });
+    main.appendChild(el("div", { class: "admin-row-head" }, [
+      el("span", { class: "admin-row-title" }, row.nickname || "（未填写昵称）"),
+      badge(row.status)
     ]));
-    focusHeading(adminDetailEl);
+    main.appendChild(el("div", { class: "admin-row-meta" }, [
+      el("span", null, "申请 " + fmtDate(row.created_at))
+    ]));
+    var note = String(row.apply_note || "").trim();
+    if (note) main.appendChild(el("p", { class: "admin-row-note", title: note }, note));
+    li.appendChild(main);
+
+    var viewBtn = el("button", { class: "btn btn-ghost btn-sm admin-view-btn", type: "button" }, "查看");
+    viewBtn.addEventListener("click", function () { openAdminAccountDetail(row, viewBtn); });
+    li.appendChild(viewBtn);
+    return li;
   }
 
-  async function openDetail(userId) {
-    adminDetailEl.hidden = false;
-    var cached = adminDetailCache.get(userId);
-    if (cached) { renderAdminDetail(cached); return; }
+  function renderAdminAccountPager() {
+    renderAdminPager(adminAccountPagerEl, state.adminAccounts, loadAdminAccounts);
+  }
 
-    var seq = ++adminDetailSeq;
-    var epoch = adminDetailEpoch;
-    clear(adminDetailEl);
-    adminDetailEl.appendChild(el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在加载申请详情…"]));
-    var req = adminDetailInflight.get(userId);
+  function openAdminAccountDetail(row, trigger) {
+    var foot = el("div", { class: "btn-row" });
+    foot.appendChild(el("button", {
+      class: "btn btn-ghost", type: "button",
+      onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } }
+    }, "关闭"));
+    var errSlot = el("div", null);
+    var slot = el("div", { class: "admin-detail" });
+    slot.appendChild(el("div", { class: "loading" }, [
+      el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取申请详情…"
+    ]));
+    openDialog("申请详情", [slot, errSlot], foot, trigger);
+
+    function paint(d) {
+      clear(slot);
+      slot.appendChild(adminDetailFields(d));
+      if (d.status !== "pending") return;
+      var rejectBtn = el("button", { class: "btn btn-danger", type: "button" }, "拒绝");
+      var approveBtn = el("button", { class: "btn btn-approve", type: "button" }, "批准");
+      rejectBtn.addEventListener("click", function () {
+        openAdminRejectDialog(d, trigger);
+      });
+      approveBtn.addEventListener("click", function () {
+        approveAdminAccount(d, approveBtn, errSlot);
+      });
+      foot.appendChild(rejectBtn);
+      foot.appendChild(approveBtn);
+    }
+
+    var cached = adminDetailCache.get(row.user_id);
+    if (cached) { paint(cached); return; }
+    var req = adminDetailInflight.get(row.user_id);
     if (!req) {
-      req = Api.adminRead("application_detail", { targetUserId: userId }).then(function (r) {
-        if (r.ok && epoch === adminDetailEpoch) adminDetailCache.set(userId, r.data);
+      req = Api.adminRead("application_detail", { targetUserId: row.user_id }).then(function (r) {
+        if (r.ok) adminDetailCache.set(row.user_id, r.data);
         return r;
       }).finally(function () {
-        if (adminDetailInflight.get(userId) === req) adminDetailInflight.delete(userId);
+        if (adminDetailInflight.get(row.user_id) === req) adminDetailInflight.delete(row.user_id);
       });
-      adminDetailInflight.set(userId, req);
+      adminDetailInflight.set(row.user_id, req);
     }
-    var r = await req;
-    if (seq !== adminDetailSeq || epoch !== adminDetailEpoch || state.route !== "/admin") return;
-    if (!r.ok) {
-      if (maybeHandleAuthError(r.error)) return;
-      clear(adminDetailEl);
-      adminDetailEl.appendChild(errorBox(r.error, function () { openDetail(userId); }));
-      return;
-    }
-    renderAdminDetail(r.data);
+    req.then(function (r) {
+      if (state.route !== "/admin") return;
+      if (!r.ok) {
+        if (maybeHandleAuthError(r.error)) return;
+        clear(slot);
+        slot.appendChild(errorBox(r.error, function () { openAdminAccountDetail(row, trigger); }));
+        return;
+      }
+      paint(r.data);
+    });
   }
 
+  function adminDetailFields(d) {
+    var wrap = el("div", { class: "admin-detail-body" });
+    wrap.appendChild(el("div", { class: "admin-detail-head" }, [
+      el("span", { class: "admin-detail-nick" }, d.nickname || "（未填写昵称）"),
+      badge(d.status)
+    ]));
+    wrap.appendChild(el("p", { class: "admin-detail-meta" }, "申请于 " + fmtDate(d.created_at)));
+    var dl = el("dl", { class: "admin-kv" });
+    function add(label, value) {
+      dl.appendChild(el("dt", null, label));
+      dl.appendChild(el("dd", null, (value == null || value === "") ? "（未填写）" : String(value)));
+    }
+    add("姓名", d.real_name);
+    add("学号", d.student_id);
+    add("申请备注", d.apply_note);
+    add("联系方式", d.contact);
+    wrap.appendChild(dl);
+    return wrap;
+  }
+
+  async function approveAdminAccount(d, btn, errSlot) {
+    btn.disabled = true;
+    var old = btn.textContent;
+    btn.textContent = "批准中…";
+    var r = await Api.adminReview(d.user_id, "approve");
+    if (r.ok) {
+      lastFocused = null;
+      try { dlg.close(); } catch (_) { /* ignore */ }
+      toast("已批准");
+      adminDetailCache.delete(d.user_id);
+      loadAdminAccounts(true);
+      loadAdminCounts();
+      return;
+    }
+    btn.disabled = false;
+    btn.textContent = old;
+    if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
+    if (errSlot) {
+      clear(errSlot);
+      errSlot.appendChild(errorBox(r.error));
+    }
+  }
+
+  function openAdminRejectDialog(d, trigger) {
+    var errSlot = el("div", null);
+    var reason = makeField({
+      id: "admin-reject-reason", label: "拒绝原因（必填）", textarea: true, rows: 3,
+      maxlength: 500, required: true, autocomplete: "off",
+      placeholder: "如：资料不完整 / 重复提交"
+    });
+    var cancel = el("button", {
+      class: "btn btn-ghost", type: "button",
+      onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } }
+    }, "取消");
+    var ok = el("button", { class: "btn btn-danger", type: "button" }, "确认拒绝");
+    ok.addEventListener("click", async function () {
+      var text = reason.getValue().trim();
+      if (!text) { reason.setError("拒绝必须填写原因。"); reason.input.focus(); return; }
+      if (text.length > 500) { reason.setError("原因不能超过 500 字。"); reason.input.focus(); return; }
+      reason.setError("");
+      ok.disabled = true; cancel.disabled = true; ok.textContent = "拒绝中…";
+      var r = await Api.adminReview(d.user_id, "reject", text);
+      if (r.ok) {
+        lastFocused = null;
+        try { dlg.close(); } catch (_) { /* ignore */ }
+        toast("已拒绝");
+        adminDetailCache.delete(d.user_id);
+        loadAdminAccounts(true);
+        loadAdminCounts();
+        return;
+      }
+      ok.disabled = false; cancel.disabled = false; ok.textContent = "确认拒绝";
+      if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
+      clear(errSlot);
+      errSlot.appendChild(errorBox(r.error));
+    });
+    openDialog("拒绝申请", [
+      el("p", null, "确定拒绝「" + (d.nickname || "该申请") + "」？"),
+      reason.root, errSlot
+    ], [cancel, ok], trigger);
+  }
+
+  function updateAdminBatch(tab) {
+    var st = tab === "accounts" ? state.adminAccounts : state.adminContent;
+    var batchEl = tab === "accounts" ? adminAccountBatchEl : adminContentBatchEl;
+    if (!batchEl) return;
+    var ids = Object.keys(st.selected);
+    clear(batchEl);
+    if (!ids.length) { batchEl.hidden = true; return; }
+    batchEl.hidden = false;
+    batchEl.appendChild(el("span", { class: "admin-batch-text" }, "已选 " + ids.length + " 项"));
+    var actionBtn = el("button", {
+      class: tab === "accounts" ? "btn btn-approve btn-sm" : "btn btn-danger btn-sm",
+      type: "button"
+    }, tab === "accounts" ? "批量批准" : "批量隐藏");
+    actionBtn.addEventListener("click", function () {
+      if (tab === "accounts") openAdminBatchApprove(actionBtn);
+      else openAdminBatchHide(actionBtn);
+    });
+    batchEl.appendChild(actionBtn);
+    var clearBtn = el("button", { class: "btn-quiet", type: "button" }, "取消选择");
+    clearBtn.addEventListener("click", function () {
+      st.selected = {};
+      if (tab === "accounts") renderAdminAccountRows(); else renderAdminContentRows();
+      updateAdminBatch(tab);
+    });
+    batchEl.appendChild(clearBtn);
+  }
+
+  function openAdminBatchApprove(trigger) {
+    var st = state.adminAccounts;
+    var ids = Object.keys(st.selected);
+    if (!ids.length) return;
+    adminConfirmDialog({
+      title: "批量批准",
+      body: [el("p", null, "确认批准选中的 " + ids.length + " 个申请？")],
+      okLabel: "确认批准",
+      okClass: "btn-approve",
+      trigger: trigger,
+      onRun: async function () {
+        var failed = 0;
+        for (var i = 0; i < ids.length; i++) {
+          var r = await Api.adminReview(ids[i], "approve");
+          if (!r.ok) failed += 1;
+        }
+        return { ok: true, data: { failed: failed } };
+      },
+      onSuccess: function (data) {
+        var done = ids.length - data.failed;
+        toast(done > 0 ? "已批准 " + done + " 个申请" : "批准失败，请稍后重试");
+        for (var k = 0; k < ids.length; k++) adminDetailCache.delete(ids[k]);
+        st.selected = {};
+        st.page = 0;
+        loadAdminAccounts(true);
+        loadAdminCounts();
+      }
+    });
+  }
+
+  /* ── 内容管理 ── */
+  function renderAdminContentPanel() {
+    var st = state.adminContent;
+    var search = el("input", {
+      type: "search", id: "admin-content-search", autocomplete: "off",
+      placeholder: "搜索标题 / 作者", "aria-label": "搜索内容",
+      value: st.q
+    });
+    var searchBox = el("div", { class: "search-box admin-search" }, [
+      el("span", { class: "search-ic" }, svgIcon("search", 16)), search
+    ]);
+    var typeSel = adminSelect("admin-content-type", ADMIN_CONTENT_TYPE, st.type, "内容类型");
+    var statusSel = adminSelect("admin-content-status", ADMIN_CONTENT_STATUS, st.status, "内容状态");
+    var sortSel = adminSelect("admin-content-sort", ADMIN_SORT, st.sort, "排序");
+    var toolbar = el("div", { class: "admin-toolbar admin-toolbar-content" },
+      [searchBox, typeSel, statusSel, sortSel]);
+    adminContentBatchEl = el("div", { class: "admin-batch", hidden: true });
+    adminContentListEl = el("div", { class: "admin-list" });
+    adminContentPagerEl = el("div", { class: "admin-pager" });
+    appendChildren(adminBodyEl, [toolbar, adminContentBatchEl, adminContentListEl, adminContentPagerEl]);
+
+    search.addEventListener("input", adminDebounce(function () {
+      st.q = search.value.trim();
+      st.page = 0;
+      st.selected = {};
+      loadAdminContent();
+    }, 300));
+    typeSel.addEventListener("change", function () {
+      st.type = typeSel.value; st.page = 0; st.selected = {}; loadAdminContent();
+    });
+    statusSel.addEventListener("change", function () {
+      st.status = statusSel.value; st.page = 0; st.selected = {}; loadAdminContent();
+    });
+    sortSel.addEventListener("change", function () {
+      st.sort = sortSel.value; st.page = 0; loadAdminContent();
+    });
+    loadAdminContent();
+  }
+
+  function loadAdminContent(silent) {
+    var st = state.adminContent;
+    if (!adminContentListEl) return;
+    var seq = ++adminContentSeq;
+    if (!silent) {
+      clear(adminContentListEl);
+      adminContentListEl.appendChild(adminSkeleton(5));
+      clear(adminContentPagerEl);
+    }
+    Api.adminRead("admin_content", {
+      status: st.status, type: st.type, sort: st.sort, q: st.q,
+      limit: ADMIN_PAGE_SIZE, offset: st.page * ADMIN_PAGE_SIZE
+    }).then(function (r) {
+      if (seq !== adminContentSeq || state.route !== "/admin" || state.adminTab !== "content") return;
+      if (!r.ok) {
+        if (maybeHandleAuthError(r.error)) return;
+        clear(adminContentListEl);
+        adminContentListEl.appendChild(errorBox(r.error, function () { loadAdminContent(); }));
+        return;
+      }
+      var data = r.data || {};
+      st.rows = Array.isArray(data.rows) ? data.rows : [];
+      st.hasMore = !!data.has_more;
+      if (!st.rows.length && st.page > 0) { st.page -= 1; loadAdminContent(); return; }
+      renderAdminContentRows();
+      renderAdminContentPager();
+      updateAdminBatch("content");
+    });
+  }
+
+  function renderAdminContentRows() {
+    var st = state.adminContent;
+    clear(adminContentListEl);
+    if (!st.rows.length) {
+      var text = st.q ? "没有匹配的内容"
+        : (st.status === "hidden" ? "没有已隐藏的内容"
+          : (st.status === "featured" ? "没有精选内容" : "还没有内容"));
+      adminContentListEl.appendChild(adminEmpty(text, "book"));
+      return;
+    }
+    var list = el("ul", { class: "admin-rows" });
+    st.rows.forEach(function (row) { list.appendChild(adminContentRow(row)); });
+    adminContentListEl.appendChild(list);
+  }
+
+  function adminContentRow(row) {
+    var st = state.adminContent;
+    var li = el("li", {
+      class: "admin-row admin-content-row", "data-post-id": row.id,
+      "data-status": row.status || "", "data-type": row.type || ""
+    });
+    var selectable = row.status === "published";
+    if (selectable) {
+      var cb = el("input", {
+        type: "checkbox", class: "admin-check",
+        "aria-label": "选择 " + (row.title || "该内容"),
+        checked: st.selected[row.id] ? "checked" : null
+      });
+      cb.addEventListener("change", function () {
+        if (cb.checked) st.selected[row.id] = true; else delete st.selected[row.id];
+        li.classList.toggle("is-selected", !!st.selected[row.id]);
+        updateAdminBatch("content");
+      });
+      li.appendChild(cb);
+    } else {
+      li.appendChild(el("span", { class: "admin-check-spacer", "aria-hidden": "true" }));
+    }
+
+    li.appendChild(adminContentCover(row));
+
+    var main = el("div", { class: "admin-row-main" });
+    var head = el("div", { class: "admin-row-head" });
+    head.appendChild(el("a", {
+      class: "admin-row-title", href: "#/p/" + encodeURIComponent(row.id), title: row.title
+    }, row.title));
+    main.appendChild(head);
+    var meta = el("div", { class: "admin-row-meta" });
+    meta.appendChild(el("span", { class: "badge badge-type" }, ADMIN_TYPE_LABEL[row.type] || row.type));
+    meta.appendChild(adminStatusBadgeFor(row));
+    var author = row.author && row.author.nickname ? row.author.nickname : "未知作者";
+    meta.appendChild(el("span", { class: "admin-row-author" }, author));
+    meta.appendChild(el("span", { class: "admin-row-time", title: fmtDate(row.updated_at) }, "更新 " + fmtDate(row.updated_at)));
+    main.appendChild(meta);
+    li.appendChild(main);
+
+    var acts = el("div", { class: "admin-row-actions" });
+    acts.appendChild(el("a", {
+      class: "admin-act", href: "#/p/" + encodeURIComponent(row.id), "aria-label": "查看详情"
+    }, "查看详情"));
+    if (row.status === "published") {
+      var featBtn = el("button", { class: "admin-act", type: "button" }, row.is_featured ? "取消精选" : "精选");
+      featBtn.addEventListener("click", function () {
+        runAdminModerate(row, row.is_featured ? "unfeature" : "feature", featBtn);
+      });
+      acts.appendChild(featBtn);
+    }
+    var moreBtn = el("button", {
+      class: "icon-btn admin-more", type: "button",
+      "aria-label": "更多操作", title: "更多操作"
+    }, el("span", { "aria-hidden": "true" }, "⋯"));
+    moreBtn.addEventListener("click", function () { openAdminContentMenu(row, moreBtn); });
+    acts.appendChild(moreBtn);
+    li.appendChild(acts);
+    return li;
+  }
+
+  function adminContentCover(row) {
+    var box = el("span", { class: "admin-cover is-" + row.type });
+    if (row.cover_attachment_id) {
+      var img = el("img", { class: "admin-cover-img", alt: "", loading: "lazy" });
+      imageUrlFor(row.cover_attachment_id).then(function (url) {
+        if (!url) return;
+        img.addEventListener("load", function () {
+          clear(box);
+          box.classList.add("has-cover");
+          box.appendChild(img);
+        }, { once: true });
+        img.src = url;
+      });
+    }
+    box.appendChild(adminTypeGlyph(row.type, 22));
+    return box;
+  }
+
+  function adminStatusBadgeFor(row) {
+    return row.status === "hidden"
+      ? el("span", { class: "badge badge-hidden" }, "已隐藏")
+      : (row.is_featured
+        ? el("span", { class: "badge badge-featured" }, "精选")
+        : el("span", { class: "badge badge-public" }, "公开"));
+  }
+
+  function renderAdminContentPager() {
+    renderAdminPager(adminContentPagerEl, state.adminContent, loadAdminContent);
+  }
+
+  function renderAdminPager(slot, st, reload) {
+    if (!slot) return;
+    clear(slot);
+    if (st.page === 0 && !st.hasMore) return;
+    var prev = el("button", {
+      class: "btn btn-ghost btn-sm", type: "button", disabled: st.page === 0 ? true : null
+    }, "上一页");
+    prev.addEventListener("click", function () {
+      if (st.page === 0) return;
+      st.page -= 1;
+      reload(true);
+    });
+    var next = el("button", {
+      class: "btn btn-ghost btn-sm", type: "button", disabled: st.hasMore ? null : true
+    }, "下一页");
+    next.addEventListener("click", function () {
+      if (!st.hasMore) return;
+      st.page += 1;
+      reload(true);
+    });
+    appendChildren(slot, [prev, el("span", { class: "admin-page-n" }, "第 " + (st.page + 1) + " 页"), next]);
+  }
+
+  function openAdminContentMenu(row, trigger) {
+    var foot = el("div", { class: "btn-row" });
+    var cancel = el("button", {
+      class: "btn btn-ghost", type: "button",
+      onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } }
+    }, "关闭");
+    foot.appendChild(cancel);
+    var toggle = el("button", { class: "btn btn-ghost", type: "button" },
+      row.status === "hidden" ? "恢复" : "隐藏");
+    toggle.addEventListener("click", function () {
+      if (row.status === "hidden") runAdminModerate(row, "restore", toggle, trigger);
+      else openAdminHideDialog(row, trigger);
+    });
+    foot.appendChild(toggle);
+    var del = el("button", { class: "btn btn-danger", type: "button" }, "删除");
+    del.addEventListener("click", function () { openAdminDeleteDialog(row, trigger); });
+    foot.appendChild(del);
+    openDialog("内容操作", [
+      el("p", { class: "admin-menu-title" }, row.title),
+      el("p", { class: "admin-menu-meta" }, (ADMIN_TYPE_LABEL[row.type] || row.type) + " · " + (row.status === "hidden" ? "已隐藏" : "公开"))
+    ], foot, trigger);
+  }
+
+  function openAdminHideDialog(row, trigger) {
+    var errSlot = el("div", null);
+    var reason = makeField({
+      id: "admin-hide-reason", label: "原因（必填）", textarea: true, rows: 3,
+      maxlength: 500, required: true, autocomplete: "off",
+      placeholder: "如：违规内容 / 重复提交"
+    });
+    var cancel = el("button", {
+      class: "btn btn-ghost", type: "button",
+      onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } }
+    }, "取消");
+    var ok = el("button", { class: "btn btn-danger", type: "button" }, "确认隐藏");
+    ok.addEventListener("click", async function () {
+      var text = reason.getValue().trim();
+      if (!text) { reason.setError("必须填写原因。"); reason.input.focus(); return; }
+      if (text.length > 500) { reason.setError("原因不能超过 500 字。"); reason.input.focus(); return; }
+      reason.setError("");
+      ok.disabled = true; cancel.disabled = true; ok.textContent = "处理中…";
+      var r = await Api.adminModerate("post", row.id, "hide", text);
+      if (r.ok) {
+        lastFocused = null;
+        try { dlg.close(); } catch (_) { /* ignore */ }
+        toast("已隐藏");
+        invalidateExplore(); invalidateWiki();
+        loadAdminContent(true); loadAdminCounts();
+        return;
+      }
+      ok.disabled = false; cancel.disabled = false; ok.textContent = "确认隐藏";
+      if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
+      clear(errSlot);
+      errSlot.appendChild(errorBox(r.error));
+    });
+    openDialog("隐藏内容", [
+      el("p", null, "确定隐藏「" + row.title + "」？"),
+      reason.root, errSlot
+    ], [cancel, ok], trigger);
+  }
+
+  function openAdminDeleteDialog(row, trigger) {
+    adminConfirmDialog({
+      title: "删除内容",
+      body: [
+        el("p", null, "确定删除「" + row.title + "」？"),
+        el("p", { class: "muted" }, "删除后内容不再公开。")
+      ],
+      okLabel: "确认删除",
+      okClass: "btn-danger",
+      trigger: trigger,
+      onRun: function () {
+        return Api.adminContentWrite("delete", {
+          postId: row.id, reason: "管理员删除内容"
+        });
+      },
+      onSuccess: function () {
+        toast("已删除");
+        invalidateExplore(); invalidateWiki();
+        loadAdminContent(true); loadAdminCounts();
+      }
+    });
+  }
+
+  function openAdminBatchHide(trigger) {
+    var st = state.adminContent;
+    var ids = Object.keys(st.selected);
+    if (!ids.length) return;
+    var errSlot = el("div", null);
+    var reason = makeField({
+      id: "admin-batch-hide-reason", label: "原因（必填）", textarea: true, rows: 3,
+      maxlength: 500, required: true, autocomplete: "off",
+      placeholder: "如：批量违规 / 重复提交"
+    });
+    var cancel = el("button", {
+      class: "btn btn-ghost", type: "button",
+      onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } }
+    }, "取消");
+    var ok = el("button", { class: "btn btn-danger", type: "button" }, "确认隐藏");
+    ok.addEventListener("click", async function () {
+      var text = reason.getValue().trim();
+      if (!text) { reason.setError("必须填写原因。"); reason.input.focus(); return; }
+      if (text.length > 500) { reason.setError("原因不能超过 500 字。"); reason.input.focus(); return; }
+      reason.setError("");
+      ok.disabled = true; cancel.disabled = true; ok.textContent = "处理中…";
+      var r = await Api.adminContentWrite("bulk_hide", { postIds: ids, reason: text });
+      if (r.ok) {
+        lastFocused = null;
+        try { dlg.close(); } catch (_) { /* ignore */ }
+        toast("已隐藏 " + (r.data && r.data.hidden != null ? r.data.hidden : ids.length) + " 条内容");
+        st.selected = {};
+        st.page = 0;
+        invalidateExplore(); invalidateWiki();
+        loadAdminContent(true); loadAdminCounts();
+        return;
+      }
+      ok.disabled = false; cancel.disabled = false; ok.textContent = "确认隐藏";
+      if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
+      clear(errSlot);
+      errSlot.appendChild(errorBox(r.error));
+    });
+    openDialog("批量隐藏", [
+      el("p", null, "确定隐藏选中的 " + ids.length + " 条内容？"),
+      reason.root, errSlot
+    ], [cancel, ok], trigger);
+  }
+
+  async function runAdminModerate(row, action, btn, trigger) {
+    if (btn) btn.disabled = true;
+    var reason = action === "feature" ? "设为社区精选"
+      : (action === "unfeature" ? "取消社区精选" : "恢复内容");
+    var r = await Api.adminModerate("post", row.id, action, reason);
+    if (btn) btn.disabled = false;
+    if (r.ok) {
+      try { if (dlg && dlg.open) dlg.close(); } catch (_) { /* ignore */ }
+      toast(action === "feature" ? "已精选" : (action === "unfeature" ? "已取消精选" : "已恢复"));
+      invalidateExplore(); invalidateWiki();
+      loadAdminContent(true); loadAdminCounts();
+      return;
+    }
+    if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
+    toast(Api.friendly(r.error));
+    if (trigger) { try { trigger.focus({ preventScroll: true }); } catch (_) { /* ignore */ } }
+  }
+
+  function adminConfirmDialog(o) {
+    var errSlot = el("div", null);
+    var cancel = el("button", {
+      class: "btn btn-ghost", type: "button",
+      onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } }
+    }, "取消");
+    var ok = el("button", { class: "btn " + (o.okClass || "btn-danger"), type: "button" },
+      o.okLabel || "确认");
+    ok.addEventListener("click", async function () {
+      ok.disabled = true; cancel.disabled = true;
+      var old = ok.textContent;
+      ok.textContent = "处理中…";
+      var r = await o.onRun();
+      if (r && r.ok) {
+        lastFocused = null;
+        try { dlg.close(); } catch (_) { /* ignore */ }
+        if (o.onSuccess) o.onSuccess(r.data);
+        return;
+      }
+      ok.disabled = false; cancel.disabled = false; ok.textContent = old;
+      if (r && maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
+      if (r) { clear(errSlot); errSlot.appendChild(errorBox(r.error)); }
+    });
+    openDialog(o.title, (o.body || []).concat([errSlot]), [cancel, ok], o.trigger);
+  }
   /* ══════════ 对话框（原生 dialog） ══════════ */
   var lastFocused = null;
   /* 弹窗打开时锁背景滚动（补偿滚动条宽度防布局跳动），关闭时恢复 */
@@ -2394,7 +3071,16 @@
     var node = ev.target;
     if (!node || node.id !== "dlg") return;
     unlockScroll();
-    if (lastFocused && document.contains(lastFocused)) { try { lastFocused.focus({ preventScroll: true }); } catch (_) { /* ignore */ } }
+    var target = lastFocused;
+    if (target && document.contains(target)) {
+      try { target.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+      /* 部分浏览器在 Escape 的 keyup 阶段把焦点移回 body/旧元素；下一拍确认仍无新 dialog 时补一次归还 */
+      setTimeout(function () {
+        if (!document.body.contains(target)) return;
+        if (document.querySelector("dialog#dlg[open]")) return;
+        try { target.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+      }, 30);
+    }
     lastFocused = null;
   }
   document.addEventListener("close", onDialogClosed, true);
@@ -2507,79 +3193,6 @@
     }
     if (state.profile && state.profile.status !== "approved") { navigate("/status"); return; }
     openPublishDialog(trigger);
-  }
-
-  function afterReviewSuccess(msg, row) {
-    lastFocused = null; // 焦点改放到更新后的列表
-    try { dlg.close(); } catch (_) { dlg.removeAttribute("open"); }
-    toast(msg);
-    clearAdminDetailCache();
-    state.adminDetail = null;
-    if (adminDetailEl) { adminDetailEl.hidden = true; clear(adminDetailEl); }
-    if (row && row.user_id) {
-      state.adminRows = state.adminRows.filter(function (item) { return item.user_id !== row.user_id; });
-    }
-    renderAdminRowsFromState(true);
-  }
-
-  function afterReviewConflict(msg) {
-    // 非法/竞态失败不本地移除，必须重新拉取真实状态。
-    lastFocused = null;
-    try { dlg.close(); } catch (_) { dlg.removeAttribute("open"); }
-    toast(msg);
-    clearAdminDetailCache();
-    state.adminDetail = null;
-    if (adminDetailEl) { adminDetailEl.hidden = true; clear(adminDetailEl); }
-    loadAdminList(0, false);
-  }
-
-  function openApproveDialog(d) {
-    var errSlot = el("div", null);
-    var body = [
-      el("p", null, "确认批准以下申请？批准后该成员账号变为「已获批」。"),
-      el("p", { class: "muted" }, "昵称：" + (d.nickname || "（未填写）")),
-      errSlot
-    ];
-    var cancel = el("button", { class: "btn btn-ghost", type: "button", onclick: function () { dlg.close(); } }, "取消");
-    var ok = el("button", { class: "btn btn-primary", type: "button" }, "确认批准");
-    ok.addEventListener("click", async function () {
-      ok.disabled = true; cancel.disabled = true; ok.textContent = "批准中…";
-      var r = await Api.adminReview(d.user_id, "approve");
-      if (r.ok) { afterReviewSuccess("已批准", d); return; }
-      ok.disabled = false; cancel.disabled = false; ok.textContent = "确认批准";
-      if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
-      clear(errSlot);
-      errSlot.appendChild(errorBox(r.error));
-      if (r.error.code === "STATE_CONFLICT") { afterReviewConflict("状态已变化，已刷新列表"); }
-    });
-    openDialog("批准申请", body, [cancel, ok]);
-  }
-
-  function openRejectDialog(d) {
-    var errSlot = el("div", null);
-    var reason = makeField({ id: "reject-reason", label: "拒绝原因（必填）", textarea: true, rows: 3, maxlength: 500, required: true, autocomplete: "off", placeholder: "如：资料不完整 / 重复提交", hint: "原因只写行为类别，不要填写真名/学号/联系方式。" });
-    var body = [
-      el("p", null, "拒绝以下申请？拒绝仅适用于待审批账号，成员可修改后重新提交。"),
-      el("p", { class: "muted" }, "昵称：" + (d.nickname || "（未填写）")),
-      reason.root, errSlot
-    ];
-    var cancel = el("button", { class: "btn btn-ghost", type: "button", onclick: function () { dlg.close(); } }, "取消");
-    var ok = el("button", { class: "btn btn-danger", type: "button" }, "确认拒绝");
-    ok.addEventListener("click", async function () {
-      var text = reason.getValue().trim();
-      if (!text) { reason.setError("拒绝必须填写原因。"); reason.input.focus(); return; }
-      if (text.length > 500) { reason.setError("原因不能超过 500 字。"); reason.input.focus(); return; }
-      reason.setError("");
-      ok.disabled = true; cancel.disabled = true; ok.textContent = "拒绝中…";
-      var r = await Api.adminReview(d.user_id, "reject", text);
-      if (r.ok) { afterReviewSuccess("已拒绝", d); return; }
-      ok.disabled = false; cancel.disabled = false; ok.textContent = "确认拒绝";
-      if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
-      clear(errSlot);
-      errSlot.appendChild(errorBox(r.error));
-      if (r.error.code === "STATE_CONFLICT") { afterReviewConflict("状态已变化，已刷新列表"); }
-    });
-    openDialog("拒绝申请", body, [cancel, ok]);
   }
 
   /* ══════════ 内容共享助手 ══════════ */
@@ -5770,82 +6383,6 @@
     });
   }
 
-  /* ══════════ 视图：管理 · 内容管理 ══════════ */
-  async function renderAdminContent(container) {
-    var loadSlot = el("div", { class: "loading" }, [el("span", { class: "spinner", "aria-hidden": "true" }), "正在加载内容…"]);
-    container.appendChild(loadSlot);
-    var pubP = Api.listPublished({ limit: 50 });
-    var hidP = Api.adminRead("hidden_content", { limit: 60 });
-    var pub = await pubP;
-    var hid = await hidP;
-    if (state.route !== "/admin" || state.adminTab !== "content") return;
-    clear(loadSlot);
-    if (!pub.ok && !hid.ok) {
-      if (maybeHandleAuthError(pub.error)) return;
-      container.appendChild(errorBox(pub.error, function () { renderAdminBody(container, null); }));
-      return;
-    }
-    var refresh = function () { renderAdminBody(container, null); };
-
-    // 公开内容（可 hide / feature / unfeature）
-    var pubSec = card([el("h2", null, "公开内容（可隐藏 / 精选）")]);
-    if (!pub.ok) pubSec.appendChild(errorBox(pub.error));
-    else {
-      var rows = Array.isArray(pub.data) ? pub.data : [];
-      if (!rows.length) pubSec.appendChild(el("p", { class: "muted small" }, "暂无公开内容。"));
-      else pubSec.appendChild(el("ul", { class: "post-list" }, rows.map(function (p) {
-        return el("li", { class: "post-row" }, [
-          el("div", { class: "post-row-main" }, [
-            el("a", { class: "post-title", href: "#/p/" + p.id }, p.title),
-            el("div", { class: "post-meta" }, [typeBadge(p.type), p.is_featured ? el("span", { class: "badge badge-approved" }, "精选") : null])
-          ]),
-          el("div", { class: "btn-row" }, [
-            el("button", { class: "btn btn-danger btn-sm", type: "button", onclick: function () { openModerateDialog("post", p.id, "hide", "隐藏该内容", refresh); } }, "隐藏"),
-            p.is_featured
-              ? el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: function () { openModerateDialog("post", p.id, "unfeature", "取消精选", refresh); } }, "取消精选")
-              : el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: function () { openModerateDialog("post", p.id, "feature", "设为社区精选", refresh); } }, "精选")
-          ])
-        ]);
-      })));
-    }
-    container.appendChild(pubSec);
-
-    // 隐藏内容（可 restore）
-    var hidSec = card([el("h2", null, "隐藏内容（可恢复）")]);
-    if (!hid.ok) hidSec.appendChild(errorBox(hid.error));
-    else {
-      var hp = (hid.data && hid.data.posts) || [];
-      var hc = (hid.data && hid.data.comments) || [];
-      if (!hp.length && !hc.length) hidSec.appendChild(el("p", { class: "muted small" }, "暂无隐藏内容。"));
-      if (hp.length) {
-        hidSec.appendChild(el("h3", null, "隐藏帖子"));
-        hidSec.appendChild(el("ul", { class: "post-list" }, hp.map(function (p) {
-          return el("li", { class: "post-row" }, [
-            el("div", { class: "post-row-main" }, [
-              el("span", { class: "post-title" }, p.title),
-              el("div", { class: "post-meta" }, [typeBadge(p.type), badge(p.status), el("span", { class: "muted small" }, fmtDate(p.updated_at))])
-            ]),
-            el("div", { class: "btn-row" }, el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: function () { openModerateDialog("post", p.id, "restore", "恢复该内容", refresh); } }, "恢复"))
-          ]);
-        })));
-      }
-      if (hc.length) {
-        hidSec.appendChild(el("h3", null, "隐藏评论"));
-        hidSec.appendChild(el("ul", { class: "comment-list" }, hc.map(function (c) {
-          return el("li", { class: "post-row admin-comment-row" }, [
-            el("div", { class: "post-row-main" }, el("p", { class: "comment-body" }, c.body)),
-            el("div", { class: "btn-row" }, [
-              el("a", { class: "btn-quiet", href: "#/p/" + c.post_id }, "查看帖子"),
-              el("button", { class: "btn-quiet", type: "button", onclick: function () { openModerateDialog("comment", c.id, "restore", "恢复该评论", refresh); } }, "恢复")
-            ])
-          ]);
-        })));
-      }
-    }
-    container.appendChild(hidSec);
-    container.appendChild(el("p", { class: "muted small" }, "精选与隐藏仅作用于本社区，与根导航 data/links.js 完全隔离。"));
-  }
-
   /* ══════════ 启动 ══════════ */
   function isSecureContext() {
     var p = location.protocol, h = location.hostname;
@@ -5868,12 +6405,9 @@
   }
 
   function resetAuthScopedState() {
-    clearAdminDetailCache();
+    resetAdminState();
     state.profile = null;
     state.profileStatusHint = null;
-    state.adminRows = [];
-    state.adminHasMore = false;
-    state.adminDetail = null;
     state.draftApply = null;
     state.myPosts = [];
   }
@@ -5885,10 +6419,7 @@
     var isAdmin = isAdminHint();
     if (wasAdmin !== isAdmin) {
       if (!isAdmin) {
-        clearAdminDetailCache();
-        state.adminRows = [];
-        state.adminHasMore = false;
-        state.adminDetail = null;
+        resetAdminState();
         closeAuthDialog();
       }
       renderNav();
