@@ -9,6 +9,7 @@ import {
   reviewOutcome,
 } from "./policy_spec.ts";
 import {
+  validateAdminContentWriteInput,
   validateAdminReadInput,
   validateAdminReviewInput,
   validateApplyInput,
@@ -283,6 +284,117 @@ export function runValidationCases(): void {
   );
   assertCode(
     () => validateAdminReadInput({ action: "unknown" }),
+    "VALIDATION_FAILED",
+  );
+
+  /* S83 管理台：账号历史 / 内容查询 / 看板计数 */
+  const history = validateAdminReadInput({
+    action: "account_history",
+    status: "approved",
+    q: " 张 ",
+    limit: 20,
+    offset: 0,
+  });
+  assert(
+    history.action === "account_history" && history.status === "approved" &&
+      history.q === "张",
+    "account history input",
+  );
+  assert(
+    validateAdminReadInput({ action: "dashboard_counts" }).action ===
+      "dashboard_counts",
+    "dashboard counts input",
+  );
+  const content = validateAdminReadInput({
+    action: "admin_content",
+    status: "featured",
+    type: "board",
+    sort: "updated_asc",
+    q: "板",
+  });
+  assert(
+    content.status === "featured" && content.type === "board" &&
+      content.sort === "updated_asc",
+    "admin content input",
+  );
+  assertCode(
+    () =>
+      validateAdminReadInput({ action: "account_history", status: "draft" }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () =>
+      validateAdminReadInput({ action: "admin_content", type: "badge" }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validateAdminReadInput({ action: "admin_content", sort: "oldest" }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validateAdminReadInput({ action: "audit", q: "x" }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validateAdminReadInput({ action: "account_history", limit: 0 }),
+    "VALIDATION_FAILED",
+  );
+
+  const writeDelete = validateAdminContentWriteInput({
+    action: "delete",
+    post_id: "00000000-0000-0000-0000-000000000001",
+    reason: " 管理员删除内容 ",
+  });
+  assert(
+    writeDelete.action === "delete" && writeDelete.postIds.length === 1 &&
+      writeDelete.reason === "管理员删除内容",
+    "content delete input",
+  );
+  const writeBulk = validateAdminContentWriteInput({
+    action: "bulk_hide",
+    post_ids: ["00000000-0000-0000-0000-000000000001"],
+    reason: "批量隐藏",
+  });
+  assert(
+    writeBulk.action === "bulk_hide" && writeBulk.postIds.length === 1,
+    "content bulk hide input",
+  );
+  assertCode(
+    () =>
+      validateAdminContentWriteInput({
+        action: "delete",
+        post_id: "00000000-0000-0000-0000-000000000001",
+      }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () =>
+      validateAdminContentWriteInput({
+        action: "bulk_hide",
+        post_ids: [],
+        reason: "批量隐藏",
+      }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () =>
+      validateAdminContentWriteInput({
+        action: "bulk_hide",
+        post_ids: [
+          "00000000-0000-0000-0000-000000000001",
+          "00000000-0000-0000-0000-000000000001",
+        ],
+        reason: "批量隐藏",
+      }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () =>
+      validateAdminContentWriteInput({
+        action: "archive",
+        post_id: "00000000-0000-0000-0000-000000000001",
+        reason: "x",
+      }),
     "VALIDATION_FAILED",
   );
 }

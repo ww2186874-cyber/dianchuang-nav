@@ -1,9 +1,12 @@
 // 电创导航 · 成员社区 Edge Functions
 // admin-read：管理员只读数据，字段白名单 + 分页 ≤200 + no-store/Vary。
-// 依据：docs/contracts/member-community.md §7.9、§12.2 #11、§12.2.1
+// 依据：docs/contracts/member-community.md §7.9、§12.2 #11、§12.2.1、S83 管理台。
 //
-// 只返回契约白名单字段；application_detail 才含真名/学号/备注/联系方式；
+// 只返回契约白名单字段；application_detail 含真名/学号/备注/联系方式；
+// account_history 只额外返回 apply_note 摘要（列表用，真名/学号仍只在详情）；
 // 其他 action 不返回私密字段，任何 action 都不返回 attachments.object_key。
+// S83 新增：dashboard_counts（RPC 精确计数）、account_history（搜索/筛选/分页）、
+// admin_content（内容搜索/类型/状态/排序/分页 + 作者昵称 + 封面 id）。
 
 import {
   enforceAllowedOrigin,
@@ -15,9 +18,10 @@ import {
   requirePost,
 } from "../_shared/http.ts";
 import { requireAdmin } from "../_shared/auth.ts";
-import { dbSelect, dbSelectOne } from "../_shared/db.ts";
+import { dbRpc, dbSelect, dbSelectOne } from "../_shared/db.ts";
 import { enforceUserRateLimit } from "../_shared/ratelimit.ts";
 import {
+  ADMIN_CONTENT_TYPES,
   validateAdminReadInput,
   type AdminReadInput,
 } from "../_shared/validate.ts";
@@ -83,6 +87,12 @@ export async function handleAdminRead(req: Request): Promise<Response> {
         return jsonSuccess(await memberQuota(input), requestId, req);
       case "hidden_content":
         return jsonSuccess(await hiddenContent(input), requestId, req);
+      case "dashboard_counts":
+        return jsonSuccess(await dashboardCounts(admin.user.id), requestId, req);
+      case "account_history":
+        return jsonSuccess(await accountHistory(input), requestId, req);
+      case "admin_content":
+        return jsonSuccess(await adminContent(input), requestId, req);
       default:
         throw new AppError("VALIDATION_FAILED");
     }
@@ -255,6 +265,215 @@ async function hiddenContent(input: AdminReadInput) {
   const attachments = [...merged.values()].slice(0, perTypeLimit);
 
   return { posts, comments, attachments };
+}
+
+async function dashboardCounts(actorId: string) {
+  const raw = await dbRpc<Record<string, unknown>>("admin_dashboard_counts", {
+    p_actor_id: actorId,
+  });
+  const source = (raw && typeof raw === "object") ? raw : {};
+  return {
+    pending: toCount(source.pending),
+    hidden: toCount(source.hidden),
+    featured: toCount(source.featured),
+    total: toCount(source.total),
+  };
+}
+
+function toCount(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.floor(value)
+    : 0;
+}
+
+/* 管理台搜索词：去掉会破坏 PostgREST or= 解析的字符，限制长度。 */
+function sanitizeSearch(value: string | undefined): string {
+  if (!value) return "";
+  return value
+    .replace(/[%(),"\\*]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 40);
+}
+
+interface AccountRow {
+  id: string;
+  nickname: string | null;
+  status: string;
+  created_at: string;
+  approved_at: string | null;
+}
+
+interface PrivateNoteRow {
+  user_id: string;
+  apply_note: string | null;
+}
+
+async function accountHistory(input: AdminReadInput) {
+  const status = input.status === "all" ? "all" : (input.status || "pending");
+  const q = sanitizeSearch(input.q);
+
+  let matchedIds: string[] = [];
+  if (q) {
+    const matched = await dbSelect<{ user_id: string }>("profile_private", {
+      select: "user_id",
+      filters: {
+        or: `(real_name.ilike.*${q}*,student_id.ilike.*${q}*)`,
+      },
+      limit: 200,
+      offset: 0,
+    });
+    matchedIds = matched.map((row) => row.user_id);
+  }
+
+  const filters: Record<string, string> = {};
+  if (status !== "all") filters.status = `eq.${status}`;
+  if (q) {
+    const ors = [`nickname.ilike.*${q}*`];
+    if (matchedIds.length > 0) {
+      ors.push(`id.in.(${matchedIds.join(",")})`);
+    }
+    filters.or = `(${ors.join(",")})`;
+  }
+
+  const rows = await dbSelect<AccountRow>("profiles", {
+    select: "id,nickname,status,created_at,approved_at",
+    filters,
+    order: status === "pending" ? "created_at.asc" : "created_at.desc",
+    limit: input.limit + 1,
+    offset: input.offset,
+  });
+
+  const hasMore = rows.length > input.limit;
+  const page = rows.slice(0, input.limit);
+  const ids = page.map((row) => row.id);
+  const notes = ids.length === 0 ? [] : await dbSelect<PrivateNoteRow>(
+    "profile_private",
+    {
+      select: "user_id,apply_note",
+      filters: { user_id: `in.(${ids.join(",")})` },
+      limit: ids.length,
+      offset: 0,
+    },
+  );
+  const noteMap = new Map(notes.map((row) => [row.user_id, row.apply_note]));
+
+  return {
+    rows: page.map((row) => ({
+      user_id: row.id,
+      nickname: row.nickname,
+      status: row.status,
+      created_at: row.created_at,
+      approved_at: row.approved_at,
+      apply_note: noteMap.get(row.id) ?? null,
+    })),
+    has_more: hasMore,
+  };
+}
+
+interface ContentRow {
+  id: string;
+  type: string;
+  title: string;
+  status: string;
+  is_featured: boolean;
+  author_id: string;
+  details: unknown;
+  updated_at: string;
+  published_at: string | null;
+}
+
+interface AuthorRow {
+  id: string;
+  nickname: string | null;
+}
+
+async function adminContent(input: AdminReadInput) {
+  const status = input.status || "all";
+  const type = input.type || "";
+  const q = sanitizeSearch(input.q);
+  const order = input.sort === "updated_asc" ? "updated_at.asc" : "updated_at.desc";
+
+  let authorIds: string[] = [];
+  if (q) {
+    const authors = await dbSelect<{ id: string }>("profiles", {
+      select: "id",
+      filters: { nickname: `ilike.*${q}*` },
+      limit: 200,
+      offset: 0,
+    });
+    authorIds = authors.map((row) => row.id);
+  }
+
+  const filters: Record<string, string> = {};
+  if (status === "featured") {
+    filters.status = "eq.published";
+    filters.is_featured = "eq.true";
+  } else if (status === "published" || status === "hidden") {
+    filters.status = `eq.${status}`;
+  } else {
+    filters.status = "in.(published,hidden)";
+  }
+  if (type && (ADMIN_CONTENT_TYPES as readonly string[]).indexOf(type) >= 0) {
+    filters.type = `eq.${type}`;
+  }
+  if (q) {
+    const ors = [`title.ilike.*${q}*`];
+    if (authorIds.length > 0) {
+      ors.push(`author_id.in.(${authorIds.join(",")})`);
+    }
+    filters.or = `(${ors.join(",")})`;
+  }
+
+  const rows = await dbSelect<ContentRow>("posts", {
+    select:
+      "id,type,title,status,is_featured,author_id,details,updated_at,published_at",
+    filters,
+    order,
+    limit: input.limit + 1,
+    offset: input.offset,
+  });
+
+  const hasMore = rows.length > input.limit;
+  const page = rows.slice(0, input.limit);
+  const ids = page.map((row) => row.author_id);
+  const authors = ids.length === 0 ? [] : await dbSelect<AuthorRow>("profiles", {
+    select: "id,nickname",
+    filters: { id: `in.(${ids.join(",")})` },
+    limit: ids.length,
+    offset: 0,
+  });
+  const authorMap = new Map(authors.map((row) => [row.id, row.nickname]));
+
+  return {
+    rows: page.map((row) => ({
+      id: row.id,
+      type: row.type,
+      title: row.title,
+      status: row.status,
+      is_featured: !!row.is_featured,
+      author: {
+        id: row.author_id,
+        nickname: authorMap.get(row.author_id) ?? null,
+      },
+      cover_attachment_id: coverIdOf(row.details),
+      updated_at: row.updated_at,
+      published_at: row.published_at,
+    })),
+    has_more: hasMore,
+  };
+}
+
+function coverIdOf(details: unknown): string | null {
+  if (!details || typeof details !== "object") return null;
+  const list = (details as { image_ids?: unknown }).image_ids;
+  if (!Array.isArray(list) || list.length === 0) return null;
+  const first = list[0];
+  if (typeof first !== "string") return null;
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+      .test(first)
+    ? first
+    : null;
 }
 
 Deno.serve(handleAdminRead);

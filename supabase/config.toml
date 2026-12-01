@@ -78,6 +78,10 @@ verify_jwt = true
 [functions.admin-moderate]
 verify_jwt = true
 
+# 管理台内容写操作：软删除 / 批量隐藏（0026）。
+[functions.admin-content-write]
+verify_jwt = true
+
 # 阶段 3：上传 / 下载 / 删除 / 注销 / 清理 / 重置
 [functions.upload-init]
 verify_jwt = true

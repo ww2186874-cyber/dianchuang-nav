@@ -14,7 +14,23 @@ export type AdminReadAction =
   | "application_detail"
   | "audit"
   | "member_quota"
-  | "hidden_content";
+  | "hidden_content"
+  | "dashboard_counts"
+  | "account_history"
+  | "admin_content";
+
+export type AdminAccountStatus = "pending" | "approved" | "rejected" | "all";
+export type AdminContentStatus = "all" | "published" | "hidden" | "featured";
+export type AdminContentSort = "updated_desc" | "updated_asc";
+export const ADMIN_CONTENT_TYPES = [
+  "board",
+  "driver",
+  "model",
+  "tool",
+  "other",
+  "route",
+  "site",
+] as const;
 
 export interface ApplyInput {
   nickname: string;
@@ -37,6 +53,18 @@ export interface AdminReadInput {
   targetUserId?: string;
   limit: number;
   offset: number;
+  status?: AdminAccountStatus | AdminContentStatus;
+  q?: string;
+  type?: string;
+  sort?: AdminContentSort;
+}
+
+export type AdminContentWriteAction = "delete" | "bulk_hide";
+
+export interface AdminContentWriteInput {
+  action: AdminContentWriteAction;
+  postIds: string[];
+  reason: string;
 }
 
 export function isUuid(value: unknown): value is string {
@@ -218,7 +246,10 @@ export function validateAdminReadInput(
     action !== "application_detail" &&
     action !== "audit" &&
     action !== "member_quota" &&
-    action !== "hidden_content"
+    action !== "hidden_content" &&
+    action !== "dashboard_counts" &&
+    action !== "account_history" &&
+    action !== "admin_content"
   ) {
     throw new AppError("VALIDATION_FAILED");
   }
@@ -233,12 +264,79 @@ export function validateAdminReadInput(
     throw new AppError("VALIDATION_FAILED");
   }
 
+  const q = optionalTrimmedString(body.q, 40, true) ?? undefined;
+  const status = optionalTrimmedString(body.status, 20, true) ?? undefined;
+  const type = optionalTrimmedString(body.type, 20, true) ?? undefined;
+  const sort = optionalTrimmedString(body.sort, 20, true) ?? undefined;
+
+  if (action === "account_history") {
+    const allowedStatus = ["pending", "approved", "rejected", "all"];
+    if (status !== undefined && allowedStatus.indexOf(status) < 0) {
+      throw new AppError("VALIDATION_FAILED");
+    }
+  } else if (action === "admin_content") {
+    const allowedStatus = ["all", "published", "hidden", "featured"];
+    if (status !== undefined && allowedStatus.indexOf(status) < 0) {
+      throw new AppError("VALIDATION_FAILED");
+    }
+    if (
+      type !== undefined && type !== "" &&
+      (ADMIN_CONTENT_TYPES as readonly string[]).indexOf(type) < 0
+    ) {
+      throw new AppError("VALIDATION_FAILED");
+    }
+    if (sort !== undefined && sort !== "updated_desc" && sort !== "updated_asc") {
+      throw new AppError("VALIDATION_FAILED");
+    }
+  } else if (
+    status !== undefined || q !== undefined || type !== undefined ||
+    sort !== undefined
+  ) {
+    // 其余 action 不接受筛选参数，避免静默忽略调用方误传的字段。
+    throw new AppError("VALIDATION_FAILED");
+  }
+
   return {
     action: action as AdminReadAction,
     targetUserId,
     limit: parseLimit(body.limit),
     offset: parseOffset(body.offset),
+    status: status as AdminReadInput["status"],
+    q,
+    type,
+    sort: sort as AdminContentSort | undefined,
   };
+}
+
+export function validateAdminContentWriteInput(
+  body: Record<string, unknown>,
+): AdminContentWriteInput {
+  const action = body.action;
+  if (action !== "delete" && action !== "bulk_hide") {
+    throw new AppError("VALIDATION_FAILED");
+  }
+
+  const ids: string[] = [];
+  if (action === "delete") {
+    if (!isUuid(body.post_id)) throw new AppError("VALIDATION_FAILED");
+    ids.push(body.post_id as string);
+  } else {
+    const raw = body.post_ids;
+    if (!Array.isArray(raw) || raw.length < 1 || raw.length > 50) {
+      throw new AppError("VALIDATION_FAILED");
+    }
+    const seen = new Set<string>();
+    for (const value of raw) {
+      if (!isUuid(value) || seen.has(value)) {
+        throw new AppError("VALIDATION_FAILED");
+      }
+      seen.add(value);
+      ids.push(value);
+    }
+  }
+
+  const reason = requiredTrimmedString(body.reason, 1, 500);
+  return { action, postIds: ids, reason };
 }
 
 function requiredTrimmedString(

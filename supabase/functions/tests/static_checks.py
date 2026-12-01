@@ -24,6 +24,7 @@ ALLOWED_DIRS = {
     "post-update-published",
     "comment-create",
     "admin-moderate",
+    "admin-content-write",
     "upload-init",
     "upload-complete",
     "upload-cancel",
@@ -61,6 +62,7 @@ EXPECTED_FUNCTIONS = {
     "post-update-published",
     "comment-create",
     "admin-moderate",
+    "admin-content-write",
     *STAGE3_FUNCTIONS,
 }
 REQUIRED = [
@@ -84,6 +86,7 @@ REQUIRED = [
     "account-apply/index.ts",
     "admin-review/index.ts",
     "admin-read/index.ts",
+    "admin-content-write/index.ts",
     "tests/index_test.ts",
     "tests/pure_cases.ts",
     "tests/policy_spec.ts",
@@ -210,7 +213,8 @@ def main() -> int:
     admin_read_code = code_only(admin_read)
     for field in (
         "pending_applications", "application_detail", "audit", "member_quota",
-        "hidden_content", "real_name", "student_id", "quota_limit",
+        "hidden_content", "dashboard_counts", "account_history", "admin_content",
+        "real_name", "student_id", "quota_limit",
     ):
         if field not in admin_read_code:
             fail(f"admin-read missing {field}")
