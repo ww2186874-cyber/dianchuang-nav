@@ -127,8 +127,8 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=76（根页无 ?v）",
-          html.count("?v=76") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None,
+    check("B13 community 静态资源 ?v=77（根页无 ?v）",
+          html.count("?v=77") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None,
           "community 资源版本不是 v=75")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
@@ -193,12 +193,13 @@ def main():
           and 'aTab !== "accounts" && aTab !== "content"' in app_js)
     check("I3 账号行含昵称/申请时间/备注摘要/状态徽章，搜索+状态筛选+分页",
           'class: "admin-row admin-account-row"' in admin_block
-          and '"申请 " + fmtDate(row.created_at)' in admin_block
+          and 'el("span", { class: "admin-date-prefix" }, "申请 ")' in admin_block
+          and 'el("span", { class: "admin-date" }, fmtDate(row.created_at))' in admin_block
           and "admin-row-note" in admin_block
           and 'Api.adminRead("account_history"' in admin_block
           and "ADMIN_PAGE_SIZE" in admin_block and "admin-pager" in admin_block)
     check("I4 申请详情走正式 dialog（label/value 层级），批准正向、拒绝红描边",
-          'openDialog("申请详情"' in admin_block and "admin-kv" in admin_block
+          'adminDialog("申请详情"' in admin_block and "admin-kv" in admin_block
           and 'class: "btn btn-approve"' in admin_block
           and 'class: "btn btn-danger"' in admin_block)
     check("I5 拒绝二次确认必填原因，批准/拒绝后列表与计数自动刷新",
@@ -235,6 +236,66 @@ def main():
           "errorBox(r.error, function () { loadAdminAccounts(); })" in admin_block
           and "errorBox(r.error, function () { loadAdminContent(); })" in admin_block
           and "maybeHandleAuthError" in admin_block)
+    admin_css = read("assets/community.css") if exists("assets/community.css") else ""
+    check("S84-1 管理行内缩 + 明显 hover/选中 + 左侧红条",
+          ".admin-rows > .admin-row { padding: 14px 12px; }" in admin_css
+          and "margin: 0 8px; padding: 14px 12px;" in admin_css
+          and "border-radius: 10px" in admin_css
+          and ".admin-row:hover { background: var(--paper-3); }" in admin_css
+          and ".admin-row.is-selected, .admin-row.is-selected:hover { background: var(--red-wash); }" in admin_css
+          and ".admin-row::before" in admin_css and "background: var(--red);" in admin_css)
+    check("S84-2 管理行内缩发丝线（不贴卡边）",
+          ".admin-row::after" in admin_css
+          and "left: 12px; right: 12px; bottom: 0;" in admin_css
+          and ".admin-row:last-child::after { content: none; }" in admin_css)
+    check("S84-3 触控目标：checkbox/文本操作/⋯/查看/刷新 ≥44px",
+          ".admin-check-hit::before { content: \"\"; position: absolute; inset: -14px; }" in admin_css
+          and ".admin-act {" in admin_css and "min-height: 44px" in admin_css
+          and ".admin-more { width: 44px; height: 44px;" in admin_css
+          and ".admin-view-btn {" in admin_css and "min-height: 44px" in admin_css
+          and ".admin-refresh {" in admin_css and "width: 44px; height: 44px;" in admin_css)
+    check("S84-4 账号/内容 toolbar 刷新按钮（图标 + aria-label + 重拉列表/看板）",
+          "function adminRefreshBtn" in admin_block and '"aria-label": "刷新"' in admin_block
+          and admin_block.count("adminRefreshBtn(") >= 2
+          and "Promise.all([loadAdminAccounts(), loadAdminCounts()])" in admin_block
+          and "Promise.all([loadAdminContent(), loadAdminCounts()])" in admin_block)
+    check("S84-5 内容行类型 chip 按类型取色",
+          'class: "type-chip admin-type-chip is-" + row.type' in admin_block
+          and ".admin-type-chip.is-board { color: var(--red-deep); background: #fbeae6; }" in admin_css
+          and ".admin-type-chip.is-driver { color: var(--olive-deep); background: #e8ede1; }" in admin_css
+          and ".admin-type-chip.is-model { color: var(--steel); background: rgba(47, 86, 102, .08); }" in admin_css
+          and ".admin-type-chip.is-tool { color: var(--amber); background: #f6ede0; }" in admin_css
+          and ".admin-type-chip.is-other { color: var(--graphite); background: rgba(90, 95, 102, .08); }" in admin_css)
+    check("S84-6 自定义下拉：listbox/option + aria + 键盘 + 点外关闭（无原生 select）",
+          'role: "listbox"' in admin_block and 'role: "option"' in admin_block
+          and '"aria-expanded": "false"' in admin_block and "aria-activedescendant" in admin_block
+          and '"ArrowDown"' in admin_block and '"Escape"' in admin_block
+          and "onDocClick" in admin_block and 'el("select"' not in admin_block
+          and ".admin-dd-trigger {" in admin_css and "border-radius: 10px" in admin_css
+          and ".admin-dd-menu {" in admin_css and "border-radius: 12px" in admin_css
+          and "box-shadow: var(--card-shadow)" in admin_css
+          and ".admin-dd-option.is-selected { background: var(--red-wash); color: var(--red-deep); }" in admin_css)
+    check("S84-7 360 账号行徽章独立列 + 昵称截断",
+          ".admin-account-row { grid-template-columns: 18px minmax(0, 1fr) auto auto; align-items: start; }" in admin_css
+          and ".admin-account-badge { align-self: start; margin-top: 2px; white-space: nowrap; }" in admin_css
+          and "statusBadge.classList.add(\"admin-account-badge\");" in admin_block)
+    check("S84-8 360 管理 dialog footer 一行等宽",
+          "#dlg.is-admin-dialog .dlg-foot {" in admin_css and "flex-wrap: nowrap;" in admin_css
+          and "#dlg.is-admin-dialog .dlg-foot .btn {" in admin_css and "flex: 1 1 0;" in admin_css
+          and "dlg.classList.add(\"is-admin-dialog\")" in admin_block)
+    check("S84-9 账号/内容骨架 anatomy 区分",
+          "adminSkeleton(5, false)" in admin_block and "adminSkeleton(5, true)" in admin_block
+          and ".admin-sk-row.is-accounts { grid-template-columns: 18px minmax(0, 1fr) 80px; }" in admin_css)
+    check("S84-10 管理台满框架宽（同 --page-max），不再 1100 窄列",
+          ".admin-page { width: 100%; margin: 0; padding: 40px 0 96px; }" in admin_css
+          and ".admin-page { max-width: 1100px" not in admin_css
+          and ".admin-search { margin-top: 0; height: 44px; padding: 0 14px; flex: 1 1 360px; max-width: none; }" in admin_css)
+    check("S84-11 宽屏内容列分布 + 下拉全局 Esc/触发按钮聚焦",
+          "@media (min-width: 1280px)" in admin_css
+          and "grid-template-columns: 72px 76px minmax(0, 240px) minmax(0, 1fr);" in admin_css
+          and "function onDocKey" in admin_block
+          and 'document.addEventListener("keydown", onDocKey, true)' in admin_block
+          and "try { trigger.focus({ preventScroll: true }); }" in admin_block)
     check("I5b 状态页仍有 pending/rejected 预取提示与 privatePromise", "profileStatusHint" in app_js and "privatePromise" in app_js)
     check("I6b private 读取失败不渲染表单并提供重试", "appendPrivateLoadFailure" in app_js and "本次不能提交" in app_js and "重试读取" in app_js)
     handle_start = app_js.find("function handleAuthEvent")
@@ -260,7 +321,7 @@ def main():
           "adminDetailCache" in app_js and "clearAdminDetailCache" in app_js
           and "adminDetailInflight" in app_js and "resetAdminState" in app_js)
     check("J3 列表加载先出骨架，失败给重试且保留当前筛选",
-          "adminSkeleton(5)" in app_js and "adminSkeleton(6)" in app_js
+          "adminSkeleton(5, false)" in app_js and "adminSkeleton(6, state.adminTab === \"content\")" in app_js
           and "errorBox(r.error, function () { loadAdminAccounts(); })" in app_js)
     # K. 内容切片（v1.2.0）：公开读 / 四类型 / 评论 / 管理 / 资料编辑
     check("K1 api.js 内容函数齐全", all(f in api for f in [
@@ -287,7 +348,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=76", idx.count("?v=76") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", idx) is None)
+    check("K12 社区资源版本 v=77", idx.count("?v=77") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", idx) is None)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -479,8 +540,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=76 且旧版 v=69 不在 community 内出现",
-          html.count("?v=76") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
+    check("P10 资源版本 ?v=77 且旧版 v=69 不在 community 内出现",
+          html.count("?v=77") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -1519,7 +1580,7 @@ def main():
           and "allow_download" not in open(os.path.join(ROOT, "..", "supabase", "functions", "attachment-download-url", "index.ts"), encoding="utf-8").read()
           and not os.path.isfile(os.path.join(ROOT, "..", "supabase", "migrations", "0023_tool_allow_download.sql")))
     check("S70-1 tool-run.html：最小脚本/样式引用 + 沙箱属性白名单（禁 same-origin/popups/top-navigation）",
-          "tool-run.js?v=76" in tool_run and "tool-run.css?v=76" in tool_run
+          "tool-run.js?v=77" in tool_run and "tool-run.css?v=77" in tool_run
           and "allow-same-origin" not in tool_run and "allow-popups" not in tool_run
           and "allow-top-navigation" not in tool_run
           and "allow-scripts allow-forms allow-modals allow-downloads" in tool_run_js

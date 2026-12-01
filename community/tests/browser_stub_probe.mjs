@@ -438,11 +438,12 @@ async function main() {
       var rec = {
         rows: el.querySelectorAll('.admin-sk-row').length,
         bars: el.querySelectorAll('.sk-bar').length,
+        covers: el.querySelectorAll('.admin-sk-cover').length,
         role: el.getAttribute('role'), busy: el.getAttribute('aria-busy'),
         text: el.textContent.replace(/\s+/g, ' ').trim()
       };
       var last = window.__askel[window.__askel.length - 1];
-      if (!last || last.rows !== rec.rows) window.__askel.push(rec);
+      if (!last || last.rows !== rec.rows || last.covers !== rec.covers) window.__askel.push(rec);
     }
     new MutationObserver(scan).observe(document, { childList: true, subtree: true });
   })()`;
@@ -2083,13 +2084,15 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
     var cr = cont.getBoundingClientRect();
     var cs = getComputedStyle(cont);
     var ccx = (cr.left + parseFloat(cs.paddingLeft) + cr.right - parseFloat(cs.paddingRight)) / 2;
+    var frameW = cr.right - parseFloat(cs.paddingRight) - cr.left - parseFloat(cs.paddingLeft);
     return {
       w: +r.width.toFixed(1), cx: +((r.left + r.right) / 2).toFixed(1), frameCx: +ccx.toFixed(1),
+      frameW: +frameW.toFixed(1),
       radius: c.borderRadius, shadow: c.boxShadow,
       title: (document.querySelector('#admin-title') || {}).textContent
     };
   })())`));
-  rec("admin_shell_card", !shellInfo.missing && Math.abs(shellInfo.w - 1100) <= 2
+  rec("admin_shell_card", !shellInfo.missing && Math.abs(shellInfo.w - shellInfo.frameW) <= 2 && shellInfo.w > 1100
     && Math.abs(shellInfo.cx - shellInfo.frameCx) <= 2
     && shellInfo.radius === '18px' && shellInfo.shadow !== 'none'
     && shellInfo.title === '管理台', JSON.stringify(shellInfo));
@@ -2105,6 +2108,7 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
     && adminTabsInfo[1].tab === 'content' && adminTabsInfo[1].n === '25', JSON.stringify(adminTabsInfo));
   const adminSkel = await ev(ws, "window.__askel || []");
   rec("admin_skeleton_seen", Array.isArray(adminSkel) && adminSkel.some(function(r){ return r.rows >= 5 && r.bars > 0 && r.role === 'status' && r.busy === 'true' && r.text.indexOf('正在加载') >= 0; }), JSON.stringify(adminSkel));
+  rec("admin_skeleton_accounts", Array.isArray(adminSkel) && adminSkel.some(function(r){ return r.rows >= 5 && r.covers === 0; }) && !adminSkel.some(function(r){ return r.covers > 0; }), JSON.stringify(adminSkel));
 
   const accRows = JSON.parse(await ev(ws, `JSON.stringify([...document.querySelectorAll('.admin-account-row')].map(function(r){
     return {
@@ -2119,6 +2123,70 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   rec("admin_account_rows", accRows.length === 4 && accRows[0].nick === '待审批成员'
     && accRows.every(function(r){ return r.badge === '待审批' && r.check && /申请 \d{4}-\d{2}-\d{2}/.test(r.meta); })
     && accRows[0].note.indexOf('想学电源') >= 0, JSON.stringify(accRows));
+
+  /* 刷新按钮：图标 + aria-label + 重拉列表/看板 */
+  const adminRefreshBefore = await ev(ws, "window.__stubFunctions.filter(function(n){return n==='admin-read';}).length");
+  const refreshMeta = await ev(ws, `(() => { var b=document.querySelector('.admin-refresh'); return {aria:b.getAttribute('aria-label'), title:b.title}; })()`);
+  await ev(ws, `document.querySelector('.admin-refresh').click()`);
+  await sleep(500);
+  const adminRefreshAfter = await ev(ws, "window.__stubFunctions.filter(function(n){return n==='admin-read';}).length");
+  const adminRefreshEnabled = await waitFor(`!document.querySelector('.admin-refresh').disabled`, 5000);
+  rec("admin_refresh_accounts", refreshMeta.aria === '刷新' && refreshMeta.title === '刷新'
+    && adminRefreshAfter >= adminRefreshBefore + 2 && adminRefreshEnabled,
+    JSON.stringify({ adminRefreshBefore: adminRefreshBefore, adminRefreshAfter: adminRefreshAfter, meta: refreshMeta }));
+
+  /* 自定义下拉：开态样式 / 键盘 / Esc 焦点 / 点外关 */
+  await ev(ws, `document.getElementById('admin-account-status-trigger').click()`);
+  await waitFor(`!document.getElementById('admin-account-status-list').hidden`, 4000);
+  const adminDd = JSON.parse(await ev(ws, `JSON.stringify((function(){
+    var tr=document.getElementById('admin-account-status-trigger');
+    var list=document.getElementById('admin-account-status-list');
+    var cs=getComputedStyle(tr), ms=getComputedStyle(list);
+    var sel=list.querySelector('.admin-dd-option.is-selected');
+    var item=list.querySelector('.admin-dd-option');
+    var chev=tr.querySelector('.admin-dd-chevron');
+    return {
+      role:list.getAttribute('role'), options:list.querySelectorAll('[role=option]').length,
+      expanded:tr.getAttribute('aria-expanded'), active:tr.getAttribute('aria-activedescendant'),
+      selected:sel?sel.textContent.trim():null, radius:cs.borderRadius,
+      chevronRight:+(tr.getBoundingClientRect().right-chev.getBoundingClientRect().right).toFixed(1),
+      menuRadius:ms.borderRadius, menuShadow:ms.boxShadow,
+      gap:+(list.getBoundingClientRect().top-tr.getBoundingClientRect().bottom).toFixed(1),
+      itemPad:item?getComputedStyle(item).padding:null,
+      selBg:sel?getComputedStyle(sel).backgroundColor:null,
+      selColor:sel?getComputedStyle(sel).color:null
+    };
+  })())`));
+  rec("admin_dropdown_open", adminDd.role === 'listbox' && adminDd.options === 3 && adminDd.expanded === 'true' && !!adminDd.active
+    && adminDd.selected === '待审批' && adminDd.radius === '10px' && adminDd.chevronRight >= 10
+    && adminDd.menuRadius === '12px' && adminDd.menuShadow !== 'none' && adminDd.gap === 6
+    && adminDd.itemPad === '10px 14px' && adminDd.selBg === 'rgb(246, 231, 226)' && adminDd.selColor === 'rgb(140, 31, 25)', JSON.stringify(adminDd));
+  await ev(ws, `document.getElementById('admin-account-status-trigger').focus()`);
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await sleep(250);
+  rec("admin_dropdown_esc_focus", await ev(ws, `(() => {
+    var tr=document.getElementById('admin-account-status-trigger');
+    return document.getElementById('admin-account-status-list').hidden
+      && tr.getAttribute('aria-expanded')==='false' && !tr.hasAttribute('aria-activedescendant')
+      && document.activeElement===tr;
+  })()`));
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 });
+  await waitFor(`!document.getElementById('admin-account-status-list').hidden`, 4000);
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await waitFor(`document.querySelectorAll('.admin-account-row').length === 4`, 8000);
+  rec("admin_dropdown_keyboard", await ev(ws, `(document.getElementById('admin-account-status')||{}).value === 'approved'
+    && (document.querySelector('#admin-account-status-trigger .admin-dd-value')||{}).textContent === '已批准'`));
+  await setVal("admin-account-status", "pending");
+  await waitFor(`document.querySelectorAll('.admin-account-row').length === 4`, 8000);
+  await ev(ws, `document.getElementById('admin-account-status-trigger').click()`);
+  await waitFor(`!document.getElementById('admin-account-status-list').hidden`, 4000);
+  await ev(ws, `document.body.click()`);
+  await sleep(250);
+  rec("admin_dropdown_outside_close", await ev(ws, `document.getElementById('admin-account-status-list').hidden
+    && document.getElementById('admin-account-status-trigger').getAttribute('aria-expanded')==='false'`));
 
   /* 搜索（昵称 / 姓名 / 学号） */
   await setVal("admin-account-search", "赵");
@@ -2253,7 +2321,7 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
     return {
       coverW: +cover.getBoundingClientRect().width.toFixed(1),
       glyph: !!cover.querySelector('svg'),
-      type: (r.querySelector('.badge-type')||{}).textContent,
+      type: (r.querySelector('.admin-type-chip')||{}).textContent,
       author: (r.querySelector('.admin-row-author')||{}).textContent,
       badge: (r.querySelector('.badge-public, .badge-hidden, .badge-featured')||{}).textContent,
       time: (r.querySelector('.admin-row-time')||{}).textContent,
@@ -2265,6 +2333,60 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
     && !!crow.badge && /更新 \d{4}-\d{2}-\d{2}/.test(crow.time)
     && crow.acts.indexOf('查看详情') >= 0 && crow.acts.indexOf('精选') >= 0 && crow.acts.indexOf('⋯') >= 0
     && /^#\/p\//.test(crow.href), JSON.stringify(crow));
+  const skelContent = await ev(ws, "window.__askel || []");
+  rec("admin_skeleton_content", Array.isArray(skelContent) && skelContent.some(function(r){ return r.covers === 5 && r.rows >= 5; }), JSON.stringify(skelContent));
+  const adminChipColors = JSON.parse(await ev(ws, `JSON.stringify((function(){
+    var out={}; document.querySelectorAll('.admin-content-row .admin-type-chip').forEach(function(c){
+      var m=c.className.match(/is-([a-z]+)/); if(m&&!out[m[1]]) out[m[1]]=getComputedStyle(c).color;
+    }); return out;
+  })())`));
+  rec("admin_type_chip_colors", adminChipColors.board === 'rgb(140, 31, 25)' && adminChipColors.driver === 'rgb(69, 84, 54)'
+    && adminChipColors.model === 'rgb(47, 86, 102)' && adminChipColors.other === 'rgb(90, 95, 102)'
+    && !!adminChipColors.tool && adminChipColors.tool !== 'rgb(55, 49, 42)', JSON.stringify(adminChipColors));
+  const cRefreshBefore = await ev(ws, "window.__stubFunctions.filter(function(n){return n==='admin-read';}).length");
+  await ev(ws, `document.querySelector('.admin-refresh').click()`);
+  await sleep(500);
+  const cRefreshAfter = await ev(ws, "window.__stubFunctions.filter(function(n){return n==='admin-read';}).length");
+  const cRefreshEnabled = await waitFor(`!document.querySelector('.admin-refresh').disabled`, 5000);
+  rec("admin_refresh_content", cRefreshAfter >= cRefreshBefore + 2 && cRefreshEnabled, JSON.stringify({ before: cRefreshBefore, after: cRefreshAfter }));
+
+  /* 行内缩 / hover / 选中态 */
+  const adminRowGeo = JSON.parse(await ev(ws, `JSON.stringify((function(){
+    var r=document.querySelector('.admin-content-row'); var cs=getComputedStyle(r);
+    return {marginLeft:cs.marginLeft, paddingTop:cs.paddingTop, paddingLeft:cs.paddingLeft, radius:cs.borderRadius};
+  })())`));
+  const adminRowPt = JSON.parse(await ev(ws, `JSON.stringify((function(){var r=document.querySelector('.admin-content-row').getBoundingClientRect();return {x:Math.round(r.x+120),y:Math.round(r.y+r.height/2)};})())`));
+  await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: adminRowPt.x, y: adminRowPt.y });
+  await sleep(280);
+  const adminHoverBg = await ev(ws, `getComputedStyle(document.querySelector('.admin-content-row')).backgroundColor`);
+  const hoverBar = await ev(ws, `getComputedStyle(document.querySelector('.admin-content-row'),'::before').opacity`);
+  await ev(ws, `document.querySelector('.admin-content-row .admin-check').click()`);
+  await sleep(300);
+  const selRect = JSON.parse(await ev(ws, `JSON.stringify((function(){var r=document.querySelector('.admin-content-row').getBoundingClientRect();return {x:Math.round(r.x+140),y:Math.round(r.y+r.height/2)};})())`));
+  await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: selRect.x, y: selRect.y });
+  await sleep(300);
+  const selHoverBg = await ev(ws, `getComputedStyle(document.querySelector('.admin-content-row')).backgroundColor`);
+  await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
+  await sleep(320);
+  const adminSelBg = await ev(ws, `getComputedStyle(document.querySelector('.admin-content-row')).backgroundColor`);
+  const selBar = await ev(ws, `getComputedStyle(document.querySelector('.admin-content-row'),'::before').opacity`);
+  const selNow = await ev(ws, `JSON.stringify((function(){var r=document.querySelector('.admin-content-row');var c=r.querySelector('.admin-check');return {cls:r.className, checked:c?c.checked:null, bg:getComputedStyle(r).backgroundColor};})())`);
+  await ev(ws, `document.querySelector('.admin-content-row .admin-check').click()`);
+  rec("admin_row_inset_states", adminRowGeo.marginLeft === '8px' && adminRowGeo.paddingTop === '14px' && adminRowGeo.paddingLeft === '12px'
+    && adminRowGeo.radius === '10px' && adminHoverBg === 'rgb(246, 241, 231)' && hoverBar === '1'
+    && adminSelBg === 'rgb(246, 231, 226)' && selHoverBg === 'rgb(246, 231, 226)' && selBar === '1',
+    JSON.stringify({ geo: adminRowGeo, hoverBg: adminHoverBg, hoverBar: hoverBar, selBg: adminSelBg, selHoverBg: selHoverBg, selBar: selBar, state: selNow }));
+
+  /* 自定义下拉：内容类型（点击选项） */
+  await ev(ws, `document.getElementById('admin-content-type-trigger').click()`);
+  await waitFor(`!document.getElementById('admin-content-type-list').hidden`, 4000);
+  rec("admin_content_type_dropdown", await ev(ws, `document.getElementById('admin-content-type-list').querySelectorAll('[role=option]').length === 8`));
+  await ev(ws, `(() => { var o=[...document.querySelectorAll('#admin-content-type-list [role=option]')].find(function(x){return x.textContent.trim()==='模型';}); if(!o) return false; o.click(); return true; })()`);
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 3`, 8000);
+  rec("admin_content_dropdown_select", await ev(ws, `(document.getElementById('admin-content-type')||{}).value === 'model'
+    && (document.querySelector('#admin-content-type-trigger .admin-dd-value')||{}).textContent === '模型'`));
+  await setVal("admin-content-type", "");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 20`, 8000);
   rec("admin_content_pagination", await ev(ws, `(document.querySelector('.admin-page-n')||{}).textContent === '第 1 页'
     && document.querySelectorAll('.admin-content-row').length === 20`));
   await clickText("#view", "下一页");
@@ -2279,7 +2401,7 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   rec("admin_content_search", await ev(ws, `[...document.querySelectorAll('.admin-content-row .admin-row-title')].every(function(x){return x.textContent.indexOf('合成')>=0;})`));
   await setVal("admin-content-type", "model");
   await waitFor(`document.querySelectorAll('.admin-content-row').length === 3`, 8000);
-  rec("admin_content_type_filter", await ev(ws, `[...document.querySelectorAll('.admin-content-row .badge-type')].every(function(x){return x.textContent==='模型';})`));
+  rec("admin_content_type_filter", await ev(ws, `[...document.querySelectorAll('.admin-content-row .admin-type-chip')].every(function(x){return x.textContent==='模型';})`));
   await setVal("admin-content-type", "");
   await setVal("admin-content-search", "");
   await waitFor(`document.querySelectorAll('.admin-content-row').length === 20`, 8000);

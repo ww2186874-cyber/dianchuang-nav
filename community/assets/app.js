@@ -2164,15 +2164,182 @@
       : "—";
   }
 
+  function adminSvg(pathD, size) {
+    var s = size || 12;
+    var svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("width", String(s));
+    svg.setAttribute("height", String(s));
+    svg.setAttribute("viewBox", "0 0 12 12");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.5");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    var path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", pathD);
+    svg.appendChild(path);
+    return svg;
+  }
+
+  /* 管理台自定义下拉：触发按钮 + listbox 菜单；隐藏 input 保留原 id/value，
+     让既有 change 监听与测试 setVal 继续可用。 */
   function adminSelect(id, options, value, label) {
-    var sel = el("select", { class: "admin-select", id: id, "aria-label": label });
-    options.forEach(function (opt) {
-      sel.appendChild(el("option", {
-        value: opt.value,
-        selected: opt.value === value ? "selected" : null
-      }, opt.label));
+    var wrapper = el("div", { class: "admin-dd" });
+    var trigger = el("button", {
+      class: "admin-dd-trigger", type: "button", role: "combobox",
+      id: id + "-trigger", "aria-haspopup": "listbox", "aria-expanded": "false",
+      "aria-controls": id + "-list", "aria-label": label
     });
-    return sel;
+    var valueEl = el("span", { class: "admin-dd-value" });
+    trigger.appendChild(valueEl);
+    var chevron = adminSvg("M2.5 4.5 6 8l3.5-3.5", 12);
+    chevron.setAttribute("class", "admin-dd-chevron");
+    trigger.appendChild(chevron);
+    var input = el("input", { type: "hidden", id: id, value: value });
+    var list = el("ul", {
+      class: "admin-dd-menu", id: id + "-list", role: "listbox",
+      "aria-label": label, hidden: true
+    });
+    var items = [];
+    var open = false;
+    var activeIndex = 0;
+
+    function labelOf(v) {
+      for (var i = 0; i < options.length; i++) {
+        if (options[i].value === v) return options[i].label;
+      }
+      return options.length ? options[0].label : "";
+    }
+
+    function setValue(v, fire) {
+      wrapper.value = v;
+      input.value = v;
+      valueEl.textContent = labelOf(v);
+      for (var i = 0; i < items.length; i++) {
+        var on = items[i].getAttribute("data-value") === v;
+        items[i].setAttribute("aria-selected", on ? "true" : "false");
+        items[i].classList.toggle("is-selected", on);
+      }
+      if (fire) wrapper.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    function setActive(index) {
+      if (!items.length) return;
+      activeIndex = (index + items.length) % items.length;
+      for (var i = 0; i < items.length; i++) {
+        items[i].classList.toggle("is-active", i === activeIndex);
+      }
+      trigger.setAttribute("aria-activedescendant", items[activeIndex].id);
+      try { items[activeIndex].scrollIntoView({ block: "nearest" }); } catch (_) { /* ignore */ }
+    }
+
+    function positionMenu() {
+      list.style.left = "0";
+      list.style.right = "auto";
+      var r = list.getBoundingClientRect();
+      if (r.right > window.innerWidth - 16) {
+        list.style.left = "auto";
+        list.style.right = "0";
+      }
+    }
+
+    function onDocClick(ev) {
+      if (!document.body.contains(wrapper)) { closeMenu(false); return; }
+      if (wrapper.contains(ev.target)) return;
+      closeMenu(false);
+    }
+
+    function onDocKey(ev) {
+      if (ev.key !== "Escape") return;
+      ev.preventDefault();
+      closeMenu(true);
+    }
+
+    function openMenu() {
+      if (open) return;
+      open = true;
+      wrapper.classList.add("is-open");
+      list.hidden = false;
+      trigger.setAttribute("aria-expanded", "true");
+      var start = 0;
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].getAttribute("data-value") === wrapper.value) start = i;
+      }
+      setActive(start);
+      positionMenu();
+      document.addEventListener("click", onDocClick, true);
+      document.addEventListener("keydown", onDocKey, true);
+    }
+
+    function closeMenu(returnFocus) {
+      if (!open) return;
+      open = false;
+      wrapper.classList.remove("is-open");
+      list.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+      trigger.removeAttribute("aria-activedescendant");
+      document.removeEventListener("click", onDocClick, true);
+      document.removeEventListener("keydown", onDocKey, true);
+      if (returnFocus && document.body.contains(trigger)) {
+        try { trigger.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+      }
+    }
+
+    options.forEach(function (opt, index) {
+      var li = el("li", {
+        class: "admin-dd-option", role: "option", id: id + "-opt-" + index,
+        "data-value": opt.value, "aria-selected": opt.value === value ? "true" : "false"
+      }, [
+        el("span", { class: "admin-dd-check", "aria-hidden": "true" }, adminSvg("M2 6.5 5 9.5 10 3.5", 12)),
+        el("span", { class: "admin-dd-option-label" }, opt.label)
+      ]);
+      li.addEventListener("click", function () { setValue(opt.value, true); closeMenu(true); });
+      li.addEventListener("mousemove", function () { setActive(index); });
+      list.appendChild(li);
+      items.push(li);
+    });
+
+    appendChildren(wrapper, [trigger, input, list]);
+    wrapper.value = value;
+    setValue(value, false);
+
+    trigger.addEventListener("click", function () {
+      try { trigger.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+      if (open) closeMenu(true); else openMenu();
+    });
+    trigger.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") {
+        if (open) { ev.preventDefault(); closeMenu(true); }
+        return;
+      }
+      if (ev.key === "Tab") {
+        if (open) closeMenu(false);
+        return;
+      }
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp" || ev.key === "Home" || ev.key === "End") {
+        ev.preventDefault();
+        if (!open) openMenu();
+        if (ev.key === "Home") setActive(0);
+        else if (ev.key === "End") setActive(items.length - 1);
+        else setActive(activeIndex + (ev.key === "ArrowDown" ? 1 : -1));
+        return;
+      }
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        if (open) {
+          var item = items[activeIndex];
+          setValue(item.getAttribute("data-value"), true);
+          closeMenu(true);
+        } else {
+          openMenu();
+        }
+      }
+    });
+    input.addEventListener("change", function () { setValue(input.value, false); });
+
+    return wrapper;
   }
 
   function adminEmpty(text, iconName) {
@@ -2182,22 +2349,41 @@
     return box;
   }
 
-  function adminSkeleton(rows) {
+  function adminSkeleton(rows, withCover) {
+    var isContent = withCover !== false;
     var box = el("div", {
       class: "admin-skeleton", role: "status", "aria-busy": "true", "aria-live": "polite"
     });
     box.appendChild(el("span", { class: "visually-hidden" }, "正在加载管理列表…"));
-    var list = el("div", { class: "admin-sk-rows", "aria-hidden": "true" });
+    var list = el("div", { class: "admin-sk-rows" + (isContent ? "" : " is-accounts"), "aria-hidden": "true" });
     for (var i = 0; i < (rows || 5); i++) {
-      list.appendChild(el("div", { class: "admin-sk-row" }, [
+      list.appendChild(el("div", { class: "admin-sk-row" + (isContent ? "" : " is-accounts") }, [
         el("span", { class: "sk-bar admin-sk-check" }),
-        el("span", { class: "sk-bar admin-sk-cover" }),
+        isContent ? el("span", { class: "sk-bar admin-sk-cover" }) : null,
         el("span", { class: "sk-bar admin-sk-main" }),
         el("span", { class: "sk-bar admin-sk-side" })
       ]));
     }
     box.appendChild(list);
     return box;
+  }
+
+  function adminRefreshBtn(onClick) {
+    var btn = el("button", {
+      class: "icon-btn admin-refresh", type: "button",
+      "aria-label": "刷新", title: "刷新"
+    }, svgIcon("undo", 18));
+    btn.addEventListener("click", async function () {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.classList.add("is-busy");
+      try {
+        await onClick();
+      } catch (_) { /* ignore */ }
+      btn.disabled = false;
+      btn.classList.remove("is-busy");
+    });
+    return btn;
   }
 
   function adminTypeGlyph(type, size) {
@@ -2322,7 +2508,7 @@
     state.adminTab = state.routeParams.tab === "content" ? "content" : "accounts";
     updateAdminTabs();
     renderAdminStats();
-    adminBodyEl.appendChild(adminSkeleton(6));
+    adminBodyEl.appendChild(adminSkeleton(6, state.adminTab === "content"));
 
     var pr = await Api.getMyProfile();
     if (state.route !== "/admin") return;
@@ -2355,7 +2541,7 @@
   }
 
   function loadAdminCounts() {
-    Api.adminDashboardCounts().then(function (r) {
+    return Api.adminDashboardCounts().then(function (r) {
       if (state.route !== "/admin") return;
       if (r.ok && r.data) {
         state.adminCounts = {
@@ -2382,7 +2568,10 @@
       el("span", { class: "search-ic" }, svgIcon("search", 16)), search
     ]);
     var statusSel = adminSelect("admin-account-status", ADMIN_ACCOUNT_STATUS, st.status, "账号状态");
-    var toolbar = el("div", { class: "admin-toolbar" }, [searchBox, statusSel]);
+    var refreshBtn = adminRefreshBtn(function () {
+      return Promise.all([loadAdminAccounts(), loadAdminCounts()]);
+    });
+    var toolbar = el("div", { class: "admin-toolbar" }, [searchBox, statusSel, refreshBtn]);
     adminAccountBatchEl = el("div", { class: "admin-batch", hidden: true });
     adminAccountListEl = el("div", { class: "admin-list" });
     adminAccountPagerEl = el("div", { class: "admin-pager" });
@@ -2409,10 +2598,10 @@
     var seq = ++adminAccountSeq;
     if (!silent) {
       clear(adminAccountListEl);
-      adminAccountListEl.appendChild(adminSkeleton(5));
+      adminAccountListEl.appendChild(adminSkeleton(5, false));
       clear(adminAccountPagerEl);
     }
-    Api.adminRead("account_history", {
+    return Api.adminRead("account_history", {
       status: st.status, q: st.q, limit: ADMIN_PAGE_SIZE, offset: st.page * ADMIN_PAGE_SIZE
     }).then(function (r) {
       if (seq !== adminAccountSeq || state.route !== "/admin" || state.adminTab !== "accounts") return;
@@ -2425,7 +2614,7 @@
       var data = r.data || {};
       st.rows = Array.isArray(data.rows) ? data.rows : [];
       st.hasMore = !!data.has_more;
-      if (!st.rows.length && st.page > 0) { st.page -= 1; loadAdminAccounts(); return; }
+      if (!st.rows.length && st.page > 0) { st.page -= 1; return loadAdminAccounts(); }
       renderAdminAccountRows();
       renderAdminAccountPager();
       updateAdminBatch("accounts");
@@ -2466,22 +2655,26 @@
         li.classList.toggle("is-selected", !!st.selected[id]);
         updateAdminBatch("accounts");
       });
-      li.appendChild(cb);
+      li.appendChild(el("label", { class: "admin-check-hit" }, [cb]));
     } else {
       li.appendChild(el("span", { class: "admin-check-spacer", "aria-hidden": "true" }));
     }
 
     var main = el("div", { class: "admin-row-main" });
     main.appendChild(el("div", { class: "admin-row-head" }, [
-      el("span", { class: "admin-row-title" }, row.nickname || "（未填写昵称）"),
-      badge(row.status)
+      el("span", { class: "admin-row-title" }, row.nickname || "（未填写昵称）")
     ]));
     main.appendChild(el("div", { class: "admin-row-meta" }, [
-      el("span", null, "申请 " + fmtDate(row.created_at))
+      el("span", { class: "admin-date-prefix" }, "申请 "),
+      el("span", { class: "admin-date" }, fmtDate(row.created_at))
     ]));
     var note = String(row.apply_note || "").trim();
     if (note) main.appendChild(el("p", { class: "admin-row-note", title: note }, note));
     li.appendChild(main);
+
+    var statusBadge = badge(row.status);
+    statusBadge.classList.add("admin-account-badge");
+    li.appendChild(statusBadge);
 
     var viewBtn = el("button", { class: "btn btn-ghost btn-sm admin-view-btn", type: "button" }, "查看");
     viewBtn.addEventListener("click", function () { openAdminAccountDetail(row, viewBtn); });
@@ -2504,7 +2697,7 @@
     slot.appendChild(el("div", { class: "loading" }, [
       el("span", { class: "spinner", "aria-hidden": "true" }), "正在读取申请详情…"
     ]));
-    openDialog("申请详情", [slot, errSlot], foot, trigger);
+    adminDialog("申请详情", [slot, errSlot], foot, trigger);
 
     function paint(d) {
       clear(slot);
@@ -2622,7 +2815,7 @@
       clear(errSlot);
       errSlot.appendChild(errorBox(r.error));
     });
-    openDialog("拒绝申请", [
+    adminDialog("拒绝申请", [
       el("p", null, "确定拒绝「" + (d.nickname || "该申请") + "」？"),
       reason.root, errSlot
     ], [cancel, ok], trigger);
@@ -2699,8 +2892,11 @@
     var typeSel = adminSelect("admin-content-type", ADMIN_CONTENT_TYPE, st.type, "内容类型");
     var statusSel = adminSelect("admin-content-status", ADMIN_CONTENT_STATUS, st.status, "内容状态");
     var sortSel = adminSelect("admin-content-sort", ADMIN_SORT, st.sort, "排序");
+    var refreshBtn = adminRefreshBtn(function () {
+      return Promise.all([loadAdminContent(), loadAdminCounts()]);
+    });
     var toolbar = el("div", { class: "admin-toolbar admin-toolbar-content" },
-      [searchBox, typeSel, statusSel, sortSel]);
+      [searchBox, typeSel, statusSel, sortSel, refreshBtn]);
     adminContentBatchEl = el("div", { class: "admin-batch", hidden: true });
     adminContentListEl = el("div", { class: "admin-list" });
     adminContentPagerEl = el("div", { class: "admin-pager" });
@@ -2730,10 +2926,10 @@
     var seq = ++adminContentSeq;
     if (!silent) {
       clear(adminContentListEl);
-      adminContentListEl.appendChild(adminSkeleton(5));
+      adminContentListEl.appendChild(adminSkeleton(5, true));
       clear(adminContentPagerEl);
     }
-    Api.adminRead("admin_content", {
+    return Api.adminRead("admin_content", {
       status: st.status, type: st.type, sort: st.sort, q: st.q,
       limit: ADMIN_PAGE_SIZE, offset: st.page * ADMIN_PAGE_SIZE
     }).then(function (r) {
@@ -2747,7 +2943,7 @@
       var data = r.data || {};
       st.rows = Array.isArray(data.rows) ? data.rows : [];
       st.hasMore = !!data.has_more;
-      if (!st.rows.length && st.page > 0) { st.page -= 1; loadAdminContent(); return; }
+      if (!st.rows.length && st.page > 0) { st.page -= 1; return loadAdminContent(); }
       renderAdminContentRows();
       renderAdminContentPager();
       updateAdminBatch("content");
@@ -2787,7 +2983,7 @@
         li.classList.toggle("is-selected", !!st.selected[row.id]);
         updateAdminBatch("content");
       });
-      li.appendChild(cb);
+      li.appendChild(el("label", { class: "admin-check-hit" }, [cb]));
     } else {
       li.appendChild(el("span", { class: "admin-check-spacer", "aria-hidden": "true" }));
     }
@@ -2801,7 +2997,7 @@
     }, row.title));
     main.appendChild(head);
     var meta = el("div", { class: "admin-row-meta" });
-    meta.appendChild(el("span", { class: "badge badge-type" }, ADMIN_TYPE_LABEL[row.type] || row.type));
+    meta.appendChild(el("span", { class: "type-chip admin-type-chip is-" + row.type }, ADMIN_TYPE_LABEL[row.type] || row.type));
     meta.appendChild(adminStatusBadgeFor(row));
     var author = row.author && row.author.nickname ? row.author.nickname : "未知作者";
     meta.appendChild(el("span", { class: "admin-row-author" }, author));
@@ -2900,7 +3096,7 @@
     var del = el("button", { class: "btn btn-danger", type: "button" }, "删除");
     del.addEventListener("click", function () { openAdminDeleteDialog(row, trigger); });
     foot.appendChild(del);
-    openDialog("内容操作", [
+    adminDialog("内容操作", [
       el("p", { class: "admin-menu-title" }, row.title),
       el("p", { class: "admin-menu-meta" }, (ADMIN_TYPE_LABEL[row.type] || row.type) + " · " + (row.status === "hidden" ? "已隐藏" : "公开"))
     ], foot, trigger);
@@ -2938,7 +3134,7 @@
       clear(errSlot);
       errSlot.appendChild(errorBox(r.error));
     });
-    openDialog("隐藏内容", [
+    adminDialog("隐藏内容", [
       el("p", null, "确定隐藏「" + row.title + "」？"),
       reason.root, errSlot
     ], [cancel, ok], trigger);
@@ -3004,7 +3200,7 @@
       clear(errSlot);
       errSlot.appendChild(errorBox(r.error));
     });
-    openDialog("批量隐藏", [
+    adminDialog("批量隐藏", [
       el("p", null, "确定隐藏选中的 " + ids.length + " 条内容？"),
       reason.root, errSlot
     ], [cancel, ok], trigger);
@@ -3051,8 +3247,13 @@
       if (r && maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
       if (r) { clear(errSlot); errSlot.appendChild(errorBox(r.error)); }
     });
-    openDialog(o.title, (o.body || []).concat([errSlot]), [cancel, ok], o.trigger);
+    adminDialog(o.title, (o.body || []).concat([errSlot]), [cancel, ok], o.trigger);
   }
+  function adminDialog(title, bodyNodes, footNodes, trigger) {
+    openDialog(title, bodyNodes, footNodes, trigger);
+    try { dlg.classList.add("is-admin-dialog"); } catch (_) { /* ignore */ }
+  }
+
   /* ══════════ 对话框（原生 dialog） ══════════ */
   var lastFocused = null;
   /* 弹窗打开时锁背景滚动（补偿滚动条宽度防布局跳动），关闭时恢复 */
@@ -3121,6 +3322,7 @@
   function openDialog(title, bodyNodes, footNodes, trigger) {
     /* 回焦目标：优先显式传入的触发元素（程序化 click 不会自动聚焦按钮） */
     lastFocused = trigger || document.activeElement;
+    try { dlg.classList.remove("is-admin-dialog"); } catch (_) { /* ignore */ }
     clear(dlg);
     dlg.appendChild(el("div", { class: "dlg-head" }, el("h2", { id: "dlg-title" }, title)));
     dlg.appendChild(el("div", { class: "dlg-body" }, bodyNodes));
