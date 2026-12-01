@@ -152,7 +152,7 @@
 | 计数语义 | 只统计公开评论：RLS（`comments_select_published`）之外，请求里再显式带 `comments.status=eq.published`，避免「已登录作者可见自己的隐藏评论」被计入；匿名口径由真实 dev 实测确认（见 §8.8） |
 | 为什么不用 `comments(count)` | 真实 dev 实测两次失败：① 顶层聚合（`comments(id.count())`）→ **400 PGRST123 `Use of aggregate functions is not allowed`**（项目未开启 `db-aggregates`）；② 嵌入聚合（`comments(count)`）→ **401 / 42501 `permission denied for table comments`**（`anon` 只有列级 SELECT 授权）。因此不申请授权变更、不加 SQL/Edge、不建聚合表，改为嵌入行计数 |
 | 已知边界 | 列表会带回每条 post 的可见评论 id 行：评论极多时响应体线性变大（仅 id，无正文），且当前没有服务端聚合可替代；不做评论数分页。真实登录态下「自己的隐藏评论不计入」由嵌入筛选保证，但**未经真实登录验收** |
-| 上位契约同步 | `docs/contracts/member-community.md` §12.3「公开列表」行仍写旧 select 且未含 `comments(id)`；该文件属上位契约 owner，本轮**未改**，需其下次修订时补一行 |
+| 上位契约同步 | 本文写作时 `member-community.md` §12.3「公开列表」行仍写旧 select 且未含 `comments(id)`；**已由后续契约版本同步**——现见 [member-community-spec.md](member-community-spec.md) §12.3（嵌入 `comments(id)` + `comments.status=eq.published`；v1.2.1，见 [member-community-changelog.md](member-community-changelog.md) §20 的 v1.2.1 行） |
 
 ---
 

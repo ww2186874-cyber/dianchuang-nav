@@ -37,12 +37,12 @@
 
 ## 2. 现状核对（以代码为准，决定了每个选项的真实成本）
 
-### 2.1 `posts` 表：四种类型是硬约束
+### 2.1 `posts` 表：类型约束（0004 为四种，0021 起七种）
 
 `supabase/migrations/0004_posts.sql`：
 
 - 列：`id uuid` / `author_id → profiles` / `type text` / `title`（4–80 字）/ `summary`（≤300）/ `details jsonb`（必须对象、`pg_column_size ≤ 8192`）/ `status` / `is_featured` / `published_at` / `created_at` / `updated_at`。
-- `constraint posts_type_check check (type in ('board', 'driver', 'route', 'site'))` —— **加第五种类型必须迁移**。
+- `constraint posts_type_check check (type in ('board', 'driver', 'route', 'site'))` —— **加第五种类型必须迁移**。截至 0021，该约束已扩为七种（`board` / `driver` / `route` / `site` / `model` / `other` / `tool`，见 [member-community-spec.md](member-community-spec.md) §7.7）；「新增类型必须迁移」的结论不变。
 - `status` 只有 `draft / published / hidden`，**明确禁止公开前审核状态**（无 pending/reviewing）。
 
 `supabase/migrations/0010_rls_policies.sql`：`posts_select_published` 只判 `status='published'` + `can_read_public_content()` + 作者仍 `approved`，**不按 type 过滤**。
@@ -250,7 +250,7 @@ window.COMPETITIONS_DATA = {
 | R4 | 新增 posts 类型使作品页/导航语义变乱 | 用户看到一个不该出现在作品流里的类型 | 新类型**不进** `EXPLORE_TYPES`；只在竞赛页经验区出现；发布弹窗新增第三组（或并入「成员作品」但文案与去向要说清） |
 | R5 | 经验与官方赛事的 `competition_id` 对不上（赛事改名/删条目） | 经验挂着不存在的赛事 | 渲染层容错：找不到赛事就不显示关联徽章，不做破链；`static_checks` 断言「关联缺失不抛错」 |
 | R6 | 无后端写入通道导致维护者实际不更新 | 页面第二次上线就是空/过期 | 内容就绪才挂导航（T20 原意）；上线前先确认维护者与首批内容（见 §7） |
-| R7 | 迁移 `posts_type_check` 写错把既有四种类型锁死 | 发布全挂 | 迁移只在 dev 执行；先跑 `supabase/tests/001–004` 与纯逻辑用例；反向迁移脚本随提交准备 |
+| R7 | 迁移 `posts_type_check` 写错把既有类型锁死 | 发布全挂 | 迁移只在 dev 执行；先跑 `supabase/tests/001–004` 与纯逻辑用例；反向迁移脚本随提交准备 |
 
 ### 4.3 回滚思路（每步独立可回）
 
