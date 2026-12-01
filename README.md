@@ -1,72 +1,52 @@
 # 电创导航
 
-大学生电子创新协会的静态入口站：实验室常用的板子、程序、课程与资料入口。
+大学生电子创新协会的社区站「电创导航」：成员社区与资源库都在 `community/`，根 `/` 只是一张跳转页。线上由 GitHub Pages 托管：<https://ww2186874-cyber.github.io/dianchuang-nav/>
 
-大家都可以打开网站查看。想补充资料，发给维护人或提交到仓库即可。出于版权原因，不收盗版或破解软件。
+## 站点结构
 
-线上地址：<https://ww2186874-cyber.github.io/dianchuang-nav/>
+- `/`：极简跳转页。`index.html` 用 meta refresh 加 `location.replace("./community/")` 跳到社区，不承载任何功能，也没有 `?v`。
+- `/community/`：主站，即成员社区。作品页（板卡、驱动、模型、工具、其他）、资源库（官方资料、成员学习路线与站点索引）、内容详情、成员主页。前端是原生静态 HTML / CSS / JS，无构建、无包管理、无 CDN；成员内容后端为 Supabase（`supabase/` 下的 Edge Functions 与 migrations）。
 
-## 页面跳转
+## 目录职责
 
-站点是静态的，用地址栏哈希来换页，刷新和直接打开 `index.html` 都可以：
+| 路径 | 职责 |
+| --- | --- |
+| `community/` | 主站前端：页面、样式、脚本、本地 `vendor/` 依赖与前端测试 |
+| `data/links.js` | 官方资料（器件手册、课业传承、在线工具等）的唯一数据源；社区用 `../data/links.js` 只读复用，不复制快照 |
+| `tools/` | 实验室自建的独立 HTML 工具，社区按站点根相对路径归一化后打开 |
+| `assets/` | 品牌资产：logo、标题字体、favicon、og-image 与许可文件（不得删除） |
+| `previews/` | `06-product-landing`、`07-community-explore`、`08-knowledge-profiles` 三个桌面实验原型，仅作设计参考，不是正式入口 |
+| `supabase/` | 内容后端：Edge Functions、migrations、后端测试与手工脚本 |
+| `docs/contracts/` | 契约与维护文档 |
+| `.github/workflows/` | 轻量 CI：只跑静态与纯逻辑检查，不部署、不接密钥 |
 
-- `#/` 首页（全部分类）
-- `#/c/<分类id>` 分类页，例如 `#/c/docs`
-- `#/i/<条目id>` 详情页，例如 `#/i/tacker-dap-v3`
+## 本地开发
 
-分类 id：`hardware`（硬件 / 板子）、`software`（软件 / 代码）、`learning`（学习路线）、`heritage`（课业传承）、`docs`（器件手册）、`tools`（在线工具）。
-
-每个分类可以写 `icon` 字段，用于首页入口卡片的线框图标，取值：`chip`（硬件 / 板子）、`code`（软件 / 代码）、`book`（学习路线）、`archive`（课业传承）、`manual`（器件手册）、`tool`（在线工具）。图标是内联在 `index.html` 里的 SVG sprite（`#i-chip` 等），来源与许可见 `assets/ICON-LICENSE.txt`。缺了 `icon` 或对不上 sprite 时，首页改用分类名的首字字块，页面仍可正常显示。
-
-「硬件 / 板子」放实验室自己画的板子及配套程序，外购工具和厂家手册放到「器件手册」。平时上课、由学长学姐整理传下来的资料放到「课业传承」。实验室做的、可在网页里直接打开使用的小工具放到「在线工具」；体积较小的完整网页可以放在 `tools/` 目录，条目的 `url` 填相对路径，例如 `tools/mspm0-pin-planner.html`，不要把这类工具的源码提交进本仓库。
-
-## 本地预览
-
-用浏览器直接打开 `index.html` 即可（数据写在 `data/links.js` 里，不依赖本地服务器）。
-
-## 新增一条
-
-1. 打开 `data/links.js`。
-2. 在对应分类的 `items` 数组里追加一个对象，例如：
-
-```js
-{
-  id: "example-board",
-  title: "示例板卡",
-  summary: "实验室已验证，附配套程序说明。",
-  url: "https://example.com/your-real-link",
-  source: "实验室自绘",
-  tags: ["已验证"],
-  updated: "2026-11-12",
-  links: [{ label: "源码", url: "https://example.com/repo" }]
-}
+```powershell
+python -m http.server 8123 --bind 127.0.0.1 --directory .
 ```
 
-3. 小文件放到本仓库的 GitHub Releases，条目的 `url` 填 Release 资产下载地址，不要把大文件提交进网页仓库。大的官方课程直接挂厂家官方云盘地址。
-   可选写上 `size`（文件大小，如 `"8.2 MB"`、`"620 KB"`，按 1024 进制，MB 保留一位小数、KB 取整）和 `format`（如 `"zip"`，不写时按链接后缀识别）。写了之后，详情页下载行显示「8.2 MB · zip」，否则显示网站名。
-4. 同一类型的多份资料可以收成一个合集：条目可以不写 `url`，改写 `pack` 数组，例如 `{ title: "大一上期末", url: "https://..." }`。分类页只出现这一条合集，点进去再选要下载哪一份。条目同时有 `url` 和 `pack` 时，详情页「选择下载」和「相关入口」都会显示。资料包的 `id` 也能直接打开，例如 `#/i/<资料包id>` 会进入该合集并定位到那一份。资料包同样可以写 `size`、`format`。合集再写一个 `allUrl`（一般是 Release 页地址），详情页会多出「查看全部资料包」入口。
-5. 网盘链接如有提取码或有效期，加上 `extractCode` 和 `expiry`，会显示在详情页。
-6. 保存后刷新页面。没有 `title`，或既没有 `url` 也不是合集的条目不会出现。详情页和合集需要稳定且不重复的 `id`。
-7. 发布到 GitHub Pages 后，把这次修改提交到仓库，网站会跟着更新。
+- 打开 <http://127.0.0.1:8123/community/>；访问 <http://127.0.0.1:8123/> 会跳到社区。
+- 本机已配置计划任务保活这个静态服务，不必手工常驻。
+- 注册、登录与内容读取依赖 HTTP 与 Supabase；不要用 `file://` 直接打开 `community/index.html`，那样只会看到环境闸门说明。
 
-站点标题、说明可以在同一文件顶部的 `site` 里改。
+## 测试与纪律
 
-## 改样式、脚本或数据
+- 测试入口、各测试脚本的用途与自测口径：`docs/contracts/maintenance.md` §C。
+- 部署纪律：Edge Functions 会把 `_shared/` 内联进产物，改共享代码必须逐函数全量重部署，细则见同一文档 §B。
+- 社区资源共用同一个 `?v=N`，库内资源任一变化要整组升级并强刷验证；当前取值只看该文档 §D，不在别处硬编码。
+- 每轮收尾必须更新该文档的债务台账；提交、写范围与验收规则见 `AGENTS.md`。
 
-本仓库的缓存版本号约定、测试入口与长期维护规则统一见 [docs/contracts/maintenance.md](docs/contracts/maintenance.md)：社区 `community/index.html` 引用的本地资源共用同一个 `?v=N`（六处同值，任一变化整体加一），当前取值与 `og-image.png` 的独立版本号只在其中 §D 记录，本文不重复硬编码，避免再次陈旧。GitHub Pages 自带的缓存是 10 分钟。
+## 文档
 
-### 视觉样式
+| 文档 | 内容 |
+| --- | --- |
+| `docs/contracts/maintenance.md` | 维护约定、部署纪律、测试入口、缓存版本号、债务台账 |
+| `docs/contracts/member-community.md` | 成员社区实施契约（前端页面与后端接口） |
+| `docs/contracts/prototype-integration.md` | 06–08 原型整合到主站的记录 |
+| `docs/contracts/competition-proposal.md` | 竞赛页提案，未实现 |
 
-站点是「现代电子实验室工作台 / 工程笔记本」的浅色样式：暖白纸张底（`--paper`）、墨黑正文（`--ink`）、协会红只作点缀（`--red`），浅工程网格由 `.bg-grid` 画在固定背景层。字号、边框、等宽小标签都集中在 `assets/style.css` 顶部的 `:root` 变量里，改主题色只需要换那里的值。标题的四个字继续使用 `assets/title-sc.ttf`（只含「电创导航」），其余回退到思源宋体 / 系统宋体。
+## 线上
 
-交互只保留 hover / focus 的状态变化，不加页面入场动画；`prefers-reduced-motion: reduce` 下过渡也会关掉。布局断点大致是 1180px（首页双栏变单栏）、1000px（工具条换行）、720px / 640px / 480px（卡片、页头与正文压缩）。
-
-如果改了站点名称或副标题，请同时重新生成 `assets/og-image.png`（1200×630）。当前这张与站点主题一致：暖白纸张底、浅工程网格、协会红点缀，协会标志、「电创导航」、组织名和副标题居中排版，标题沿用 `assets/title-sc.ttf`。重做预览图时沿用这套样式，并把上面提到的 `?v=N` 一起加一。
-
-## 发布到 GitHub Pages
-
-用 GitHub 仓库的 Pages 功能，只选择主分支的根目录（`/docs` 是契约文档目录，不能当站点目录）。网站地址：
-
-https://ww2186874-cyber.github.io/dianchuang-nav/
-
-改完提交后稍等一会儿即可在网上看到。若浏览器还是旧页面，用 Ctrl+F5 强制刷新。
+- GitHub Pages 托管：站点 <https://ww2186874-cyber.github.io/dianchuang-nav/>，社区 <https://ww2186874-cyber.github.io/dianchuang-nav/community/>。
+- 仓库根就是 Pages 站点根目录（`/community/` 是它的子路径），静态文件直出，没有构建步骤。
