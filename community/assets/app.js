@@ -1,5 +1,6 @@
-import { CONTENT_TYPES, EXPLORE_CACHE_TTL, EXPLORE_TYPES, FEED_TYPE_LABEL, POST_STATUS_LABEL, PUBLISH_GROUPS, PUBLISH_TYPE_META, STATUS_LABEL, SVG_NS, TYPE_LABEL, absDateLabel, appendChildren, card, clear, cloneTemplate, el, firstLineOf, fmtBytes, fmtDate, fmtRelativeDate, hasOwn, heading, pageShell, svgIcon, toolRunUrl } from "./js/v88/base.js";
-import { IMAGE_MIME, MAX_AVATAR_BYTES, MAX_UPLOAD_BYTES, MIME_LABEL, abortActiveUploads, avatarNode, avatarUrlCache, compressAvatarFile, hasActiveUploads, imageUrlFor, mimeSuffixOk, normalizeUploadMime, resolveAvatarUrl, trackUploadAbort, uploadErrorText, uploadOneFile, validateUploadFile } from "./js/v88/upload.js";
+import { CONTENT_TYPES, EXPLORE_CACHE_TTL, EXPLORE_TYPES, FEED_TYPE_LABEL, POST_STATUS_LABEL, PUBLISH_GROUPS, PUBLISH_TYPE_META, STATUS_LABEL, SVG_NS, TYPE_LABEL, absDateLabel, appendChildren, card, clear, cloneTemplate, el, firstLineOf, fmtBytes, fmtDate, fmtRelativeDate, hasOwn, heading, pageShell, svgIcon, toolRunUrl } from "./js/v89/base.js";
+import { IMAGE_MIME, MAX_AVATAR_BYTES, MAX_UPLOAD_BYTES, MIME_LABEL, abortActiveUploads, avatarNode, avatarUrlCache, compressAvatarFile, hasActiveUploads, imageUrlFor, mimeSuffixOk, normalizeUploadMime, resolveAvatarUrl, trackUploadAbort, uploadErrorText, uploadOneFile, validateUploadFile } from "./js/v89/upload.js";
+import { bumpExploreSeed, exploreCache, getExploreSeed, invalidateExplore, invalidateWiki, navFind, navItemsOf, noteExploreRouteChange, resolveOfficialUrl, setExplorePrevHash, takeExploreScroll, wikiCache } from "./js/v89/stores.js";
 /* 电创导航 · 成员社区 前端入口（第一版纵向切片：注册与管理员审批）
  * 依据：docs/contracts/member-community.md §3、§4.6、§9.1、§10、§12、§13
  *
@@ -49,11 +50,6 @@ import { IMAGE_MIME, MAX_AVATAR_BYTES, MAX_UPLOAD_BYTES, MIME_LABEL, abortActive
     myPosts: [],
     loggingOut: false
   };
-
-  var exploreCache = { rows: null, full: false, error: null, inflight: null, loadedAt: 0 };
-  var exploreSeed = 1;                 /* 「换一批」只在点击时 +1；只存内存，前端不写 storage */
-  var exploreScroll = { hash: "", y: 0 };
-  var explorePrevHash = "";
 
   function focusHeading(container) {
     var target = (container || viewEl).querySelector("[data-autofocus]");
@@ -1261,10 +1257,7 @@ import { IMAGE_MIME, MAX_AVATAR_BYTES, MAX_UPLOAD_BYTES, MIME_LABEL, abortActive
     /* 离开当前页时中止在途上传（XHR abort）；服务端 reservation 由清理任务收敛。 */
     abortActiveUploads();
     /* 离开探索页前记录滚动位置，返回时还原（只存内存） */
-    if (explorePrevHash.indexOf("#/explore") === 0 && location.hash !== explorePrevHash) {
-      exploreScroll = { hash: explorePrevHash, y: window.scrollY };
-    }
-    explorePrevHash = location.hash;
+    noteExploreRouteChange(location.hash);
     var prevRoute = state.route;
     state.route = parseRoute();
     if (state.routeParams.redirect) {
@@ -1276,7 +1269,7 @@ import { IMAGE_MIME, MAX_AVATAR_BYTES, MAX_UPLOAD_BYTES, MIME_LABEL, abortActive
     if (state.route === "/explore" && prevRoute !== "/explore") invalidateExplore();
     if (state.routeParams.legacy) {
       history.replaceState(null, "", state.routeParams.legacy);
-      explorePrevHash = location.hash;
+      setExplorePrevHash(location.hash);
       state.routeParams.legacy = "";
     }
     if (state.route !== "/admin") clearAdminDetailCache();
@@ -3444,19 +3437,6 @@ import { IMAGE_MIME, MAX_AVATAR_BYTES, MAX_UPLOAD_BYTES, MIME_LABEL, abortActive
     };
   }
 
-  function invalidateExplore() {
-    exploreCache.rows = null;
-    exploreCache.error = null;
-    exploreCache.inflight = null;
-    exploreCache.loadedAt = 0;
-    exploreCache.cursor = null;
-    exploreCache.hasMore = false;
-    exploreCache.total = 0;
-    exploreCache.counts = null;
-    exploreCache.key = "";
-    exploreCache.loadingMore = false;
-  }
-
   /* S94：服务端分页 + 服务端计数/搜索。首屏只取一页（12 条），与总条数无关；
      计数与关键词命中数来自 RPC；「加载更多」按 cursor 推进。 */
   var EXPLORE_PAGE = 12;
@@ -3535,8 +3515,8 @@ import { IMAGE_MIME, MAX_AVATAR_BYTES, MAX_UPLOAD_BYTES, MIME_LABEL, abortActive
         return d || (a.id < b.id ? -1 : 1);
       };
     }
-    var feat = list.filter(function (r) { return r.is_featured; }).sort(bySeed(exploreSeed));
-    var rest = list.filter(function (r) { return !r.is_featured; }).sort(bySeed(exploreSeed + 97));
+    var feat = list.filter(function (r) { return r.is_featured; }).sort(bySeed(getExploreSeed()));
+    var rest = list.filter(function (r) { return !r.is_featured; }).sort(bySeed(getExploreSeed() + 97));
     var out = [];
     for (var i = 0; i < Math.max(feat.length, rest.length); i++) {
       if (feat[i]) out.push(feat[i]);
@@ -4158,7 +4138,7 @@ import { IMAGE_MIME, MAX_AVATAR_BYTES, MAX_UPLOAD_BYTES, MIME_LABEL, abortActive
       }
       feedEl.hidden = false;
       feedEl.dataset.view = cur.view;
-      feedEl.dataset.seed = String(exploreSeed);
+      feedEl.dataset.seed = String(getExploreSeed());
       res.list.forEach(function (row, i) { feedEl.appendChild(exploreCard(row, tokens, i)); });
       if (exploreCache.hasMore) {
         var moreBox = el("li", { class: "feed-more" });
@@ -4182,7 +4162,7 @@ import { IMAGE_MIME, MAX_AVATAR_BYTES, MAX_UPLOAD_BYTES, MIME_LABEL, abortActive
     document.getElementById("view-recommended").addEventListener("click", function () { if (exploreParams().view !== "recommended") exploreNav({ view: "recommended" }); });
     document.getElementById("view-latest").addEventListener("click", function () { if (exploreParams().view !== "latest") exploreNav({ view: "latest" }); });
     shuffleBtn.addEventListener("click", function () {
-      exploreSeed += 1;   /* 只在点击时改变种子；刷新页面回到默认 */
+      bumpExploreSeed();   /* 只在点击时改变种子；刷新页面回到默认 */
         paint({});
       try { shuffleBtn.focus({ preventScroll: true }); } catch (_) { shuffleBtn.focus(); }
     });
@@ -4194,10 +4174,9 @@ import { IMAGE_MIME, MAX_AVATAR_BYTES, MAX_UPLOAD_BYTES, MIME_LABEL, abortActive
       if (state.route !== "/explore") return;
       loading.remove();
       paint();
-      if (exploreScroll.hash === location.hash) {
-        var y = exploreScroll.y;
-        exploreScroll = { hash: "", y: 0 };
-        setTimeout(function () { window.scrollTo(0, y); }, 0);
+      var restoreY = takeExploreScroll(location.hash);
+      if (restoreY != null) {
+        setTimeout(function () { window.scrollTo(0, restoreY); }, 0);
       }
     })();
   }
@@ -4209,7 +4188,7 @@ import { IMAGE_MIME, MAX_AVATAR_BYTES, MAX_UPLOAD_BYTES, MIME_LABEL, abortActive
     if (EXPLORE_TYPES.indexOf(p.cat) < 0) p.cat = "";
     var h = exploreHash(p);
     if (location.hash !== h) history.replaceState(null, "", h);
-    explorePrevHash = location.hash;
+    setExplorePrevHash(location.hash);
     state.routeParams.cat = p.cat;
     state.routeParams.view = p.view;
     state.routeParams.q = p.q;
@@ -4248,60 +4227,6 @@ import { IMAGE_MIME, MAX_AVATAR_BYTES, MAX_UPLOAD_BYTES, MIME_LABEL, abortActive
     { key: "sites", label: "工具与站点" },
     { key: "heritage", label: "课业传承" }
   ];
-  var wikiCache = { routes: null, sites: null, error: null, inflight: null };
-
-  function invalidateWiki() {
-    wikiCache.routes = null;
-    wikiCache.sites = null;
-    wikiCache.error = null;
-    wikiCache.inflight = null;
-    wikiCache.q = null;
-    wikiCache.routesCursor = null;
-    wikiCache.sitesCursor = null;
-    wikiCache.routesMore = false;
-    wikiCache.sitesMore = false;
-    wikiCache.loadingMore = false;
-  }
-
-  function navData() {
-    return (window.NAV_DATA && Array.isArray(window.NAV_DATA.categories)) ? window.NAV_DATA : { categories: [] };
-  }
-  function navCat(id) {
-    var cats = navData().categories;
-    for (var i = 0; i < cats.length; i++) { if (cats[i] && cats[i].id === id) return cats[i]; }
-    return null;
-  }
-  function navHasContent(it) {
-    return !!(it && it.title && (it.url || (Array.isArray(it.pack) && it.pack.length)));
-  }
-  function navItemsOf(catId) {
-    var cat = navCat(catId);
-    return ((cat && Array.isArray(cat.items)) ? cat.items : []).filter(navHasContent);
-  }
-  function resolveOfficialUrl(url) {
-    var s = String(url || "").trim();
-    if (!s) return s;
-    if (/^https?:\/\//i.test(s) || /^\/\//.test(s)) return s;
-    if (/^tools\//.test(s)) return "../" + s;
-    if (/^\/(?!\/)/.test(s)) return ".." + s;
-    return s;
-  }
-  function navFind(id) {
-    var cats = navData().categories;
-    for (var i = 0; i < cats.length; i++) {
-      var items = (cats[i] && Array.isArray(cats[i].items)) ? cats[i].items : [];
-      for (var j = 0; j < items.length; j++) {
-        var it = items[j];
-        if (!navHasContent(it)) continue;
-        if (it.id === id) return { cat: cats[i], item: it, packId: "" };
-        var packs = Array.isArray(it.pack) ? it.pack : [];
-        for (var k = 0; k < packs.length; k++) {
-          if (packs[k] && packs[k].id === id) return { cat: cats[i], item: it, packId: id };
-        }
-      }
-    }
-    return null;
-  }
 
   function hostNote(url) {
     var s = String(url || "");
