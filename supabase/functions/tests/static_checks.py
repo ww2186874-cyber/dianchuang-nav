@@ -554,9 +554,9 @@ def main() -> int:
         if "cleanup-uploads" not in cleanup_sql:
             fail("0015 migration does not schedule cleanup-uploads")
 
-    contract_path = PROJECT / "docs" / "contracts" / "member-community.md"
+    contract_path = PROJECT / "docs" / "contracts" / "member-community-spec.md"
     if not contract_path.is_file():
-        fail("missing contract: docs/contracts/member-community.md")
+        fail("missing contract: docs/contracts/member-community-spec.md")
     else:
         contract = read(contract_path)
         for token in (
