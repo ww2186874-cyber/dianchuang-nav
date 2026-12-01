@@ -1075,30 +1075,59 @@ def main():
           "profile-back" not in app_js and "profile-top" not in app_js and "profile-crumb" not in app_js
           and ".profile-top {" not in css_x and ".profile-crumb {" not in css_x
           and ".profile-header-card { margin-top: 0; }" in css_x)
-    # D. 公开配置：config.js 允许真实 HTTPS URL + publishable/anon key；示例仍为占位符
+    # D. 公开配置：config.js 双环境（本地 hostname → dev；其余 → prod）；示例仍为占位符
     cfg = read("config.js") if exists("config.js") else ""
     cfg_example = read("config.example.js") if exists("config.example.js") else ""
-    cfg_url_m = re.search(r'supabaseUrl\s*:\s*"([^"]*)"', cfg)
-    cfg_key_m = re.search(r'supabaseAnonKey\s*:\s*"([^"]*)"', cfg)
-    cfg_url = cfg_url_m.group(1) if cfg_url_m else ""
-    cfg_key = cfg_key_m.group(1) if cfg_key_m else ""
-    check("D1 config.js URL 为公开 HTTPS Supabase 项目",
-          bool(re.fullmatch(r"https://[a-z0-9-]+\.supabase\.co", cfg_url)),
-          "config.js URL 不是预期的公开 Supabase HTTPS URL")
-    check("D2 config.js 使用 publishable/anon 公开 key",
-          bool(re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]{10,}", cfg_key)) or
-          (cfg_key.startswith("eyJ") and "service_role" not in cfg_key),
-          "config.js 未使用 publishable/anon key")
-    check("D3 config.js 仅两项配置", "supabaseUrl" in cfg and "supabaseAnonKey" in cfg)
+    dev_block_m = re.search(r"var DEV = \{(.*?)\};", cfg, re.S)
+    prod_block_m = re.search(r"var PROD = \{(.*?)\};", cfg, re.S)
+    dev_block = dev_block_m.group(1) if dev_block_m else ""
+    prod_block = prod_block_m.group(1) if prod_block_m else ""
+
+    def cfg_val(block, name):
+        m = re.search(name + r'\s*:\s*"([^"]*)"', block or "")
+        return m.group(1) if m else ""
+
+    dev_url = cfg_val(dev_block, "supabaseUrl")
+    dev_key = cfg_val(dev_block, "supabaseAnonKey")
+    prod_url = cfg_val(prod_block, "supabaseUrl")
+    prod_key = cfg_val(prod_block, "supabaseAnonKey")
+    dev_bucket = "https://dianchuang-nav-dev-files.oss-cn-hangzhou.aliyuncs.com"
+    prod_bucket = "https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com"
+    check("D1 config.js 两个环境 URL 均为公开 HTTPS Supabase 项目",
+          bool(re.fullmatch(r"https://[a-z0-9-]+\.supabase\.co", dev_url))
+          and bool(re.fullmatch(r"https://[a-z0-9-]+\.supabase\.co", prod_url))
+          and dev_url != prod_url,
+          "config.js 环境 URL 不是预期的公开 Supabase HTTPS URL")
+    check("D2 config.js 双环境 key 均为 publishable 公开 key",
+          bool(re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]{10,}", dev_key))
+          and bool(re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]{10,}", prod_key))
+          and dev_key != prod_key and "sb_secret_" not in cfg,
+          "config.js 双环境 key 格式不符合约定")
+    check("D3 config.js 为双环境结构：DEV/PROD 两块 + hostname 判定",
+          bool(dev_block_m) and bool(prod_block_m)
+          and "var active = isLocal ? DEV : PROD;" in cfg
+          and 'host === "127.0.0.1"' in cfg and 'host === "localhost"' in cfg
+          and 'window.COMMUNITY_CONFIG = {' in cfg
+          and "supabaseUrl: active.supabaseUrl" in cfg
+          and "supabaseAnonKey: active.supabaseAnonKey" in cfg)
     check("D4 config.js 无 service_role/secret key",
-          not re.search(r"sb_secret_[A-Za-z0-9]{8,}", cfg) and
-          "service_role" not in cfg_key)
+          not re.search(r"sb_secret_[A-Za-z0-9]{8,}", cfg)
+          and "service_role" not in dev_key and "service_role" not in prod_key)
     check("D5 config.example.js 仍为占位符",
           "YOUR-PROJECT-REF" in cfg_example and "YOUR-PUBLISHABLE-KEY" in cfg_example)
+    tool_html = read("tool-run.html") if exists("tool-run.html") else ""
     conn_m = re.search(r"connect-src\s+([^;]+)", csp_val)
-    check("D6 CSP connect-src 为 self + 公开项目 + OSS 桶（精确列表）",
-          bool(conn_m) and set(conn_m.group(1).split()) == {"'self'", cfg_url, "https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com"},
-          "connect-src 不是 self+公开项目+OSS 桶的精确列表")
+    tool_csp_m = re.search(r'Content-Security-Policy"\s*\n?\s*content="([^"]+)"', tool_html)
+    tool_csp = tool_csp_m.group(1) if tool_csp_m else ""
+    tool_conn_m = re.search(r"connect-src\s+([^;]+)", tool_csp)
+    tool_img_m = re.search(r"img-src\s+([^;]+)", tool_csp)
+    check("D6 CSP connect-src 为 self + 两个项目 + 两个 OSS 桶（双域精确集合）",
+          bool(conn_m) and set(conn_m.group(1).split()) == {"'self'", dev_url, prod_url, dev_bucket, prod_bucket},
+          "index.html connect-src 不是双域精确集合")
+    check("D6b tool-run.html CSP 同步双域（connect-src/img-src 精确集合）",
+          bool(tool_conn_m) and set(tool_conn_m.group(1).split()) == {"'self'", dev_url, prod_url, dev_bucket, prod_bucket}
+          and bool(tool_img_m) and set(tool_img_m.group(1).split()) == {"'self'", "blob:", dev_bucket, prod_bucket},
+          "tool-run.html CSP 未同步双域")
 
     # E. CSS
     css = read("assets/community.css") if exists("assets/community.css") else ""
@@ -1810,6 +1839,30 @@ def main():
           and 'site: { label: "网站推荐", desc: "推荐值得收藏的网站或在线工具。" }' in app_js
           and "工具与站点" in app_js
           and '"好网站"' not in app_js)
+
+    # S92 前端双环境（dev/prod）：config.js hostname 判定 + CSP 双域 + prod 原值不动
+    check("S92-1 config.js 本地 hostname 判定（127.0.0.1/localhost/::1 → dev）",
+          'var isLocal = host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";' in cfg
+          and "env: isLocal ? \"dev\" : \"prod\"" in cfg)
+    check("S92-2 prod 两个原值逐字保留（URL + publishable key 未被改写）",
+          '"https://dlveuxllnuydzlpmzcqn.supabase.co"' in prod_block
+          and '"sb_publishable_hr4Ek7d4n35dv4Qgs9n1oQ_lrsif8kX"' in prod_block)
+    check("S92-3 CSP 双域：index.html 与 tool-run.html 都放行 dev/prod 项目域与两个 OSS 桶",
+          set(conn_m.group(1).split()) == {"'self'", dev_url, prod_url, dev_bucket, prod_bucket}
+          and set(tool_conn_m.group(1).split()) == {"'self'", dev_url, prod_url, dev_bucket, prod_bucket}
+          and set(re.search(r"img-src\s+([^;]+)", csp_val).group(1).split()) == {"'self'", "blob:", dev_bucket, prod_bucket}
+          and set(tool_img_m.group(1).split()) == {"'self'", "blob:", dev_bucket, prod_bucket})
+    check("S92-4 两环境 key 均为 sb_publishable_ 前缀且互不相同（config 内无 legacy JWT 残留）",
+          bool(re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]{10,}", dev_key))
+          and bool(re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]{10,}", prod_key))
+          and dev_key != prod_key and "eyJ" not in cfg,
+          "dev key 不是 publishable 或仍残留 legacy JWT")
+    check("S92-5 读取方式未变：api.js/tool-run.js 仍读 window.COMMUNITY_CONFIG 的两个平铺字段",
+          'var cfg = window.COMMUNITY_CONFIG || {};' in api
+          and 'var url = typeof cfg.supabaseUrl === "string" ? cfg.supabaseUrl.trim() : "";' in api
+          and 'var key = typeof cfg.supabaseAnonKey === "string" ? cfg.supabaseAnonKey.trim() : "";' in api
+          and 'var cfg = window.COMMUNITY_CONFIG || {};' in read("assets/tool-run.js")
+          and 'var BASE = String(cfg.supabaseUrl || "").replace(/\\/$/, "");' in read("assets/tool-run.js"))
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)

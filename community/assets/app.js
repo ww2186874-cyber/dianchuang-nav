@@ -5575,7 +5575,7 @@
 
   /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
   function toolRunUrl(postId) {
-    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=82";
+    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=83";
   }
 
   function redirectToToolRun() {
