@@ -44,6 +44,16 @@ def read(rel):
 def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
+# R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
+APP_JS_MANIFEST = ["assets/app.js"]
+
+def read_app_js():
+    parts = []
+    for rel in APP_JS_MANIFEST:
+        if exists(rel):
+            parts.append(read(rel))
+    return "\n".join(parts)
+
 
 def asset_version(html_src):
     # 资源版本唯一权威在 index.html 里；检查只解析、不硬编码具体数字
@@ -180,13 +190,13 @@ def main():
     check("C13 api.js 评论数只统计 published", 'eq("comments.status", "published")' in api)
     check("C14 api.js 嵌入行归一为 comment_count（不泄露原始嵌入对象）",
           "function commentCountOf" in api and "comment_count" in api and "delete row.comments" in api)
-    app_js_c = read("assets/app.js") if exists("assets/app.js") else ""
+    app_js_c = read_app_js()
     chip_sites = app_js_c.count("commentCountChip(") + app_js_c.count("wikiCommentChip(")
     check("C15 app.js 四处列表渲染评论数（首页/探索/知识库/公开主页）",
           chip_sites >= 6 and '" 条评论"' in app_js_c, f"commentCountChip 调用 {chip_sites} 处")
 
 # I. 管理台 S83：白卡 + 看板 + 账号审批 + 内容管理（危险操作确认/批量/深链）
-    app_js = read("assets/app.js") if exists("assets/app.js") else ""
+    app_js = read_app_js()
     admin_start = app_js.find("/* ══════════ 视图：管理台（S83 重构） ══════════ */")
     admin_end = app_js.find("/* ══════════ 对话框（原生 dialog） ══════════ */")
     admin_block = app_js[admin_start:admin_end] if admin_start >= 0 and admin_end > admin_start else ""
@@ -1173,16 +1183,29 @@ def main():
                 hits.append(f"{rel}:{label}")
     check("G1 无真实密钥/令牌/密码模式", not hits, str(hits))
 
-    # H. node --check
+    # H. node --check（R1：app.js 已是 module —— 用 --input-type=module 从 stdin 检查；
+    #    其余仍为 classic 脚本，直接按路径检查。两种方式均已实测可用。）
     node = find_node()
     if node:
-        for rel in ["assets/api.js", "assets/app.js", "config.js", "config.example.js"]:
+        def node_check(rel, esm=False):
             p = os.path.join(ROOT, rel)
             try:
-                r = subprocess.run([node, "--check", p], capture_output=True, text=True, timeout=60)
-                check(f"H node --check {rel}", r.returncode == 0, (r.stderr or r.stdout).strip()[:300])
+                if esm:
+                    with open(p, "r", encoding="utf-8") as fh:
+                        src = fh.read()
+                    r = subprocess.run([node, "--check", "--input-type=module"], input=src,
+                                       capture_output=True, text=True, timeout=60)
+                else:
+                    r = subprocess.run([node, "--check", p], capture_output=True, text=True, timeout=60)
+                return r.returncode == 0, ((r.stderr or r.stdout) or "").strip()[:300]
             except Exception as e:  # noqa
-                check(f"H node --check {rel}", False, str(e))
+                return False, str(e)
+
+        for rel in ["assets/api.js", "config.js", "config.example.js"]:
+            ok, detail = node_check(rel)
+            check(f"H node --check {rel}", ok, detail)
+        ok, detail = node_check("assets/app.js", esm=True)
+        check("H node --check assets/app.js (module)", ok, detail)
     else:
         print("[SKIP] H node --check（未找到 node，跳过语法检查）")
 
