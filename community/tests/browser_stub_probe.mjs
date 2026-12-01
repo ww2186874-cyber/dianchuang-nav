@@ -1301,7 +1301,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
 
   rec("publish_dialog_seven_types", publishTypes.length === 7
       && publishTypes.join("|").indexOf("板卡 / 硬件") >= 0 && publishTypes.join("|").indexOf("驱动 / 固件") >= 0
-      && publishTypes.join("|").indexOf("学习路线") >= 0 && publishTypes.join("|").indexOf("好网站") >= 0, publishTypes.join(" / "));
+      && publishTypes.join("|").indexOf("学习路线") >= 0 && publishTypes.join("|").indexOf("网站推荐") >= 0, publishTypes.join(" / "));
   rec("publish_dialog_two_groups", (await count("#dlg .publish-group")) === 2 && ((await txt("#dlg .dlg-body")) || "").indexOf("成员作品") >= 0 && ((await txt("#dlg .dlg-body")) || "").indexOf("资源分享") >= 0);
   const hashBeforePublish = await ev(ws, `location.hash`);
   await clickText("#dlg .dlg-foot", "取消"); await sleep(300);
@@ -1736,15 +1736,46 @@ rec("user_member_head", (await count(".member-head")) === 1 && (await count(".me
 rec("user_public_nick", ((await txt(".member-name")) || "").indexOf("硬件学长") >= 0
   && ((await txt(".member-name")) || "").indexOf("已获批") < 0
   && ((await txt(".member-badge")) || "").trim() === "成员");
-rec("user_direction_bio", ((await txt(".member-chip.is-direction")) || "").indexOf("电源 / PCB") >= 0 && ((await txt(".member-bio")) || "").trim() === "爱画板子");
-rec("user_joined_meta", ((await txt(".member-joined")) || "").indexOf("年加入") >= 0 && ((await txt(".member-count")) || "").indexOf("作品 ") >= 0);
+rec("user_meta_line", await ev(ws, `(() => {
+  const m = document.querySelector('.member-meta');
+  if (!m) return false;
+  const items = Array.from(m.querySelectorAll('.member-meta-item')).map(x => x.textContent.trim());
+  const seps = m.querySelectorAll('.member-meta-sep').length;
+  const link = m.querySelector('.member-meta-link');
+  return items.length === 3 && seps === 2 && !!link && link.textContent.trim() === '作品主页'
+    && link.getAttribute('href').indexOf('example.com') >= 0 && items[0].indexOf('电源 / PCB') >= 0;
+})()`));
+rec("user_direction_bio", ((await txt(".member-meta-item.is-direction")) || "").indexOf("电源 / PCB") >= 0 && ((await txt(".member-bio")) || "").trim() === "爱画板子");
+rec("user_joined_meta", ((await txt(".member-joined")) || "").indexOf("年加入") >= 0);
+rec("user_stats_public", await ev(ws, `(() => {
+  const stats = document.getElementById('member-stats');
+  if (!stats) return false;
+  const cells = Array.from(stats.querySelectorAll('.member-stat'));
+  const n = stats.querySelector('.member-stat-n');
+  return cells.length === 1 && cells[0].getAttribute('data-stat') === 'works' && n.textContent.trim() === '5';
+})()`));
 rec("user_public_tabs", await ev(ws, `(() => {
   const tabs = Array.from(document.querySelectorAll('.profile-tabs .profile-tab'));
-  return tabs.length === 8 && tabs.map(b => b.getAttribute('data-tab')).join(',') === 'all,boards,drivers,models,tools,others,routes,sites';
+  return tabs.length === 6 && tabs.map(b => b.getAttribute('data-tab')).join(',') === 'all,boards,drivers,models,tools,others'
+    && tabs.every(b => b.getAttribute('aria-controls') === 'profile-panel');
 })()`));
 rec("user_default_all", (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "all");
 rec("user_public_no_owner", (await count("#owner-edit")) === 0 && (await count("#owner-quota")) === 0 && (await count(".work-row-actions")) === 0);
   rec("user_public_no_status", (await count(".profile-panel .me-status")) === 0);
+rec("user_no_status_seg", (await count("#status-seg")) === 0);
+rec("user_res_panel", await ev(ws, `(() => {
+  const p = document.getElementById('res-share');
+  if (!p) return false;
+  const routes = p.querySelectorAll('.p-route').length;
+  const sites = p.querySelectorAll('.p-work').length;
+  const n = document.getElementById('res-share-n').textContent.trim();
+  return routes === 1 && sites === 1 && n === '2' && !p.hidden;
+})()`));
+rec("user_tab_counts_sum", await ev(ws, `(() => {
+  const ns = Array.from(document.querySelectorAll('.profile-tabs .profile-tab .tab-n')).map(x => Number(x.textContent));
+  const total = ns[0], sum = ns.slice(1).reduce((a, b) => a + b, 0);
+  return ns.length === 6 && total === 5 && total === sum;
+})()`));
 await nav("#/u/33333333-3333-3333-3333-333333333333?tab=boards");
 await waitFor(`document.querySelectorAll('.work-row').length >= 1`, 8000);
 rec("user_boards_one", (await count(".work-row")) === 1);
@@ -1783,14 +1814,45 @@ await nav("#/me");
 await sleep(1200);
 rec("owner_me_alias", (await ev(ws, `location.hash`)).indexOf("#/u/11111111-1111-1111-1111-111111111111") === 0);
 rec("owner_edit_button", (await count("#owner-edit")) === 1 && (await txt("#owner-edit")) === "编辑资料");
-rec("owner_quota_bottom", (await count("#owner-quota")) === 1 && await ev(ws, `(() => {
-  const q = document.getElementById('owner-quota'); const head = document.querySelector('.member-head');
-  return !!q && !!head && head.contains(q);
-})()`));
-rec("owner_tabs_nine", await ev(ws, `(() => {
+/* S91：计数口径做行为一致断言——全部=Σ类型；seg 计数=类型∩状态；统计带与网格同源 */
+const countsSnap = await ev(ws, `(() => {
+  const tabs = Array.from(document.querySelectorAll('.profile-tabs .profile-tab .tab-n')).map(x => Number(x.textContent));
+  const seg = document.getElementById('status-seg');
+  const num = () => { const o = {}; seg.querySelectorAll('[role="radio"]').forEach(b => { o[b.getAttribute('data-status')] = Number(b.querySelector('.seg-n').textContent); }); return o; };
+  const published = num();
+  seg.querySelector('[data-status="draft"]').click();
+  const draftRows = document.querySelectorAll('.profile-panel .work-row').length;
+  const draftState = num();
+  seg.querySelector('[data-status="published"]').click();
+  const stats = {};
+  document.querySelectorAll('#member-stats .member-stat').forEach(c => { stats[c.getAttribute('data-stat')] = c.querySelector('.member-stat-n').textContent.trim(); });
+  const inHead = !!document.querySelector('.member-head #member-stats');
+  return { tabs: tabs, published: published, draftRows: draftRows, draftState: draftState, stats: stats, inHead: inHead };
+})()`);
+rec("owner_stats_band", !!countsSnap && countsSnap.inHead
+    && countsSnap.stats.works === String(countsSnap.tabs[0])
+    && countsSnap.stats.drafts === String(countsSnap.published.draft)
+    && !!countsSnap.stats.quota, JSON.stringify(countsSnap && countsSnap.stats));
+rec("owner_counts_status_intersect", !!countsSnap && countsSnap.tabs.length === 6
+    && countsSnap.tabs[0] === countsSnap.tabs.slice(1).reduce((a, b) => a + b, 0)
+    && countsSnap.published.published === countsSnap.tabs[0]
+    && countsSnap.published.draft === countsSnap.draftRows
+    && countsSnap.draftState.draft === countsSnap.draftRows
+    && countsSnap.stats.drafts === String(countsSnap.published.draft), JSON.stringify(countsSnap));
+rec("owner_tabs_six", await ev(ws, `(() => {
   const tabs = Array.from(document.querySelectorAll('.profile-tabs .profile-tab'));
-  return tabs.length === 9 && tabs.map(b => b.getAttribute('data-tab')).join(',') === 'all,boards,drivers,models,tools,others,routes,sites,drafts';
+  return tabs.length === 6 && tabs.map(b => b.getAttribute('data-tab')).join(',') === 'all,boards,drivers,models,tools,others';
 })()`));
+rec("owner_status_seg", await ev(ws, `(() => {
+  const seg = document.getElementById('status-seg');
+  if (!seg) return false;
+  const btns = Array.from(seg.querySelectorAll('[role="radio"]'));
+  const checked = seg.querySelector('[role="radio"][aria-checked="true"]');
+  return seg.getAttribute('role') === 'radiogroup' && btns.length === 3
+    && !!checked && checked.getAttribute('data-status') === 'published'
+    && btns.map(b => b.getAttribute('data-status')).join(',') === 'published,draft,hidden';
+})()`));
+
 rec("owner_tab_scrollable", await ev(ws, `(() => { const c = getComputedStyle(document.querySelector('.profile-tabs')); return c.overflowX === 'auto' && c.flexWrap === 'nowrap'; })()`));
 rec("owner_default_all", (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "all");
 rec("owner_all_rows", (await count(".profile-panel .work-row")) >= 1);
@@ -1806,9 +1868,32 @@ rec("owner_row_icon_actions", await ev(ws, `(() => {
   const acts = r ? Array.from(r.querySelectorAll('.work-row-actions .icon-btn')) : [];
   return acts.length >= 2 && acts.every(b => !!b.getAttribute('aria-label'));
 })()`));
+rec("owner_res_panel_status", await ev(ws, `(() => {
+  const p = document.getElementById('res-share');
+  if (!p) return false;
+  const sites = Array.from(p.querySelectorAll('.p-work'));
+  const n = document.getElementById('res-share-n').textContent.trim();
+  return !p.hidden && sites.length === 1 && !!sites[0].querySelector('.me-status') && n === '1';
+})()`));
+rec("owner_tab_keyboard", await (async () => {
+  const got = await ev(ws, `(() => {
+    const first = document.querySelector('.profile-tab[data-tab="all"]');
+    first.focus();
+    first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    const on = document.querySelector('.profile-tab[aria-selected="true"]');
+    return { tab: on && on.getAttribute('data-tab'), hash: location.hash };
+  })()`);
+  return !!got && got.tab === 'boards' && got.hash.indexOf('tab=boards') >= 0;
+})());
 await nav("#/u/11111111-1111-1111-1111-111111111111" + "?tab=drafts");
 await sleep(1200);
-rec("owner_drafts_tab", (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "drafts");
+rec("owner_drafts_state", await ev(ws, `(() => {
+  const seg = document.getElementById('status-seg');
+  const checked = seg && seg.querySelector('[role="radio"][aria-checked="true"]');
+  const tab = document.querySelector('.profile-tab[aria-selected="true"]');
+  return !!checked && checked.getAttribute('data-status') === 'draft'
+    && !!tab && tab.getAttribute('data-tab') === 'all' && location.hash.indexOf('status=draft') >= 0;
+})()`));
 rec("owner_drafts_rows", (await ev(ws, `(() => {
   const rows = Array.from(document.querySelectorAll('.profile-panel .work-row'));
   return !!document.querySelector('.profile-panel .work-grid') && rows.length >= 1 && rows.every(r => r.getAttribute('data-status') === 'draft');
@@ -1825,7 +1910,10 @@ rec("tab_manage_normalized", (await ev(ws, `location.hash`)) === "#/u/11111111-1
 rec("tab_drafts_hidden_public", await (async () => {
   await nav("#/u/33333333-3333-3333-3333-333333333333?tab=drafts");
   await sleep(900);
-  return (await count(".profile-tab[data-tab='drafts']")) === 0;
+  const hash = await ev(ws, `location.hash`);
+  const tab = await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`);
+  return (await count(".profile-tab[data-tab='drafts']")) === 0
+    && hash === "#/u/33333333-3333-3333-3333-333333333333" && tab === "all";
 })());
 await nav("#/me");
 
@@ -1848,9 +1936,16 @@ await nav("#/me");
   })()`);
 
   await nav("#/me");
-  await waitFor(`!!document.querySelector(".profile-quota")`, 8000);
-  rec("stub_quota_line", ((await txt(".profile-quota")) || "").indexOf("已用空间") >= 0
-      && ((await txt(".profile-quota")) || "").indexOf("500.0 MB") >= 0, await txt(".profile-quota"));
+  await waitFor(`!!document.querySelector("#owner-quota .member-stat-n")`, 8000);
+  const quotaSnap = await ev(ws, `(() => {
+    const cell = document.getElementById('owner-quota');
+    if (!cell) return null;
+    const n = cell.querySelector('.member-stat-n');
+    const l = cell.querySelector('.member-stat-l');
+    return { n: n.textContent.trim(), label: l.textContent.trim(), title: n.getAttribute('title') || '' };
+  })()`);
+  rec("stub_quota_line", !!quotaSnap && quotaSnap.n === "1.0 MB" && quotaSnap.label === "已用空间"
+      && quotaSnap.title.indexOf("500.0 MB") >= 0, JSON.stringify(quotaSnap));
 
   await nav("#/me/new/board");
   rec("stub_attach_block", await waitFor(`!!document.querySelector('.attach-block')`));

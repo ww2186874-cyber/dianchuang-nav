@@ -56,7 +56,7 @@
 
   var CONTENT_TYPES = ["board", "driver", "route", "site", "model", "other", "tool"];
   var TYPE_LABEL = {
-    board: "板卡 / 硬件", driver: "驱动 / 固件", route: "学习路线", site: "好网站",
+    board: "板卡 / 硬件", driver: "驱动 / 固件", route: "学习路线", site: "网站推荐",
     model: "模型 / 3D 打印", other: "其他", tool: "工具"
   };
 
@@ -73,7 +73,7 @@
     board: { label: "板卡 / 硬件", desc: "分享自己设计的板子、模块或硬件项目。" },
     driver: { label: "驱动 / 固件", desc: "分享驱动、固件或开发记录。" },
     route: { label: "学习路线", desc: "分享从入门到进阶的阶段式学习路线。" },
-    site: { label: "好网站", desc: "推荐值得收藏的网站或在线工具。" },
+    site: { label: "网站推荐", desc: "推荐值得收藏的网站或在线工具。" },
     model: { label: "模型 / 3D 打印", desc: "分享可打印模型、工程文件与打印参数。" },
     other: { label: "其他", desc: "分享教程、经验、求助、资料与社团事务等。" },
     tool: { label: "工具", desc: "分享自己写的小工具，上传一个 HTML 文件，大家即可在线使用。" }
@@ -1215,14 +1215,7 @@
     });
   }
 
-  function quotaLineNode() {
-    var node = el("span", { class: "profile-quota" }, "已用空间：读取中…");
-    Api.getMyQuota().then(function (r) {
-      if (r.ok && r.data) node.textContent = "已用空间：" + fmtBytes(r.data.used) + " / " + fmtBytes(r.data.limit);
-      else node.textContent = "已用空间：暂不可用";
-    });
-    return node;
-  }
+  /* S91：配额改由主页统计带直接取（见 renderUser 的 member-stats），旧的独立配额行已删除 */
 
   function avatarEditor(profile) {
     var nick = (profile && profile.nickname) ? String(profile.nickname).trim() : "";
@@ -1750,6 +1743,7 @@
       state.routeParams.id = seg[1];
       var uParams = new URLSearchParams(qs);
       state.routeParams.tab = uParams.get("tab") || "";
+      state.routeParams.status = uParams.get("status") || "";
       /* ?public=1 是旧链接遗留参数，语义已废弃：保持旧链可达，但清掉以维持 hash 干净。 */
       if (uParams.has("public")) {
         uParams.delete("public");
@@ -5581,7 +5575,7 @@
 
   /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
   function toolRunUrl(postId) {
-    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=81";
+    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=82";
   }
 
   function redirectToToolRun() {
@@ -5981,38 +5975,57 @@
       if (myR.ok && Array.isArray(myR.data)) myPosts = myR.data;
       state.myPosts = myPosts;
     }
-    var routes = rows.filter(function (r) { return r.type === "route"; });
-    var works = rows.filter(function (r) { return r.type === "board" || r.type === "driver" || r.type === "model" || r.type === "tool" || r.type === "other"; });
-    var sites = rows.filter(function (r) { return r.type === "site"; });
-
-    /* tab：全部 / 五类成员作品 / 学习路线 / 网站推荐（owner 额外草稿）；
-       ?tab= 非法（manage、about 等）归一为「全部」并清 hash */
-    var TAB_KEYS = ["all", "boards", "drivers", "models", "tools", "others", "routes", "sites"];
-    if (ownAccount) TAB_KEYS = TAB_KEYS.concat(["drafts"]);
-    var TAB_ALIAS = { works: "boards", drafts: "drafts" };
+    /* ── 数据模型（S91）：主行 6 类型只统计「作品」5 类；路线/站点进资源分享面板 ── */
+    var WORK_TYPES = ["board", "driver", "model", "tool", "other"];
+    var TAB_TYPES = {
+      boards: ["board"], drivers: ["driver"], models: ["model"], tools: ["tool"], others: ["other"]
+    };
+    var STATUS_KEYS = ["published", "draft", "hidden"];
+    var MAIN_TAB_KEYS = ["all", "boards", "drivers", "models", "tools", "others"];
+    var TABS = [
+      { key: "all", label: "全部" },
+      { key: "boards", label: "板卡" },
+      { key: "drivers", label: "驱动" },
+      { key: "models", label: "模型" },
+      { key: "tools", label: "工具" },
+      { key: "others", label: "其他" }
+    ];
+    function isWorkType(t) { return WORK_TYPES.indexOf(t) >= 0; }
+    function byUpdatedDesc(a, b) {
+      return String(b.updated_at || b.published_at || "").localeCompare(String(a.updated_at || a.published_at || ""));
+    }
+    /* 公开视角 = 公开列表（已发布）；owner = 本人全量，按状态分组 */
+    var publishedWorks = (ownAccount ? myPosts.filter(function (x) { return x.status === "published"; }) : rows)
+      .filter(function (x) { return isWorkType(x.type); }).slice().sort(byUpdatedDesc);
+    var draftWorks = ownAccount
+      ? myPosts.filter(function (x) { return x.status === "draft" && isWorkType(x.type); }).slice().sort(byUpdatedDesc) : [];
+    var hiddenWorks = ownAccount
+      ? myPosts.filter(function (x) { return x.status === "hidden" && isWorkType(x.type); }).slice().sort(byUpdatedDesc) : [];
+    var shareRoutes = (ownAccount ? myPosts.filter(function (x) { return x.type === "route"; })
+      : rows.filter(function (x) { return x.type === "route"; })).slice().sort(byUpdatedDesc);
+    var shareSites = (ownAccount ? myPosts.filter(function (x) { return x.type === "site"; })
+      : rows.filter(function (x) { return x.type === "site"; })).slice().sort(byUpdatedDesc);
+    function statusWorks(status) {
+      if (!ownAccount) return publishedWorks;
+      return status === "draft" ? draftWorks : status === "hidden" ? hiddenWorks : publishedWorks;
+    }
+    function tabTypes(key) { return key === "all" ? WORK_TYPES : (TAB_TYPES[key] || []); }
+    /* 计数口径：当前状态 ∩ 类型；「全部」= Σ 五个类型 */
+    function listFor(key, status) {
+      var types = tabTypes(key);
+      return statusWorks(status).filter(function (x) { return types.indexOf(x.type) >= 0; });
+    }
+    /* 旧深链：works→boards；drafts→all+草稿状态（owner）；routes/sites→定位资源分享面板 */
     var wantedTab = state.routeParams.tab || "";
-    if (wantedTab && TAB_KEYS.indexOf(wantedTab) < 0) {
-      var mapped = TAB_ALIAS[wantedTab] || "all";
-      var cleanHash = "#/u/" + encodeURIComponent(id) + (mapped !== "all" ? "?tab=" + mapped : "");
-      try { history.replaceState(null, "", cleanHash); } catch (_) { /* ignore */ }
-      wantedTab = mapped;
-    }
-    if (!ownAccount && wantedTab === "drafts") wantedTab = "all";
-    var initialTab = TAB_KEYS.indexOf(wantedTab) >= 0 ? wantedTab : "all";
-
-    function ownTypeList(tab) {
-      var types = tab === "boards" ? ["board"]
-        : tab === "drivers" ? ["driver"]
-        : tab === "models" ? ["model"]
-        : tab === "tools" ? ["tool"]
-        : tab === "others" ? ["other"]
-        : [tab === "routes" ? "route" : "site"];
-      return myPosts.filter(function (x) { return types.indexOf(x.type) >= 0; }).sort(function (a, b) {
-        var av = String(a.updated_at || a.published_at || "");
-        var bv = String(b.updated_at || b.published_at || "");
-        return bv.localeCompare(av);
-      });
-    }
+    var wantedStatus = state.routeParams.status || "";
+    var focusShare = false;
+    if (wantedTab === "works") wantedTab = "boards";
+    if (wantedTab === "drafts") { wantedTab = "all"; if (ownAccount) wantedStatus = "draft"; }
+    if (wantedTab === "routes" || wantedTab === "sites") { wantedTab = "all"; focusShare = true; }
+    if (MAIN_TAB_KEYS.indexOf(wantedTab) < 0) wantedTab = "all";
+    if (!ownAccount || STATUS_KEYS.indexOf(wantedStatus) < 0) wantedStatus = "published";
+    var curTab = wantedTab;
+    var curStatus = wantedStatus;
 
     clear(viewEl);
     var container = el("div", { class: "container" });
@@ -6020,10 +6033,11 @@
     var headerCard = el("div", { class: "page-card profile-header-card" });
 
     var head = el("header", { class: "member-head" });
+    var topRow = el("div", { class: "member-top" });
     var idBox = el("div", { class: "member-id" });
     idBox.appendChild(avatarNode(p.avatar_attachment_id, "member-avatar", nick));
     var main = el("div", { class: "member-main" });
-    /* h1 只放昵称；徽章是独立节点（不再拼进标题，读屏不再连读） */
+    /* 身份行：昵称 + 徽章（独立节点，gap 8），读屏不连读 */
     var nameRow = el("div", { class: "member-name-row" });
     var name = heading("h1", nick);
     name.className = "member-name";
@@ -6034,95 +6048,273 @@
     }, ownAccount ? "已获批" : "成员"));
     main.appendChild(nameRow);
     if (p.bio) main.appendChild(el("p", { class: "member-bio" }, String(p.bio)));
-    var metaRow = el("div", { class: "member-meta" });
-    if (p.direction) metaRow.appendChild(el("span", { class: "member-chip is-direction" }, String(p.direction)));
+    /* meta 单行：方向 · 加入年 · 作品主页（owner 与公开同口径，有 homepage_url 才渲染） */
+    var metaBits = [];
+    if (p.direction) metaBits.push(el("span", { class: "member-meta-item is-direction" }, String(p.direction)));
     var joined = p.created_at ? String(p.created_at).slice(0, 4) : "";
-    if (joined) metaRow.appendChild(el("span", { class: "member-joined" }, joined + " 年加入"));
-    /* 作品数：owner 用本人已发布总数（含草稿外的全部），公开视角用公开列表长度 */
-    var publishedCount = ownAccount
-      ? myPosts.filter(function (x) { return x.status === "published"; }).length
-      : rows.length;
-    metaRow.appendChild(el("span", { class: "member-count" }, "作品 " + publishedCount));
-    if (metaRow.childNodes.length) main.appendChild(metaRow);
+    if (joined) metaBits.push(el("span", { class: "member-meta-item member-joined" }, joined + " 年加入"));
+    if (p.homepage_url) {
+      if (isHttps(p.homepage_url)) {
+        var hpLink = safeLink(p.homepage_url, "作品主页");
+        hpLink.className = "member-meta-item member-meta-link";
+        hpLink.id = "member-site";
+        metaBits.push(hpLink);
+      } else {
+        metaBits.push(el("span", { class: "member-meta-item is-disabled" }, "作品主页不可用"));
+      }
+    }
+    if (metaBits.length) {
+      var metaRow = el("div", { class: "member-meta", id: "member-meta" });
+      metaBits.forEach(function (node, i) {
+        if (i) metaRow.appendChild(el("span", { class: "member-meta-sep", "aria-hidden": "true" }, "·"));
+        metaRow.appendChild(node);
+      });
+      main.appendChild(metaRow);
+    }
     idBox.appendChild(main);
-    head.appendChild(idBox);
+    topRow.appendChild(idBox);
 
+    /* 身份行右端唯一主操作（owner）；公开视角无操作按钮 */
     var aside = el("div", { class: "member-aside", id: "member-aside" });
     if (ownAccount) {
       aside.appendChild(el("button", { class: "btn btn-ghost btn-sm", type: "button", id: "owner-edit", onclick: openProfileDialog }, "编辑资料"));
-    } else if (p.homepage_url) {
-      var hp = el("p", { class: "member-site", id: "member-site" }, "作品主页 · ");
-      if (isHttps(p.homepage_url)) hp.appendChild(safeLink(p.homepage_url));
-      else hp.appendChild(el("span", { class: "muted" }, "链接格式不可用"));
-      aside.appendChild(hp);
     }
-    if (aside.childNodes.length) head.appendChild(aside);
-    if (ownAccount) head.appendChild(el("p", { class: "member-quota", id: "owner-quota" }, quotaLineNode()));
+    if (aside.childNodes.length) topRow.appendChild(aside);
+    head.appendChild(topRow);
+
+    /* 统计带：作品 / 草稿（owner）/ 已用空间（owner，读取失败降级「暂不可用」） */
+    var stats = el("div", { class: "member-stats", id: "member-stats" });
+    function statCell(key, label, value, extraCls) {
+      return el("div", { class: "member-stat" + (extraCls ? " " + extraCls : ""), "data-stat": key }, [
+        el("span", { class: "member-stat-n" + (key === "quota" ? "" : ""), id: key === "quota" ? "owner-quota-n" : null }, String(value)),
+        el("span", { class: "member-stat-l" }, label)
+      ]);
+    }
+    stats.appendChild(statCell("works", "作品", publishedWorks.length));
+    if (ownAccount) {
+      stats.appendChild(statCell("drafts", "草稿", draftWorks.length));
+      stats.appendChild(el("div", { class: "member-stat", "data-stat": "quota", id: "owner-quota" }, [
+        el("span", { class: "member-stat-n is-loading", id: "owner-quota-n", "aria-live": "polite" }, "读取中…"),
+        el("span", { class: "member-stat-l" }, "已用空间")
+      ]));
+      Api.getMyQuota().then(function (r) {
+        var n = document.getElementById("owner-quota-n");
+        if (!n) return;
+        n.classList.remove("is-loading");
+        if (r.ok && r.data) {
+          n.textContent = fmtBytes(r.data.used);
+          n.title = "已用空间 " + fmtBytes(r.data.used) + " / " + fmtBytes(r.data.limit);
+        } else {
+          n.textContent = "暂不可用";
+          n.classList.add("is-fallback");
+        }
+      });
+    }
+    head.appendChild(stats);
     headerCard.appendChild(head);
     wrap.appendChild(headerCard);
 
-    var boards = works.filter(function (w) { return w.type === "board"; });
-    var drivers = works.filter(function (w) { return w.type === "driver"; });
-    var models = works.filter(function (w) { return w.type === "model"; });
-    var tools = works.filter(function (w) { return w.type === "tool"; });
-    var others = works.filter(function (w) { return w.type === "other"; });
-    function draftList() {
-      return myPosts.filter(function (x) { return x.status === "draft"; }).sort(function (a, b) {
-        return String(b.updated_at || "").localeCompare(String(a.updated_at || ""));
-      });
-    }
-    function allWorksList() {
-      var base = ownAccount ? myPosts.filter(function (x) { return x.status === "published"; }) : works;
-      return base.slice().sort(function (a, b) {
-        return String(b.updated_at || b.published_at || "").localeCompare(String(a.updated_at || a.published_at || ""));
-      });
-    }
-    var TABS = [
-      { key: "all", label: "全部", n: allWorksList().length },
-      { key: "boards", label: "板卡", n: ownAccount ? ownTypeList("boards").length : boards.length },
-      { key: "drivers", label: "驱动", n: ownAccount ? ownTypeList("drivers").length : drivers.length },
-      { key: "models", label: "模型", n: ownAccount ? ownTypeList("models").length : models.length },
-      { key: "tools", label: "工具", n: ownAccount ? ownTypeList("tools").length : tools.length },
-      { key: "others", label: "其他", n: ownAccount ? ownTypeList("others").length : others.length },
-      { key: "routes", label: "学习路线", n: ownAccount ? ownTypeList("routes").length : routes.length },
-      { key: "sites", label: "网站推荐", n: ownAccount ? ownTypeList("sites").length : sites.length }
-    ];
-    if (ownAccount) TABS.push({ key: "drafts", label: "草稿", n: draftList().length });
-    var tablist = el("div", { class: "profile-tabs", role: "tablist", "aria-label": "成员主页视图" });
+    /* ── 主行 6 类型（溢出 >8 时收进「更多」）+ owner 专属状态 segmented ── */
+    var MAX_VISIBLE_TABS = 8;
+    var visibleTabs = TABS.length > MAX_VISIBLE_TABS ? TABS.slice(0, MAX_VISIBLE_TABS - 1) : TABS;
+    var overflowTabs = TABS.length > MAX_VISIBLE_TABS ? TABS.slice(MAX_VISIBLE_TABS - 1) : [];
+    var tabsRow = el("div", { class: "profile-tabs-row", id: "profile-tabs-row" });
+    var tablist = el("div", { class: "profile-tabs", role: "tablist", "aria-label": "成员作品类型" });
     var panel = el("div", { class: "profile-panel", id: "profile-panel", role: "tabpanel" });
     var buttons = {};
-    TABS.forEach(function (t) {
-      var b = el("button", { class: "profile-tab", type: "button", role: "tab", id: "profile-tab-" + t.key, "data-tab": t.key }, t.label);
-      b.appendChild(el("span", { class: "tab-n" }, String(t.n)));
-      b.addEventListener("click", function () { setTab(t.key); });
-      buttons[t.key] = b;
-      tablist.appendChild(b);
+    var countNodes = {};
+    function tabButton(t, inMenu) {
+      var b = el("button", {
+        class: "profile-tab", type: "button", role: inMenu ? "menuitemradio" : "tab",
+        id: inMenu ? "profile-tab-menu-" + t.key : "profile-tab-" + t.key,
+        "data-tab": t.key
+      }, t.label);
+      if (!inMenu) b.setAttribute("aria-controls", "profile-panel");
+      var n = el("span", { class: "tab-n" }, "0");
+      b.appendChild(n);
+      countNodes[t.key] = n;
+      b.addEventListener("click", function () {
+        selectTab(t.key);
+        /* 「更多」里的项选完收起菜单并把焦点还给触发按钮 */
+        if (inMenu && moreMenu && moreBtn) {
+          moreMenu.hidden = true;
+          moreBtn.setAttribute("aria-expanded", "false");
+          moreBtn.focus();
+        }
+      });
+      return b;
+    }
+    visibleTabs.forEach(function (t) { buttons[t.key] = tabButton(t, false); tablist.appendChild(buttons[t.key]); });
+    var moreBtn = null, moreMenu = null, moreWrap = null;
+    if (overflowTabs.length) {
+      /* priority+：前 7 个常显，尾部收进「更多」；选中项被折叠时按钮高亮并显示其名称 */
+      moreWrap = el("div", { class: "tabs-more", id: "tabs-more" });
+      moreBtn = el("button", {
+        class: "profile-tab tabs-more-btn", type: "button", id: "tabs-more-btn",
+        "aria-haspopup": "menu", "aria-expanded": "false"
+      }, "更多");
+      moreMenu = el("div", { class: "tabs-more-menu", role: "menu", id: "tabs-more-menu", hidden: true });
+      overflowTabs.forEach(function (t) { moreMenu.appendChild(tabButton(t, true)); });
+      moreBtn.addEventListener("click", function () {
+        var open = moreMenu.hidden;
+        moreMenu.hidden = !open;
+        moreBtn.setAttribute("aria-expanded", open ? "true" : "false");
+        if (open) { var first = moreMenu.querySelector('[role="menuitemradio"]'); if (first) first.focus(); }
+      });
+      moreWrap.appendChild(moreBtn);
+      moreWrap.appendChild(moreMenu);
+    }
+    tabsRow.appendChild(tablist);
+    if (moreWrap) tabsRow.appendChild(moreWrap);
+    /* 360 兜底：可点击箭头把类型行向右滚一屏 */
+    var tabsArrow = el("button", {
+      class: "tabs-arrow", type: "button", id: "tabs-arrow", "aria-label": "向右滚动类型", tabindex: "-1", hidden: true
+    }, "→");
+    tabsArrow.addEventListener("click", function () {
+      var max = tablist.scrollWidth - tablist.clientWidth;
+      if (max > 0) tablist.scrollLeft = Math.min(max, tablist.scrollLeft + Math.round(tablist.clientWidth * 0.8));
     });
-    var contentCard = el("div", { class: "page-card profile-content-card" }, [tablist, panel]);
+    tabsRow.appendChild(tabsArrow);
+    function syncTabsArrow() {
+      var max = tablist.scrollWidth - tablist.clientWidth;
+      tabsArrow.hidden = max <= 4 || tablist.scrollLeft >= max - 4;
+      tabsRow.classList.toggle("is-scrollable", max > 4);
+    }
+    tablist.addEventListener("scroll", syncTabsArrow, { passive: true });
+
+    /* owner 专属状态 segmented（radiogroup 语义）：计数 = 当前主行类型 ∩ 该状态 */
+    var toolbar = null, segButtons = {}, segCountNodes = {};
+    if (ownAccount) {
+      toolbar = el("div", { class: "profile-toolbar", id: "profile-toolbar" });
+      var seg = el("div", { class: "status-seg", id: "status-seg", role: "radiogroup", "aria-label": "内容状态" });
+      STATUS_KEYS.forEach(function (s) {
+        var b = el("button", {
+          class: "status-seg-btn", type: "button", role: "radio", "data-status": s,
+          "aria-checked": s === curStatus ? "true" : "false", tabindex: s === curStatus ? "0" : "-1"
+        }, POST_STATUS_LABEL[s] || s);
+        var n = el("span", { class: "seg-n" }, "0");
+        b.appendChild(n);
+        segCountNodes[s] = n;
+        segButtons[s] = b;
+        b.addEventListener("click", function () { selectStatus(s); });
+        seg.appendChild(b);
+      });
+      toolbar.appendChild(seg);
+    }
+
+    /* 资源分享面板：路线 / 站点，不随类型 tab 切换隐藏 */
+    var resPanel = el("section", { class: "res-share", id: "res-share", "aria-labelledby": "res-share-title" });
+    resPanel.appendChild(el("div", { class: "res-share-head" }, [
+      el("h2", { class: "res-share-title", id: "res-share-title" }, "资源分享"),
+      el("span", { class: "res-share-n", id: "res-share-n" }, "0")
+    ]));
+    var resBody = el("div", { class: "res-share-body", id: "res-share-body" });
+    resPanel.appendChild(resBody);
+
+    var contentCard = el("div", { class: "page-card profile-content-card" },
+      toolbar ? [tabsRow, toolbar, panel, resPanel] : [tabsRow, panel, resPanel]);
     wrap.appendChild(contentCard);
     container.appendChild(wrap);
     viewEl.appendChild(el("section", { class: "view view-in", id: "view-profile" }, container));
 
-    function setTab(key) {
+    /* ── tab / 状态：aria + 计数 + hash 联动 ── */
+    function syncTabAria() {
       TABS.forEach(function (t) {
-        var on = t.key === key;
-        buttons[t.key].setAttribute("aria-selected", on ? "true" : "false");
-        buttons[t.key].tabIndex = on ? 0 : -1;
+        var on = t.key === curTab;
+        var b = buttons[t.key];
+        if (b) { b.setAttribute("aria-selected", on ? "true" : "false"); b.tabIndex = on ? 0 : -1; }
       });
-      /* tab 进 hash（默认 all 不带参），刷新/操作后仍停留同一 tab */
-      var wantHash = "#/u/" + encodeURIComponent(id) + (key !== "all" ? "?tab=" + key : "");
-      if (location.hash !== wantHash) { try { history.replaceState(null, "", wantHash); } catch (_) { /* ignore */ } }
-      panel.setAttribute("aria-labelledby", "profile-tab-" + key);
+      if (moreBtn) {
+        var folded = overflowTabs.filter(function (t) { return t.key === curTab; })[0];
+        moreBtn.classList.toggle("is-active", !!folded);
+        moreBtn.textContent = folded ? "更多 · " + folded.label : "更多";
+        moreBtn.setAttribute("aria-selected", folded ? "true" : "false");
+      }
+      if (ownAccount) {
+        STATUS_KEYS.forEach(function (s) {
+          var on = s === curStatus;
+          segButtons[s].setAttribute("aria-checked", on ? "true" : "false");
+          segButtons[s].tabIndex = on ? 0 : -1;
+        });
+      }
+    }
+    function syncCounts() {
+      TABS.forEach(function (t) { if (countNodes[t.key]) countNodes[t.key].textContent = String(listFor(t.key, curStatus).length); });
+      if (ownAccount) STATUS_KEYS.forEach(function (s) { segCountNodes[s].textContent = String(listFor(curTab, s).length); });
+    }
+    function hashFor() {
+      var parts = [];
+      if (curTab !== "all") parts.push("tab=" + encodeURIComponent(curTab));
+      if (ownAccount && curStatus !== "published") parts.push("status=" + encodeURIComponent(curStatus));
+      return "#/u/" + encodeURIComponent(id) + (parts.length ? "?" + parts.join("&") : "");
+    }
+    function writeHash() {
+      var want = hashFor();
+      if (location.hash !== want) { try { history.replaceState(null, "", want); } catch (_) { /* ignore */ } }
+    }
+    function renderMain() {
+      panel.setAttribute("aria-labelledby", "profile-tab-" + curTab);
       clear(panel);
-      if (key === "all") renderAll();
-      else if (key === "drafts") renderDrafts();
-      else if (key === "routes") renderRoutes();
-      else if (key === "boards") renderBoards();
-      else if (key === "drivers") renderDrivers();
-      else if (key === "models") renderModels();
-      else if (key === "tools") renderTools();
-      else if (key === "others") renderOthers();
-      else renderSites();
+      var items = listFor(curTab, curStatus);
+      var emptyText = curStatus === "draft" ? "还没有草稿" : curStatus === "hidden" ? "还没有隐藏内容" : "还没有作品";
+      var glyph = curTab === "all" ? "board" : (TAB_TYPES[curTab] || ["board"])[0];
+      renderWorkList(items, emptyText, glyph);
+    }
+    function selectTab(key) {
+      curTab = key;
+      syncTabAria();
+      syncCounts();
+      renderMain();
+      writeHash();
+    }
+    function selectStatus(status) {
+      curStatus = status;
+      syncTabAria();
+      syncCounts();
+      renderMain();
+      writeHash();
+    }
+    /* 主行键盘：←/→/Home/End 移动并选中；「更多」菜单 ↑/↓/Home/End/Esc */
+    tablist.addEventListener("keydown", function (ev) {
+      var idx = -1;
+      TABS.forEach(function (t, i) { if (t.key === curTab) idx = i; });
+      var next = -1;
+      if (ev.key === "ArrowRight") next = Math.min(TABS.length - 1, idx + 1);
+      else if (ev.key === "ArrowLeft") next = Math.max(0, idx - 1);
+      else if (ev.key === "Home") next = 0;
+      else if (ev.key === "End") next = TABS.length - 1;
+      if (next < 0 || next === idx) return;
+      ev.preventDefault();
+      var t = TABS[next];
+      selectTab(t.key);
+      if (buttons[t.key]) buttons[t.key].focus();
+    });
+    if (moreMenu) {
+      moreMenu.addEventListener("keydown", function (ev) {
+        var items = Array.prototype.slice.call(moreMenu.querySelectorAll('[role="menuitemradio"]'));
+        var at = items.indexOf(document.activeElement);
+        if (ev.key === "Escape") { moreMenu.hidden = true; moreBtn.setAttribute("aria-expanded", "false"); moreBtn.focus(); ev.preventDefault(); return; }
+        var to = -1;
+        if (ev.key === "ArrowDown") to = Math.min(items.length - 1, at + 1);
+        else if (ev.key === "ArrowUp") to = Math.max(0, at - 1);
+        else if (ev.key === "Home") to = 0;
+        else if (ev.key === "End") to = items.length - 1;
+        if (to >= 0) { ev.preventDefault(); items[to].focus(); }
+      });
+    }
+    if (toolbar) {
+      toolbar.addEventListener("keydown", function (ev) {
+        var idx = STATUS_KEYS.indexOf(curStatus);
+        var to = -1;
+        if (ev.key === "ArrowRight" || ev.key === "ArrowDown") to = Math.min(STATUS_KEYS.length - 1, idx + 1);
+        else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") to = Math.max(0, idx - 1);
+        else if (ev.key === "Home") to = 0;
+        else if (ev.key === "End") to = STATUS_KEYS.length - 1;
+        if (to < 0 || to === idx) return;
+        ev.preventDefault();
+        selectStatus(STATUS_KEYS[to]);
+        segButtons[STATUS_KEYS[to]].focus();
+      });
     }
     function emptyP(text) { panel.appendChild(el("p", { class: "p-empty" }, text)); }
 
@@ -6251,8 +6443,6 @@
       items.forEach(function (w) { list.appendChild(workRow(w)); });
       panel.appendChild(list);
     }
-    function renderAll() { renderWorkList(allWorksList(), "还没有作品", "board"); }
-    function renderDrafts() { renderWorkList(draftList(), "还没有草稿", "other"); }
 
     function emptyState(text, glyphType) {
       var box = el("div", { class: "p-empty is-centered" });
@@ -6262,16 +6452,6 @@
         box.appendChild(el("button", { class: "btn btn-primary btn-sm", type: "button", onclick: openPublishEntry }, "发布内容"));
       }
       panel.appendChild(box);
-    }
-
-    function renderRoutes() {
-      var items = ownAccount ? ownTypeList("routes") : routes;
-      if (!items.length) { emptyState("还没有学习路线"); return; }
-      var list = el("div", { class: "p-route-list" });
-      items.forEach(function (r, i) {
-        list.appendChild(ownAccount ? ownerRouteRow(r) : publicRouteRow(r, i));
-      });
-      panel.appendChild(list);
     }
     function rowHead(titleNode, actionsNode) {
       var head = el("div", { class: "p-row-head" });
@@ -6353,24 +6533,51 @@
       return row;
     }
 
-    function renderBoards() { renderWorkList(ownAccount ? ownTypeList("boards") : boards, "还没有板卡", "board"); }
-    function renderDrivers() { renderWorkList(ownAccount ? ownTypeList("drivers") : drivers, "还没有驱动", "driver"); }
-    function renderTools() { renderWorkList(ownAccount ? ownTypeList("tools") : tools, "还没有工具", "tool"); }
-    function renderOthers() { renderWorkList(ownAccount ? ownTypeList("others") : others, "还没有其他作品", "other"); }
-    function renderModels() { renderWorkList(ownAccount ? ownTypeList("models") : models, "还没有模型", "model"); }
-    function renderSites() {
-      var items = ownAccount ? ownTypeList("sites") : sites;
-      if (!items.length) { emptyState("还没有网站推荐"); return; }
-      var list = el("div", { class: "p-work-list" });
-      items.forEach(function (s) { list.appendChild(ownAccount ? ownerSiteRow(s) : publicSiteRow(s)); });
-      panel.appendChild(list);
+    /* ── 资源分享面板（路线 + 站点）：独立于类型 tab，不随切换隐藏 ── */
+    function renderShare() {
+      clear(resBody);
+      var shown = 0;
+      if (shareRoutes.length) {
+        resBody.appendChild(el("h3", { class: "res-share-sub" }, "学习路线"));
+        var rl = el("div", { class: "p-route-list" });
+        shareRoutes.forEach(function (r, i) { rl.appendChild(ownAccount ? ownerRouteRow(r) : publicRouteRow(r, i)); });
+        resBody.appendChild(rl);
+        shown += shareRoutes.length;
+      }
+      if (shareSites.length) {
+        resBody.appendChild(el("h3", { class: "res-share-sub" }, "网站推荐"));
+        var sl = el("div", { class: "p-work-list" });
+        shareSites.forEach(function (s) { sl.appendChild(ownAccount ? ownerSiteRow(s) : publicSiteRow(s)); });
+        resBody.appendChild(sl);
+        shown += shareSites.length;
+      }
+      if (!shown) resBody.appendChild(el("p", { class: "p-empty" }, "还没有资源分享"));
+      var n = document.getElementById("res-share-n");
+      if (n) n.textContent = String(shown);
     }
+    resPanel.hidden = !ownAccount && !shareRoutes.length && !shareSites.length;
 
     if (!postsR.ok) {
       clear(panel);
       panel.appendChild(errorBox(postsR.error, function () { onRoute(); }));
+      clear(resBody);
     } else {
-      setTab(initialTab);
+      syncTabAria();
+      syncCounts();
+      renderMain();
+      renderShare();
+      syncTabsArrow();
+      writeHash();
+      if (focusShare) {
+        /* ?tab=routes|sites 旧深链：定位到资源分享面板（reduced-motion 下直接跳） */
+        setTimeout(function () {
+          var node = document.getElementById("res-share");
+          if (!node) return;
+          var reduce = false;
+          try { reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (_) { /* ignore */ }
+          try { node.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }); } catch (_) { node.scrollIntoView(); }
+        }, 0);
+      }
     }
     var profileTitle = document.getElementById("profile-title");
     if (profileTitle) { profileTitle.tabIndex = -1; profileTitle.focus({ preventScroll: true }); }
