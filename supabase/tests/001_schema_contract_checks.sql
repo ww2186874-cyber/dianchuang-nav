@@ -804,8 +804,8 @@ begin
   from pg_constraint
   where conrelid = 'public.attachments'::regclass and conname = 'attachments_size_range';
 
-  if v_def is null or strpos(v_def, '52428800') = 0 then
-    raise exception '契约检查失败：attachments_size_range 缺少 52428800：%', v_def;
+  if v_def is null or strpos(v_def, '104857600') = 0 then
+    raise exception '契约检查失败：attachments_size_range 缺少 104857600：%', v_def;
   end if;
 
   select pg_get_constraintdef(oid) into v_def
