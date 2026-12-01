@@ -45,6 +45,12 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 
+def asset_version(html_src):
+    # 资源版本唯一权威在 index.html 里；检查只解析、不硬编码具体数字
+    m = re.search(r"assets/community\.css\?v=(\d+)", html_src)
+    return m.group(1) if m else ""
+
+
 def strip_js_comments(src):
     # 去掉块注释与行注释（保守：不处理字符串内的 //，对本项目足够）
     src = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
@@ -82,6 +88,7 @@ def main():
     check("A 必需文件齐全", not missing, f"缺失 {missing}")
 
     html = read("index.html") if exists("index.html") else ""
+    asset_v = asset_version(html)
 
     # A2. 根站结构：根 index 只跳社区；共享 data/tools 保留
     root_dir = os.path.dirname(ROOT)
@@ -127,9 +134,9 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=78（根页无 ?v）",
-          html.count("?v=78") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None,
-          "community 资源版本不是 v=75")
+    check(f"B13 community 静态资源 ?v={asset_v}（根页无 ?v）",
+          bool(asset_v) and html.count(f"?v={asset_v}") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None,
+          "community 资源版本与 index.html 声明值不一致或残留旧版本号")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
     check("B14 CSP img-src 放行 OSS 桶与 blob:（头像/本地预览）",
@@ -348,7 +355,8 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=78", idx.count("?v=78") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", idx) is None)
+    check(f"K12 社区资源版本 v={asset_v}",
+          bool(asset_v) and idx.count(f"?v={asset_v}") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", idx) is None)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -540,8 +548,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=78 且旧版 v=69 不在 community 内出现",
-          html.count("?v=78") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
+    check(f"P10 资源版本 ?v={asset_v} 且旧版 v=69 不在 community 内出现",
+          bool(asset_v) and html.count(f"?v={asset_v}") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -1612,7 +1620,7 @@ def main():
           and "allow_download" not in open(os.path.join(ROOT, "..", "supabase", "functions", "attachment-download-url", "index.ts"), encoding="utf-8").read()
           and not os.path.isfile(os.path.join(ROOT, "..", "supabase", "migrations", "0023_tool_allow_download.sql")))
     check("S70-1 tool-run.html：最小脚本/样式引用 + 沙箱属性白名单（禁 same-origin/popups/top-navigation）",
-          "tool-run.js?v=78" in tool_run and "tool-run.css?v=78" in tool_run
+          f"tool-run.js?v={asset_v}" in tool_run and f"tool-run.css?v={asset_v}" in tool_run
           and "allow-same-origin" not in tool_run and "allow-popups" not in tool_run
           and "allow-top-navigation" not in tool_run
           and "allow-scripts allow-forms allow-modals allow-downloads" in tool_run_js
@@ -1649,6 +1657,21 @@ def main():
           and "TOOL_HTML_REQUIRED" in open(os.path.join(ROOT, "assets", "api.js"), encoding="utf-8").read())
     check("S69-7 Edge 侧不再有 tool-serve（网关降级，已废弃）",
           not os.path.isdir(os.path.join(ROOT, "..", "supabase", "functions", "tool-serve")))
+
+    # V. 版本口径一致性：index 六处 / tool-run 三处 / app.js 工具深链 &v 同值
+    #    期望值一律从文件解析（asset_v），本检查不硬编码具体版本号；登记点位见 maintenance §D
+    v_index = re.findall(r"\?v=(\d+)", html)
+    v_tool_run = re.findall(r"\?v=(\d+)", tool_run)
+    v_app_js = re.findall(r"[?&]v=(\d+)", app_js)
+    check("V1 资源版本口径统一：index 六处 + tool-run 三处 + app.js 深链 &v 同值",
+          bool(asset_v)
+          and len(v_index) == 6 and set(v_index) == {asset_v}
+          and len(v_tool_run) == 3 and set(v_tool_run) == {asset_v}
+          and len(v_app_js) >= 1 and set(v_app_js) == {asset_v},
+          f"index={sorted(set(v_index))}/{len(v_index)} tool-run={sorted(set(v_tool_run))}/{len(v_tool_run)} "
+          f"app.js={sorted(set(v_app_js))}/{len(v_app_js)}（应为同一值）")
+    check("V2 app.js 工具深链形态稳定：tool-run.html?post=<id>&v=<版本>",
+          'return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=' in app_js)
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)
