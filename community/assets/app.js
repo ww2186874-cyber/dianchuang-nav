@@ -5982,12 +5982,12 @@
       if (ids[0]) {
         var img = el("img", { class: "work-row-cover-img", alt: "", loading: "lazy" });
         imageUrlFor(ids[0]).then(function (url) {
-          if (!url) { box.appendChild(typeGlyphNode(w.type, 28)); return; }
+          if (!url) { box.appendChild(typeGlyphNode(w.type, 36)); return; }
           img.src = url;
           box.appendChild(img);
         });
       } else {
-        box.appendChild(typeGlyphNode(w.type, 28));
+        box.appendChild(typeGlyphNode(w.type, 36));
       }
       return box;
     }
@@ -6038,7 +6038,7 @@
       if (teaser) main.appendChild(el("p", { class: "work-row-teaser" }, teaser));
       var meta = el("div", { class: "work-row-meta" });
       meta.appendChild(feedTypeBadge(w.type));
-      if (w.status && w.status !== "published") meta.appendChild(statusChip(w.status));
+      if (ownAccount && w.status) meta.appendChild(statusChip(w.status));
       if (w.updated_at || w.published_at) meta.appendChild(updatedNode(w));
       main.appendChild(meta);
       row.appendChild(main);
@@ -6048,7 +6048,7 @@
 
     function renderWorkList(items, emptyText, emptyType) {
       if (!items.length) { emptyState(emptyText, emptyType); return; }
-      var list = el("div", { class: "work-rows" });
+      var list = el("div", { class: "work-grid" });
       items.forEach(function (w) { list.appendChild(workRow(w)); });
       panel.appendChild(list);
     }
@@ -6127,31 +6127,6 @@
       row.appendChild(publicMeta(r));
       return row;
     }
-    function ownerWorkRow(w) {
-      var row = el("div", { class: "p-work owner-row", "data-id": w.id, "data-status": w.status });
-      var a = el("a", { class: "p-work-title", href: titleHref(w) }, w.title);
-      if (w.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
-      row.appendChild(rowHead(a, ownerActions(w)));
-      if (w.summary) row.appendChild(el("p", { class: "p-work-why" }, w.summary));
-      var meta = el("div", { class: "p-work-meta" });
-      meta.appendChild(statusChip(w.status));
-      if (w.updated_at || w.published_at) meta.appendChild(updatedNode(w));
-      row.appendChild(meta);
-      return row;
-    }
-    function publicWorkRow(w) {
-      var row = el("div", { class: "p-work" });
-      var a = el("a", { class: "p-work-title", href: "#/p/" + encodeURIComponent(w.id) }, w.title);
-      if (w.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
-      row.appendChild(rowHead(a, el("div", { class: "p-route-actions" }, el("a", { class: "btn-quiet", href: "#/p/" + encodeURIComponent(w.id) }, "查看详情"))));
-      if (w.summary) row.appendChild(el("p", { class: "p-work-why" }, w.summary));
-      var meta = el("div", { class: "p-work-meta" });
-      var t = w.updated_at || w.published_at;
-      if (t) meta.appendChild(el("span", { class: "me-updated", title: "更新 " + fmtDate(t) }, "更新 · " + fmtRelativeDate(t)));
-      meta.appendChild(commentCountChip(w));
-      row.appendChild(meta);
-      return row;
-    }
     function ownerSiteRow(s) {
       var d = s.details || {};
       var row = el("div", { class: "p-work owner-row", "data-id": s.id, "data-status": s.status });
@@ -6182,13 +6157,7 @@
     function renderBoards() { renderWorkList(ownAccount ? ownTypeList("boards") : boards, "还没有板卡", "board"); }
     function renderDrivers() { renderWorkList(ownAccount ? ownTypeList("drivers") : drivers, "还没有驱动", "driver"); }
     function renderTools() { renderWorkList(ownAccount ? ownTypeList("tools") : tools, "还没有工具", "tool"); }
-    function renderOthers() {
-      var items = ownAccount ? ownTypeList("others") : others;
-      if (!items.length) { emptyState("还没有其他作品"); return; }
-      var list = el("div", { class: "p-work-list" });
-      items.forEach(function (w) { list.appendChild(ownAccount ? ownerWorkRow(w) : publicWorkRow(w)); });
-      panel.appendChild(list);
-    }
+    function renderOthers() { renderWorkList(ownAccount ? ownTypeList("others") : others, "还没有其他作品", "other"); }
     function renderModels() { renderWorkList(ownAccount ? ownTypeList("models") : models, "还没有模型", "model"); }
     function renderSites() {
       var items = ownAccount ? ownTypeList("sites") : sites;

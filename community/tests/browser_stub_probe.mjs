@@ -1736,6 +1736,7 @@ rec("user_public_tabs", await ev(ws, `(() => {
 })()`));
 rec("user_default_all", (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "all");
 rec("user_public_no_owner", (await count("#owner-edit")) === 0 && (await count("#owner-quota")) === 0 && (await count(".work-row-actions")) === 0);
+  rec("user_public_no_status", (await count(".profile-panel .me-status")) === 0);
 await nav("#/u/33333333-3333-3333-3333-333333333333?tab=boards");
 await waitFor(`document.querySelectorAll('.work-row').length >= 1`, 8000);
 rec("user_boards_one", (await count(".work-row")) === 1);
@@ -1748,6 +1749,17 @@ rec("user_row_parts", await ev(ws, `(() => {
   return !!cover && !!title && !!meta && (title.getAttribute('href') || '').indexOf('#/p/') === 0;
 })()`));
 rec("user_row_type_chip", (await ev(ws, `!!document.querySelector('.work-row-meta .type-chip')`)) === true);
+  rec("user_grid_layout", await ev(ws, `(() => {
+    const c=document.querySelector('#view .container'), cs=getComputedStyle(c);
+    const frameW=c.getBoundingClientRect().width-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+    const wrap=document.querySelector('.profile-wrap').getBoundingClientRect().width;
+    const grid=document.querySelector('.work-grid');
+    const card=document.querySelector('.work-row');
+    const cover=card.querySelector('.work-row-cover');
+    const cols=grid?getComputedStyle(grid).gridTemplateColumns.split(' ').length:0;
+    const cr=cover?cover.getBoundingClientRect():{width:0,height:0};
+    return {frameW:+frameW.toFixed(1), wrapW:+wrap.toFixed(1), cols:cols, cardW:+card.getBoundingClientRect().width.toFixed(1), coverRatio:+(cr.width/cr.height).toFixed(2)};
+  })()`));
 rec("user_work_opens_detail", await (async () => {
   await ev(ws, `document.querySelector('.work-row-title').click()`);
   await sleep(900);
@@ -1774,6 +1786,12 @@ rec("owner_tabs_nine", await ev(ws, `(() => {
 rec("owner_tab_scrollable", await ev(ws, `(() => { const c = getComputedStyle(document.querySelector('.profile-tabs')); return c.overflowX === 'auto' && c.flexWrap === 'nowrap'; })()`));
 rec("owner_default_all", (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "all");
 rec("owner_all_rows", (await count(".profile-panel .work-row")) >= 1);
+  rec("owner_grid_cards", await ev(ws, `(() => {
+    const grid=document.querySelector('.profile-panel .work-grid');
+    const cards=Array.from(document.querySelectorAll('.profile-panel .work-row'));
+    const cols=grid?getComputedStyle(grid).gridTemplateColumns.split(' ').length:0;
+    return !!grid && cols>=3 && cards.length>=1 && cards.every(function(c){return c.getBoundingClientRect().width>=280 && !!c.querySelector('.work-row-actions') && !!c.querySelector('.me-status');});
+  })()`));
 rec("owner_row_has_teaser", (await ev(ws, `(() => { const r = document.querySelector('.profile-panel .work-row'); return !!r && !!r.querySelector('.work-row-teaser'); })()`)) === true);
 rec("owner_row_icon_actions", await ev(ws, `(() => {
   const r = document.querySelector('.profile-panel .work-row');
@@ -1785,7 +1803,7 @@ await sleep(1200);
 rec("owner_drafts_tab", (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "drafts");
 rec("owner_drafts_rows", (await ev(ws, `(() => {
   const rows = Array.from(document.querySelectorAll('.profile-panel .work-row'));
-  return rows.length >= 1 && rows.every(r => r.getAttribute('data-status') === 'draft');
+  return !!document.querySelector('.profile-panel .work-grid') && rows.length >= 1 && rows.every(r => r.getAttribute('data-status') === 'draft');
 })()`)) === true);
 rec("owner_draft_actions", await ev(ws, `(() => {
   const r = document.querySelector('.profile-panel .work-row');
@@ -1913,8 +1931,8 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
     ["wiki", "#/wiki", ".wiki-layout"],
     ["detail", "#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001", ".detail-cols"],
     ["k", "#/k/tacker-dap-v3", ".detail-cols"],
-    ["u", "#/u/33333333-3333-3333-3333-333333333333", ".profile-header-card", true],
-    ["me", "#/me", ".profile-header-card", true]
+    ["u", "#/u/33333333-3333-3333-3333-333333333333", ".profile-header-card"],
+    ["me", "#/me", ".profile-header-card"]
   ];
   const frameAt = async (w, h, dsf, mobile) => {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: dsf, mobile });

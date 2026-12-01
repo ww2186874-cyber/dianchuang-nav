@@ -127,8 +127,8 @@ def main():
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
     check("B11 lang/charset/viewport", 'lang="zh-CN"' in html and 'charset="utf-8"' in html and "viewport" in html)
     check("B12 含 noscript 说明", "<noscript>" in html)
-    check("B13 community 静态资源 ?v=77（根页无 ?v）",
-          html.count("?v=77") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None,
+    check("B13 community 静态资源 ?v=78（根页无 ?v）",
+          html.count("?v=78") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None,
           "community 资源版本不是 v=75")
     img_m = re.search(r"img-src\s+([^;]+)", csp_val)
     img_src = img_m.group(1).split() if img_m else []
@@ -348,7 +348,7 @@ def main():
           'type: "file"' in app_js and "Api.uploadInit" in app_js and "Api.uploadToOss" in app_js
           and "attach-row" in app_js and "上传中" in app_js)
     idx = read("index.html") if exists("index.html") else ""
-    check("K12 社区资源版本 v=77", idx.count("?v=77") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", idx) is None)
+    check("K12 社区资源版本 v=78", idx.count("?v=78") >= 6 and re.search(r"\?v=(?:7|8|9|10)\b", idx) is None)
     check("K14 探索卡片无重复标题/无摘要渲染",
           "cover-title" not in app_js and "cover-kicker" not in app_js
           and "exploreLastViewed" not in app_js
@@ -540,8 +540,8 @@ def main():
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
           and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
-    check("P10 资源版本 ?v=77 且旧版 v=69 不在 community 内出现",
-          html.count("?v=77") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
+    check("P10 资源版本 ?v=78 且旧版 v=69 不在 community 内出现",
+          html.count("?v=78") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
     check("K16 公开列表请求有超时兜底",
           "AbortController" in read("assets/api.js") and "15_000" not in read("assets/api.js")
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
@@ -928,8 +928,8 @@ def main():
     check("X28 公开行仅 published、无状态标；侧动作「查看路线/查看详情」",
           "list.appendChild(ownAccount ? ownerRouteRow(r) : publicRouteRow(r, i));" in app_js
           and "function publicRouteRow(r, i) {" in app_js
-          and "function publicWorkRow(w) {" in app_js
           and "function publicSiteRow(s) {" in app_js
+          and "if (ownAccount && w.status) meta.appendChild(statusChip(w.status));" in app_js
           and '"查看路线"' in app_js and '"查看详情"' in app_js)
     check("X29 owner 头部：编辑资料在 aside、配额移到底部；无返回链/会员中心残留",
           'aside.appendChild(el("button", { class: "btn btn-ghost btn-sm", type: "button", id: "owner-edit", onclick: openProfileDialog }, "编辑资料"));' in app_js
@@ -1020,7 +1020,8 @@ def main():
           "#view-explore .container" not in css_x
           and "#view-wiki .container" not in css_x
           and ".wiki-wrap { max-width" not in css_x
-          and ".profile-wrap { max-width: 960px;" in css_x
+          and ".profile-wrap { width: 100%; margin: 0; }" in css_x
+          and ".profile-wrap { max-width: 960px;" not in css_x
           and "max-width: var(--max-w)" not in css_x
           and "--max-w" not in css_x)
     check("FRAME3 各视图主块都挂在同一个 .container 上（首页分区用 .section 版心）",
@@ -1357,22 +1358,53 @@ def main():
           and '{ key: "drafts", label: "草稿", n: draftList().length }' in app_js
           and "overflow-x: auto;" in css_x and "flex-wrap: nowrap;" in css_x
           and 'if (!ownAccount && wantedTab === "drafts") wantedTab = "all";' in app_js)
-    check("S82-3 作品行：封面 64 + 标题/teaser/meta + 紧凑图标操作 + hairline + hover",
+    check("S82-3 作品卡片：网格 + 封面/标题/teaser/meta + 图标操作",
           "function workRow(w)" in app_js and "function workCoverNode(w)" in app_js
           and "function ownerIconActions(w)" in app_js and 'class: "icon-btn"' in app_js
-          and "grid-template-columns: 64px minmax(0, 1fr) auto;" in css_x
-          and ".work-row:hover { background: var(--paper-3); }" in css_x
-          and "border-bottom: 1px solid var(--rule);" in css_x)
+          and 'class: "work-row is-" + w.type' in app_js
+          and ".work-grid {" in css_x
+          and "grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));" in css_x
+          and ".work-row:hover {" in css_x and "transform: translateY(-2px);" in css_x)
     check("S82-4 空态居中带 glyph；公开视角无 owner 操作与内部徽章",
           'class: "p-empty is-centered"' in app_js and 'class: "p-empty-glyph"' in app_js
           and "if (ownAccount) row.appendChild(ownerIconActions(w));" in app_js
           and 'ownAccount ? "已获批" : "成员"' in app_js
           and "if (ownAccount) head.appendChild(el(\"p\", { class: \"member-quota\"" in app_js)
-    check("S82-5 token 对齐：列宽 960、卡片 18 圆角与 --card-shadow、字号 14/15/13/12.5",
-          ".profile-wrap { max-width: 960px;" in css_x
+    check("S82-5 token 对齐：满框架宽、卡片 18 圆角与 --card-shadow、字号 14/15/13/12.5",
+          ".profile-wrap { width: 100%; margin: 0; }" in css_x
           and ".profile-header-card { padding: 24px; border-radius: 18px; box-shadow: var(--card-shadow); }" in css_x
           and ".work-row-title {" in css_x and "font-size: 15px; font-weight: 600;" in css_x
           and ".work-row-teaser {" in css_x and "font-size: 13px;" in css_x)
+    check("S85-1 主页白卡撑满站点框架（不再 960 窄列）",
+          ".profile-wrap { width: 100%; margin: 0; }" in css_x
+          and ".profile-wrap { max-width: 960px;" not in css_x
+          and ".profile-content-card { padding: 0; border-radius: 18px; box-shadow: var(--card-shadow);" in css_x)
+    check("S85-2 作品卡片网格 anatomy：封面 16/10 + 标题两行 clamp + teaser 单行 + meta",
+          ".work-grid {" in css_x
+          and "grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));" in css_x
+          and ".work-row {" in css_x and "flex-direction: column" in css_x
+          and ".work-row-cover {" in css_x and "aspect-ratio: 16 / 10;" in css_x
+          and ".work-row-title {" in css_x and "-webkit-line-clamp: 2;" in css_x
+          and ".work-row-teaser {" in css_x and "white-space: nowrap;" in css_x
+          and ".work-row-meta {" in css_x)
+    check("S85-3 owner 图标操作（aria-label）+ 公开无操作 + owner 状态徽章",
+          "function ownerIconActions(w)" in app_js and '"aria-label": label' in app_js
+          and "if (ownAccount) row.appendChild(ownerIconActions(w));" in app_js
+          and "if (ownAccount && w.status) meta.appendChild(statusChip(w.status));" in app_js
+          and ".work-row-actions {" in css_x and "margin-top: auto;" in css_x)
+    check("S85-4 草稿/其他 tab 同样走作品网格",
+          "function renderDrafts() { renderWorkList(draftList()" in app_js
+          and "function renderOthers() { renderWorkList(ownAccount ? ownTypeList(\"others\") : others" in app_js)
+    check("S85-5 卡片 hover 微抬升 + prefers-reduced-motion 关闭位移",
+          ".work-row:hover {" in css_x and "transform: translateY(-2px);" in css_x
+          and "@media (prefers-reduced-motion: reduce)" in css_x
+          and ".work-row:hover { transform: none; }" in css_x)
+    check("S85-6 作品类型 chip 按类型取色（与封面同源）",
+          ".work-row-meta .type-chip.is-board { color: var(--red-deep); background: #fbeae6; }" in css_x
+          and ".work-row-meta .type-chip.is-driver { color: var(--olive-deep); background: #e8ede1; }" in css_x
+          and ".work-row-meta .type-chip.is-model { color: var(--steel); background: rgba(47, 86, 102, .08); }" in css_x
+          and ".work-row-meta .type-chip.is-tool { color: var(--amber); background: #f6ede0; }" in css_x
+          and ".work-row-meta .type-chip.is-other { color: var(--graphite); background: rgba(90, 95, 102, .08); }" in css_x)
     check("S81-1 五类型表单无独立摘要字段（route/site 保留）",
           'var MEMBER_NO_SUMMARY = ["board", "driver", "model", "tool", "other"];' in app_js
           and 'var summary = MEMBER_NO_SUMMARY.indexOf(type) >= 0 ? null : makeField' in app_js
@@ -1580,7 +1612,7 @@ def main():
           and "allow_download" not in open(os.path.join(ROOT, "..", "supabase", "functions", "attachment-download-url", "index.ts"), encoding="utf-8").read()
           and not os.path.isfile(os.path.join(ROOT, "..", "supabase", "migrations", "0023_tool_allow_download.sql")))
     check("S70-1 tool-run.html：最小脚本/样式引用 + 沙箱属性白名单（禁 same-origin/popups/top-navigation）",
-          "tool-run.js?v=77" in tool_run and "tool-run.css?v=77" in tool_run
+          "tool-run.js?v=78" in tool_run and "tool-run.css?v=78" in tool_run
           and "allow-same-origin" not in tool_run and "allow-popups" not in tool_run
           and "allow-top-navigation" not in tool_run
           and "allow-scripts allow-forms allow-modals allow-downloads" in tool_run_js
