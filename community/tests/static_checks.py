@@ -45,7 +45,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v87/base.js"]
 
 def read_app_js():
     parts = []
@@ -1204,8 +1204,9 @@ def main():
         for rel in ["assets/api.js", "config.js", "config.example.js"]:
             ok, detail = node_check(rel)
             check(f"H node --check {rel}", ok, detail)
-        ok, detail = node_check("assets/app.js", esm=True)
-        check("H node --check assets/app.js (module)", ok, detail)
+        for rel in APP_JS_MANIFEST:
+            ok, detail = node_check(rel, esm=True)
+            check(f"H node --check {rel} (module)", ok, detail)
     else:
         print("[SKIP] H node --check（未找到 node，跳过语法检查）")
 

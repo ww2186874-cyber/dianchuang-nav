@@ -1,0 +1,223 @@
+// 电创导航 · 成员社区 前端基础模块（拆分 R2）
+// 只放「常量 + 纯 DOM/格式化工具」，不持有状态、不向上引用视图/网络层（静态检查 S96 约束）。
+// 版本目录：assets/js/<vN>/ 与 index.html 的 ?v=N 同值；升版整目录 git mv + 入口引用改名。
+
+export var STATUS_LABEL = {
+  pending: "待审批", approved: "已获批", rejected: "已拒绝",
+  disabled: "已停用", deleting: "注销中"
+};
+export var POST_STATUS_LABEL = { published: "已发布", draft: "草稿", hidden: "已隐藏" };
+
+
+export var CONTENT_TYPES = ["board", "driver", "route", "site", "model", "other", "tool"];
+export var TYPE_LABEL = {
+  board: "板卡 / 硬件", driver: "驱动 / 固件", route: "学习路线", site: "网站推荐",
+  model: "模型 / 3D 打印", other: "其他", tool: "工具"
+};
+
+/* 作品页只覆盖后端真实存在的两类「项目型」内容；学习路线/站点/官方资料归资源库（契约 §2/§3）。
+ * 不设 devlog/discussion 分类：后端枚举里没有这两个类型，前端不造空分类也不混入演示数据。 */
+export var EXPLORE_TYPES = ["board", "driver", "model", "tool", "other"];
+export var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动", model: "模型", tool: "工具", other: "其他" };
+/* 发布类型选择：只按“成员作品 / 资源分享”分组，保持最小版，不做记忆/预选。 */
+export var PUBLISH_GROUPS = [
+  { key: "community", label: "成员作品", hint: "发布后进入作品页", types: ["board", "driver", "model", "tool", "other"] },
+  { key: "wiki", label: "资源分享", hint: "发布后进入资源库对应栏目", types: ["route", "site"] }
+];
+export var PUBLISH_TYPE_META = {
+  board: { label: "板卡 / 硬件", desc: "分享自己设计的板子、模块或硬件项目。" },
+  driver: { label: "驱动 / 固件", desc: "分享驱动、固件或开发记录。" },
+  route: { label: "学习路线", desc: "分享从入门到进阶的阶段式学习路线。" },
+  site: { label: "网站推荐", desc: "推荐值得收藏的网站或在线工具。" },
+  model: { label: "模型 / 3D 打印", desc: "分享可打印模型、工程文件与打印参数。" },
+  other: { label: "其他", desc: "分享教程、经验、求助、资料与社团事务等。" },
+  tool: { label: "工具", desc: "分享自己写的小工具，上传一个 HTML 文件，大家即可在线使用。" }
+};
+export var EXPLORE_LIMIT = 50;              /* 契约公开列表上限 ≤50 */
+export var EXPLORE_CACHE_TTL = 60 * 1000;   /* 公开列表缓存 60s；发布/撤回/管理等写操作会立即失效 */
+
+/* ══════════ 安全 DOM 助手（禁止 innerHTML） ══════════ */
+export function hasOwn(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+
+export function appendChildren(node, children) {
+  if (children == null) return;
+  if (!Array.isArray(children)) children = [children];
+  for (var i = 0; i < children.length; i++) {
+    var c = children[i];
+    if (c == null || c === false) continue;
+    if (Array.isArray(c)) { appendChildren(node, c); continue; }
+    if (typeof c === "string" || typeof c === "number") node.appendChild(document.createTextNode(String(c)));
+    else node.appendChild(c);
+  }
+}
+
+export function el(tag, attrs, children) {
+  var node = document.createElement(tag);
+  if (attrs) {
+    for (var k in attrs) {
+      if (!hasOwn(attrs, k)) continue;
+      var v = attrs[k];
+      if (v == null || v === false) continue;
+      if (k === "class") node.className = v;
+      else if (k === "text") node.textContent = v;
+      else if (k === "value" && (tag === "input" || tag === "textarea" || tag === "select")) node.value = v;
+      else if (k === "dataset") { for (var d in v) { if (hasOwn(v, d)) node.dataset[d] = v[d]; } }
+      else if (k.slice(0, 2) === "on" && typeof v === "function") node.addEventListener(k.slice(2), v);
+      else if (v === true) node.setAttribute(k, "");
+      else node.setAttribute(k, String(v));
+    }
+  }
+  appendChildren(node, children);
+  return node;
+}
+
+export function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+export function card(children) { return el("div", { class: "card" }, children); }
+export function heading(tag, text) { return el(tag, { tabindex: "-1", "data-autofocus": "true" }, text); }
+
+/* ── SVG 助手（原型图标路径原样复用；无 innerHTML） ── */
+export var SVG_NS = "http://www.w3.org/2000/svg";
+export var ICON_PATHS = {
+  "arrow-right": "M5 12h14m-6-6 6 6-6 6",
+  "arrow-left": "M19 12H5m6 6-6-6 6-6",
+  search: "m20 20-3.5-3.5",
+  x: "M18 6 6 18M6 6l12 12",
+  user: "M12 8m-3.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M5 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5",
+  home: "M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5",
+  info: "M12 8h.01M12 11v5",
+  message: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
+  copy: "M9 9h13v13H9zM5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1",
+  check: "M20 6 9 17l-5-5",
+  edit: "M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z",
+  undo: "M3 7v6h6M3 13a9 9 0 1 0 3-7.7L3 7",
+  "eye-off": "M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.4 5.2A9.5 9.5 0 0 1 12 5c5 0 9 4.5 9 7a12 12 0 0 1-2.2 3.2M6.2 6.2C4 7.6 3 9.6 3 12c0 2.5 4 7 9 7a9.7 9.7 0 0 0 3.8-.8",
+  star: "M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17l-5.4 2.8 1.1-6.1L3.2 9.4l6.1-.8z",
+  lock: "M4 10h16v11H4zM8 10V7a4 4 0 0 1 8 0v3",
+  upload: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12",
+  plus: "M12 5v14M5 12h14",
+  inbox: "M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
+  book: "M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20",
+  download: "M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2",
+  ext: "M7 17 17 7M9 7h8v8",
+  chip: "M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2",
+  code: "m16 18 6-6-6-6M8 6l-6 6 6 6"
+};
+export function svgIcon(name, size) {
+  var s = size || 16;
+  var svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("width", String(s));
+  svg.setAttribute("height", String(s));
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", name === "user" ? "1.7" : "1.7");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  var path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", ICON_PATHS[name] || "");
+  svg.appendChild(path);
+  if (name === "search") {
+    var circle = document.createElementNS(SVG_NS, "circle");
+    circle.setAttribute("cx", "11"); circle.setAttribute("cy", "11"); circle.setAttribute("r", "7");
+    svg.replaceChild(circle, path);
+    svg.appendChild(path);
+  } else if (name === "info") {
+    var circle2 = document.createElementNS(SVG_NS, "circle");
+    circle2.setAttribute("cx", "12"); circle2.setAttribute("cy", "12"); circle2.setAttribute("r", "9");
+    svg.replaceChild(circle2, path);
+    svg.appendChild(path);
+  } else if (name === "copy") {
+    var rect = document.createElementNS(SVG_NS, "rect");
+    rect.setAttribute("width", "13"); rect.setAttribute("height", "13");
+    rect.setAttribute("x", "9"); rect.setAttribute("y", "9"); rect.setAttribute("rx", "2");
+    svg.replaceChild(rect, path);
+    svg.appendChild(path);
+  } else if (name === "lock") {
+    var rect2 = document.createElementNS(SVG_NS, "rect");
+    rect2.setAttribute("width", "16"); rect2.setAttribute("height", "11");
+    rect2.setAttribute("x", "4"); rect2.setAttribute("y", "10"); rect2.setAttribute("rx", "2");
+    svg.replaceChild(rect2, path);
+    svg.appendChild(path);
+  } else if (name === "user") {
+    var circle3 = document.createElementNS(SVG_NS, "circle");
+    circle3.setAttribute("cx", "12"); circle3.setAttribute("cy", "8"); circle3.setAttribute("r", "3.5");
+    var p2 = document.createElementNS(SVG_NS, "path");
+    p2.setAttribute("d", "M5 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5");
+    svg.replaceChild(circle3, path);
+    svg.appendChild(p2);
+  } else if (name === "chip") {
+    /* 板卡图标：外框 + 内核 + 引脚（引脚 d 来自 ICON_PATHS.chip） */
+    var chipOuter = document.createElementNS(SVG_NS, "rect");
+    chipOuter.setAttribute("width", "16"); chipOuter.setAttribute("height", "16");
+    chipOuter.setAttribute("x", "4"); chipOuter.setAttribute("y", "4"); chipOuter.setAttribute("rx", "2");
+    var chipInner = document.createElementNS(SVG_NS, "rect");
+    chipInner.setAttribute("width", "8"); chipInner.setAttribute("height", "8");
+    chipInner.setAttribute("x", "8"); chipInner.setAttribute("y", "8"); chipInner.setAttribute("rx", "1");
+    svg.replaceChild(chipOuter, path);
+    svg.appendChild(chipInner);
+    svg.appendChild(path);
+  }
+  return svg;
+}
+export function cloneTemplate(id) {
+  var t = document.getElementById(id);
+  if (!t || !t.content) return null;
+  return t.content.cloneNode(true);
+}
+
+/* 真实页面统一页头 / 内容区（登录、注册、表单、状态、管理） */
+export function pageShell(kicker, title, lead, panelKids, opts) {
+  opts = opts || {};
+  var head = el("header", { class: "page-head" }, [
+    el("p", { class: "pane-kicker" }, kicker),
+    heading("h1", title),
+    lead ? el("p", null, lead) : null
+  ]);
+  var panel = el("div", { class: "page-panel" + (opts.wide ? " wide" : "") }, panelKids);
+  return el("div", { class: "container" }, [head, panel]);
+}
+
+
+/* 取正文首行：列表概览回退用（去首尾空白，超长截断交给 CSS） */
+export function firstLineOf(text) {
+  var t = String(text == null ? "" : text).trim();
+  if (!t) return "";
+  var i = t.indexOf("\n");
+  return i >= 0 ? t.slice(0, i).trim() : t;
+}
+
+export function fmtDate(iso) {
+  if (!iso) return "—";
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return "—";
+  function p(n) { return (n < 10 ? "0" : "") + n; }
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+}
+
+/* 绝对日期标签：纯日期原样，其余用 yyyy-mm-dd hh:mm（给 title 属性） */
+export function absDateLabel(v) {
+  if (!v) return "";
+  var str = String(v);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+  return fmtDate(str);
+}
+
+/* 卡片时间：30 天内用相对时间，更早回落为 MM-DD（跨年补年份）；不显示分钟 */
+export function fmtRelativeDate(iso) {
+  if (!iso) return "—";
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return "—";
+  var now = new Date();
+  var mins = Math.floor((now.getTime() - d.getTime()) / 60000);
+  if (mins < 1) return "刚刚";
+  if (mins < 60) return mins + " 分钟前";
+  var hours = Math.floor(mins / 60);
+  if (hours < 24) return hours + " 小时前";
+  var days = Math.floor(hours / 24);
+  if (days < 30) return days + " 天前";
+  function p(n) { return (n < 10 ? "0" : "") + n; }
+  var md = p(d.getMonth() + 1) + "-" + p(d.getDate());
+  return d.getFullYear() === now.getFullYear() ? md : d.getFullYear() + "-" + md;
+}

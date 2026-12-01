@@ -1,3 +1,4 @@
+import { STATUS_LABEL, POST_STATUS_LABEL, CONTENT_TYPES, TYPE_LABEL, EXPLORE_TYPES, FEED_TYPE_LABEL, PUBLISH_GROUPS, PUBLISH_TYPE_META, EXPLORE_LIMIT, EXPLORE_CACHE_TTL, hasOwn, appendChildren, el, clear, card, heading, SVG_NS, ICON_PATHS, svgIcon, cloneTemplate, pageShell, firstLineOf, fmtDate, absDateLabel, fmtRelativeDate } from "./js/v87/base.js";
 /* 电创导航 · 成员社区 前端入口（第一版纵向切片：注册与管理员审批）
  * 依据：docs/contracts/member-community.md §3、§4.6、§9.1、§10、§12、§13
  *
@@ -36,12 +37,6 @@
     return false;
   })();
 
-  var STATUS_LABEL = {
-    pending: "待审批", approved: "已获批", rejected: "已拒绝",
-    disabled: "已停用", deleting: "注销中"
-  };
-  var POST_STATUS_LABEL = { published: "已发布", draft: "草稿", hidden: "已隐藏" };
-
   var state = {
     session: null, user: null, profile: null, route: "/", routeParams: {},
     profileStatusHint: null,
@@ -54,32 +49,6 @@
     loggingOut: false
   };
 
-  var CONTENT_TYPES = ["board", "driver", "route", "site", "model", "other", "tool"];
-  var TYPE_LABEL = {
-    board: "板卡 / 硬件", driver: "驱动 / 固件", route: "学习路线", site: "网站推荐",
-    model: "模型 / 3D 打印", other: "其他", tool: "工具"
-  };
-
-  /* 作品页只覆盖后端真实存在的两类「项目型」内容；学习路线/站点/官方资料归资源库（契约 §2/§3）。
-   * 不设 devlog/discussion 分类：后端枚举里没有这两个类型，前端不造空分类也不混入演示数据。 */
-  var EXPLORE_TYPES = ["board", "driver", "model", "tool", "other"];
-  var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动", model: "模型", tool: "工具", other: "其他" };
-  /* 发布类型选择：只按“成员作品 / 资源分享”分组，保持最小版，不做记忆/预选。 */
-  var PUBLISH_GROUPS = [
-    { key: "community", label: "成员作品", hint: "发布后进入作品页", types: ["board", "driver", "model", "tool", "other"] },
-    { key: "wiki", label: "资源分享", hint: "发布后进入资源库对应栏目", types: ["route", "site"] }
-  ];
-  var PUBLISH_TYPE_META = {
-    board: { label: "板卡 / 硬件", desc: "分享自己设计的板子、模块或硬件项目。" },
-    driver: { label: "驱动 / 固件", desc: "分享驱动、固件或开发记录。" },
-    route: { label: "学习路线", desc: "分享从入门到进阶的阶段式学习路线。" },
-    site: { label: "网站推荐", desc: "推荐值得收藏的网站或在线工具。" },
-    model: { label: "模型 / 3D 打印", desc: "分享可打印模型、工程文件与打印参数。" },
-    other: { label: "其他", desc: "分享教程、经验、求助、资料与社团事务等。" },
-    tool: { label: "工具", desc: "分享自己写的小工具，上传一个 HTML 文件，大家即可在线使用。" }
-  };
-  var EXPLORE_LIMIT = 50;              /* 契约公开列表上限 ≤50 */
-  var EXPLORE_CACHE_TTL = 60 * 1000;   /* 公开列表缓存 60s；发布/撤回/管理等写操作会立即失效 */
   var exploreCache = { rows: null, full: false, error: null, inflight: null, loadedAt: 0 };
   var exploreSeed = 1;                 /* 「换一批」只在点击时 +1；只存内存，前端不写 storage */
   var exploreScroll = { hash: "", y: 0 };
@@ -5689,7 +5658,7 @@
 
   /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
   function toolRunUrl(postId) {
-    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=86";
+    return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=87";
   }
 
   function redirectToToolRun() {
