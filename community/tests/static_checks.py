@@ -45,7 +45,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v89/base.js", "assets/js/v89/upload.js", "assets/js/v89/stores.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v90/base.js", "assets/js/v90/upload.js", "assets/js/v90/stores.js", "assets/js/v90/core.js"]
 
 def read_app_js():
     parts = []
@@ -198,7 +198,7 @@ def main():
 # I. 管理台 S83：白卡 + 看板 + 账号审批 + 内容管理（危险操作确认/批量/深链）
     app_js = read_app_js()
     admin_start = app_js.find("/* ══════════ 视图：管理台（S83 重构） ══════════ */")
-    admin_end = app_js.find("/* ══════════ 对话框（原生 dialog） ══════════ */")
+    admin_end = app_js.find("/* ══════════ 内容共享助手 ══════════ */", admin_start if admin_start >= 0 else 0)
     admin_block = app_js[admin_start:admin_end] if admin_start >= 0 and admin_end > admin_start else ""
     check("I1 管理台白卡 1100px 容器 + 看板计数（待审批/已隐藏/精选/内容总数）",
           "admin-page" in admin_block and "admin-card" in admin_block
@@ -486,7 +486,7 @@ def main():
     # N. 整体新版（首页/探索/知识库/导航），真实数据、无演示数据
     check("N1 首页/探索/知识库/资料详情渲染函数与路由接入",
           all(f in app_js for f in ["async function renderHome", "function renderExplore", "async function renderWiki", "function renderWikiDoc"])
-          and all(r in app_js for r in ['case "/explore"', 'case "/wiki"', 'case "/k"', "renderHome()"]))
+          and all(r in app_js for r in ['"/explore": renderExplore', '"/wiki": renderWiki', '"/k": renderWikiDoc', '"/": renderHome']))
     check("N2 探索覆盖真实五类（board/driver/model/tool/other）且走公开列表",
           'var EXPLORE_TYPES = ["board", "driver", "model", "tool", "other"];' in app_js
           and 'var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动", model: "模型", tool: "工具", other: "其他" };' in app_js
@@ -1959,10 +1959,10 @@ def main():
           and "onRoute()" not in works_more and "onRoute()" not in share_more)
     check("S95-3 资源库加载更多只重绘 panel（loadMoreWiki(paint)）",
           "loadMoreWiki(paint)" in app_js and "wikiPaint = paint;" in app_js
-          and app_js.count("renderWiki()") == 3)
+          and app_js.count("renderWiki()") == 2)  # R5 起路由表存引用而非调用，整页渲染调用点少 1
     check("S95-4 页面级渲染调用总数不变（加载更多不再触发整页渲染）",
-          app_js.count("renderExplore()") == 3 and app_js.count("renderWiki()") == 3
-          and app_js.count("renderUser()") == 2
+          app_js.count("renderExplore()") == 2 and app_js.count("renderWiki()") == 2
+          and app_js.count("renderUser()") == 1
           and "renderExplore()" not in explore_more)
 
     failed = [n for n, ok, _ in RESULTS if not ok]

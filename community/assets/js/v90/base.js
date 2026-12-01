@@ -5,6 +5,7 @@
 
 
 
+
 // 电创导航 · 成员社区 前端基础模块（拆分 R2）
 // 只放「常量 + 纯 DOM/格式化工具」，不持有状态、不向上引用视图/网络层（静态检查 S96 约束）。
 // 版本目录：assets/js/<vN>/ 与 index.html 的 ?v=N 同值；升版整目录 git mv + 入口引用改名。
@@ -14,7 +15,6 @@ export var STATUS_LABEL = {
   disabled: "已停用", deleting: "注销中"
 };
 export var POST_STATUS_LABEL = { published: "已发布", draft: "草稿", hidden: "已隐藏" };
-
 
 export var CONTENT_TYPES = ["board", "driver", "route", "site", "model", "other", "tool"];
 export var TYPE_LABEL = {
@@ -186,7 +186,6 @@ export function pageShell(kicker, title, lead, panelKids, opts) {
   return el("div", { class: "container" }, [head, panel]);
 }
 
-
 /* 取正文首行：列表概览回退用（去首尾空白，超长截断交给 CSS） */
 export function firstLineOf(text) {
   var t = String(text == null ? "" : text).trim();
@@ -231,7 +230,7 @@ export function fmtRelativeDate(iso) {
 
 /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
 export function toolRunUrl(postId) {
-  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=89";
+  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=90";
 }
 
 export function fmtBytes(n) {
@@ -241,4 +240,101 @@ export function fmtBytes(n) {
   if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
   if (n < 1073741824) return (n / 1048576).toFixed(1) + " MB";
   return (n / 1073741824).toFixed(1) + " GB";
+}
+
+export function exploreHash(p) {
+  var parts = [];
+  if (p.cat) parts.push("cat=" + encodeURIComponent(p.cat));
+  if (p.view === "latest") parts.push("view=latest");
+  if (p.q) parts.push("q=" + encodeURIComponent(p.q));
+  return "#/explore" + (parts.length ? "?" + parts.join("&") : "");
+}
+export var WIKI_TABS = [
+  { key: "all", label: "总览" },
+  { key: "routes", label: "学习路线" },
+  { key: "docs", label: "器件与手册" },
+  { key: "sites", label: "工具与站点" },
+  { key: "heritage", label: "课业传承" }
+];
+
+/* 模型 glyph：等轴测立方体 + 两条层线（62px 盒、stroke 2、层线 60% 同色） */
+export function toolGlyphNode(size) {
+  var px = size || 62;
+  var svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "glyph-tool");
+  svg.setAttribute("viewBox", "0 0 62 62");
+  svg.setAttribute("width", String(px));
+  svg.setAttribute("height", String(px));
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  var path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z");
+  path.setAttribute("transform", "translate(7 7) scale(2)");
+  svg.appendChild(path);
+  return svg;
+}
+export function otherGlyphNode(size, strokeWidth) {
+  var px = size || 62;
+  var sw = strokeWidth == null ? 2 : strokeWidth;
+  var svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "glyph-other");
+  svg.setAttribute("viewBox", "0 0 62 62");
+  svg.setAttribute("width", String(px));
+  svg.setAttribute("height", String(px));
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", String(sw));
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  ["M8 18H54V26H8Z", "M12 26V50H50V26"].forEach(function (d) {
+    var path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    svg.appendChild(path);
+  });
+  var rect = document.createElementNS(SVG_NS, "rect");
+  rect.setAttribute("x", "25");
+  rect.setAttribute("y", "33");
+  rect.setAttribute("width", "12");
+  rect.setAttribute("height", "5");
+  rect.setAttribute("rx", "2.5");
+  svg.appendChild(rect);
+  return svg;
+}
+export function modelGlyphNode() {
+  var svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "glyph-model");
+  svg.setAttribute("viewBox", "0 0 62 62");
+  svg.setAttribute("width", "62");
+  svg.setAttribute("height", "62");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  var solid = [
+    "M31 8 52 20 31 32 10 20Z",
+    "M10 20V42", "M52 20V42", "M31 32V54",
+    "M10 42 31 54 52 42"
+  ];
+  solid.forEach(function (d) {
+    var path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    svg.appendChild(path);
+  });
+  ["M10 28 31 40 52 28", "M10 35 31 47 52 35"].forEach(function (d) {
+    var path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    path.setAttribute("stroke-opacity", "0.6");
+    svg.appendChild(path);
+  });
+  return svg;
 }
