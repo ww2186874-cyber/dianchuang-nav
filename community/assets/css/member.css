@@ -1,4 +1,4 @@
-/* >>> 段 16/17 · member · 原 community.css L2895–L3100（206 行，未重排） >>> */
+/* >>> 段 16/17 · member · 原 community.css L2881–L3090（210 行，未重排） >>> */
 /* 选择器族：成员主页（S91）：.profile-wrap、.profile-header-card、.member-、.member-stats、.profile-tabs、.tabs-more、.tabs-arrow、.profile-toolbar、.status-seg、.res-share、.work-grid、.work-row、.icon-btn、.p-empty；@media */
 /* ══════════ 成员主页（S82 重构 / S91 大改版：单卡四块 + 6 主 tab + 状态 segmented + 资源面板） ══════════ */
 .profile-wrap { width: 100%; margin: 0; }
@@ -116,6 +116,10 @@
 .res-share-n { font-size: 12.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
 .res-share-sub { margin: 18px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .res-share-body { padding-top: 6px; }
+/* S110：资源分享面板容器适配共享资源行（.res-row 样式权威在 wiki.css，此处只调容器与行距） */
+.res-share .p-route-list, .res-share .p-work-list { gap: 0; }
+.res-share .res-row { padding: 18px 0; }
+.res-share .res-row:last-child { border-bottom: 0; }
 
 .work-grid {
   display: grid;

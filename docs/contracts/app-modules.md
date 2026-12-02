@@ -1,10 +1,10 @@
 # 电创导航 · 前端模块契约（app.js 拆分）
 
-> 版本：**v1.5（2026-12-02；S96 建立，S98 补样式归属表，S99 起与 ?v 同值 —— 当前 v107，S106 控制器 + S107 四路径接入）**　适用代码：`community/assets/app.js`（main）+ `community/assets/js/v107/` 下 12 个模块 + `community/assets/css/` 下 17 段样式（§7.1）
+> 版本：**v1.5（2026-12-02；S96 建立，S98 补样式归属表，S99 起与 ?v 同值 —— 当前 v108，S106 控制器 + S107 四路径接入）**　适用代码：`community/assets/app.js`（main）+ `community/assets/js/v108/` 下 13 个模块 + `community/assets/css/` 下 17 段样式（§7.1）
 > 本文件是前端模块结构的**并行契约**：依赖方向、state 归属、路由注入协议、共享 UI 签名冻结、DOM id 归属、版本协议、样式归属与共享段单写者规则、测试归属。
 > 规格（功能/数据/权限）仍以 [member-community-spec.md](member-community-spec.md) 为准；维护纪律见 [maintenance.md](maintenance.md)（版本号见 §D，测试入口见 §C）。
 
-拆分背景：S96 的 R1–R14 把原先单文件 `community/assets/app.js`（约 304KB）拆成 1 个入口 + 12 个模块（`git log f334fc0^..d7a85ae` 可逆向逐轮回滚）。拆分**只搬不改**：语句与注释文本保持不变，仅去掉原 IIFE 两格缩进；本轮起修改前端必须遵守下面的归属与依赖规则。当前 main 为 **162 行 / 6,783 B**（R14 终态 163 行，收尾轮删掉 `onRouteReset` 死钩子注入 1 行）。
+拆分背景：S96 的 R1–R14 把原先单文件 `community/assets/app.js`（约 304KB）拆成 1 个入口 + 13 个模块（`git log f334fc0^..d7a85ae` 可逆向逐轮回滚）。拆分**只搬不改**：语句与注释文本保持不变，仅去掉原 IIFE 两格缩进；本轮起修改前端必须遵守下面的归属与依赖规则。当前 main 为 **168 行 / 7,251 B**（S96 R14 终态 163 行，收尾轮删掉 `onRouteReset` 死钩子注入 1 行；此后各轮入口随路由与装配小幅增长）。
 
 ---
 
@@ -15,20 +15,21 @@
 | 模块 | 文件 | 定位 | 主要导出（节选） |
 | --- | --- | --- | --- |
 | main | `assets/app.js` | 唯一入口：启动、路由表装配、钩子注入、鉴权事件、全局兜底监听；不含任何视图函数 | `boot`（内部）/`setRouteTable`/`setHooks`/`handleAuthEvent` |
-| base | `assets/js/v107/base.js` | 常量表 + 纯 DOM/格式化助手 + 共享 UI 组件 + 加载更多控制器（**无依赖叶子**） | `el`/`clear`/`card`/`heading`/`svgIcon`/`emptyBlock`/`badge`/`typeBadge`/`commentCountChip`/`safeLink`/`fmtDate`/`fmtBytes`/`EXPLORE_TYPES`/`createLoadMoreController`/`AUTO_PAGE_CAP` |
-| upload | `assets/js/v107/upload.js` | 上传校验/压缩/直传/签名/头像节点/在途上传表 | `hasActiveUploads`/`validateUploadFile`/`uploadOneFile`/`imageUrlFor`/`avatarNode` |
-| stores | `assets/js/v107/stores.js` | explore/wiki 缓存、seed 与滚动记忆、`data/links.js` 读取与失效 | `exploreCache`/`wikiCache`/`getExploreSeed`/`noteExploreRouteChange`/`invalidateExplore`/`navData` |
-| core | `assets/js/v107/core.js` | toast/表单字段/导航/会话/**state 单例**/对话框/路由/guard；**不 import 任何视图** | `state`/`Api`/`viewEl`/`navigate`/`onRoute`/`setRouteTable`/`setHooks`/`openDialog`/`maybeHandleAuthError` |
-| account | `assets/js/v107/account.js` | 首页、登录、注册并申请、本人状态页；`accountState` 私有态 | `renderHome`/`renderLogin`/`renderRegister`/`renderStatus`/`resetAccountState` |
-| explore | `assets/js/v107/explore.js` | 探索页取数/卡片/筛选/换一批/滚动记忆/加载更多（S106 接控制器：哨兵自动 + 按钮兜底） | `renderExplore`/`exploreParams`/`loadMoreExplore`/`disposeExploreLoadMore` |
-| wiki | `assets/js/v107/wiki.js` | 资源库目录（成员路线/官方资料/工具与站点）、官方资料详情；成员条目分页（S107 接控制器：浏览态列表 + 搜索态分组） | `renderWiki`/`renderWikiDoc`/`loadMoreWiki`/`disposeWikiLoadMore` |
-| media | `assets/js/v107/media.js` | 图集/lightbox/只读附件/下载/头像编辑器；`galleryState` 私有态 | `openLightbox`/`attachmentReadonlyList`/`downloadAttachment`/`avatarEditor` |
-| detail | `assets/js/v107/detail.js` | 内容详情与路线详情、评论、工具深链跳转 | `renderPost`/`redirectToToolRun`/`renderTypeDetail` |
-| profile | `assets/js/v107/profile.js` | 公开主页、我的主页、资料编辑 dialog；owner 发布/撤回/删除入口；作品/资源分享两处分页（S107 接控制器） | `renderUser`/`renderMe`/`renderProfileEdit`/`openProfileDialog`/`disposeProfileLoadMore` |
-| publish | `assets/js/v107/publish.js` | 图片/附件入口、内容表单、新建/编辑页 | `renderMeNew`/`renderMeEdit`/`contentForm` |
-| admin | `assets/js/v107/admin.js` | 管理台：看板计数、账号审批、内容管理、自定义下拉、管理对话框；`adminState` 私有态 | `renderAdmin`/`loadAdminAccounts`/`loadAdminContent`/`resetAdminState` |
+| base | `assets/js/v108/base.js` | 常量表 + 纯 DOM/格式化助手 + 共享 UI 组件 + 加载更多控制器（**无依赖叶子**） | `el`/`clear`/`card`/`heading`/`svgIcon`/`emptyBlock`/`badge`/`typeBadge`/`commentCountChip`/`safeLink`/`fmtDate`/`fmtBytes`/`EXPLORE_TYPES`/`createLoadMoreController`/`AUTO_PAGE_CAP` |
+| row | `assets/js/v108/row.js` | **资源行共享组件（S110）**：纯展示叶子，只依赖 base；不发请求/不读状态/不碰路由；资源库与主页资源分享面板共用 | `resourceRow`/`rowMetaLine`/`rowTags`/`rowKindLabel`/`resourceNote` |
+| upload | `assets/js/v108/upload.js` | 上传校验/压缩/直传/签名/头像节点/在途上传表 | `hasActiveUploads`/`validateUploadFile`/`uploadOneFile`/`imageUrlFor`/`avatarNode` |
+| stores | `assets/js/v108/stores.js` | explore/wiki 缓存、seed 与滚动记忆、`data/links.js` 读取与失效 | `exploreCache`/`wikiCache`/`getExploreSeed`/`noteExploreRouteChange`/`invalidateExplore`/`navData` |
+| core | `assets/js/v108/core.js` | toast/表单字段/导航/会话/**state 单例**/对话框/路由/guard；**不 import 任何视图** | `state`/`Api`/`viewEl`/`navigate`/`onRoute`/`setRouteTable`/`setHooks`/`openDialog`/`maybeHandleAuthError` |
+| account | `assets/js/v108/account.js` | 首页、登录、注册并申请、本人状态页；`accountState` 私有态 | `renderHome`/`renderLogin`/`renderRegister`/`renderStatus`/`resetAccountState` |
+| explore | `assets/js/v108/explore.js` | 探索页取数/卡片/筛选/换一批/滚动记忆/加载更多（S106 接控制器：哨兵自动 + 按钮兜底） | `renderExplore`/`exploreParams`/`loadMoreExplore`/`disposeExploreLoadMore` |
+| wiki | `assets/js/v108/wiki.js` | 资源库目录（成员路线/官方资料/工具与站点）、官方资料详情；成员条目分页（S107 接控制器：浏览态列表 + 搜索态分组） | `renderWiki`/`renderWikiDoc`/`loadMoreWiki`/`disposeWikiLoadMore` |
+| media | `assets/js/v108/media.js` | 图集/lightbox/只读附件/下载/头像编辑器；`galleryState` 私有态 | `openLightbox`/`attachmentReadonlyList`/`downloadAttachment`/`avatarEditor` |
+| detail | `assets/js/v108/detail.js` | 内容详情与路线详情、评论、工具深链跳转 | `renderPost`/`redirectToToolRun`/`renderTypeDetail` |
+| profile | `assets/js/v108/profile.js` | 公开主页、我的主页、资料编辑 dialog；owner 发布/撤回/删除入口；作品/资源分享两处分页（S107 接控制器） | `renderUser`/`renderMe`/`renderProfileEdit`/`openProfileDialog`/`disposeProfileLoadMore` |
+| publish | `assets/js/v108/publish.js` | 图片/附件入口、内容表单、新建/编辑页 | `renderMeNew`/`renderMeEdit`/`contentForm` |
+| admin | `assets/js/v108/admin.js` | 管理台：看板计数、账号审批、内容管理、自定义下拉、管理对话框；`adminState` 私有态 | `renderAdmin`/`loadAdminAccounts`/`loadAdminContent`/`resetAdminState` |
 
-合计 12 个模块 307 个导出（`^export (function|var|const|let)` 计数入 manifest 后由 S96-4 断言导出名不重复）。
+合计 13 个模块 317 个导出（`^export (function|var|const|let)` 计数入 manifest 后由 S96-4 断言导出名不重复）。
 
 ---
 
@@ -48,7 +49,7 @@
 | 登出/换号重置 | —— | `resetAuthScopedState()`（内部调 `hooks.onAuthReset`） | main |
 | `accountState`（3，account 私有） | `draftApply`、`loginEmail`、`registerError` | 仅 `account.js` 写 | 仅 account |
 | `adminState`（4，admin 私有） | `tab`、`counts`、`accounts`、`content` | 仅 `admin.js` 写 | 仅 admin |
-| stores 缓存（5） | `exploreCache`、`exploreSeed`、`exploreScroll`、`explorePrevHash`、`wikiCache` | 仅 `stores.js` 通过导出函数写（`getExploreSeed`/`bumpExploreSeed`/`noteExploreRouteChange`/`setExplorePrevHash`/`takeExploreScroll`/`invalidate*`） | explore/wiki/profile |
+| stores 缓存（8） | `exploreCache`、`exploreSeed`、`exploreScroll`、`explorePrevHash`、`wikiCache`、`wikiCounts`、`wikiSession` | 仅 `stores.js` 通过导出函数写（`getExploreSeed`/`bumpExploreSeed`/`noteExploreRouteChange`/`setExplorePrevHash`/`takeExploreScroll`/`invalidate*`） | explore/wiki/profile |
 | `media.galleryState`（`index`+`urls`，私有） | —— | 仅 `media.js` 写 | 仅 media |
 | `explore` 控制器（私有，S106） | `exploreLoadMore`（当前加载更多控制器实例）、`exploreMoreWaiters`（在途请求排队回调） | 仅 `explore.js` 写（`renderExplore`/`paint`/`loadMoreExplore`/`disposeExploreLoadMore`） | 仅 explore；main 只调 `disposeExploreLoadMore()` |
 | `profile` 控制器（私有，S107） | `profileWorksMore` / `profileShareMore`（两个加载更多实例）、`renderedShareIds`（资源分享已渲染 id 去重） | 仅 `profile.js` 写（`renderMain`/`renderShare`/`loadMore*`） | 仅 profile；main 只调 `disposeProfileLoadMore()` |
@@ -66,15 +67,16 @@
 
 ```text
 base   → ∅（无依赖叶子）
+row    → base（资源行组件；不得 import core/stores/upload/media）
 upload → base
 stores → ∅
 core   → base, upload, stores
 account→ base, core
 explore→ base, upload, stores, core
-wiki   → base, stores, core
+wiki   → base, stores, core, row
 media  → base, upload, core
 detail → base, upload, stores, core, media
-profile→ base, upload, stores, core, media
+profile→ base, upload, stores, core, media, row
 publish→ base, upload, stores, core, media
 admin  → base, upload, stores, core
 main   → base, upload, core, account, explore, wiki, detail, profile, publish, admin
@@ -224,7 +226,7 @@ R6 把 `accountState.registerError` 的清理从 app.js 挪进 `hooks.onRouteRes
 ## 7. 版本协议（`assets/js/v<N>/`、`assets/css/` 与 `?v=N`）
 
 - **同值**：模块目录 `assets/js/v<N>/` 的 `N` 必须等于 `community/index.html` 里 app.js 的 `?v=N`（S96-3 断言）；样式段目录 `community/assets/css/` 本身**不带版本号**，但 17 条 `<link>` 必须全部与同一个 `?v=N`（V1 断言：index 5 处 + CSS 段 17 处 + tool-run 3 处 + 深链 1 处同值）。
-- **升版 = 一次机械替换 + 一次强刷验证**（当前 `N=107`，权威值见 maintenance §D）：
+- **升版 = 一次机械替换 + 一次强刷验证**（当前 `N=108`，权威值见 maintenance §D）：
   1. `git mv community/assets/js/v<旧> community/assets/js/v<新>`；
   2. `assets/app.js` 10 条 import 的 `./js/v<旧>/` → `./js/v<新>/`（含头部注释里的目录名；`stores`/`media` 不经 main，无 import 行）；
   3. `community/index.html` **22 处** `?v=`：17 条 CSS 段 link + `vendor` / `config` / `../data/links.js` / `assets/api.js` / `assets/app.js` 各 1 处；
@@ -274,12 +276,12 @@ R6 把 `accountState.registerError` 的清理从 app.js 挪进 `hooks.onRouteRes
 
 | 检查族 | 覆盖 | 与模块拆分的关系 |
 | --- | --- | --- |
-| `APP_JS_MANIFEST`（13 项） | `assets/app.js` + 12 模块，**按依赖序**：main, base, upload, stores, core, account, explore, wiki, media, detail, profile, publish, admin | `read_app_js()` 按 manifest 顺序拼接成一个字符串，历史「单文件」断言（X/N/P/S9x 等）因此继续生效；新增模块必须同时进 manifest |
+| `APP_JS_MANIFEST`（14 项） | `assets/app.js` + 13 模块，**按依赖序**：main, base, row, upload, stores, core, account, explore, wiki, media, detail, profile, publish, admin | `read_app_js()` 按 manifest 顺序拼接成一个字符串，历史「单文件」断言（X/N/P/S9x 等）因此继续生效；新增模块必须同时进 manifest |
 | `CSS_SEGMENTS`（17 段） | `assets/css/` 下 17 段，按级联序：base, home, explore, detail, wiki, profile-base, base-components, upload-avatar, status-apply, admin-base, dialog-toast, responsive, profile-overrides, publish, media-viewer, member, admin | `read_css()` 剥掉每段首 2 行段头注释后按 link 序拼接 = 拆分前的 `community.css`，历史「单文件 CSS」断言（S89/S61/S91/frame 等）继续生效；`css_x` 已改为拼接结果 |
-| H 族 | `node --check`：`assets/api.js`/`config.js`/`config.example.js` 走路径检查；13 项走 `node --check --input-type=module`（stdin） | ESM 语法门 |
+| H 族 | `node --check`：`assets/api.js`/`config.js`/`config.example.js` 走路径检查；14 项走 `node --check --input-type=module`（stdin） | ESM 语法门 |
 | C 族（安全） | 无 `innerHTML` 拼接、CSP、本地资源引用 | 扫描范围 = `assets/api.js` + 17 段 CSS + 全 manifest |
 | G 族（敏感） | 密钥/token/`eyJ` 模式、敏感注释 | 同上（CSS 段也在扫描面内） |
-| S96-1..5 | import DAG 无环 + base 叶子；允许边白名单；版本目录与 `?v` 同值 + 同目录相对 import；导出名跨模块唯一 + `state` 单例只在 core + 13 项齐全；顶层副作用只在 main | 拆分的结构契约本体 |
+| S96-1..5 | import DAG 无环 + base 叶子；允许边白名单；版本目录与 `?v` 同值 + 同目录相对 import；导出名跨模块唯一 + `state` 单例只在 core + main/13 模块齐全；顶层副作用只在 main | 拆分的结构契约本体 |
 | S97-1…7 | 段清单齐（link 序 == `CSS_SEGMENTS`，单文件已退场）；行守恒（段头区间首尾相接、声明行数 == 实际行数、Σ == 原行数）；跨段重复选择器无倒序覆盖；`@media/@supports/@keyframes` 整块落单段（括号配平）；字体路径只在 base 段且按 `assets/css/` 层级；无 `@import`；段头注释不提前终止（族描述无 `*`） | 样式分段的**构造性等价**：段序 == 级联序，拆分不改任何两条规则的相对顺序 |
 | A/B/D/E/F/K/L/N/P/X 等 | 功能/文案/布局/CSP/资源版本/字段口径 | 拼接口径不变，见脚本输出与各检查名 |
 
@@ -325,19 +327,3 @@ R6 把 `accountState.registerError` 的清理从 app.js 挪进 `hooks.onRouteRes
 | 历史链重建（S99 事故）后的对象引用 | 引用本文件相关轮次的提交请用**新 hash**：`ae5e7df`（S96 文档）、`b94d293`（S97 CSS 17 段）、`915cbb5`/`366df63`（S98 结构/规格）、`362f223`/`1f75d8c`（S99 代码/台账）；旧对象仅作历史引用。旧→新全表与保命 tag 见 maintenance §H.1 | maintenance.md §H.1、maintenance-log S99-勘误 |
 
 ---
-
-## 11. S110 计划：资源行共享组件 `row.js`（lead 2026-12-02 批准方案 A，待 S110 执行）
-
-> 依据：[wiki-consolidation.md](wiki-consolidation.md) §3（共享资源行组件）与 §9.1（S110 义务清单）。
-> 本节是**计划**，不是现状：当前仍是 12 模块 / `v107`；S110 实现后把本节内容并入 §1/§3/§7 并删除「计划」字样。
-
-| 项 | 内容 |
-| --- | --- |
-| 新模块 | `row` → `assets/js/v108/row.js`（S110 轮与 `?v=108` 同轮 `git mv`） |
-| 定位 | 资源行纯展示组件：`resourceRow(r, opts)` / `rowMetaLine(r)` / `rowTags(r)` / `rowKindLabel(r)`；**不发起请求、不读写状态、不碰路由**；数据由调用方组装（View Model 见契约 §3.3） |
-| 依赖 | `row → base`（唯一 import）；新增边 `wiki → row`、`profile → row` |
-| 禁止 | `row` import `core/stores/upload/media`；`base` 反向 import 视图；任何 view→view 边（S96-1） |
-| 计数 | 模块由 12 → **13**；`APP_JS_MANIFEST` 12 → **13** 条；S96-1/S96-2 白名单同轮加三条边 |
-| 版本 | `?v=107 → 108`（26 处点位：index 22 + tool-run 3 + `app.js` 深链 1）；`assets/js/v108/` 目录 + 19 条 import 与 manifest 同步 |
-| 静态断言 | S96-1（DAG 无环/base 叶子）、S96-2（白名单）、S96-3（版本目录与 `?v` 同值）、S96-4（导出名唯一 / `state` 只在 core / 13 模块齐全）、S96-5（顶层副作用只在 main） |
-

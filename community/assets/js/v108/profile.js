@@ -4,6 +4,7 @@
 // 相对 import 一律带 .js；除 main 外不发起监听/启动等顶层副作用。
 import { DIFF_LABEL, POST_STATUS_LABEL, appendChildren, card, clear, commentCountChip, createLoadMoreController, el, emptyBlock, feedTypeBadge, firstLineOf, fmtBytes, fmtDate, fmtRelativeDate, heading, hostNote, isHttps, modelGlyphNode, otherGlyphNode, safeLink, svgIcon, teaserOf, toolGlyphNode } from "./base.js";
 import { avatarNode, imageUrlFor } from "./upload.js";
+import { resourceRow } from "./row.js";
 import { invalidateExplore, invalidateWiki } from "./stores.js";
 import { Api, dlg, errorBox, focusHeading, guardApprovedForContent, makeField, maybeHandleAuthError, navigate, onRoute, openConfirmDialog, openDialog, openPublishEntry, renderNav, setLoginNotice, setPendingRoute, setProfile, setProfileStatusHint, state, toast, viewEl } from "./core.js";
 import { avatarEditor } from "./media.js";
@@ -550,7 +551,7 @@ export async function renderUser() {
         shareRoutes.forEach(function (r) {
           if (renderedShareIds[r.id]) return;
           renderedShareIds[r.id] = true;
-          rl.appendChild(ownAccount ? ownerRouteRow(r) : publicRouteRow(r, i++));
+          rl.appendChild(shareRow(r, true, i++));
         });
       }
     }
@@ -560,7 +561,7 @@ export async function renderUser() {
         shareSites.forEach(function (s) {
           if (renderedShareIds[s.id]) return;
           renderedShareIds[s.id] = true;
-          sl.appendChild(ownAccount ? ownerSiteRow(s) : publicSiteRow(s));
+          sl.appendChild(shareRow(s, false, sl.children.length));
         });
       }
     }
@@ -821,55 +822,21 @@ export async function renderUser() {
     return meta;
   }
 
-  function ownerRouteRow(r) {
-    var d = r.details || {};
-    var row = el("div", { class: "p-route owner-row", "data-id": r.id, "data-status": r.status });
-    var a = el("a", { class: "p-route-title", href: titleHref(r) }, r.title);
-    if (r.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
-    row.appendChild(rowHead(a, ownerActions(r)));
-    var desc = r.summary || firstLineOf(d.body);
-    if (desc) row.appendChild(el("p", { class: "p-route-summary" }, desc));
-    row.appendChild(ownerMeta(r));
-    return row;
+  /* S110：资源分享行改用共享 row.js（契约 §3.5；行 DOM 统一 .res-row，容器仍 .p-route-list/.p-work-list） */
+  function shareVM(r, isRoute) {
+    return {
+      kind: isRoute ? "route" : "member-site",
+      id: r.id, title: r.title, summary: r.summary,
+      href: titleHref(r),
+      author: r.author || { id: "", nickname: nick },
+      publishedAt: r.published_at, updatedAt: r.updated_at,
+      details: r.details || {},
+      isFeatured: !!r.is_featured, commentCount: r.comment_count
+    };
   }
-  function publicRouteRow(r, i) {
-    var d = r.details || {};
-    var row = el("div", { class: "p-route", "data-route": r.id, "data-i": String(Math.min(i, 8)) });
-    var a = el("a", { class: "p-route-title", href: "#/p/" + encodeURIComponent(r.id) }, r.title);
-    if (r.is_featured) a.appendChild(el("span", { class: "type-chip" }, "精选"));
-    row.appendChild(rowHead(a, el("div", { class: "p-route-actions" }, el("a", { class: "btn-quiet", href: "#/p/" + encodeURIComponent(r.id) }, "查看路线"))));
-    var pDesc = r.summary || firstLineOf(d.body);
-    if (pDesc) row.appendChild(el("p", { class: "p-route-summary" }, pDesc));
-    row.appendChild(publicMeta(r));
-    return row;
+  function shareRow(r, isRoute, i) {
+    return resourceRow(shareVM(r, isRoute), (ownAccount ? { index: i, actions: [ownerActions(r)] } : { index: i }));
   }
-  function ownerSiteRow(s) {
-    var d = s.details || {};
-    var row = el("div", { class: "p-work owner-row", "data-id": s.id, "data-status": s.status });
-    var a = el("a", { class: "p-work-title", href: titleHref(s) }, s.title);
-    row.appendChild(rowHead(a, ownerActions(s)));
-    if (d.why) row.appendChild(el("p", { class: "p-work-why" }, d.why));
-    var meta = el("div", { class: "p-work-meta" });
-    meta.appendChild(statusChip(s.status));
-    if (s.updated_at || s.published_at) meta.appendChild(updatedNode(s));
-    row.appendChild(meta);
-    return row;
-  }
-  function publicSiteRow(s) {
-    var d = s.details || {};
-    var row = el("div", { class: "p-work" });
-    var a = el("a", { class: "p-work-title", href: "#/p/" + encodeURIComponent(s.id) }, s.title);
-    row.appendChild(rowHead(a, el("div", { class: "p-route-actions" }, el("a", { class: "btn-quiet", href: "#/p/" + encodeURIComponent(s.id) }, "查看详情"))));
-    if (d.why) row.appendChild(el("p", { class: "p-work-why" }, d.why));
-    var meta = el("div", { class: "p-work-meta" });
-    [d.site_name || "", hostNote(d.site_url)].filter(Boolean).forEach(function (x) { meta.appendChild(el("span", null, x)); });
-    var t = s.updated_at || s.published_at;
-    if (t) meta.appendChild(el("span", { class: "me-updated", title: "更新 " + fmtDate(t) }, "更新 · " + fmtRelativeDate(t)));
-    meta.appendChild(commentCountChip(s));
-    row.appendChild(meta);
-    return row;
-  }
-
   /* ── 资源分享面板（路线 + 站点）：独立于类型 tab，不随切换隐藏 ── */
   function renderShare() {
     disposeShareMore();
@@ -879,14 +846,14 @@ export async function renderUser() {
     if (shareRoutes.length) {
       resBody.appendChild(el("h3", { class: "res-share-sub" }, "学习路线"));
       var rl = el("div", { class: "p-route-list" });
-      shareRoutes.forEach(function (r, i) { rl.appendChild(ownAccount ? ownerRouteRow(r) : publicRouteRow(r, i)); });
+      shareRoutes.forEach(function (r, i) { rl.appendChild(shareRow(r, true, i)); });
       resBody.appendChild(rl);
       shown += shareRoutes.length;
     }
     if (shareSites.length) {
       resBody.appendChild(el("h3", { class: "res-share-sub" }, "网站推荐"));
       var sl = el("div", { class: "p-work-list" });
-      shareSites.forEach(function (s) { sl.appendChild(ownAccount ? ownerSiteRow(s) : publicSiteRow(s)); });
+      shareSites.forEach(function (s) { sl.appendChild(shareRow(s, false, sl.children.length)); });
       resBody.appendChild(sl);
       shown += shareSites.length;
     }

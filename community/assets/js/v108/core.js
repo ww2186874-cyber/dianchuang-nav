@@ -2,9 +2,9 @@
 // 由 assets/app.js 逐字迁出（仅去掉原 IIFE 的两空格缩进，语句与注释文本不变）。
 // 依赖方向见 docs/contracts/app-modules.md（由终验收尾轮建立）。
 // 相对 import 一律带 .js；除 main 外不发起监听/启动等顶层副作用。
-import { CONTENT_TYPES, EXPLORE_TYPES, PUBLISH_GROUPS, PUBLISH_TYPE_META, STATUS_LABEL, WIKI_TABS, appendChildren, card, clear, el, exploreHash, modelGlyphNode, otherGlyphNode, pageShell, svgIcon, toolGlyphNode } from "./base.js";
+import { CONTENT_TYPES, EXPLORE_TYPES, PUBLISH_GROUPS, PUBLISH_TYPE_META, STATUS_LABEL, WIKI_EMPTY_TABS, WIKI_TABS, appendChildren, card, clear, el, exploreHash, modelGlyphNode, otherGlyphNode, pageShell, svgIcon, toolGlyphNode } from "./base.js";
 import { abortActiveUploads, resolveAvatarUrl } from "./upload.js";
-import { invalidateExplore, invalidateWiki, noteExploreRouteChange, setExplorePrevHash } from "./stores.js";
+import { clearWikiLeave, invalidateExplore, invalidateWiki, noteExploreRouteChange, noteWikiScroll, setExplorePrevHash, wikiSession } from "./stores.js";
 
 export var Api = window.CommunityApi;
 export var gate = document.getElementById("env-gate");
@@ -414,19 +414,27 @@ export function parseRoute() {
   if (seg[0] === "wiki") {
     var wsp = new URLSearchParams(qs);
     var wtabRaw = wsp.get("tab") || "all";
-    var wtab = WIKI_TABS.map(function (t) { return t.key; }).indexOf(wtabRaw) < 0 ? "all" : wtabRaw;
+    var wtabKeys = WIKI_TABS.map(function (t) { return t.key; }).concat(WIKI_EMPTY_TABS);
+    var wtab = wtabKeys.indexOf(wtabRaw) < 0 ? "all" : wtabRaw;
     var wsrcRaw = wsp.get("src") || "";
     var wsrc = (wsrcRaw === "official" || wsrcRaw === "member") ? wsrcRaw : "";
-    if ((wsp.has("tab") && wtabRaw !== wtab) || (wsp.has("src") && wsrcRaw !== wsrc)) {
-      /* 非法 ?tab= / ?src= 值：纠正为规范深链（保留 q / 合法 src），不留下坏地址 */
+    /* S110：排序两态；默认 published 不写参，其余值归一为空（契约 §2.3/§2.4） */
+    var wsortRaw = wsp.get("sort") || "";
+    var wsort = wsortRaw === "updated" ? "updated" : "";
+    if ((wsp.has("tab") && wtabRaw !== wtab) || (wsp.has("src") && wsrcRaw !== wsrc) || (wsp.has("sort") && wsortRaw !== wsort)) {
+      /* 非法 ?tab= / ?src= / ?sort= 值：纠正为规范深链（保留 q / 合法参数），不留下坏地址 */
       var wq = wsp.get("q") || "";
-      var canon = "#/wiki" + (wtab !== "all" ? "?tab=" + wtab : "") + (wq ? (wtab !== "all" ? "&" : "?") + "q=" + encodeURIComponent(wq) : "");
-      if (wsrc) canon += (canon.indexOf("?") >= 0 ? "&" : "?") + "src=" + wsrc;
-      try { history.replaceState(null, "", canon); } catch (_) {}
+      var wp = [];
+      if (wtab !== "all") wp.push("tab=" + encodeURIComponent(wtab));
+      if (wq) wp.push("q=" + encodeURIComponent(wq));
+      if (wsrc) wp.push("src=" + wsrc);
+      if (wsort) wp.push("sort=" + wsort);
+      try { history.replaceState(null, "", "#/wiki" + (wp.length ? "?" + wp.join("&") : "")); } catch (_) {}
     }
     state.routeParams.tab = wtab;
     state.routeParams.q = wsp.get("q") || "";
     state.routeParams.src = wsrc;
+    state.routeParams.sort = wsort;
     return "/wiki";
   }
   if (seg[0] === "u" && seg[1]) {
@@ -495,6 +503,15 @@ export function onRoute() {
     history.replaceState(null, "", state.routeParams.legacy);
     setExplorePrevHash(location.hash);
     state.routeParams.legacy = "";
+  }
+  /* S110：wiki 详情往返的来源记录（URL 是唯一真相，这里只记会话辅助）：
+     wiki → #/k|#/p 记滚动与「上次查看」条目；离开 wiki 到其他页或从非 wiki 进详情则清空，避免返回链串页。 */
+  if (prevRoute === "/wiki" && (state.route === "/k" || state.route === "/p")) {
+    noteWikiScroll(window.scrollY);
+    wikiSession.lastViewId = state.routeParams.id || "";
+  } else if (state.route !== "/wiki") {
+    clearWikiLeave();
+    wikiSession.lastViewId = "";
   }
   /* 离开视图的收尾由 main 注入（如管理台详情缓存），core 不 import 任何视图。 */
   if (hooks.onRouteLeave) hooks.onRouteLeave(state.route);

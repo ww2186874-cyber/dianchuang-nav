@@ -1,4 +1,4 @@
-/* >>> 段 12/17 · responsive · 原 community.css L2189–L2388（200 行，未重排） >>> */
+/* >>> 段 12/17 · responsive · 原 community.css L2177–L2373（197 行，未重排） >>> */
 /* 选择器族：全站断点 @media ≥1600、≥2200、≤1599、≤1100、≤900 + prefers-reduced-motion（跨域，整块保留原位） */
 
 /* ════════════════════════════════════════════════════════
@@ -37,7 +37,6 @@
   .member-name { font-size: 30px; }
   .rc-title { font-size: 20px; }
   .profile-toolbar h2 { font-size: 19px; }
-  .p-route-title { font-size: 19px; }
 }
 
 @media (min-width: 2200px) {
@@ -164,7 +163,6 @@
   .member-avatar { width: 54px; height: 54px; font-size: 22px; }
   .member-name { font-size: 22px; }
   .profile-panel { padding-bottom: 64px; }
-  .p-route, .p-work { flex-wrap: wrap; }
   .p-route-actions, .p-work-actions { padding-top: 0; }
   .me-head { padding-top: 30px; }
   .me-head h1 { font-size: 30px; }
@@ -194,7 +192,6 @@
     transition-delay: 0s !important;
   }
   .hero-in { animation: none; opacity: 1; transform: none; }
-  .float-tag, .scroll-hint, .feed-item, .p-route { animation: none; }
   html.js [data-reveal] { opacity: 1; transform: none; }
 }
 

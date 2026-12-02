@@ -1,4 +1,4 @@
-/* >>> 段 13/17 · profile-overrides · 原 community.css L2389–L2471（83 行，未重排） >>> */
+/* >>> 段 13/17 · profile-overrides · 原 community.css L2374–L2457（84 行，未重排） >>> */
 /* 选择器族：我的主页重排（E-23/24/25）.me-、.content-preview、.public-preview；.page-card、.section-card；成员主页·资源库·详情的白卡底座；@media ≤900 */
 /* 合并后的「我的主页」：资料操作与内容类型分组（E-23） */
 .profile-card .profile-actions { margin-top: 14px; }
@@ -76,6 +76,7 @@
   .profile-header-card .member-head { margin-top: 14px; }
   .profile-content-card { margin-top: 14px; }
   .profile-content-card .profile-panel { padding: 18px 0 4px; }
+  .res-share .res-row { padding: 14px 0; }
   .me-gate.page-card { padding: 44px 18px; }
   .me-section.section-card { padding: 18px; margin-top: 0; }
   .wiki-dir.page-card { padding: 14px; }

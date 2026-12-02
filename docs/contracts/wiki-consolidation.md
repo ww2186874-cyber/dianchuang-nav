@@ -1,6 +1,6 @@
 # 电创导航 · 资源库口径统一与共享行组件契约（S109 定稿，S110 实现依据）
 
-> 版本：**v1.0（2026-12-02，S109）**　适用代码：`community/`（当前 `assets/js/v107/`，S110 将升至 `v108`，`?v=108`）
+> 版本：**v1.1（2026-12-02，S109 定稿、S110 实现 + 裁决 G-A…G-G）**　适用代码：`community/`（`assets/js/v108/`，`?v=108`）
 > 本文件是 S110 的**唯一实现依据**：后端口径（已由迁移 0030 落地）、资源库 IA、共享资源行组件（含 DAG 草案）、
 > 导航基建、密度清单、命名口径、死代码处置、砍项与验收命令。
 > 规格权威仍是 [member-community-spec.md](member-community-spec.md)；模块结构纪律见 [app-modules.md](app-modules.md)；
@@ -90,6 +90,8 @@
 
 ### 2.3 排序（两态 + 官方本地比较器）
 
+> 控件类名冻结（G-D）：排序 `<select>` 的权威 class 为 **`.wiki-sort-select`**（id `#wiki-sort` 仅作脚本句柄）；样式可同时命中两个选择器。
+
 - **控件**：资源库工具栏右侧 `select`（原生或既有 `adminSelect` 风格）两态：`最近发布`（默认，`p_sort=published`）/ `最近更新`（`p_sort=updated`）。
 - **hash 参数**：`#/wiki?sort=updated`；默认值不写参（与 `tab`/`q`/`src` 同口径）；`?sort=` 非法值由 `core.parseRoute` 归一为空（**S110 需在 parseRoute 的 wiki 分支加 `sort` 白名单 `published|updated`**，并保留 q/src 的规范化逻辑）。
 - **官方行排序**：官方条目无 `published_at`，用 `updated` 字段字符串比较（`YYYY-MM-DD`，字典序 = 时间序；缺失按最旧）；`sort=published` 时官方条目保持 `links.js` 原顺序（数据源顺序，不额外排序）。
@@ -164,7 +166,7 @@
 ### 3.4 Markup / class 契约（冻结）
 
 ```html
-<!-- 统一根：官方非工具行 = 整行 <a>；其余 = <article>（标题链接拉伸覆盖行，动作仍可点） -->
+<!-- 统一根（S110 裁决 G-E）：一律 <article>；标题链接用 ::after 拉伸覆盖行，动作仍可点（真链接在标题，键盘焦点/读屏语义不变） -->
 <article|a class="res-row directory-row is-official|is-member is-route|is-site|is-tool|is-doc|is-heritage"
             data-row="<id>" data-kind="official|route|member-site">
   <span class="res-index" aria-hidden="true">           <!-- 34×34 索引/图标盒 -->
@@ -191,12 +193,13 @@
 </article|a>
 ```
 
+- **冻结补充（S110 裁决 G-C，以实装为准）**：`.res-action`（含 `is-primary` / `is-quiet` 修饰）、`.res-note`（官方行行首元信息）、`.res-tag.is-more`（溢出 “+N”）均为冻结 class；`.res-side` 是**权威**侧列 class，`.directory-side` 仅作兼容别名保留（不新增规则）；`is-featured` 徽章、`is-last-view` 标记同属冻结集合。
 - **官方行变体**：`res-index` 放分类图标；`res-sub` = `summary`；`res-tags` = 官方 `tags`（≤3）；`res-kind` = 类型（见 §6）；`res-meta` = **行首元信息**（`resourceNote(item)`：`N 个资料包` / `8.2 MB · zip` / `网页版`）；`res-actions` = 主链接动作（`item.urlLabel || "资料下载"`，`resolveOfficialUrl` 后 `target=_blank rel=noopener`；工具帖 → `#/tool/<id>`）。
 - **成员路线行**：`res-sub` = `summary || details.body 首行`；`res-tags` = 难度 chip（`DIFF_LABEL[details.difficulty]`）+ 标签（`details.tags`，合计 ≤3 + “+N”）；`res-meta` = `作者 · 更新相对时间`；`res-actions` = 「查看路线」+ owner 动作。
 - **成员站点行**：`res-sub` = `site_name + " · " + why`（why 截断 ≤1 行）；`res-meta` = `作者 · 更新相对时间`；`res-actions` = 「查看详情」+ owner 动作；`res-kind` = 网站推荐。
 - **评论数**：仅成员行，`commentCount > 0` 时进 `res-meta`（`N 条评论`），0 不渲染（沿用 S107 `wikiCommentChip` 口径）。
 - **无图/无封面**：行组件**不渲染封面**（砍项，见 §8）；`res-index` 是唯一视觉锚点。
-- **可访问性**：整行可点时用整行 `<a>`；非整行时标题链接需 `::after` 拉伸（`position:absolute; inset:0`）覆盖全行，动作按钮 `position:relative; z-index:1`；`prefers-reduced-motion` 下无过渡（沿用现有约定）。
+- **可访问性（G-E 定稿）**：统一 `<article>` 根，标题链接 `::after` 拉伸（`position:absolute; inset:0`）覆盖全行，动作按钮 `position:relative; z-index:1`；**真实链接仍在 `.res-title`**，Tab 焦点顺序为「标题 → 侧列动作」，焦点可见、返回时焦点归还；不得用嵌套 `<a>` 或 `role=link` 伪造整行可点。`prefers-reduced-motion` 下无过渡（沿用现有约定）。
 
 ### 3.5 成员主页「资源分享」面板的复用
 
@@ -207,7 +210,7 @@
 - **CSS 归属（单写者 iris）**：
   - `.res-row` 及全部 `.res-*` 子元素样式 → **`css/wiki.css`**（组件唯一权威段）。
   - `.res-share` 面板容器 / 分组标题 / 面板内行距 → `css/member.css`（现状）+ `css/profile-overrides.css`（窄屏覆盖），不允许复制 `.res-*` 规则。
-  - 删除 `.p-route*`/`.p-work*` 中仅用于「行本体」的规则（S110 完成时）；`.owner-actions` 保留。
+  - 删除 `.p-route*`/`.p-work*` 中仅用于「行本体」的规则（S110 完成时；裁决 G-A：`profile-base.css` 已删 47 行旧行本体规则与 responsive 旧覆盖，容器 `.p-route-list`/`.p-work-list`、动作容器 `.p-route-actions`/`.p-work-actions` 保留）；`.owner-actions` 保留。
   - 段头行数守恒（S97-2）随改动同步更新（段内追加/删减后行数）。
 
 ---
@@ -316,6 +319,7 @@ node community/tests/edge_harness.mjs --kill                # 收尾清进程
 | `wiki_sort_two_states` | 切 `sort=updated` 后首行 = `updated_at` 最新；hash 含 `sort=updated` |
 | `wiki_src_all_tabs` | `?src=official` 在 routes/docs/heritage 各 tab 生效（不静默失效） |
 | `wiki_last_view_restore` | 进入详情再返回：hash/滚动/筛选恢复 + 上次行 `.is-last-view` |
+| `wiki_row_keyboard` | 官方/成员行的标题链可 Tab 聚焦、焦点可见；详情返回后焦点归还原行位置（G-E 验收） |
 | `wiki_row_component_shared` | 资源库与主页资源面板行 DOM 均为 `.res-row` 且 class 集合一致（官方/成员变体） |
 | `wiki_empty_category_fields` | 空分类渲染 `description`/`empty` 原文 |
 | `wiki_dead_code_removed` | `wikiTabLabel` 不再导出/引用；`resourceNote` 有调用点 |
@@ -329,10 +333,10 @@ node community/tests/browser_stub_probe.mjs                 # 行几何断言（
 
 | 断言名 | 口径 |
 | --- | --- |
-| `wiki_row_geometry` | `.res-row` 三列（34 / 1fr / 200）+ 行高一致；`≤900px` 侧列折行不溢出 |
+| `wiki_row_geometry` | `.res-row` 三列（34 / 1fr / 200）+ **三列 stretch 等高或顶对齐** + 各行最小高度一致（**不要求相邻行像素等高**，G-B）；`≤1100/≤900px` 折行口径按 iris 实测，无横向溢出 |
 | `wiki_row_variants` | `is-official/is-member/is-route/is-site/is-tool` 各变体的间距/徽章/标签样式生效（computed style 断言） |
 | `wiki_density_360` | 360 宽无横向溢出；`.res-tags` 溢出收 “+N”；`.res-actions` 触控 ≥44px |
-| `wiki_shares_profile_panel` | 主页 `.res-share` 内行为 `.res-row` 且样式与资源库一致（同一 computed 口径） |
+| `wiki_shares_profile_panel` | 主页 `.res-share` 内行为 `.res-row` 且**结构类属性同源**（grid 列宽/标题字号/徽章/标签/色值；**不含 padding**——面板 18px 0 与 wiki 24px 12px 属容器差异，G-F） |
 
 ### 9.1 S110 义务清单（契约侧新增，实现轮必须逐条完成）
 
@@ -340,9 +344,21 @@ node community/tests/browser_stub_probe.mjs                 # 行几何断言（
 | --- | --- | --- |
 | O1 | `assets/api.js` 的 `listPublishedPage` 调用**同步新签名**：显式传 `p_sort`（缺省 `"published"`）；游标在 `updated` 态传 `updated_at`；`countPublished`/`publishedTypeCounts` 无需改（签名未变，口径随服务端） | `community/assets/api.js` |
 | O2 | 静态检查 **S96-1/S96-2 白名单**加 `row`：`row → base`、`wiki → row`、`profile → row`；`APP_JS_MANIFEST` 12 → **13** 模块（+ `assets/js/v108/row.js`） | `community/tests/static_checks.py` |
-| O3 | `?v=107 → 108`：**26 处点位**（index 22 + tool-run 3 + `app.js` 深链 1）+ `assets/js/v107` → `v108` 目录 `git mv` + 19 条 import 路径 + `app-modules.md` §1/§7 版本与模块数（12→13） | community 全量 |
+| O3 | `?v=107 → 108`：**26 处点位**（index 22 + tool-run 3 + `assets/js/v108/base.js` 深链 1）+ `assets/js/v107` → `v108` 目录 `git mv` + 19 条 import 路径 + `app-modules.md` §1/§7 版本与模块数（12→13） | community 全量 |
 | O4 | `app-modules.md` §1 模块表加 `row` 行、§3 DAG 白名单加三条边、§7 版本协议同步 | `docs/contracts/app-modules.md` |
 | O5 | `spec §12.3` 已同步（S109）；S110 若有偏差需改 spec 并在 changelog 追加版本行（版本行由 S110 集成轮分配） | `docs/contracts/member-community-spec.md` |
+
+### 9.2 S110 裁决记录（G-A…G-G，lead 2026-12-02 批准）
+
+| # | 裁决 | 落实 |
+| --- | --- | --- |
+| G-A | 静态断言与「删除旧行本体规则」冲突；css 写权本轮临时移交 leo | 先改 X38 断言为共享行口径，再删 `profile-base.css` 旧 `.p-route*`/`.p-work*` 行本体规则与 responsive/detail 残留；段头行数与总 N 同步（3335 → 见 CSS 段头），S97-1…7 绿 |
+| G-B | 「行高一致」不要求相邻行像素等高 | `wiki_row_geometry` 改为三列宽 + stretch/顶对齐 + 行最小高度一致；本契约 §9 同步 |
+| G-C | 补冻 `.res-action(+is-primary/is-quiet)`、`.res-note`、`.res-tag.is-more`；`.res-side` 权威、`.directory-side` 兼容别名 | 本契约 §3.4 已补；CSS 保留实装样式 |
+| G-D | 排序控件权威 class `.wiki-sort-select` | 本契约 §2.3 已补冻；`#wiki-sort` 为 id |
+| G-E | 官方非工具行用 `article + .res-title::after` 拉伸替代整行 `<a>` | 本契约 §3.4 补记；探针补键盘路径断言 |
+| G-F | `wiki_shares_profile_panel` 比较结构类属性（不含 padding） | 断言与 §9 同步 |
+| G-G | stub 夹具补精选成员行与 is-diff 难度标签；dev 种子当前无 `is_featured`，用户验收看不到精选徽章属数据非 bug | 探针 S110 夹具含 `is_featured` + `difficulty`；报告注明 |
 
 **共同**
 - `?v=108` 26 处点位同步（index 22 + tool-run 3 + `base.js` 深链 1）；`community/tests/static_checks.py` 的 `APP_JS_MANIFEST` 13 条、`app-modules.md` §1/§7 版本与模块数同步。

@@ -107,6 +107,19 @@ export function el(tag, attrs, children) {
 }
 
 export function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+
+/* S110：输入节流（wiki 搜索 200ms；与 admin 的 adminDebounce 同口径，返回函数带 flush/cancel）。 */
+export function debounce(fn, ms) {
+  var timer = null;
+  function run() { timer = null; fn(); }
+  function wrapped() {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(run, ms || 0);
+  }
+  wrapped.flush = function () { if (timer) { clearTimeout(timer); run(); } };
+  wrapped.cancel = function () { if (timer) { clearTimeout(timer); timer = null; } };
+  return wrapped;
+}
 export function card(children) { return el("div", { class: "card" }, children); }
 export function heading(tag, text) { return el(tag, { tabindex: "-1", "data-autofocus": "true" }, text); }
 
@@ -258,7 +271,7 @@ export function fmtRelativeDate(iso) {
 
 /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
 export function toolRunUrl(postId) {
-  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=107";
+  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=108";
 }
 
 export function fmtBytes(n) {
@@ -284,6 +297,9 @@ export var WIKI_TABS = [
   { key: "sites", label: "工具与站点" },
   { key: "heritage", label: "课业传承" }
 ];
+
+/* S110：links.js 的三个空分类（hardware/software/learning）作为可选深链页，渲染 description/empty（契约 D6）。 */
+export var WIKI_EMPTY_TABS = ["hardware", "software", "learning"];
 
 /* 模型 glyph：等轴测立方体 + 两条层线（62px 盒、stroke 2、层线 60% 同色） */
 export function toolGlyphNode(size) {

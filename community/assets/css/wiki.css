@@ -1,4 +1,4 @@
-/* >>> 段 5/17 · wiki · 原 community.css L1350–L1620（271 行，未重排） >>> */
+/* >>> 段 5/17 · wiki · 原 community.css L1349–L1656（308 行，未重排） >>> */
 /* 选择器族：.wiki-、.directory-、.res-、.route-card、.rc-、.tool-card、.tool-、.site-、.global-group、.resource-list、.cf-optional；资料详情 .dc-meta-line、.stage-、.pack-、.resource-note */
    08 资源库：左侧目录 + 右侧目录行
    ════════════════════════════════════════════════════════ */
@@ -86,6 +86,34 @@
 /* 资源库行标签 / 阶段·周数 */
 .res-tag { padding: 1px 8px; border: 1px solid var(--rule-2); border-radius: 999px; font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
 .res-meta-n { color: var(--faint); }
+/* ═══ S110 共享资源行（契约 wiki-consolidation §3.4；.res-* 唯一样式权威段） ═══
+   根 = .res-row.directory-row；几何仍由 .directory-row 提供 34 / minmax(0,1fr) / 200。 */
+.res-row { position: relative; }
+.res-row.is-last-view { box-shadow: inset 3px 0 0 var(--red); }
+.res-row.is-last-view .res-title { color: var(--red-deep); }
+.res-main { min-width: 0; }
+.res-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0; }
+.res-badge { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; line-height: 1.7; white-space: nowrap; }
+.res-badge.is-featured { color: var(--red-deep); background: var(--red-wash); border: 1px solid rgba(176, 42, 34, .22); }
+.res-badge.is-src { color: var(--muted); background: rgba(27, 24, 19, .045); }
+.res-sub { margin: 6px 0 0; font-size: 14px; color: var(--muted); line-height: 1.7; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: break-word; }
+.res-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; min-width: 0; }
+.res-tag.is-diff { color: var(--olive-deep); border-color: rgba(69, 84, 54, .28); background: rgba(69, 84, 54, .06); }
+.res-kind { padding: 1px 8px; border-radius: 999px; background: rgba(27, 24, 19, .045); color: var(--ink-2); white-space: nowrap; }
+.res-row.is-official .res-index svg { width: 18px; height: 18px; }
+.res-row a.res-title::after { content: ""; position: absolute; inset: 0; }
+.res-row .res-actions > * { position: relative; z-index: 1; }
+/* 动作与官方行首元信息（row.js 实际 class：.res-action.is-primary/.is-quiet、.res-note、.res-tag.is-more） */
+.res-action { display: inline-flex; align-items: center; gap: 4px; color: var(--red); font-size: 12.5px; text-decoration: none; }
+.res-action:hover { color: var(--red-deep); }
+.res-action.is-quiet { color: var(--muted); }
+.res-action.is-quiet:hover { color: var(--red-deep); }
+.res-note { color: var(--faint); }
+.res-tag.is-more { color: var(--faint); }
+.result-total { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* 排序控件（契约 §2.3 两态；原生 select 兜底——leo 若改用 .admin-dd 自定义下拉则走既有样式） */
+.wiki-main select, .wiki-sort-select { height: 34px; padding: 0 10px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--card); font: inherit; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.wiki-main select:focus-visible, .wiki-sort-select:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 /* 资源库骨架：与行 anatomy 同几何 */
 .wiki-skeleton .res-row { pointer-events: none; }
 .res-index-sk { width: 34px; height: 34px; border-radius: 8px; }
@@ -270,4 +298,13 @@
 .pack-summary { font-size: 13px; color: var(--muted); margin-top: 3px; line-height: 1.65; }
 .pack-dl { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--red); white-space: nowrap; }
 .resource-note { margin-top: 12px; font-size: 12.5px; color: var(--faint); line-height: 1.7; }
+
+/* S110 共享资源行窄屏：侧列折行（与既有 .directory-side 同口径）+ 动作触控 ≥44px */
+@media (max-width: 1100px) {
+  .res-side { grid-column: 2; align-items: flex-start; text-align: left; flex-direction: row; flex-wrap: wrap; }
+}
+@media (max-width: 900px) {
+  .res-row .res-actions > * { min-height: 44px; display: inline-flex; align-items: center; }
+  .wiki-main select, .wiki-sort-select { font-size: 16px; }
+}
 

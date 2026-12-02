@@ -1,4 +1,4 @@
-/* >>> 段 8/17 · upload-avatar · 原 community.css L1946–L2012（67 行，未重排） >>> */
+/* >>> 段 8/17 · upload-avatar · 原 community.css L1934–L2000（67 行，未重排） >>> */
 /* 选择器族：.attach-（OSS 直传）、.avatar-edit、.avatar-、.profile-quota、.error-box、.empty、.loading、.spinner、.steps、.note-list、.status-head；@keyframes spin */
 /* ── 附件上传（阶段 3：OSS 直传） ─────────────────────────── */
 .attach-block { display: flex; flex-direction: column; gap: 10px; }

@@ -1,5 +1,5 @@
-/* >>> 段 6/17 · profile-base · 原 community.css L1621–L1849（229 行，未重排） >>> */
-/* 选择器族：.member-head、.member-（旧版）、.p-route、.p-work、.me-、.profile-card、.content-row、.status-card、.status-chip、.status-list、.me-gate */
+/* >>> 段 6/17 · profile-base · 原 community.css L1657–L1837（181 行，未重排） >>> */
+/* 选择器族：.member-head、.member-（旧版）、.me-、.profile-card、.content-row、.status-card、.status-chip、.status-list、.me-gate */
 /* ════════════════════════════════════════════════════════
    08 成员公开主页
    ════════════════════════════════════════════════════════ */
@@ -52,58 +52,10 @@
    .profile-content-card .profile-panel 高优先级压死）已删除；生效口径只保留
    S82 块里的 .profile-tabs/.profile-tab 与 .profile-content-card 下的 panel 内边距。 */
 .p-route-list { margin-top: 0; display: flex; flex-direction: column; gap: 12px; }
-.p-route {
-  display: block;
-  padding: 22px 12px;
-  margin: 0 -12px;
-  border-radius: 12px;
-  border-bottom: 0;
-  transition: background-color .18s;
-  animation: item-in .4s var(--ease-out) both;
-  animation-delay: calc(var(--i, 0) * 45ms);
-}
-.p-route:hover { background: rgba(27, 24, 19, .04); }
-.p-route.is-viewed { box-shadow: inset 3px 0 0 var(--red); }
 .p-row-head { display: flex; align-items: flex-start; gap: 16px; }
-.p-row-head .p-route-title, .p-row-head .p-work-title { flex: 1; min-width: 0; }
-.p-route-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 17px;
-  font-weight: 650;
-  text-decoration: none;
-  line-height: 1.45;
-}
-.p-route-title:hover { color: var(--red-deep); }
-.p-route-summary { margin-top: 6px; font-size: 14px; color: var(--muted); line-height: 1.7; max-width: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-.p-route-meta { margin-top: 8px; font-size: 12.5px; color: var(--faint); display: flex; flex-wrap: wrap; gap: 6px 12px; }
 .p-route-actions { flex: none; display: flex; gap: 8px; padding-top: 3px; margin-left: auto; }
 .p-empty { padding: 28px 4px; font-size: 14px; color: var(--faint); line-height: 1.75; margin-top: 0; }
 .p-work-list { margin-top: 0; display: flex; flex-direction: column; gap: 12px; }
-.p-work {
-  display: block;
-  padding: 18px 12px;
-  margin: 0 -12px;
-  border-radius: 12px;
-  border-bottom: 0;
-  transition: background-color .18s;
-}
-.p-work:hover { background: rgba(27, 24, 19, .04); }
-
-.p-work-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 15.5px;
-  font-weight: 650;
-  text-decoration: none;
-}
-.p-work-title:hover { color: var(--red-deep); }
-.p-work-meta { margin-top: 6px; font-size: 12.5px; color: var(--faint); display: flex; flex-wrap: wrap; gap: 6px 12px; }
-.p-work-why { margin-top: 6px; font-size: 13.5px; color: var(--muted); max-width: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .p-work-actions { flex: none; display: flex; gap: 8px; padding-top: 2px; margin-left: auto; }
 .about-block { margin-top: 8px; }
 .about-block h2 { font-size: 17px; font-weight: 650; margin-bottom: 12px; }

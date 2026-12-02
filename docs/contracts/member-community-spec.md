@@ -211,7 +211,7 @@
 
 ### 4.8 前端模块结构（S96 拆分后，2026-12-02）
 
-- **文件形态**：`community/assets/app.js` 只做入口（main，162 行：启动、路由表装配、钩子注入、鉴权事件、全局兜底监听）；全部视图与基础设施在 `community/assets/js/v<N>/` 的 12 个模块里（base / upload / stores / core / account / explore / wiki / media / detail / profile / publish / admin，合计 307 个导出）。`N` 必须等于 `index.html` 的 `?v=N`（当前取值见 [maintenance.md](maintenance.md) §D）。
+- **文件形态**：`community/assets/app.js` 只做入口（main，168 行：启动、路由表装配、钩子注入、鉴权事件、全局兜底监听）；全部视图与基础设施在 `community/assets/js/v<N>/` 的 13 个模块里（base / row / upload / stores / core / account / explore / wiki / media / detail / profile / publish / admin，合计 317 个导出）。`N` 必须等于 `index.html` 的 `?v=N`（当前取值见 [maintenance.md](maintenance.md) §D）。
 - **权威契约**：[app-modules.md](app-modules.md)。内容：state 归属（`core.state` 唯一单例 + 各模块私有态）、import DAG 与允许边白名单、路由注入协议（15 条路由 + 2 个钩子）、共享 UI 签名冻结清单、DOM id 归属（30 个稳定句柄）、版本协议、测试归属。
 - **结构约束（摘要）**：模块之间只允许白名单内的同目录相对 import（`./<name>.js`）；禁止 view→view、core→view、模块→main、动态 `import()`；除 main 外不挂顶层监听/启动副作用；`core` 不 import 任何视图，视图经 `setRouteTable`/`setHooks` 由 main 注入（R5 消环方案）。
 - **路由权威**：本节 §4.3 第 1 条列的是早期草稿（含已不存在的 `#/feed` 与旧 `#/me` 语义）；实际 15 条路由、`parseRoute` 的旧深链归一化与 `onRoute` 执行顺序以 app-modules §4 与 `assets/app.js` 的 `setRouteTable` 为准。
@@ -1192,6 +1192,8 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 - 分页 `limit<=200` + `offset`；大批量导出另立项，不做无上限返回。
 
 ### 12.3 公开读与客户端直写（PostgREST）
+
+> S110 前端口径（计数/搜索/排序/来源筛选/共享行组件/返回恢复）见 [wiki-consolidation.md](wiki-consolidation.md) v1.1；本表的后端签名与口径不变。
 
 | 用途 | 请求 |
 | --- | --- |

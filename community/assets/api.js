@@ -515,6 +515,7 @@
   async function listPublishedPage(opts) {
     opts = opts || {};
     var limit = Math.min(Math.max(opts.limit || 20, 1), 50);
+    var sort = opts.sort === "updated" ? "updated" : "published";
     var r = await rpcCall("posts_list_published", {
       p_type: opts.type || null,
       p_types: opts.types || null,
@@ -523,10 +524,12 @@
       p_author: opts.authorId || null,
       p_cursor_published: opts.cursor ? opts.cursor.ts : null,
       p_cursor_id: opts.cursor ? opts.cursor.id : null,
-      p_limit: limit
+      p_limit: limit,
+      p_sort: sort
     });
     if (!r.ok) return r;
-    return { ok: true, data: pageResult(r.data, limit, "published_at") };
+    /* 契约 1.2：p_sort=updated 时键集按 updated_at，游标值仍走 p_cursor_published 字段 */
+    return { ok: true, data: pageResult(r.data, limit, sort === "updated" ? "updated_at" : "published_at") };
   }
 
   async function countPublished(opts) {
@@ -545,6 +548,7 @@
   async function publishedTypeCounts(opts) {
     opts = opts || {};
     var r = await rpcCall("posts_counts_published", {
+      p_types: opts.types || null,
       p_q: opts.q ? String(opts.q).trim() || null : null,
       p_tag: opts.tag || null,
       p_author: opts.authorId || null

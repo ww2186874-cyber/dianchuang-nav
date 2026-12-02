@@ -4,15 +4,15 @@
 // 相对 import 一律带 .js；除 main 外不发起监听/启动等顶层副作用。
 import { DIFF_LABEL, POST_STATUS_LABEL, TYPE_LABEL, appendChildren, clear, el, emptyBlock, fmtDate, heading, isHttps, safeLink, svgIcon, toolRunUrl } from "./base.js";
 import { avatarNode } from "./upload.js";
-import { invalidateExplore } from "./stores.js";
+import { invalidateExplore, wikiSession } from "./stores.js";
 import { Api, dlg, errorBox, focusHeading, isAdminHint, makeField, maybeHandleAuthError, navigate, onRoute, openDialog, openModerateDialog, state, toast, viewEl } from "./core.js";
 import { attachmentReadonlyList, postGallery } from "./media.js";
 
 /* ══════════ 视图：内容详情 + 评论（07 详情 / 08 路线详情） ══════════ */
 export function detailBackHref(type) {
-  /* 成员详情返回资源库时带来源 tab，回去仍停在原板块 */
-  if (type === "route") return "#/wiki?tab=routes";
-  if (type === "site") return "#/wiki?tab=sites";
+  /* S110：从资源库进入时按来源 hash 返回（含 tab/q/src/sort 与滚动恢复）；否则回到归属板块 */
+  if (type === "route") return wikiSession.listHash || "#/wiki?tab=routes";
+  if (type === "site") return wikiSession.listHash || "#/wiki?tab=sites";
   return "#/explore";
 }
 export function detailBackLabel(type) {

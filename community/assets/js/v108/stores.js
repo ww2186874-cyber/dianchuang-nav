@@ -77,6 +77,26 @@ export function invalidateExplore() {
 
 export var wikiCache = { routes: null, sites: null, error: null, inflight: null };
 
+/* S110：资源库计数（posts_counts_published 首次进入取一次，与已加载行数解耦；invalidateWiki 失效） */
+export var wikiCounts = { routes: null, sites: null, inflight: null };
+
+/* S110：资源库会话辅助状态（URL 仍是筛选/搜索/排序唯一真相；这里只存返回恢复与「上次查看」） */
+export var wikiSession = { lastViewId: "", listScrollY: 0, listHash: "", listRows: 0 };
+
+/* S110 会话辅助（URL 仍是筛选/搜索/排序唯一真相）：
+   wiki.js 每次绘制后 markWikiList(location.hash, 行数)；core 离开 wiki 进详情时 noteWikiScroll(scrollY)，
+   并把被查看条目的 id 写进 wikiSession.lastViewId；回 wiki 时读 listHash/listScrollY 恢复。 */
+export function markWikiList(hash, rows) {
+  wikiSession.listHash = hash || "";
+  wikiSession.listRows = Math.max(0, Math.round(rows || 0));
+}
+export function noteWikiScroll(y) {
+  wikiSession.listScrollY = Math.max(0, Math.round(y || 0));
+}
+export function clearWikiLeave() {
+  wikiSession.listHash = "";
+  wikiSession.listScrollY = 0;
+}
 export function invalidateWiki() {
   wikiCache.routes = null;
   wikiCache.sites = null;
@@ -88,6 +108,12 @@ export function invalidateWiki() {
   wikiCache.routesMore = false;
   wikiCache.sitesMore = false;
   wikiCache.loadingMore = false;
+  wikiCounts.routes = null;
+  wikiCounts.sites = null;
+  wikiCounts.inflight = null;
+  wikiSession.lastViewId = "";
+  wikiSession.listScrollY = 0;
+  wikiSession.listHash = "";
 }
 
 export function navData() {
