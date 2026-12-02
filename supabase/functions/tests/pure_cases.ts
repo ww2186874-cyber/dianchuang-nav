@@ -5,14 +5,20 @@
 import { AppError, ERROR_SPECS, asAppError } from "../_shared/errors.ts";
 import {
   accountApplyOutcome,
+  appealReviewOutcome,
   isLastAdminBlocked,
+  reportReviewOutcome,
   reviewOutcome,
 } from "./policy_spec.ts";
 import {
   validateAdminContentWriteInput,
   validateAdminReadInput,
   validateAdminReviewInput,
+  validateAppealCreateInput,
+  validateAppealReviewInput,
   validateApplyInput,
+  validateReportCreateInput,
+  validateReportReviewInput,
 } from "../_shared/validate.ts";
 import {
   buildCorsHeaders,
@@ -1136,9 +1142,184 @@ export function runStage3AccountSecurityCases(): void {
   );
 }
 
+export function runGovernanceCases(): void {
+  const uuid = "00000000-0000-0000-0000-000000000001";
+
+  /* 举报输入：原因枚举 + detail ≤200 且空串归一 null */
+  const report = validateReportCreateInput({
+    target_type: "post",
+    target_id: uuid,
+    reason: "spam",
+    detail: "  加我微信  ",
+  });
+  assert(
+    report.reason === "spam" && report.detail === "加我微信" &&
+      report.targetType === "post",
+    "report create input",
+  );
+  assert(
+    validateReportCreateInput({
+      target_type: "comment",
+      target_id: uuid,
+      reason: "other",
+      detail: "",
+    }).detail === null,
+    "report detail empty → null",
+  );
+  assertCode(
+    () =>
+      validateReportCreateInput({
+        target_type: "post",
+        target_id: uuid,
+        reason: "bad",
+      }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () =>
+      validateReportCreateInput({
+        target_type: "post",
+        target_id: uuid,
+        reason: "spam",
+        detail: "x".repeat(201),
+      }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () =>
+      validateReportCreateInput({
+        target_type: "user",
+        target_id: uuid,
+        reason: "spam",
+      }),
+    "VALIDATION_FAILED",
+  );
+
+  assert(
+    validateReportReviewInput({
+      report_id: uuid,
+      action: "uphold",
+      note: " 确认违规 ",
+    }).note === "确认违规",
+    "report review input",
+  );
+  assertCode(
+    () =>
+      validateReportReviewInput({ report_id: uuid, action: "hide", note: "x" }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validateReportReviewInput({ report_id: uuid, action: "uphold" }),
+    "VALIDATION_FAILED",
+  );
+
+  /* 申诉输入：理由必填 1–500 */
+  assert(
+    validateAppealCreateInput({
+      target_type: "post",
+      target_id: uuid,
+      reason: " 误判 ",
+    }).reason === "误判",
+    "appeal create input",
+  );
+  assertCode(
+    () =>
+      validateAppealCreateInput({
+        target_type: "post",
+        target_id: uuid,
+        reason: " ",
+      }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () =>
+      validateAppealCreateInput({
+        target_type: "post",
+        target_id: uuid,
+        reason: "x".repeat(501),
+      }),
+    "VALIDATION_FAILED",
+  );
+  assert(
+    validateAppealReviewInput({ appeal_id: uuid, action: "approve", note: "恢复" })
+      .action === "approve",
+    "appeal review input",
+  );
+  assertCode(
+    () =>
+      validateAppealReviewInput({ appeal_id: uuid, action: "uphold", note: "x" }),
+    "VALIDATION_FAILED",
+  );
+
+  /* 管理台列表输入：reports / appeals 的状态枚举 */
+  assert(
+    validateAdminReadInput({ action: "reports", status: "resolved" }).action ===
+      "reports",
+    "admin reports read input",
+  );
+  assert(
+    validateAdminReadInput({ action: "appeals", status: "approved" }).status ===
+      "approved",
+    "admin appeals read input",
+  );
+  assertCode(
+    () => validateAdminReadInput({ action: "reports", status: "approved" }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validateAdminReadInput({ action: "appeals", status: "resolved" }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validateAdminReadInput({ action: "reports", q: "x" }),
+    "VALIDATION_FAILED",
+  );
+
+  /* 状态机镜像：pending 才能处理；uphold/approve 才联动 hide/restore */
+  const rUpheld = reportReviewOutcome("uphold", "pending", "published");
+  assert(
+    rUpheld.status === "resolved" && rUpheld.hideTarget === true,
+    "uphold → resolved + hide",
+  );
+  const rUpholdHidden = reportReviewOutcome("uphold", "pending", "hidden");
+  assert(
+    rUpholdHidden.status === "resolved" && rUpholdHidden.hideTarget === false,
+    "uphold on already hidden target still resolves",
+  );
+  assert(
+    reportReviewOutcome("dismiss", "pending", "published").status === "rejected",
+    "dismiss → rejected",
+  );
+  assert(
+    reportReviewOutcome("uphold", "resolved", "published").error ===
+      "STATE_CONFLICT",
+    "processed report is not reviewable",
+  );
+
+  const aApproved = appealReviewOutcome("approve", "pending", "hidden");
+  assert(
+    aApproved.status === "approved" && aApproved.restoreTarget === true,
+    "approve → approved + restore",
+  );
+  assert(
+    appealReviewOutcome("approve", "pending", "published").restoreTarget === false,
+    "approve on already published target still approves",
+  );
+  assert(
+    appealReviewOutcome("reject", "pending", "hidden").status === "rejected",
+    "reject → rejected",
+  );
+  assert(
+    appealReviewOutcome("approve", "rejected", "hidden").error ===
+      "STATE_CONFLICT",
+    "processed appeal is not reviewable",
+  );
+}
+
 export function runPureCases(): void {
   runPolicyCases();
   runValidationCases();
+  runGovernanceCases();
   runErrorCases();
   runCorsCases();
   runStage3UploadValidationCases();

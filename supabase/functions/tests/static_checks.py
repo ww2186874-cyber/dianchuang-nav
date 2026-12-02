@@ -25,6 +25,10 @@ ALLOWED_DIRS = {
     "comment-create",
     "admin-moderate",
     "admin-content-write",
+    "report-create",
+    "report-review",
+    "appeal-create",
+    "appeal-review",
     "upload-init",
     "upload-complete",
     "upload-cancel",
@@ -63,6 +67,10 @@ EXPECTED_FUNCTIONS = {
     "comment-create",
     "admin-moderate",
     "admin-content-write",
+    "report-create",
+    "report-review",
+    "appeal-create",
+    "appeal-review",
     *STAGE3_FUNCTIONS,
 }
 REQUIRED = [
@@ -87,6 +95,10 @@ REQUIRED = [
     "admin-review/index.ts",
     "admin-read/index.ts",
     "admin-content-write/index.ts",
+    "report-create/index.ts",
+    "report-review/index.ts",
+    "appeal-create/index.ts",
+    "appeal-review/index.ts",
     "tests/index_test.ts",
     "tests/pure_cases.ts",
     "tests/policy_spec.ts",
@@ -344,6 +356,136 @@ def main() -> int:
             fail("manual 004 missing idempotent precheck")
         if "001_initial_install" in m4:
             fail("manual 004 must not include initial installer")
+    # -----------------------------------------------------------------------
+    # S100 治理：0028 举报/申诉（表 + RLS + RPC）/ 006 行为断言 / 四 Edge 函数
+    # -----------------------------------------------------------------------
+    migration28 = SUPABASE / "migrations" / "0028_reports_appeals.sql"
+    test6 = SUPABASE / "tests" / "006_reports_appeals_checks.sql"
+    for path in (migration28, test6):
+        if not path.is_file():
+            fail(f"missing SQL file: {path.relative_to(PROJECT).as_posix()}")
+
+    if migration28.is_file() and test6.is_file():
+        sql28 = read(migration28)
+        t6 = read(test6)
+        for token in (
+            "create table public.reports",
+            "create table public.appeals",
+            "create policy reports_insert_own",
+            "create policy reports_select_own",
+            "create policy reports_admin_all",
+            "create policy appeals_insert_own",
+            "create policy appeals_select_own",
+            "create policy appeals_admin_all",
+            "reports_reporter_target_unique",
+            "appeals_target_unique",
+            "create or replace function public.report_create",
+            "create or replace function public.report_review",
+            "create or replace function public.appeal_create",
+            "create or replace function public.appeal_review",
+            "create or replace function public.admin_dashboard_counts",
+            "security definer",
+            "set search_path = public, pg_temp",
+            "pg_advisory_xact_lock",
+            "admin_moderate",
+            "grant execute",
+            "service_role",
+            "revoke all",
+            "reports_pending",
+            "appeals_pending",
+        ):
+            if token not in sql28:
+                fail(f"0028 migration missing {token}")
+        if "alter table public.admin_actions" not in sql28:
+            fail("0028 migration must extend admin_actions constraints")
+        # 回滚注释里允许出现 down 语句；只扫描可执行行。
+        sql28_code = "\n".join(
+            line for line in sql28.splitlines()
+            if not line.strip().startswith("--")
+        )
+        for forbidden in ("drop table", "delete from"):
+            if forbidden in sql28_code.lower():
+                fail(f"0028 migration must not contain {forbidden}")
+        for token in (
+            "to_regprocedure",
+            "report_create",
+            "report_review",
+            "appeal_create",
+            "appeal_review",
+            "admin_moderate",
+            "reports_reporter_target_unique",
+            "appeals_target_unique",
+            "has_column_privilege",
+            "pg_policies",
+            "set local role authenticated",
+            "request.jwt.claims",
+            "reports_pending",
+        ):
+            if token not in t6:
+                fail(f"006 checks missing {token}")
+        if "begin;" not in t6 or "rollback;" not in t6 or "commit;" in t6:
+            fail("006 checks must be a single begin/rollback transaction (no residue)")
+        if "insert into auth.users" not in t6:
+            fail("006 checks must seed in-transaction test users for the state machine")
+
+    gov_functions = {
+        "report-create/index.ts": (
+            'dbRpc<ReportCreateRpcResult>("report_create"',
+            r'enforceUserRateLimit\(\s*"report-create",\s*user\.user\.id,\s*20,\s*3_600',
+            ("requireUser", "validateReportCreateInput"),
+        ),
+        "report-review/index.ts": (
+            'dbRpc<ReportReviewRpcResult>("report_review"',
+            r'enforceUserRateLimit\(\s*"report-review",\s*admin\.user\.id,\s*120,\s*3_600',
+            ("requireAdmin", "validateReportReviewInput"),
+        ),
+        "appeal-create/index.ts": (
+            'dbRpc<AppealCreateRpcResult>("appeal_create"',
+            r'enforceUserRateLimit\(\s*"appeal-create",\s*user\.user\.id,\s*10,\s*3_600',
+            ("requireUser", "validateAppealCreateInput"),
+        ),
+        "appeal-review/index.ts": (
+            'dbRpc<AppealReviewRpcResult>("appeal_review"',
+            r'enforceUserRateLimit\(\s*"appeal-review",\s*admin\.user\.id,\s*120,\s*3_600',
+            ("requireAdmin", "validateAppealReviewInput"),
+        ),
+    }
+    for rel, (rpc_call, rate_pattern, needles) in gov_functions.items():
+        body = text(rel)
+        if rpc_call not in body:
+            fail(f"{rel} missing RPC {rpc_call}")
+        if not re.search(rate_pattern, body):
+            fail(f"{rel} missing rate-limit pattern {rate_pattern}")
+        for needle in needles:
+            if needle not in body:
+                fail(f"{rel} missing {needle}")
+
+    admin_read_body = text("admin-read/index.ts")
+    for token in (
+        'case "reports"',
+        'case "appeals"',
+        "adminReports",
+        "adminAppeals",
+        "reports_pending",
+        "appeals_pending",
+        "targetSummaries",
+    ):
+        if token not in admin_read_body:
+            fail(f"admin-read missing S100 token {token}")
+
+    validate_body = text("_shared/validate.ts")
+    for token in (
+        "validateReportCreateInput",
+        "validateReportReviewInput",
+        "validateAppealCreateInput",
+        "validateAppealReviewInput",
+        "REPORT_REASONS",
+        '"reports"',
+        '"appeals"',
+    ):
+        if token not in validate_body:
+            fail(f"_shared/validate.ts missing S100 token {token}")
+
     # 旧命名的 cleanup 文件不得存在；阶段 3 只允许 0015_cleanup_cron.sql。
     for forbidden_file in (
         SUPABASE / "migrations" / "0014_cleanup_cron.sql",

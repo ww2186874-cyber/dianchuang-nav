@@ -7,6 +7,8 @@
 // 其他 action 不返回私密字段，任何 action 都不返回 attachments.object_key。
 // S83 新增：dashboard_counts（RPC 精确计数）、account_history（搜索/筛选/分页）、
 // admin_content（内容搜索/类型/状态/排序/分页 + 作者昵称 + 封面 id）。
+// S100 新增：reports / appeals（举报、申诉列表：状态筛选 + 分页 + 举报人/申诉人昵称
+// + 目标摘要；不返回私密字段），dashboard_counts 增 reports_pending / appeals_pending。
 
 import {
   enforceAllowedOrigin,
@@ -93,6 +95,10 @@ export async function handleAdminRead(req: Request): Promise<Response> {
         return jsonSuccess(await accountHistory(input), requestId, req);
       case "admin_content":
         return jsonSuccess(await adminContent(input), requestId, req);
+      case "reports":
+        return jsonSuccess(await adminReports(input), requestId, req);
+      case "appeals":
+        return jsonSuccess(await adminAppeals(input), requestId, req);
       default:
         throw new AppError("VALIDATION_FAILED");
     }
@@ -277,6 +283,8 @@ async function dashboardCounts(actorId: string) {
     hidden: toCount(source.hidden),
     featured: toCount(source.featured),
     total: toCount(source.total),
+    reports_pending: toCount(source.reports_pending),
+    appeals_pending: toCount(source.appeals_pending),
   };
 }
 
@@ -474,6 +482,212 @@ function coverIdOf(details: unknown): string | null {
       .test(first)
     ? first
     : null;
+}
+
+interface ReportRow {
+  id: string;
+  reporter_id: string;
+  target_type: string;
+  target_id: string;
+  reason: string;
+  detail: string | null;
+  status: string;
+  created_at: string;
+  resolved_at: string | null;
+  handle_note: string | null;
+}
+
+interface AppealRow {
+  id: string;
+  appellant_id: string;
+  target_type: string;
+  target_id: string;
+  reason: string;
+  status: string;
+  created_at: string;
+  reviewed_at: string | null;
+  note: string | null;
+}
+
+interface TargetRef {
+  target_type: string;
+  target_id: string;
+}
+
+interface TargetSummary {
+  id: string;
+  type: string;
+  label: string | null;
+  status: string | null;
+}
+
+interface NickRow {
+  id: string;
+  nickname: string | null;
+}
+
+const TARGET_LABEL_MAX = 60;
+
+function truncateLabel(value: string): string {
+  const text = value.replace(/\s+/g, " ").trim();
+  return text.length > TARGET_LABEL_MAX
+    ? `${text.slice(0, TARGET_LABEL_MAX)}…`
+    : text;
+}
+
+/* 举报/申诉目标的摘要（帖子标题或评论节选 + 当前状态）；目标已被删除时返回空摘要。 */
+async function targetSummaries(
+  refs: TargetRef[],
+): Promise<Map<string, TargetSummary>> {
+  const postIds = [
+    ...new Set(refs.filter((r) => r.target_type === "post").map((r) => r.target_id)),
+  ];
+  const commentIds = [
+    ...new Set(
+      refs.filter((r) => r.target_type === "comment").map((r) => r.target_id),
+    ),
+  ];
+  const map = new Map<string, TargetSummary>();
+
+  if (postIds.length > 0) {
+    const posts = await dbSelect<{ id: string; title: string; status: string }>(
+      "posts",
+      {
+        select: "id,title,status",
+        filters: { id: `in.(${postIds.join(",")})` },
+        limit: postIds.length,
+        offset: 0,
+      },
+    );
+    for (const post of posts) {
+      map.set(`post:${post.id}`, {
+        id: post.id,
+        type: "post",
+        label: truncateLabel(post.title),
+        status: post.status,
+      });
+    }
+  }
+
+  if (commentIds.length > 0) {
+    const comments = await dbSelect<
+      { id: string; body: string; status: string }
+    >("comments", {
+      select: "id,body,status",
+      filters: { id: `in.(${commentIds.join(",")})` },
+      limit: commentIds.length,
+      offset: 0,
+    });
+    for (const comment of comments) {
+      map.set(`comment:${comment.id}`, {
+        id: comment.id,
+        type: "comment",
+        label: truncateLabel(comment.body),
+        status: comment.status,
+      });
+    }
+  }
+
+  return map;
+}
+
+async function nicknameMap(ids: string[]): Promise<Map<string, string | null>> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return new Map();
+  const rows = await dbSelect<NickRow>("profiles", {
+    select: "id,nickname",
+    filters: { id: `in.(${unique.join(",")})` },
+    limit: unique.length,
+    offset: 0,
+  });
+  return new Map(rows.map((row) => [row.id, row.nickname]));
+}
+
+function targetOf(
+  map: Map<string, TargetSummary>,
+  ref: TargetRef,
+): TargetSummary {
+  return map.get(`${ref.target_type}:${ref.target_id}`) ?? {
+    id: ref.target_id,
+    type: ref.target_type,
+    label: null,
+    status: null,
+  };
+}
+
+async function adminReports(input: AdminReadInput) {
+  const status = input.status || "pending";
+  const filters: Record<string, string> = {};
+  if (status !== "all") filters.status = `eq.${status}`;
+
+  const rows = await dbSelect<ReportRow>("reports", {
+    select:
+      "id,reporter_id,target_type,target_id,reason,detail,status,created_at,resolved_at,handle_note",
+    filters,
+    order: "created_at.desc",
+    limit: input.limit + 1,
+    offset: input.offset,
+  });
+
+  const hasMore = rows.length > input.limit;
+  const page = rows.slice(0, input.limit);
+  const targets = await targetSummaries(page);
+  const names = await nicknameMap(page.map((row) => row.reporter_id));
+
+  return {
+    rows: page.map((row) => ({
+      id: row.id,
+      reason: row.reason,
+      detail: row.detail,
+      status: row.status,
+      created_at: row.created_at,
+      resolved_at: row.resolved_at,
+      handle_note: row.handle_note,
+      reporter: {
+        id: row.reporter_id,
+        nickname: names.get(row.reporter_id) ?? null,
+      },
+      target: targetOf(targets, row),
+    })),
+    has_more: hasMore,
+  };
+}
+
+async function adminAppeals(input: AdminReadInput) {
+  const status = input.status || "pending";
+  const filters: Record<string, string> = {};
+  if (status !== "all") filters.status = `eq.${status}`;
+
+  const rows = await dbSelect<AppealRow>("appeals", {
+    select:
+      "id,appellant_id,target_type,target_id,reason,status,created_at,reviewed_at,note",
+    filters,
+    order: "created_at.desc",
+    limit: input.limit + 1,
+    offset: input.offset,
+  });
+
+  const hasMore = rows.length > input.limit;
+  const page = rows.slice(0, input.limit);
+  const targets = await targetSummaries(page);
+  const names = await nicknameMap(page.map((row) => row.appellant_id));
+
+  return {
+    rows: page.map((row) => ({
+      id: row.id,
+      reason: row.reason,
+      status: row.status,
+      created_at: row.created_at,
+      reviewed_at: row.reviewed_at,
+      note: row.note,
+      appellant: {
+        id: row.appellant_id,
+        nickname: names.get(row.appellant_id) ?? null,
+      },
+      target: targetOf(targets, row),
+    })),
+    has_more: hasMore,
+  };
 }
 
 Deno.serve(handleAdminRead);

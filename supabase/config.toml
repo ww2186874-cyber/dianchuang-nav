@@ -82,6 +82,19 @@ verify_jwt = true
 [functions.admin-content-write]
 verify_jwt = true
 
+# 治理：举报 / 申诉（0028）。全部需要用户 JWT：举报/申诉人 + 管理员处理。
+[functions.report-create]
+verify_jwt = true
+
+[functions.report-review]
+verify_jwt = true
+
+[functions.appeal-create]
+verify_jwt = true
+
+[functions.appeal-review]
+verify_jwt = true
+
 # 阶段 3：上传 / 下载 / 删除 / 注销 / 清理 / 重置
 [functions.upload-init]
 verify_jwt = true

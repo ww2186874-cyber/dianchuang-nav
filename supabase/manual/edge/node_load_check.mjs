@@ -9,6 +9,13 @@ const files = [
   "post-update-published.index.ts",
   "comment-create.index.ts",
   "admin-moderate.index.ts",
+  // S83 收尾未生成 Dashboard bundle，直接加载生产源（T31 补齐）。
+  "../../functions/admin-content-write/index.ts",
+  // S100：举报 / 申诉四函数（直接加载生产源，与阶段 3 同口径）。
+  "../../functions/report-create/index.ts",
+  "../../functions/report-review/index.ts",
+  "../../functions/appeal-create/index.ts",
+  "../../functions/appeal-review/index.ts",
   // 阶段 3：直接加载生产源（尚未生成 Dashboard 单文件 bundle），
   // 覆盖相对 _shared 依赖与 Deno.serve 注册。
   "../../functions/upload-init/index.ts",

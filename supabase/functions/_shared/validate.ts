@@ -17,7 +17,9 @@ export type AdminReadAction =
   | "hidden_content"
   | "dashboard_counts"
   | "account_history"
-  | "admin_content";
+  | "admin_content"
+  | "reports"
+  | "appeals";
 
 export type AdminAccountStatus = "pending" | "approved" | "rejected" | "all";
 export type AdminContentStatus = "all" | "published" | "hidden" | "featured";
@@ -237,6 +239,103 @@ export function validateAdminModerateInput(
   return { targetType, targetId, action, reason };
 }
 
+// ── S100 治理：举报 / 申诉 ──
+export type ReportReason = "spam" | "plagiarism" | "inappropriate" | "other";
+export type ReportReviewAction = "dismiss" | "uphold";
+export type AppealReviewAction = "approve" | "reject";
+
+export interface ReportCreateInput {
+  targetType: ModerateTargetType;
+  targetId: string;
+  reason: ReportReason;
+  detail: string | null;
+}
+
+export interface ReportReviewInput {
+  reportId: string;
+  action: ReportReviewAction;
+  note: string;
+}
+
+export interface AppealCreateInput {
+  targetType: ModerateTargetType;
+  targetId: string;
+  reason: string;
+}
+
+export interface AppealReviewInput {
+  appealId: string;
+  action: AppealReviewAction;
+  note: string;
+}
+
+export const REPORT_REASONS = [
+  "spam",
+  "plagiarism",
+  "inappropriate",
+  "other",
+] as const;
+
+export function validateReportCreateInput(
+  body: Record<string, unknown>,
+): ReportCreateInput {
+  const targetType = body.target_type;
+  if (targetType !== "post" && targetType !== "comment") {
+    throw new AppError("VALIDATION_FAILED");
+  }
+  if (!isUuid(body.target_id)) throw new AppError("VALIDATION_FAILED");
+  const reason = body.reason;
+  if (
+    typeof reason !== "string" ||
+    (REPORT_REASONS as readonly string[]).indexOf(reason) < 0
+  ) {
+    throw new AppError("VALIDATION_FAILED");
+  }
+  // detail 选填：缺省/空串归一为 null；≤200 字。
+  return {
+    targetType,
+    targetId: body.target_id as string,
+    reason: reason as ReportReason,
+    detail: optionalTrimmedString(body.detail, 200, true),
+  };
+}
+
+export function validateReportReviewInput(
+  body: Record<string, unknown>,
+): ReportReviewInput {
+  if (!isUuid(body.report_id)) throw new AppError("VALIDATION_FAILED");
+  const action = body.action;
+  if (action !== "dismiss" && action !== "uphold") {
+    throw new AppError("VALIDATION_FAILED");
+  }
+  const note = requiredTrimmedString(body.note, 1, 500);
+  return { reportId: body.report_id as string, action, note };
+}
+
+export function validateAppealCreateInput(
+  body: Record<string, unknown>,
+): AppealCreateInput {
+  const targetType = body.target_type;
+  if (targetType !== "post" && targetType !== "comment") {
+    throw new AppError("VALIDATION_FAILED");
+  }
+  if (!isUuid(body.target_id)) throw new AppError("VALIDATION_FAILED");
+  const reason = requiredTrimmedString(body.reason, 1, 500);
+  return { targetType, targetId: body.target_id as string, reason };
+}
+
+export function validateAppealReviewInput(
+  body: Record<string, unknown>,
+): AppealReviewInput {
+  if (!isUuid(body.appeal_id)) throw new AppError("VALIDATION_FAILED");
+  const action = body.action;
+  if (action !== "approve" && action !== "reject") {
+    throw new AppError("VALIDATION_FAILED");
+  }
+  const note = requiredTrimmedString(body.note, 1, 500);
+  return { appealId: body.appeal_id as string, action, note };
+}
+
 export function validateAdminReadInput(
   body: Record<string, unknown>,
 ): AdminReadInput {
@@ -249,7 +348,9 @@ export function validateAdminReadInput(
     action !== "hidden_content" &&
     action !== "dashboard_counts" &&
     action !== "account_history" &&
-    action !== "admin_content"
+    action !== "admin_content" &&
+    action !== "reports" &&
+    action !== "appeals"
   ) {
     throw new AppError("VALIDATION_FAILED");
   }
@@ -286,6 +387,17 @@ export function validateAdminReadInput(
       throw new AppError("VALIDATION_FAILED");
     }
     if (sort !== undefined && sort !== "updated_desc" && sort !== "updated_asc") {
+      throw new AppError("VALIDATION_FAILED");
+    }
+  } else if (action === "reports" || action === "appeals") {
+    // 举报状态：pending/resolved/rejected；申诉状态：pending/approved/rejected。
+    const allowedStatus = action === "reports"
+      ? ["pending", "resolved", "rejected", "all"]
+      : ["pending", "approved", "rejected", "all"];
+    if (status !== undefined && allowedStatus.indexOf(status) < 0) {
+      throw new AppError("VALIDATION_FAILED");
+    }
+    if (q !== undefined || type !== undefined || sort !== undefined) {
       throw new AppError("VALIDATION_FAILED");
     }
   } else if (

@@ -4,7 +4,7 @@
 // 依据：docs/contracts/member-community.md v1.1.4 §9.1、§10.2、§10.3、§12.2 #12
 
 import type { ErrorCode } from "../_shared/errors.ts";
-import type { ReviewDecision } from "../_shared/validate.ts";
+import type { AppealReviewAction, ReportReviewAction, ReviewDecision } from "../_shared/validate.ts";
 
 export type AccountStatus =
   | "pending"
@@ -108,4 +108,50 @@ export function reviewOutcome(
     default:
       return { error: "VALIDATION_FAILED" };
   }
+}
+
+// ── S100 治理：举报 / 申诉状态机镜像 ──
+// 运行时权威实现是 0028_reports_appeals.sql 的 report_review / appeal_review；
+// 这里只镜像「pending 才能处理 + 处理结果 + 是否联动 hide/restore」的判定。
+export type ReportStatus = "pending" | "resolved" | "rejected";
+export type AppealStatus = "pending" | "approved" | "rejected";
+export type TargetStatus = "draft" | "published" | "hidden" | "deleted" | "missing";
+
+export interface ReportReviewOutcome {
+  status?: Exclude<ReportStatus, "pending">;
+  hideTarget?: boolean;
+  error?: ErrorCode;
+}
+
+export interface AppealReviewOutcome {
+  status?: Exclude<AppealStatus, "pending">;
+  restoreTarget?: boolean;
+  error?: ErrorCode;
+}
+
+export function reportReviewOutcome(
+  action: ReportReviewAction,
+  current: ReportStatus,
+  targetStatus: TargetStatus,
+): ReportReviewOutcome {
+  if (current !== "pending") return { error: "STATE_CONFLICT" };
+  if (action === "uphold") {
+    // 只有 published 目标真正会触发 hide；已隐藏/草稿/已删除/缺失（STATE_CONFLICT /
+    // NOT_FOUND）由 RPC 容忍，举报本身仍落 resolved。
+    return { status: "resolved", hideTarget: targetStatus === "published" };
+  }
+  return { status: "rejected", hideTarget: false };
+}
+
+export function appealReviewOutcome(
+  action: AppealReviewAction,
+  current: AppealStatus,
+  targetStatus: TargetStatus,
+): AppealReviewOutcome {
+  if (current !== "pending") return { error: "STATE_CONFLICT" };
+  if (action === "approve") {
+    // 只有 hidden 目标真正会触发 restore；其余由 RPC 容忍，申诉本身仍落 approved。
+    return { status: "approved", restoreTarget: targetStatus === "hidden" };
+  }
+  return { status: "rejected", restoreTarget: false };
 }
