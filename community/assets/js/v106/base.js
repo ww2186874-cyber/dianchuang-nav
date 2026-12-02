@@ -35,7 +35,7 @@
 
 
 // 电创导航 · 成员社区 前端基础模块（拆分 R2）
-// 只放「常量 + 纯 DOM/格式化工具」，不持有状态、不向上引用视图/网络层（静态检查 S96 约束）。
+// 只放「常量 + 纯 DOM/格式化工具 + 无依赖的共享交互部件」，不持有模块级状态、不向上引用视图/网络层（静态检查 S96 约束）。
 // 版本目录：assets/js/<vN>/ 与 index.html 的 ?v=N 同值；升版整目录 git mv + 入口引用改名。
 
 export var STATUS_LABEL = {
@@ -258,7 +258,7 @@ export function fmtRelativeDate(iso) {
 
 /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
 export function toolRunUrl(postId) {
-  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=105";
+  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=106";
 }
 
 export function fmtBytes(n) {
@@ -535,4 +535,173 @@ export function renderDetailsBlock(type, d) {
   var dl = el("dl", { class: "detail-fields" });
   pairs.forEach(function (p) { dl.appendChild(el("dt", null, p[0])); dl.appendChild(el("dd", null, p[1])); });
   return dl;
+}
+
+/* ══════════ 加载更多控制器（S106） ══════════
+ * 列表「加载更多」的共享骨架：零高哨兵进视口 → 自动追加一页；按钮始终保留（键盘/读屏/IO 不可用降级/失败重试）。
+ * 纪律（静态 S106-1…5 断言）：
+ *   · 单飞：IO 回调同帧只排一次（queueMicrotask 合并），在途请求未回前不再触发；首挂延迟一帧再 observe；
+ *     每次 mount 先 disconnect 旧 observer，任何重挂载路径都不形成同步自触发链（只由哨兵「进入」视口的
+ *     一次 IntersectionObserver 记录触发一页，哨兵未移动就不会反复触发）。
+ *   · 失败态与在途锁分离：成功/失败一律以 load(done) 的 ok 为准；失败停自动、按钮显「重试加载」且可点。
+ *     手动重试成功后恢复自动并把自动预算清零（口径写进 app-modules 契约）。
+ *   · 连续自动 AUTO_PAGE_CAP 页后暂停自动，只留按钮；手动点击或重新挂载（路由切换/重绘）重置预算。
+ *   · 末页 hasMore=false → 哨兵与按钮一并移除并 disconnect；dispose() 幂等，路由离开/视图重绘必须先调。
+ * 不新增可见文案（维护 §C.1）：只有按钮标签与加载/重试状态。 */
+export var AUTO_PAGE_CAP = 5;
+export var LOAD_MORE_ROOT_MARGIN = "200px";
+
+export function createLoadMoreController(o) {
+  var opts = o || {};
+  var host = opts.host;
+  var cap = opts.cap == null ? AUTO_PAGE_CAP : opts.cap;
+  var rootMargin = opts.rootMargin == null ? LOAD_MORE_ROOT_MARGIN : opts.rootMargin;
+  var label = opts.label || "加载更多";
+  var loadingLabel = opts.loadingLabel || "加载中…";
+  var retryLabel = opts.retryLabel || "重试加载";
+  var rowTag = opts.rowTag || "div";
+  var rowClass = opts.rowClass || "load-more";
+
+  var row = null, sentinel = null, btn = null, io = null;
+  var mounted = false, disposed = false, ended = false;
+  var loading = false, queued = false, autoCount = 0, autoPaused = false, failed = false;
+  var gen = 0;
+
+  function setState(name) {
+    if (row) row.setAttribute("data-load-more-state", name);
+  }
+  function idleState() {
+    if (failed) return "failed";
+    if (autoPaused) return "paused";
+    return "idle";
+  }
+  function paintIdle() {
+    loading = false;
+    if (!btn) return;
+    btn.disabled = false;
+    btn.textContent = failed ? retryLabel : label;
+    setState(idleState());
+  }
+  function build() {
+    row = el(rowTag, { class: rowClass, "data-load-more": "" });
+    sentinel = el("div", { class: "load-more-sentinel", "data-load-more-sentinel": "", "aria-hidden": "true" });
+    btn = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, label);
+    btn.addEventListener("click", function () { run(false); });
+    row.appendChild(sentinel);
+    row.appendChild(btn);
+    host.appendChild(row);
+    setState("idle");
+  }
+  function disconnect() {
+    if (!io) return;
+    try { io.disconnect(); } catch (_) { /* ignore */ }
+    io = null;
+  }
+  function end() {
+    if (ended) return;
+    ended = true;
+    autoPaused = false;
+    queued = false;
+    disconnect();
+    setState("ended");
+    if (row && row.parentNode) row.parentNode.removeChild(row);
+  }
+  function run(isAuto) {
+    if (disposed || ended || loading || !btn) return;
+    if (isAuto && (failed || autoPaused)) return;
+    if (!opts.hasMore()) { end(); return; }
+    if (!isAuto) { autoCount = 0; autoPaused = false; failed = false; }
+    loading = true;
+    btn.disabled = true;
+    btn.textContent = loadingLabel;
+    setState("loading");
+    opts.load(function (ok) {
+      if (disposed || ended) { loading = false; return; }
+      if (!ok) {
+        loading = false;
+        failed = true;
+        autoPaused = false;
+        if (btn) { btn.disabled = false; btn.textContent = retryLabel; }
+        setState("failed");
+        return;
+      }
+      loading = false;
+      failed = false;
+      if (isAuto) autoCount += 1;
+      if (!opts.hasMore()) { end(); return; }
+      if (autoCount >= cap) autoPaused = true;
+      paintIdle();
+    });
+  }
+  function requestAuto() {
+    if (disposed || ended || loading || queued) return;
+    if (failed || autoPaused) return;
+    if (!opts.hasMore()) { end(); return; }
+    /* 同帧多条 IO 记录只排一次；真正执行放到微任务，避免在观察者回调里同步改布局 */
+    queued = true;
+    var runSoon = function () {
+      queued = false;
+      if (disposed || ended || loading) return;
+      if (failed || autoPaused) return;
+      if (!opts.hasMore()) { end(); return; }
+      run(true);
+    };
+    if (typeof queueMicrotask === "function") queueMicrotask(runSoon);
+    else Promise.resolve().then(runSoon);
+  }
+  function onIntersect(entries) {
+    if (disposed || ended || !sentinel) return;
+    for (var i = 0; i < entries.length; i++) {
+      var en = entries[i];
+      if (en && en.target === sentinel && en.isIntersecting) requestAuto();
+    }
+  }
+  function mount() {
+    if (disposed || mounted) return;
+    /* 重挂载安全：先断开可能残留的旧 observer，再建行与哨兵 */
+    disconnect();
+    mounted = true;
+    if (!opts.hasMore()) { ended = true; return; }
+    build();
+    var mine = ++gen;
+    var started = false;
+    var observe = function () {
+      if (started) return;
+      started = true;
+      if (disposed || !mounted || ended || mine !== gen) return;
+      /* 没有 IntersectionObserver：只留按钮（键盘/读屏可正常用） */
+      if (typeof IntersectionObserver !== "function") { setState("fallback"); return; }
+      io = new IntersectionObserver(onIntersect, { rootMargin: rootMargin });
+      io.observe(sentinel);
+    };
+    /* 首挂延迟一帧再 observe：等本次绘制的布局落定，也避免在渲染同一任务里同步触发自动加载。
+       页面不产帧（后台/隐藏标签）时 rAF 不回调，用 32ms 定时器兜底；两者只生效一次。 */
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(observe);
+    setTimeout(observe, 32);
+  }
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    mounted = false;
+    gen += 1;
+    queued = false;
+    loading = false;
+    disconnect();
+    if (row && row.parentNode) row.parentNode.removeChild(row);
+    row = null;
+    sentinel = null;
+    btn = null;
+  }
+  return {
+    row: function () { return row; },
+    sentinel: function () { return sentinel; },
+    mount: mount,
+    dispose: dispose,
+    snapshot: function () {
+      return {
+        loading: loading, failed: failed, paused: autoPaused, ended: ended,
+        autoCount: autoCount, cap: cap
+      };
+    }
+  };
 }

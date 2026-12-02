@@ -2,7 +2,7 @@
 // 由 assets/app.js 逐字迁出（仅去掉原 IIFE 的两空格缩进，语句与注释文本不变）。
 // 依赖方向见 docs/contracts/app-modules.md（由终验收尾轮建立）。
 // 相对 import 一律带 .js；除 main 外不发起监听/启动等顶层副作用。
-import { EXPLORE_CACHE_TTL, EXPLORE_TYPES, FEED_TYPE_LABEL, SVG_NS, TYPE_LABEL, clear, el, exploreHash, feedTypeBadge, fmtRelativeDate, hasOwn, heading, highlightInto, modelGlyphNode, otherGlyphNode, primaryDescOf, svgIcon, teaserOf, toolGlyphNode, toolRunUrl } from "./base.js";
+import { EXPLORE_CACHE_TTL, EXPLORE_TYPES, FEED_TYPE_LABEL, SVG_NS, TYPE_LABEL, clear, createLoadMoreController, el, exploreHash, feedTypeBadge, fmtRelativeDate, hasOwn, heading, highlightInto, modelGlyphNode, otherGlyphNode, primaryDescOf, svgIcon, teaserOf, toolGlyphNode, toolRunUrl } from "./base.js";
 import { imageUrlFor } from "./upload.js";
 import { bumpExploreSeed, exploreCache, getExploreSeed, invalidateExplore, setExplorePrevHash, takeExploreScroll } from "./stores.js";
 import { Api, errorBox, focusHeading, state, viewEl } from "./core.js";
@@ -57,21 +57,44 @@ export function loadExploreRows(p) {
   return exploreCache.inflight;
 }
 
+/* 在途请求期间的新请求只排队、不误报失败：上一页回来时按同一 ok 口径回调排队方，
+   新绘制的列表用已推进的 exploreCache.rows 自行追加（S106 重绘/切筛期间的保护）。 */
+var exploreMoreWaiters = [];
 export function loadMoreExplore(done) {
-  if (!exploreCache.hasMore || exploreCache.loadingMore) { if (done) done(false); return; }
+  if (!exploreCache.hasMore) { if (done) done(false); return; }
+  if (exploreCache.loadingMore) { if (done) exploreMoreWaiters.push(done); return; }
   exploreCache.loadingMore = true;
   var p = exploreParams();
-  Api.listPublishedPage({ limit: EXPLORE_PAGE, type: p.cat || undefined, q: p.q || undefined, cursor: exploreCache.cursor }).then(function (r) {
-    exploreCache.loadingMore = false;
-    var ok = false;
-    if (r.ok) {
-      exploreCache.rows = (exploreCache.rows || []).concat(r.data.rows);
-      exploreCache.cursor = r.data.cursor;
-      exploreCache.hasMore = r.data.has_more;
-      ok = r.data.rows.length > 0;
-    }
-    if (done) done(ok);
-  });
+  var key = exploreKey(p);
+  /* 失败口径：请求异常（reject）统一折成 ok:false，loadingMore 必须复位，列表保留可重试。
+     请求期间换了筛选/搜索（缓存 key 变化）：旧查询结果丢弃，不并入新列表；ok=true 只表示请求完成。 */
+  Api.listPublishedPage({ limit: EXPLORE_PAGE, type: p.cat || undefined, q: p.q || undefined, cursor: exploreCache.cursor })
+    .catch(function () { return { ok: false }; })
+    .then(function (r) {
+      exploreCache.loadingMore = false;
+      var ok = false;
+      if (r.ok && exploreCache.key === key) {
+        exploreCache.rows = (exploreCache.rows || []).concat(r.data.rows);
+        exploreCache.cursor = r.data.cursor;
+        exploreCache.hasMore = r.data.has_more;
+        ok = r.data.rows.length > 0;
+      } else if (r.ok) {
+        ok = true;
+      }
+      var waiters = exploreMoreWaiters;
+      exploreMoreWaiters = [];
+      if (done) done(ok);
+      for (var i = 0; i < waiters.length; i++) waiters[i](ok);
+    });
+}
+
+/* S106：探索页当前「加载更多」控制器（模块私有）。视图重绘/路由离开必须先 dispose 旧实例，
+   否则旧 observer 会挂在已移除的哨兵上（泄漏）或在重绘后与新实例同时触发。 */
+var exploreLoadMore = null;
+export function disposeExploreLoadMore() {
+  if (!exploreLoadMore) return;
+  exploreLoadMore.dispose();
+  exploreLoadMore = null;
 }
 
 export function seedScore(id, seed) {
@@ -500,6 +523,8 @@ export function renderExplore() {
 
   function paint(opts) {
     opts = opts || {};
+    /* 重绘前先断开上一实例（旧 observer 挂在即将被清空的 feed 上，不先断会泄漏/重复触发） */
+    disposeExploreLoadMore();
     var cur = exploreParams();
     var data = exploreCache.rows || [];
     var res = filteredForExplore(cur, data);
@@ -582,33 +607,36 @@ export function renderExplore() {
     feedEl.dataset.seed = String(getExploreSeed());
     var renderedIds = {};
     res.list.forEach(function (row, i) { renderedIds[row.id] = true; feedEl.appendChild(exploreCard(row, tokens, i)); });
-    /* S105：加载更多只把新卡追加到 feed 尾部（不重建 feed、不动视图头） */
-    var moreBox = el("li", { class: "feed-more" });
-    var moreBtn = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, "加载更多作品");
-    function syncMoreRow() {
-      if (!exploreCache.hasMore) { if (moreBox.parentNode) moreBox.parentNode.removeChild(moreBox); return; }
-      if (moreBox.parentNode !== feedEl) feedEl.appendChild(moreBox);
-    }
-    moreBtn.addEventListener("click", function () {
-      if (moreBtn.disabled) return;
-      moreBtn.disabled = true;
-      moreBtn.textContent = "加载中…";
-      loadMoreExplore(function (ok) {
-        moreBtn.disabled = false;
-        moreBtn.textContent = "加载更多作品";
-        if (!ok) return; /* 失败保留已有列表，按钮可重试 */
-        var cur2 = exploreParams();
-        var res2 = filteredForExplore(cur2, exploreCache.rows || []);
-        res2.list.forEach(function (row, i) {
-          if (renderedIds[row.id]) return;
-          renderedIds[row.id] = true;
-          feedEl.insertBefore(exploreCard(row, res2.tokens, i), moreBox);
+    /* S106：加载更多走 base 控制器 —— 零高哨兵进视口自动追加一页，按钮始终兜底（键盘/读屏/
+       IO 不可用/失败重试）；失败停自动、连续自动 5 页后暂停、末页哨兵与按钮一并移除。
+       追加仍只 insertBefore 到 more 行之前（S105 口径：不重建 feed、不动上方节点、不跳滚动）。 */
+    var more = createLoadMoreController({
+      host: feedEl,
+      rowTag: "li",
+      rowClass: "feed-more",
+      label: "加载更多作品",
+      hasMore: function () { return !!exploreCache.hasMore; },
+      load: function (done) {
+        loadMoreExplore(function (ok) {
+          if (!ok) { if (done) done(false); return; } /* 失败保留已有列表，按钮可重试 */
+          appendMoreExplore();
+          if (done) done(true);
         });
-        syncMoreRow();
-      });
+      }
     });
-    moreBox.appendChild(moreBtn);
-    syncMoreRow();
+    function appendMoreExplore() {
+      var cur2 = exploreParams();
+      var res2 = filteredForExplore(cur2, exploreCache.rows || []);
+      var moreBox = more.row();
+      res2.list.forEach(function (row, i) {
+        if (renderedIds[row.id]) return;
+        renderedIds[row.id] = true;
+        if (moreBox && moreBox.parentNode === feedEl) feedEl.insertBefore(exploreCard(row, res2.tokens, i), moreBox);
+        else feedEl.appendChild(exploreCard(row, res2.tokens, i));
+      });
+    }
+    more.mount();
+    exploreLoadMore = more;
     if (cur.q) {
       var marks = feedEl.querySelectorAll("mark");
       if (marks.length) { /* 命中高亮由 mark 样式承担 */ }

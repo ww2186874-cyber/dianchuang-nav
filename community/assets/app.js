@@ -1,15 +1,15 @@
-import { clear, el } from "./js/v105/base.js";
-import { hasActiveUploads } from "./js/v105/upload.js";
-import { Api, appEl, bannerEl, bindDialogEvents, closeAuthDialog, dlg, gate, isAdminHint, isSecureContext, navigate, onRoute, openPublishEntry, publishTopEl, renderNav, resetAuthScopedState, setHooks, setLoginNotice, setProfile, setRouteTable, setSession, state, toast } from "./js/v105/core.js";
-import { renderHome, renderLogin, renderRegister, renderStatus, resetAccountState } from "./js/v105/account.js";
-import { renderExplore } from "./js/v105/explore.js";
-import { renderWiki, renderWikiDoc } from "./js/v105/wiki.js";
-import { redirectToToolRun, renderPost } from "./js/v105/detail.js";
-import { renderMe, renderProfileEdit, renderUser } from "./js/v105/profile.js";
-import { renderMeEdit, renderMeNew } from "./js/v105/publish.js";
-import { clearAdminDetailCache, renderAdmin, resetAdminState } from "./js/v105/admin.js";
+import { clear, el } from "./js/v106/base.js";
+import { hasActiveUploads } from "./js/v106/upload.js";
+import { Api, appEl, bannerEl, bindDialogEvents, closeAuthDialog, dlg, gate, isAdminHint, isSecureContext, navigate, onRoute, openPublishEntry, publishTopEl, renderNav, resetAuthScopedState, setHooks, setLoginNotice, setProfile, setRouteTable, setSession, state, toast } from "./js/v106/core.js";
+import { renderHome, renderLogin, renderRegister, renderStatus, resetAccountState } from "./js/v106/account.js";
+import { disposeExploreLoadMore, renderExplore } from "./js/v106/explore.js";
+import { renderWiki, renderWikiDoc } from "./js/v106/wiki.js";
+import { redirectToToolRun, renderPost } from "./js/v106/detail.js";
+import { renderMe, renderProfileEdit, renderUser } from "./js/v106/profile.js";
+import { renderMeEdit, renderMeNew } from "./js/v106/publish.js";
+import { clearAdminDetailCache, renderAdmin, resetAdminState } from "./js/v106/admin.js";
 /* 电创导航 · 成员社区 前端入口 main（app.js 拆分 R14 收尾：只保留启动、路由表与钩子装配、鉴权事件）
- * 模块：assets/js/v105/ 下 base/upload/stores/core/account/explore/wiki/media/detail/profile/publish/admin；
+ * 模块：assets/js/v106/ 下 base/upload/stores/core/account/explore/wiki/media/detail/profile/publish/admin；
  *      import 边白名单与 state 归属见 docs/contracts（app-modules 契约由终验收尾轮建立）。
  * 依据：docs/contracts/member-community.md §3、§4.6、§9.1、§10、§12、§13
  *
@@ -156,7 +156,11 @@ setRouteTable({
 });
 setHooks({
   onAuthReset: function () { resetAdminState(); resetAccountState(); },
-  onRouteLeave: function (route) { if (route !== "/admin") clearAdminDetailCache(); }
+  /* 离开视图收尾：管理台详情缓存 + 探索「加载更多」控制器（断开 observer、移除哨兵，防泄漏）。 */
+  onRouteLeave: function (route) {
+    if (route !== "/admin") clearAdminDetailCache();
+    disposeExploreLoadMore();
+  }
 });
 
 boot();

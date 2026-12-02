@@ -34,7 +34,13 @@ function connect(wsUrl) {
       if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.rej(new Error(JSON.stringify(m.error))) : p.res(m.result); }
       else if (m.method === "Runtime.exceptionThrown") exceptions.push((m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || "exc") + " @ " + ((m.params.exceptionDetails?.stackTrace?.callFrames || []).slice(0, 4).map(f => (f.functionName || "?") + ":" + f.lineNumber + ":" + f.columnNumber + " " + (f.url || "").replace(/^.*\//, "")).join(" | ")));
       else if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") consoleErrors.push((m.params.args || []).map((a) => a.value || a.description || "").join(" "));
-      else if (m.method === "Log.entryAdded" && m.params.entry.level === "error") consoleErrors.push(m.params.entry.text + " @ " + (m.params.entry.url || ""));
+      else if (m.method === "Log.entryAdded" && m.params.entry.level === "error") {
+        /* 夹具卫生：stub 的签名 URL 指向假 OSS 对象（...sign=stub），浏览器必然加载失败；
+           这类资源错误不是应用错误，是否出现在日志取决于本机到 OSS 的网络路径，过滤以保证探针确定性。 */
+        const eu = String(m.params.entry.url || "");
+        if (eu.indexOf("dianchuang-nav-files.oss-") >= 0 && eu.indexOf("sign=stub") >= 0) return;
+        consoleErrors.push(m.params.entry.text + " @ " + eu);
+      }
     };
   });
 }
@@ -66,7 +72,22 @@ const STUB = `(function(){
   var UP2='88888888-8888-8888-8888-888888888888', UP3='99999999-9999-9999-9999-999999999999', UP4='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
   var uid=ROLE==='admin'?UA:(ROLE==='pending'?UP:(ROLE==='rejected'?UR:(ROLE==='noprofile'?UN:UM)));
   var nick=ROLE==='admin'?'管理员':(ROLE==='pending'?'待审批成员':(ROLE==='rejected'?'被拒成员':(ROLE==='noprofile'?'无申请成员':'测试成员')));
-  window.__stubLog=[];
+  window.__stubLog=[];
+/* S106：IntersectionObserver 统计（只统计「加载更多」哨兵）+ posts_list_published 计数/延迟/失败注入 */
+  window.__ioStats={created:0,observed:0,disconnected:0,live:0};
+  (function(){
+    var Orig=window.IntersectionObserver;
+    if(typeof Orig!=='function') return;
+    window.IntersectionObserver=function(cb,opt){
+      var inst=new Orig(cb,opt); window.__ioStats.created++; var hit=false;
+      var o=inst.observe,u=inst.unobserve,d=inst.disconnect;
+      inst.observe=function(t){ if(t&&t.classList&&t.classList.contains('load-more-sentinel')){ window.__ioStats.observed++; if(!hit){hit=true;window.__ioStats.live++;} } return o.call(inst,t); };
+      inst.unobserve=function(t){ if(t&&t.classList&&t.classList.contains('load-more-sentinel')&&hit){hit=false;window.__ioStats.live--;} return u.call(inst,t); };
+      inst.disconnect=function(){ if(hit){hit=false;window.__ioStats.live--;window.__ioStats.disconnected++;} return d.call(inst); };
+      return inst;
+    };
+  })();
+  window.__stubListCalls=0; window.__stubRpcDelay=null; window.__stubRpcFail=null;
   var now=Math.floor(Date.now()/1000);
   var session={access_token:'stub.'+uid,refresh_token:'stub-r',token_type:'bearer',expires_in:1000000,expires_at:now+1000000,
     user:{id:uid,email:'stub@example.com',app_metadata:ROLE==='admin'?{role:'admin'}:{},user_metadata:{},aud:'authenticated',role:'authenticated'}};
@@ -367,7 +388,13 @@ const STUB = `(function(){
         rs.sort(function(a,b){var x=String(a.published_at||''),y=String(b.published_at||'');if(x===y)return a.id<b.id?-1:1;return x<y?1:-1;});
         if(rb.p_cursor_published){rs=rs.filter(function(p){var x=String(p.published_at||'');return x<rb.p_cursor_published||(x===rb.p_cursor_published&&p.id>rb.p_cursor_id);});}
         var cap=parseInt(localStorage.getItem('dc-stub-page-cap')||'0',10)||0; var lim=Math.min(rb.p_limit||20,50); if(cap)lim=Math.min(lim,cap);
-        return json(rs.slice(0,lim).map(rowOf));
+var s106Rows=rs.slice(0,lim).map(rowOf);
+        window.__stubListCalls++;
+        var s106Fail=window.__stubRpcFail;
+        if(s106Fail && s106Fail.rn===rn && s106Fail.times>0){ s106Fail.times--; return new Promise(function(resolve){ setTimeout(function(){ resolve(new Response(JSON.stringify({message:'stub fail',code:'XX000'}),{status:500,headers:{'Content-Type':'application/json'}})); }, 30); }); }
+        var s106Delay=window.__stubRpcDelay;
+        if(s106Delay && s106Delay.rn===rn && s106Delay.times>0){ s106Delay.times--; return new Promise(function(resolve){ setTimeout(function(){ resolve(json(s106Rows)); }, s106Delay.ms||400); }); }
+        return json(s106Rows);
       }
       if(rn==='posts_count_published'){
         return json(posts.filter(function(p){return p.status==='published'&&inTypes(p,rb.p_type,rb.p_types)&&hitQ(p,rb.p_q)&&hitTag(p,rb.p_tag)&&(!rb.p_author||p.author_id===rb.p_author);}).length);
@@ -3010,7 +3037,9 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
 
   /* 探索：首屏 12 张（共 22 张作品）→ 点加载更多 → 卡片增加、视图头仍各一份 */
   await nav("#/explore");
-  await waitFor(`document.querySelectorAll('.feed-item').length >= 12`, 8000);
+await ev(ws, `window.scrollTo(0, 0)`);
+  await waitFor(`(() => { const r = document.querySelector('.feed-more'); return !r || r.getAttribute('data-load-more-state') === 'idle'; })()`, 6000);
+  await sleep(260);
   const s95ExploreBefore = await ev(ws, `({ cards: document.querySelectorAll('.feed-item').length, head: document.querySelectorAll('.explore-head').length, title: document.querySelectorAll('#explore-title').length, search: document.querySelectorAll('#search-input').length, chips: document.querySelectorAll('#cat-filters').length, stat: document.querySelectorAll('.explore-stat').length })`);
   const s95ExploreClicked = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多作品'); if (!b) return false; b.click(); return true; })()`);
   await sleep(1500);
@@ -3057,7 +3086,9 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
 
   /* 探索：12/页，点加载更多 → 只追加 12 张，视图头/首卡节点身份不变 */
   await nav("#/explore");
-  await waitFor(`document.querySelectorAll('.feed-item').length >= 12`, 8000);
+await ev(ws, `window.scrollTo(0, 0)`);
+  await waitFor(`(() => { const r = document.querySelector('.feed-more'); return !r || r.getAttribute('data-load-more-state') === 'idle'; })()`, 6000);
+  await sleep(260);
   const s105ExploreBefore = await ev(ws, `(() => {
     window.__s105 = { head: document.querySelector('.explore-head'), card: document.querySelector('.feed-item') };
     return { cards: document.querySelectorAll('.feed-item').length };
@@ -3127,6 +3158,222 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
     JSON.stringify({ before: s105WikiBefore, after: s105WikiAfter, clicked: s105WikiClicked }));
 
 
+/* ── S106：加载更多控制器（base.createLoadMoreController）+ 探索单路径自动加载 ──
+     覆盖：哨兵/按钮存在、intersect 自动追加 12（无需点击）、在途锁单飞、失败停自动 + 按钮重试、
+     cap=5 停自动、手动/路由重置预算、末页哨兵+按钮移除、IO 不可用按钮降级、路由离开 disconnect。 */
+  /* headless 后段可能被判 hidden（rAF 停走），加载自动断言前把目标页提到前台 */
+  await send(ws, "Page.bringToFront");
+  await sleep(300);
+  await nav("#/");
+  await ev(ws, `(() => {
+    const boards = [], others = [];
+    for (let i = 0; i < 70; i++) boards.push({ id: 'dddddddd-eeee-2222-3333-' + String(200000 + i), type: 'board', title: 'dc-test-s106-board-' + i, author_id: '33333333-3333-3333-3333-333333333333', details: { body: 'S106 board ' + i } });
+    for (let i = 0; i < 14; i++) others.push({ id: 'dddddddd-ffff-2222-3333-' + String(300000 + i), type: 'other', title: 'dc-test-s106-other-' + i, author_id: '33333333-3333-3333-3333-333333333333', details: { body: 'S106 other ' + i } });
+    window.__stubBulkAdd(others); window.__stubBulkAdd(boards);
+    return true;
+  })()`);
+  await nav("#/explore");
+  await waitFor(`document.querySelectorAll('.feed-item').length >= 12 && !!document.querySelector('.feed-more')`, 10000);
+  await ev(ws, `window.scrollTo(0, 0)`);
+  await sleep(400);
+  const s106Base = await ev(ws, `(() => {
+    const row = document.querySelector('.feed-more');
+    const sen = document.querySelector('[data-load-more-sentinel]');
+    return {
+      cards: document.querySelectorAll('.feed-item').length,
+      rows: document.querySelectorAll('.feed-more').length,
+      sentinel: !!sen,
+      zeroH: sen ? Math.round(sen.getBoundingClientRect().height) === 0 : false,
+      btn: (Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多作品') || {}).textContent || null,
+      state: row ? row.getAttribute('data-load-more-state') : null,
+      io: window.__ioStats, rpc: window.__stubListCalls
+    };
+  })()`);
+  rec("s106_sentinel_mounted", s106Base.rows === 1 && s106Base.sentinel && s106Base.zeroH
+    && s106Base.btn === '加载更多作品' && s106Base.state === 'idle' && s106Base.io.live === 1,
+    JSON.stringify(s106Base));
+
+  /* 自动追加：哨兵进视口 → 卡片 +12、无需点击；上方节点身份不变、无重复 id */
+  await send(ws, "Page.bringToFront"); await sleep(200);
+  const s106Auto0 = await ev(ws, `(() => {
+    window.__s106 = { head: document.querySelector('.explore-head'), card: document.querySelector('.feed-item') };
+    return { cards: document.querySelectorAll('.feed-item').length, rpc: window.__stubListCalls };
+  })()`);
+  await ev(ws, `window.scrollTo(0, document.documentElement.scrollHeight)`);
+  const s106AutoGrew = await waitFor(`document.querySelectorAll('.feed-item').length >= ${s106Auto0.cards + 12}`, 10000);
+  await sleep(350);
+  const s106Auto1 = await ev(ws, `(() => {
+    const cards = document.querySelectorAll('.feed-item');
+    const ids = Array.from(cards).map(x => x.getAttribute('data-item'));
+    const row = document.querySelector('.feed-more');
+    return {
+      cards: cards.length, unique: new Set(ids).size === ids.length,
+      headSame: document.querySelector('.explore-head') === window.__s106.head,
+      firstSame: document.querySelector('.feed-item') === window.__s106.card,
+      rpc: window.__stubListCalls, state: row ? row.getAttribute('data-load-more-state') : null
+    };
+  })()`);
+  rec("s106_auto_append_on_intersect", s106AutoGrew && s106Auto1.cards === s106Auto0.cards + 12
+    && s106Auto1.unique && s106Auto1.headSame && s106Auto1.firstSame
+    && s106Auto1.rpc === s106Auto0.rpc + 1 && s106Auto1.state === 'idle',
+    JSON.stringify({ before: s106Auto0, after: s106Auto1, grew: s106AutoGrew }));
+
+  await send(ws, "Page.bringToFront"); await sleep(200);
+  /* 在途锁：请求未回时离开再进入视口不得重复发请求（只追加一页）。
+     慢响应 5000ms 保证「第二次进入视口」确实发生在请求在途时（CDP 单次 evaluate 本身可能数百 ms）。 */
+  await ev(ws, `window.scrollTo(0, 0)`); await sleep(400);
+  await ev(ws, `window.__stubRpcDelay = { rn: 'posts_list_published', ms: 5000, times: 1 }`);
+  const s106Lock0 = await ev(ws, `({ cards: document.querySelectorAll('.feed-item').length, rpc: window.__stubListCalls })`);
+  await ev(ws, `window.scrollTo(0, document.documentElement.scrollHeight)`);
+  const s106LockLoading = await waitFor(`(() => { const r = document.querySelector('.feed-more'); return !!r && r.getAttribute('data-load-more-state') === 'loading'; })()`, 6000);
+  await ev(ws, `window.scrollTo(0, 0)`);
+  const s106LockState1 = await ev(ws, `(document.querySelector('.feed-more') || {}).getAttribute ? document.querySelector('.feed-more').getAttribute('data-load-more-state') : null`);
+  await ev(ws, `window.scrollTo(0, document.documentElement.scrollHeight)`);
+  const s106LockMid = await ev(ws, `(() => {
+    const row = document.querySelector('.feed-more');
+    return { cards: document.querySelectorAll('.feed-item').length, rpc: window.__stubListCalls, state: row ? row.getAttribute('data-load-more-state') : null };
+  })()`);
+  await waitFor(`document.querySelectorAll('.feed-item').length >= ${s106Lock0.cards + 12}`, 15000);
+  await sleep(500);
+  const s106Lock1 = await ev(ws, `(() => {
+    const row = document.querySelector('.feed-more');
+    return { cards: document.querySelectorAll('.feed-item').length, rpc: window.__stubListCalls, state: row ? row.getAttribute('data-load-more-state') : null };
+  })()`);
+  rec("s106_lock_single_flight", s106LockLoading && s106LockState1 === 'loading' && s106LockMid.state === 'loading'
+    && s106LockMid.rpc === s106Lock0.rpc + 1 && s106LockMid.cards === s106Lock0.cards
+    && s106Lock1.cards === s106Lock0.cards + 12 && s106Lock1.rpc === s106Lock0.rpc + 1 && s106Lock1.state === 'idle',
+    JSON.stringify({ before: s106Lock0, loading: s106LockLoading, stateAfterLeave: s106LockState1, mid: s106LockMid, after: s106Lock1 }));
+  /* 失败：无在途请求时注入一次 500 → 停自动、按钮「重试加载」可点、列表保留 */
+  await ev(ws, `window.scrollTo(0, 0)`); await sleep(400);
+  await ev(ws, `window.__stubRpcFail = { rn: 'posts_list_published', times: 1 }`);
+  const s106Fail0 = await ev(ws, `({ cards: document.querySelectorAll('.feed-item').length, rpc: window.__stubListCalls })`);
+  await ev(ws, `window.scrollTo(0, document.documentElement.scrollHeight)`);
+  const s106FailSeen = await waitFor(`(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '重试加载'); return !!b && !b.disabled; })()`, 10000);
+  await sleep(250);
+  const s106Fail1 = await ev(ws, `(() => {
+    const btn = Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '重试加载');
+    const row = document.querySelector('.feed-more');
+    return { cards: document.querySelectorAll('.feed-item').length, rpc: window.__stubListCalls, retry: !!btn && !btn.disabled, state: row ? row.getAttribute('data-load-more-state') : null };
+  })()`);
+  await ev(ws, `window.scrollTo(0, 0)`); await sleep(350);
+  await ev(ws, `window.scrollTo(0, document.documentElement.scrollHeight)`); await sleep(900);
+  const s106Fail2 = await ev(ws, `({ cards: document.querySelectorAll('.feed-item').length, rpc: window.__stubListCalls })`);
+  rec("s106_fail_stops_auto", s106FailSeen && s106Fail1.retry && s106Fail1.state === 'failed'
+    && s106Fail1.cards === s106Fail0.cards && s106Fail1.rpc === s106Fail0.rpc + 1
+    && s106Fail2.cards === s106Fail1.cards && s106Fail2.rpc === s106Fail1.rpc,
+    JSON.stringify({ before: s106Fail0, failed: s106Fail1, after: s106Fail2 }));
+
+  await send(ws, "Page.bringToFront"); await sleep(200);
+  /* 手动重试成功 → 追加 12、按钮恢复、自动口径恢复（再进场自动再追加一页） */
+  const s106RetryClicked = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '重试加载'); if (!b) return false; b.click(); return true; })()`);
+  const s106RetryGrew = await waitFor(`document.querySelectorAll('.feed-item').length >= ${s106Fail1.cards + 12}`, 10000);
+  await sleep(300);
+  const s106Retry1 = await ev(ws, `(() => {
+    const row = document.querySelector('.feed-more');
+    return { cards: document.querySelectorAll('.feed-item').length, state: row ? row.getAttribute('data-load-more-state') : null,
+      btn: (Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多作品') || {}).textContent || null };
+  })()`);
+  await ev(ws, `window.scrollTo(0, 0)`); await sleep(350);
+  await ev(ws, `window.scrollTo(0, document.documentElement.scrollHeight)`);
+  const s106RetryAuto = await waitFor(`document.querySelectorAll('.feed-item').length >= ${s106Retry1.cards + 12}`, 10000);
+  rec("s106_retry_restores_auto", s106RetryClicked && s106RetryGrew && s106Retry1.cards === s106Fail1.cards + 12
+    && s106Retry1.state === 'idle' && s106Retry1.btn === '加载更多作品' && s106RetryAuto,
+    JSON.stringify({ clicked: s106RetryClicked, grew: s106RetryGrew, after: s106Retry1, auto: s106RetryAuto }));
+
+  await send(ws, "Page.bringToFront"); await sleep(200);
+  /* 自动预算：连续自动满 5 页后暂停（按钮在，第 6 次进场不再追加） */
+  let s106Cards = s106Retry1.cards + (s106RetryAuto ? 12 : 0);
+  const s106CapPages = [];
+  for (let i = 0; i < 5; i++) {
+    await ev(ws, `window.scrollTo(0, 0)`); await sleep(320);
+    await ev(ws, `window.scrollTo(0, document.documentElement.scrollHeight)`);
+    const grew = await waitFor(`document.querySelectorAll('.feed-item').length >= ${s106Cards + 12}`, 8000);
+    s106Cards = await ev(ws, `document.querySelectorAll('.feed-item').length`);
+    s106CapPages.push(grew);
+    await sleep(220);
+  }
+  const s106CapState = await ev(ws, `(() => {
+    const row = document.querySelector('.feed-more');
+    return { cards: document.querySelectorAll('.feed-item').length, state: row ? row.getAttribute('data-load-more-state') : null,
+      btn: (Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多作品') || {}).textContent || null };
+  })()`);
+  rec("s106_auto_cap_five", s106CapPages.length === 5 && s106CapPages.slice(0, 4).every(Boolean) && s106CapPages[4] === false
+    && s106CapState.state === 'paused' && s106CapState.btn === '加载更多作品' && s106CapState.cards === s106Cards,
+    JSON.stringify({ pages: s106CapPages, state: s106CapState }));
+
+  await send(ws, "Page.bringToFront"); await sleep(200);
+  /* 手动点击重置预算：追加 12 后自动又可用 */
+  const s106ManualClicked = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多作品'); if (!b) return false; b.click(); return true; })()`);
+  const s106ManualGrew = await waitFor(`document.querySelectorAll('.feed-item').length >= ${s106Cards + 12}`, 10000);
+  const s106ManualCards = await ev(ws, `document.querySelectorAll('.feed-item').length`);
+  await ev(ws, `window.scrollTo(0, 0)`); await sleep(320);
+  await ev(ws, `window.scrollTo(0, document.documentElement.scrollHeight)`);
+  const s106ManualAuto = await waitFor(`document.querySelectorAll('.feed-item').length >= ${s106ManualCards + 12}`, 10000);
+  rec("s106_manual_resets_budget", s106ManualClicked && s106ManualGrew && s106ManualCards === s106Cards + 12 && s106ManualAuto,
+    JSON.stringify({ clicked: s106ManualClicked, grew: s106ManualGrew, cards: s106ManualCards, auto: s106ManualAuto }));
+
+  await send(ws, "Page.bringToFront"); await sleep(200);
+  /* 路由离开 → disconnect（live=0）；回到探索 → 新实例、预算重置、自动可用 */
+  const s106Io0 = await ev(ws, `window.__ioStats`);
+  await ev(ws, `location.hash = '#/wiki'`);
+  await sleep(1500);
+  const s106IoLeft = await ev(ws, `window.__ioStats`);
+  await ev(ws, `location.hash = '#/explore'`);
+  await waitFor(`document.querySelectorAll('.feed-item').length >= 12 && !!document.querySelector('.feed-more')`, 15000);
+  await sleep(900);
+  const s106RouteCards = await ev(ws, `document.querySelectorAll('.feed-item').length`);
+  await ev(ws, `window.scrollTo(0, 0)`); await sleep(320);
+  await ev(ws, `window.scrollTo(0, document.documentElement.scrollHeight)`);
+  const s106RouteAuto = await waitFor(`document.querySelectorAll('.feed-item').length >= ${s106RouteCards + 12}`, 12000);
+  const s106IoBack = await ev(ws, `window.__ioStats`);
+  rec("s106_route_dispose_reset", s106IoLeft.live === 0 && s106IoLeft.disconnected >= s106Io0.disconnected + 1
+    && s106RouteAuto && s106IoBack.live === 1 && s106IoBack.created >= s106Io0.created + 1,
+    JSON.stringify({ before: s106Io0, left: s106IoLeft, back: s106IoBack, routeCards: s106RouteCards, auto: s106RouteAuto }));
+
+  await send(ws, "Page.bringToFront"); await sleep(200);
+  /* 末页：加载完最后一页后哨兵与按钮一并移除、observer 断开、不再发请求 */
+  await ev(ws, `location.hash = '#/explore?cat=other'`);
+  await waitFor(`document.querySelectorAll('.feed-item').length >= 12`, 12000);
+  await ev(ws, `window.scrollTo(0, document.documentElement.scrollHeight)`);
+  const s106LastGrew = await waitFor(`document.querySelectorAll('.feed-item').length >= 15`, 10000);
+  await sleep(500);
+  const s106Last = await ev(ws, `({ cards: document.querySelectorAll('.feed-item').length,
+    rows: document.querySelectorAll('.feed-more').length, sentinel: document.querySelectorAll('[data-load-more-sentinel]').length,
+    buttons: Array.from(document.querySelectorAll('button')).filter(b => b.textContent.trim() === '加载更多作品').length,
+    rpc: window.__stubListCalls, io: window.__ioStats })`);
+  const s106LastRpc = s106Last.rpc;
+  await ev(ws, `window.scrollTo(0, 0)`); await sleep(320);
+  await ev(ws, `window.scrollTo(0, document.documentElement.scrollHeight)`); await sleep(900);
+  const s106LastAfter = await ev(ws, `({ cards: document.querySelectorAll('.feed-item').length, rpc: window.__stubListCalls })`);
+  rec("s106_last_page_removes_more", s106LastGrew && s106Last.cards === 15 && s106Last.rows === 0
+    && s106Last.sentinel === 0 && s106Last.buttons === 0 && s106Last.io.live === 0
+    && s106LastAfter.cards === 15 && s106LastAfter.rpc === s106LastRpc,
+    JSON.stringify({ grew: s106LastGrew, last: s106Last, after: s106LastAfter }));
+
+  await send(ws, "Page.bringToFront"); await sleep(200);
+  /* IO 不可用降级：整页重载后哨兵/按钮仍在，滚动不自动追加，点按钮可追加（键盘/读屏路径不变） */
+  await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: "try { delete window.IntersectionObserver; } catch (e) { window.IntersectionObserver = undefined; }" });
+  await send(ws, "Page.navigate", { url: currentBase + "&noio=1#/" });
+  await waitFor(`document.readyState === "complete"`, 15000);
+  await waitFor(`!!document.getElementById('view') && document.getElementById('view').textContent.trim().length > 40`, 15000);
+  await sleep(700);
+  await ev(ws, `(() => { const boards = []; for (let i = 0; i < 20; i++) boards.push({ id: 'dddddddd-aaaa-2222-3333-' + String(400000 + i), type: 'board', title: 'dc-test-s106-fallback-' + i, author_id: '33333333-3333-3333-3333-333333333333', details: { body: 'S106 fallback ' + i } }); window.__stubBulkAdd(boards); return true; })()`);
+  await ev(ws, `location.hash = '#/explore'`);
+  await waitFor(`document.querySelectorAll('.feed-item').length >= 12 && !!document.querySelector('.feed-more')`, 15000);
+  await ev(ws, `window.scrollTo(0, 0)`); await sleep(400);
+  const s106Fb0 = await ev(ws, `(() => {
+    const row = document.querySelector('.feed-more');
+    return { cards: document.querySelectorAll('.feed-item').length, state: row ? row.getAttribute('data-load-more-state') : null,
+      io: window.__ioStats,
+      btn: (Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多作品') || {}).textContent || null };
+  })()`);
+  await ev(ws, `window.scrollTo(0, document.documentElement.scrollHeight)`); await sleep(1200);
+  const s106Fb1 = await ev(ws, `({ cards: document.querySelectorAll('.feed-item').length })`);
+  const s106FbClick = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多作品'); if (!b) return false; b.click(); return true; })()`);
+  const s106FbGrew = await waitFor(`document.querySelectorAll('.feed-item').length >= ${s106Fb0.cards + 12}`, 10000);
+  rec("s106_no_io_button_fallback", s106Fb0.state === 'fallback' && s106Fb0.io.created === 0
+    && s106Fb1.cards === s106Fb0.cards && s106FbClick && s106FbGrew && s106Fb0.btn === '加载更多作品',
+    JSON.stringify({ base: s106Fb0, scrolled: s106Fb1, clicked: s106FbClick, grew: s106FbGrew }));
   R.consoleErrors = consoleErrors;
   R.exceptions = exceptions;
   const failed = Object.keys(R).filter((k) => R[k] && R[k].ok === false);

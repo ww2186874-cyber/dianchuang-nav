@@ -46,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v105/base.js", "assets/js/v105/upload.js", "assets/js/v105/stores.js", "assets/js/v105/core.js", "assets/js/v105/account.js", "assets/js/v105/explore.js", "assets/js/v105/wiki.js", "assets/js/v105/media.js", "assets/js/v105/detail.js", "assets/js/v105/profile.js", "assets/js/v105/publish.js", "assets/js/v105/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v106/base.js", "assets/js/v106/upload.js", "assets/js/v106/stores.js", "assets/js/v106/core.js", "assets/js/v106/account.js", "assets/js/v106/explore.js", "assets/js/v106/wiki.js", "assets/js/v106/media.js", "assets/js/v106/detail.js", "assets/js/v106/profile.js", "assets/js/v106/publish.js", "assets/js/v106/admin.js"]
 
 # S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
 #   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==
@@ -2364,9 +2364,62 @@ def main():
           and "list.appendChild(wikiRenderRow(r, list.children.length, tokens));" in append_wiki
           and "clear(panel)" not in append_wiki)
     check("S105-4 三条加载更多失败时保留已有列表（ok=false 直接返回，可重试）",
-          app_js.count("if (!ok) return;") >= 3
-          and "moreBtn.textContent = \"加载中…\";" in app_js
-          and "b.textContent = \"加载中…\";" in app_js)
+          "if (!ok) { if (done) done(false); return; }" in app_js   # 探索：失败交给控制器停自动 + 按钮重试
+          and "if (!ok) return; /* 失败保留已有列表，可重试 */" in app_js
+          and "b.textContent = \"加载中…\";" in app_js
+          and "refreshMoreRow();" in works_more                      # 成员主页：失败后重建 more 行（可再点）
+          and "resBody.appendChild(moreRow(\"加载更多资源\", loadMoreShare));" in append_share)
+
+    # S106：加载更多控制器骨架 + 探索单路径自动加载（自动哨兵 + 按钮兜底；成员主页/资源库下一轮接）
+    base_js = read_module("base")
+    explore_js = read_module("explore")
+    controller = fn_body("export function createLoadMoreController(o)")
+    explore_more = fn_body("export function loadMoreExplore(done)")
+    check("S106-1 控制器骨架：AUTO_PAGE_CAP=5 / rootMargin 200px / 零高哨兵 / 按钮兜底 / IO 不可用降级",
+          "export var AUTO_PAGE_CAP = 5;" in base_js
+          and "export var LOAD_MORE_ROOT_MARGIN = \"200px\";" in base_js
+          and "export function createLoadMoreController(o) {" in base_js
+          and 'sentinel = el("div", { class: "load-more-sentinel", "data-load-more-sentinel": "", "aria-hidden": "true" });' in base_js
+          and 'btn.addEventListener("click", function () { run(false); });' in controller
+          and "io = new IntersectionObserver(onIntersect, { rootMargin: rootMargin });" in controller
+          and 'if (typeof IntersectionObserver !== "function") { setState("fallback"); return; }' in controller
+          and 'rowTag: "li",' in app_js and 'rowClass: "feed-more",' in app_js,
+          "base 控制器骨架缺失")
+    check("S106-2 单飞与重挂载：mount 先 disconnect / IO 回调微任务合并 / 首挂延迟一帧再 observe（无帧时定时器兜底）/ 代次失效",
+          controller.count("disconnect();") >= 3
+          and "queued = true;" in controller and "queueMicrotask(runSoon)" in controller
+          and "if (typeof requestAnimationFrame === \"function\") requestAnimationFrame(observe);" in controller
+          and "setTimeout(observe, 32);" in controller
+          and "mine !== gen" in controller
+          and "if (en && en.target === sentinel && en.isIntersecting) requestAuto();" in controller,
+          "单飞/重挂载保护缺失")
+    check("S106-3 失败态与在途锁分离：失败停自动、按钮「重试加载」可点、手动成功恢复自动并重置预算",
+          'var retryLabel = opts.retryLabel || "重试加载";' in controller
+          and "if (isAuto && (failed || autoPaused)) return;" in controller
+          and "failed = true;" in controller and "if (btn) { btn.disabled = false; btn.textContent = retryLabel; }" in controller
+          and "if (!isAuto) { autoCount = 0; autoPaused = false; failed = false; }" in controller
+          and "if (disposed || ended || loading || !btn) return;" in controller,
+          "失败态/在途锁未分离")
+    check("S106-4 连发上限与末页收口：自动满 5 页暂停、手动重置、hasMore=false 移除哨兵+按钮并断开",
+          "if (autoCount >= cap) autoPaused = true;" in controller
+          and "if (!opts.hasMore()) { end(); return; }" in controller
+          and 'setState("ended");' in controller
+          and controller.count("if (row && row.parentNode) row.parentNode.removeChild(row);") >= 2,
+          "上限/末页收口缺失")
+    check("S106-5 探索接入：hasMore 读 exploreCache、只 insertBefore 到 more 行前、重绘先 dispose、路由离开由 main 断开",
+          "hasMore: function () { return !!exploreCache.hasMore; }," in app_js
+          and "var moreBox = more.row();" in app_js
+          and "feedEl.insertBefore(exploreCard(row, res2.tokens, i), moreBox);" in app_js
+          and "more.mount();" in app_js and "exploreLoadMore = more;" in app_js
+          and "disposeExploreLoadMore();\n    var cur = exploreParams();" in app_js
+          and "disposeExploreLoadMore();" in app_js.split('onRouteLeave: function (route) {')[-1],
+          "探索接入片段缺失")
+    check("S106-6 探索 loadMore 结果口径：异常折成 ok:false、loadingMore 复位、换筛选时旧结果丢弃、在途只排队不误报失败",
+          ".catch(function () { return { ok: false }; })" in explore_more
+          and "exploreCache.loadingMore = false;" in explore_more
+          and "if (r.ok && exploreCache.key === key)" in explore_more
+          and "exploreMoreWaiters.push(done)" in explore_more
+          and "var waiters = exploreMoreWaiters;" in explore_more)
 
     # S100 治理：举报 / 申诉（0028 + 四 Edge 函数 + 前端三入口）
     detail_js = read_module("detail")
