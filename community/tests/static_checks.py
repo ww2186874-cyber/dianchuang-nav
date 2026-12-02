@@ -45,7 +45,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v97/base.js", "assets/js/v97/upload.js", "assets/js/v97/stores.js", "assets/js/v97/core.js", "assets/js/v97/account.js", "assets/js/v97/explore.js", "assets/js/v97/wiki.js", "assets/js/v97/media.js", "assets/js/v97/detail.js", "assets/js/v97/profile.js", "assets/js/v97/publish.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v98/base.js", "assets/js/v98/upload.js", "assets/js/v98/stores.js", "assets/js/v98/core.js", "assets/js/v98/account.js", "assets/js/v98/explore.js", "assets/js/v98/wiki.js", "assets/js/v98/media.js", "assets/js/v98/detail.js", "assets/js/v98/profile.js", "assets/js/v98/publish.js", "assets/js/v98/admin.js"]
 
 def read_app_js():
     parts = []
@@ -203,9 +203,8 @@ def main():
 
 # I. 管理台 S83：白卡 + 看板 + 账号审批 + 内容管理（危险操作确认/批量/深链）
     app_js = read_app_js()
-    admin_start = app_js.find("/* ══════════ 视图：管理台（S83 重构） ══════════ */")
-    admin_end = app_js.find("/* ══════════ 内容共享助手 ══════════ */", admin_start if admin_start >= 0 else 0)
-    admin_block = app_js[admin_start:admin_end] if admin_start >= 0 and admin_end > admin_start else ""
+    # R13 起管理台为独立模块：切片直接用模块源码（不再受拼接顺序影响）
+    admin_block = read_module("admin")
     check("I1 管理台白卡 1100px 容器 + 看板计数（待审批/已隐藏/精选/内容总数）",
           "admin-page" in admin_block and "admin-card" in admin_block
           and "admin-stats" in admin_block and "内容总数" in admin_block
@@ -344,7 +343,7 @@ def main():
           "adminDetailCache" in app_js and "clearAdminDetailCache" in app_js
           and "adminDetailInflight" in app_js and "resetAdminState" in app_js)
     check("J3 列表加载先出骨架，失败给重试且保留当前筛选",
-          "adminSkeleton(5, false)" in app_js and "adminSkeleton(6, state.adminTab === \"content\")" in app_js
+          "adminSkeleton(5, false)" in app_js and "adminSkeleton(6, adminState.tab === \"content\")" in app_js
           and "errorBox(r.error, function () { loadAdminAccounts(); })" in app_js)
     # K. 内容切片（v1.2.0）：公开读 / 四类型 / 评论 / 管理 / 资料编辑
     check("K1 api.js 内容函数齐全", all(f in api for f in [
