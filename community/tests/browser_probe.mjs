@@ -1,15 +1,21 @@
 // 电创导航 · 成员社区 真实浏览器探针（CDP，无 npm）
-// 连接已启动的 headless Edge（--remote-debugging-port=9222），对本地静态服务器
-// （http://127.0.0.1:8123）上的社区页面做断言；不连接任何真实云。
+// 对本地静态服务器（http://127.0.0.1:8123）上的社区页面做断言；不连接任何真实云。
 // 用法： node community/tests/browser_probe.mjs
+//   默认经 ./edge_harness.mjs 启动/清理本轮专用 Edge（唯一 profile + 随机空闲调试端口，S60 纪律）；
+//   复用已有浏览器：DC_DEBUG_URL=http://127.0.0.1:<port> node community/tests/browser_probe.mjs
+//   本地静态服务地址可用 DC_LOCAL_ORIGIN 覆盖（默认 http://127.0.0.1:8123）。
 // 截图保存到系统临时目录（不入库）。
 import { writeFileSync, mkdirSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import os from "node:os";
 import path from "node:path";
 
-const DEBUG = "http://127.0.0.1:9222";
-const LOCAL = "http://127.0.0.1:8123/community/index.html";
+import { startEdge } from "./edge_harness.mjs";
+
+let DEBUG = process.env.DC_DEBUG_URL || "";
+let HARNESS = null;
+const LOCAL_ORIGIN = process.env.DC_LOCAL_ORIGIN || "http://127.0.0.1:8123";
+const LOCAL = LOCAL_ORIGIN + "/community/index.html";
 const FILE = pathToFileURL(path.resolve(process.argv[2] || "community/index.html")).href;
 const SHOTS = path.join(os.tmpdir(), "dc-community-shots");
 mkdirSync(SHOTS, { recursive: true });
@@ -86,8 +92,18 @@ const MEASURE = `(async () => {
 })()`;
 
 async function main() {
+  let pre = null;
+  try { pre = await fetch(LOCAL); } catch (_) { /* 落到下面判空 */ }
+  if (!pre || !pre.ok) throw new Error("LOCAL_SERVER_DOWN: 无法打开 " + LOCAL + "（先起 python -m http.server 8123）");
+  if (!DEBUG) {
+    HARNESS = await startEdge();
+    DEBUG = HARNESS.debugUrl;
+  }
   const targets = await (await fetch(DEBUG + "/json/list")).json();
-  let page = targets.find((t) => t.type === "page");
+  const pages = targets.filter((t) => t.type === "page");
+  let page = pages.find((t) => t.url === "about:blank")
+    || pages.find((t) => t.url.indexOf(LOCAL_ORIGIN) === 0)
+    || pages.find((t) => t.url.indexOf("edge://") !== 0);
   if (!page) throw new Error("no page target");
   const ws = await connect(page.webSocketDebuggerUrl);
   await send(ws, "Page.enable");
@@ -96,7 +112,7 @@ async function main() {
   await send(ws, "Network.enable");
   await send(ws, "Network.setCacheDisabled", { cacheDisabled: true });
   /* 清掉上一轮 stub/登录遗留的 localStorage，保证本次是真实匿名视角 */
-  try { await send(ws, "Storage.clearDataForOrigin", { origin: "http://127.0.0.1:8123", storageTypes: "local_storage,session_storage" }); } catch (_) {}
+  try { await send(ws, "Storage.clearDataForOrigin", { origin: LOCAL_ORIGIN, storageTypes: "local_storage,session_storage" }); } catch (_) {}
   const out = {};
   try {
 
@@ -203,6 +219,11 @@ async function main() {
   out.exceptions = exceptions;
   console.log(JSON.stringify(out, null, 2));
   try { ws.close(); } catch (_) {}
+  if (HARNESS) { try { await HARNESS.stop(); } catch (_) { /* ignore */ } }
   if (out.probeError) process.exit(1);
 }
-main().catch((e) => { console.error("PROBE_ERROR", e.message); process.exit(1); });
+main().catch(async (e) => {
+  console.error("PROBE_ERROR", e.message);
+  if (HARNESS) { try { await HARNESS.stop(); } catch (_) { /* ignore */ } }
+  process.exit(1);
+});
