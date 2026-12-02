@@ -323,3 +323,21 @@ R6 把 `accountState.registerError` 的清理从 app.js 挪进 `hooks.onRouteRes
 | `base.js`/`stores.js` 顶部 36 行空行 | 拆分对齐痕迹，无功能影响 | 本文件 §7 |
 | 探针 `admin_no_refetch_probe.mjs` / `admin_parallel_cache_probe.mjs` 的**文件名**沿用历史语义（前者已改为「静默重取」、后者已改为「先鉴权后取数」） | 内容与断言已按 S83 契约重写，文件名不改以免破坏历史报告引用 | 两个探针头部注释 |
 | 历史链重建（S99 事故）后的对象引用 | 引用本文件相关轮次的提交请用**新 hash**：`ae5e7df`（S96 文档）、`b94d293`（S97 CSS 17 段）、`915cbb5`/`366df63`（S98 结构/规格）、`362f223`/`1f75d8c`（S99 代码/台账）；旧对象仅作历史引用。旧→新全表与保命 tag 见 maintenance §H.1 | maintenance.md §H.1、maintenance-log S99-勘误 |
+
+---
+
+## 11. S110 计划：资源行共享组件 `row.js`（lead 2026-12-02 批准方案 A，待 S110 执行）
+
+> 依据：[wiki-consolidation.md](wiki-consolidation.md) §3（共享资源行组件）与 §9.1（S110 义务清单）。
+> 本节是**计划**，不是现状：当前仍是 12 模块 / `v107`；S110 实现后把本节内容并入 §1/§3/§7 并删除「计划」字样。
+
+| 项 | 内容 |
+| --- | --- |
+| 新模块 | `row` → `assets/js/v108/row.js`（S110 轮与 `?v=108` 同轮 `git mv`） |
+| 定位 | 资源行纯展示组件：`resourceRow(r, opts)` / `rowMetaLine(r)` / `rowTags(r)` / `rowKindLabel(r)`；**不发起请求、不读写状态、不碰路由**；数据由调用方组装（View Model 见契约 §3.3） |
+| 依赖 | `row → base`（唯一 import）；新增边 `wiki → row`、`profile → row` |
+| 禁止 | `row` import `core/stores/upload/media`；`base` 反向 import 视图；任何 view→view 边（S96-1） |
+| 计数 | 模块由 12 → **13**；`APP_JS_MANIFEST` 12 → **13** 条；S96-1/S96-2 白名单同轮加三条边 |
+| 版本 | `?v=107 → 108`（26 处点位：index 22 + tool-run 3 + `app.js` 深链 1）；`assets/js/v108/` 目录 + 19 条 import 与 manifest 同步 |
+| 静态断言 | S96-1（DAG 无环/base 叶子）、S96-2（白名单）、S96-3（版本目录与 `?v` 同值）、S96-4（导出名唯一 / `state` 只在 core / 13 模块齐全）、S96-5（顶层副作用只在 main） |
+

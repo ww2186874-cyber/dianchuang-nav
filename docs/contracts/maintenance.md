@@ -158,6 +158,8 @@
 
 注意：改站点名/副标题需同步重生成 `og-image.png`（1200×630）；根跳转页与社区资源版本完全独立。
 
+**S109（后端口径轮）**：未改 `community/`，`?v` 仍 **107**、模块仍 **12**（`assets/js/v107/`）；S110 计划升 `?v=108`、模块 **12→13**（新增 `row.js`，见 [wiki-consolidation.md](wiki-consolidation.md) §3.2/§9.1），26 处点位与 `APP_JS_MANIFEST` 同轮改。
+
 ---
 
 ## E. 契约文档分层与文档纪律（2026-12-02 已实施）
@@ -258,6 +260,7 @@
 | T35 | ~~前端 key 体系统一为 publishable（legacy anon key 退出 config）~~ | **已关闭（S92，2026-12-02）**：`community/config.js` 双环境的 `supabaseAnonKey` 均为 `sb_publishable_`，不再出现 `eyJ` JWT anon key；prod 的 URL/key 逐字保留未改；由 D2/S92-4 断言与 G1 敏感模式扫描兜底（D2 的 legacy `eyJ` 豁免已移除）。 | `community/config.js`、`community/tests/static_checks.py` |
 | T36 | ~~新建 checkout / 新 worktree 下 vendor 的 UMD SHA256 校验失败（行尾被 autocrlf 转换）~~ | **已关闭（S94，2026-12-02）**：根因是 Windows `core.autocrlf=true` 时新检出把 `community/vendor/*.js` 转成 CRLF，与 `vendor/SHA256SUMS.txt` 的 LF 哈希不符（主工作树因历史检出保持 LF 才一直绿）。修复：新增仓库根 `.gitattributes` 一行 `community/vendor/*.js -text`；在临时 git worktree 的新检出上复验 F1 绿（vendor 保持 LF），验毕清理 worktree。 | `.gitattributes` |
 | T37 | 中文 1–2 字关键词的搜索召回与性能 | 0027 的服务端搜索用 `ILIKE '%q%'` + pg_trgm GIN；trgm 对 1–2 字中文词基本不产生可用索引项，实际退化为全表扫描（召回正确、成本随行数增长）。万级行下的延迟未测，也未引入分词 / `tsvector`。属搜索能力边界，另立项（task 队列），本轮只登记。 | `supabase/migrations/0027_list_pagination.sql` |
+| T37-注 | 搜索字段扩展后的索引与 10k 行性能（S109 追加，并入 T37 跟踪） | 0030 把 `p_q` 扩到 title/summary/body/site_name/why/tags/作者昵称，并为 `profiles.nickname`、`details.site_name`、`details.why` 建 trgm GIN、为 `published×(updated_at,id)` 建键集索引；**tags 的 token 子串无索引路径**（多词且命中 tags 时退化为对命中集的行扫描）；10k 行下的计划与延迟**仍未压测**（dev 300 帖实测：多词搜索 8.3ms/20 行，属小数据量口径，不能外推）。结论与 T37 一致，不改变「召回正确、成本随行数增长」。 | 0030_wiki_search_sort.sql；wiki-consolidation.md §1.4 |
 | T38 | ~~spec 管理台「本地更新」行与 S83 实现相反~~ | **已关闭（S97，2026-12-02）**：按 S83 实现口径裁决——spec §10.3 改为「审批成功后静默重取列表（不清列表、不闪骨架）+ 看板计数，由服务端结果收敛；**不做**本地移除 + 本地改计数」，并同步把相邻的「管理首载并行」更正为「先 `getMyProfile` 鉴权、通过后列表与看板同拍发起」、「详情缓存」补「手动刷新不清缓存」、「手动刷新」补「非静默取数 + 失败落错误块 + 重试」。理由：本地更新会与状态筛选、分页偏移、`has_more` 与服务端计数漂移；S96 探针已按实现口径钉住（`admin_no_refetch_probe` 3 次 `admin-read`、骨架 0 次；`admin_parallel_cache_probe` 先鉴权后取数）。 | `docs/contracts/member-community-spec.md` §10.3、`community/assets/js/v<N>/admin.js` |
 | T39 | ~~`community/README.md` 多节口径陈旧（拆分前 + 旧管理台行为）~~ | **已关闭（S97，2026-12-02）**：已同步 ① 文件清单 → main + `assets/js/v<N>/` 12 模块 + 8 个探针 + harness；② 版本目录治理与 `?v` 一律指向 §D（文首声明历史 `?v` 为当轮记录，不再硬编码当前值）；③ 探针入口 → canonical 347 + 真页面 + 6 专用 + `DC_DEBUG_URL`/`DC_LOCAL_ORIGIN`/`__missingApi` 纪律；④ 双环境 CSP 与 16 个 Edge 函数；⑤ 管理台/状态页现口径（静默重取、先鉴权后取数、刷新失败落错误块 + 重试、approved 跳本人主页）及 T6/T8 用例；⑥ 顺带修正两处失真陈述（附件上传已上线、列表分页已落地）。**保留**：历史轮次的 `?v=7/8/9/10`（文首已声明为历史值）；「知识库」旧称已于 **S99（T30）** 统一改为「资源库」。 | `community/README.md` |
 | T40 | ~~`profiles.quota_bytes_used` 无删除兜底：绕过 Edge 的直接删行会留下「无附件却占配额」~~ | **已关闭（S102，2026-12-02）**：迁移 `0029_quota_delete_fallback.sql` 在 `attachments` 加 `AFTER DELETE` 触发器 `attachments_refund_quota_on_delete`（`security definer` + 固定 `search_path`，不授任何角色 EXECUTE，仅触发器调用）：仅当 `OLD.quota_settled = true` 时回退 `profiles.quota_bytes_used`（`greatest(0, used - size)` 防漂移；写 profiles 失败不阻断删除）。**双扣防护**经代码核实 + dev 实测：`release_upload` 的 `deleting → deleted` 分支在**同一个 UPDATE** 里既扣 `used` 又置 `quota_settled=false`，正常释放路径处理过的行再被物理删除时触发器为空操作；`attachments_settled_flag` 约束保证 `settled=true` 只出现在 `ready/deleting`（即已计入 used）。dev 证据（事务内实测后 rollback）：seed 1400 → `release_upload(deleting)` 1400 → `release_upload(deleted)` 1000 → 物理删行 **1000（不双扣）** → 直删一条 `settled=true/size=1000` 行 **0（回退一次）**；反证：临时 disable trigger 后直删 used 保持不动。dev 历史残留已在 S100 对账（1204 → 0）。行为断言见 `supabase/tests/007_quota_fallback_checks.sql`（单事务 begin/rollback，零残留）。 | `supabase/migrations/0029_quota_delete_fallback.sql`、`supabase/tests/007_quota_fallback_checks.sql` |
@@ -300,5 +303,6 @@ S99 收尾时发现提交消息里的 BEL 事故并重建历史链（详见 [mai
 | S106 加载更多控制器（base）+ 探索单路径自动加载（含 S105 S106 交接诊断与拆小决策） | — | `8059cd9` | 12 模块目录 v105→v106 + main + index/tool-run 版本点位 + tests + docs，详见该行 |
 | S107 四路径加载更多接入（成员主页作品/资源、资源库浏览态+搜索态分组；T43 关闭） | — | `87a71a7` | 12 模块目录 v106→v107 + main + index/tool-run 版本点位 + tests + docs，详见该行 |
 
+- S109（后端口径统一：`0030_wiki_search_sort.sql` + `008_search_sort_checks.sql` + `wiki-consolidation.md` 契约）：回滚点 = 本轮提交父提交 `014017b`；本轮 commit hash 由 lead 在 S110 派发时回填本表（提交消息含「S109」，可 `git log --grep=S109`）。
 - 校验口径：新旧对象 `git diff` 全为空（树完全一致）；各笔 `git show --stat` 与原对象逐笔一致；`5caf151..1f75d8c` = 25 笔、全链 276 笔消息控制字符 0（截至 S99 台账笔 `1f75d8c`；含勘误文档提交 `4f46f63` 为 26 笔 / 277 笔，后续轮次另计）。
 - 中间产物（已弃用，勿引用）：`70575dd`、`aa4ba61`（首次重写的错误父链）、`85308bb`、`41bafa3`、`fe16257`（S99 首次提交尝试）。

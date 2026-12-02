@@ -1195,7 +1195,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 
 | 用途 | 请求 |
 | --- | --- |
-| 公开列表（S94） | `POST /rest/v1/rpc/posts_list_published`（`p_type` / `p_types` / `p_q` / `p_tag` / `p_author` / `p_cursor_published` / `p_cursor_id` / `p_limit`；键集分页 `published_at desc, id asc`；limit 函数内夹紧 ≤50；返回 `author` 与 RPC 内算的 `comment_count`）；计数 `posts_count_published`（同过滤条件下的总数）、`posts_counts_published`（按类型矩阵，前端「全部 = Σ五类」） |
+| 公开列表（S94；**S109 扩 p_sort**） | `POST /rest/v1/rpc/posts_list_published`（`p_type` / `p_types` / `p_q` / `p_tag` / `p_author` / `p_cursor_published` / `p_cursor_id` / `p_limit` / **`p_sort`**；`p_sort=published`（默认）键集 `published_at desc, id asc` 与 S94 完全一致，`p_sort=updated` 键集 `updated_at desc, id asc` 且**游标值仍走 `p_cursor_published`**；非法 `p_sort` → `VALIDATION_FAILED`；limit 函数内夹紧 ≤50；返回 `author` 与 RPC 内算的 `comment_count`）；计数 `posts_count_published`（同过滤条件下的总数）、`posts_counts_published`（按类型矩阵，前端「全部 = Σ五类」） |
 | 我的内容（S94） | `POST /rest/v1/rpc/posts_list_mine`（`p_status` / `p_types` / `p_q` / `p_cursor_updated` / `p_cursor_id` / `p_limit`；键集 `updated_at desc, id desc`；limit ≤100）；计数 `posts_counts_mine`（状态×类型矩阵）、`posts_count_mine`（状态∩类型∩关键词）；RLS `posts_select_own` 生效，**函数仅授 authenticated / service_role**（已显式 `revoke … from anon`） |
 | 内容详情 | `GET /rest/v1/posts?id=eq.<id>&select=id,type,title,summary,details,status,published_at,created_at,attachments(id,kind,file_name,mime_type,size_bytes,status)`（附件策略过滤） |
 | 评论 | `GET /rest/v1/comments?post_id=eq.<id>&select=id,body,created_at,author:profiles(id,nickname)&order=created_at.asc` |
@@ -1207,9 +1207,11 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 
 - **没有** `DELETE /rest/v1/posts` 的客户端路径；删草稿必须调 `post-delete`。
 - **分页（S94 起）**：列表一律走 RPC 键集分页（`posts_list_published` / `posts_list_mine`），`limit` 在函数内夹紧（公开 ≤50、本人 ≤100），前端只做游标推进；首屏成本与总行数无关，不再用「单次大 limit 拉全量再截断」。旧口径「公开列表固定 `limit<=50`」作废。
-- **搜索（S94 起）**：关键词由服务端 `posts_search_match()` 做 `ILIKE '%q%'`，覆盖标题 / 摘要 / `details.body`，配 pg_trgm GIN 索引（`title` / `coalesce(summary,'')` / `coalesce(details->>'body','')`）；前端只传 `p_q`。**1–2 字中文词的 trgm 召回退化为全表扫描**（召回正确、成本随行数增长；万级性能未测，见 maintenance T37）。
-- **计数（S94 起）**：计数来自服务端矩阵（公开按类型、本人按状态×类型），口径仍是「状态 ∩ 类型，全部 = Σ 五类」，与已加载页数无关；前端不得再用已加载行数当计数。
+- **搜索（S94 起；S109 扩字段与多词 AND）**：`posts_search_match(title, summary, details, author_nickname, q)`（5 参）——空/全空白 `q` 不过滤；否则按空白切 token，**每 token 都要命中（AND）**，每个 token 在 标题 / 摘要 / `details.body` / `details.site_name` / `details.why` / `details.tags`（数组任一）/ **作者昵称** 中任一命中（OR）。匹配为 `ILIKE '%token%'`（**不转义** `%`/`_`），配 pg_trgm GIN 索引（title / summary / body / site_name / why / `profiles.nickname`）；前端只传 `p_q`，**不再对成员行做客户端二次过滤**。已知边界：**tags 的 token 子串无索引路径**；**1–2 字中文词的 trgm 召回退化**为全表扫描；万级行下延迟**未压测**（maintenance T37 及 T37-注）。
+- **排序（S109）**：公开列表两态 `p_sort`（`published` 默认 / `updated`）；资源库「最近更新」用 `updated`，官方资料（`links.js`）无 `published_at`，按 `updated` 字段本地比较（缺失按最旧）。切换排序重置游标、回到顶部、保留 `q/tab/src`。
+- **计数（S94 起）**：计数来自服务端矩阵（公开按类型、本人按状态×类型），口径仍是「状态 ∩ 类型，全部 = Σ 五类」，与已加载页数无关；前端不得再用已加载行数当计数。资源库 tab 角标（S109 起）以「组计数」口径缓存（成员 route/site 走 `posts_counts_published`，官方走本地常量），**不随加载更多跳变**。
 - **混合口径**：资源库的「成员条目」（学习路线 / 网站推荐）走上述 RPC；「官方资料链接」仍来自 `data/links.js` 静态数据并在客户端过滤（不服务端化）。
+- **资源库口径统一（S109 定稿，S110 实现）**：计数/搜索/排序/筛选/共享资源行组件/来源感知返回/命名口径以 [wiki-consolidation.md](wiki-consolidation.md) 为唯一实现依据；本文件的 §12.3 只规定 RPC 口径，展示与交互细节看该契约。
 - **「换一批」（探索页）**：只对**已加载页**做确定性重排，不重新请求、不保证覆盖未加载页；分页后语义是「已加载范围内换序」。
 - **键集并发特性（已知，不做快照）**：分页途中若有人新发布 / 删除 / 改时间，可能漏掉或重复少量条目（keyset 无事务快照）；这是接受的特性，不引入游标快照表。
 - 统一使用显式列清单的理由：`profiles` 的配额列未授权、`attachments.object_key` 不得下发；即使某表当前全部列都可见，也按显式列书写，避免未来加列时默认泄露。
