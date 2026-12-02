@@ -13,7 +13,7 @@
 | `manual/002_bootstrap_first_admin.sql` | 首个管理员一次性种子模板；执行前替换占位符，不把真实个人资料写回仓库。 |
 | `manual/003_account_workflows.sql` | 已安装 0001–0012 的 dev 追加 0013 + 003 的单事务安装包。 |
 | `manual/004_content_workflows.sql` | 已安装 0001–0013 的 dev 追加 0014 + 004 的单事务安装包。 |
-| `manual/edge/` | 由 `functions/` 生成的 Dashboard 单文件 Edge bundle；`generate_edge_bundles.py` 负责生成，`static_checks.py` / `node_load_check.mjs` 负责校验。生成物不要手改。 |
+| `manual/edge/` | Edge 测试基建：`node_load_check.mjs` 对 **20 个生产源**做 Node 可加载性 + CORS 预检（不执行 handler）。S108 起不再维护 Dashboard 单文件 bundle，旧 bundle/生成器/比对器已删除；历史留档见 git `8cf3dff`。 |
 | `tests/001–006` | 与迁移配套的目录断言/行为检查；001/003/004 被对应手工安装包内嵌；005 管理台、006 举报/申诉（单事务 begin/rollback，无残留）。 |
 
 ## 当前状态

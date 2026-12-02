@@ -1,23 +1,25 @@
 // 仅做 Node 24 type-stripping 的“可加载性”检查：不执行 handler、不连接任何服务。
+// S108 起 20 个函数**全部直接加载生产源**（supabase/functions/<name>/index.ts）；
+// 旧的 Dashboard 单文件 bundle（manual/edge/*.index.ts）与生成器/比对器已删除，
+// 历史留档见 git（最后一个含 bundle 的提交 8cf3dff），见 maintenance §B。
 // 运行：node --experimental-strip-types supabase/manual/edge/node_load_check.mjs
 
 const files = [
-  "account-apply.index.ts",
-  "admin-review.index.ts",
-  "admin-read.index.ts",
-  "post-mutation.index.ts",
-  "post-update-published.index.ts",
-  "comment-create.index.ts",
-  "admin-moderate.index.ts",
-  // S83 收尾未生成 Dashboard bundle，直接加载生产源（T31 补齐）。
+  // 账号 / 审批 / 内容管理
+  "../../functions/account-apply/index.ts",
+  "../../functions/admin-review/index.ts",
+  "../../functions/admin-read/index.ts",
+  "../../functions/admin-moderate/index.ts",
   "../../functions/admin-content-write/index.ts",
-  // S100：举报 / 申诉四函数（直接加载生产源，与阶段 3 同口径）。
+  "../../functions/post-mutation/index.ts",
+  "../../functions/post-update-published/index.ts",
+  "../../functions/comment-create/index.ts",
+  // 治理（S100）
   "../../functions/report-create/index.ts",
   "../../functions/report-review/index.ts",
   "../../functions/appeal-create/index.ts",
   "../../functions/appeal-review/index.ts",
-  // 阶段 3：直接加载生产源（尚未生成 Dashboard 单文件 bundle），
-  // 覆盖相对 _shared 依赖与 Deno.serve 注册。
+  // 上传 / 下载 / 删除
   "../../functions/upload-init/index.ts",
   "../../functions/upload-complete/index.ts",
   "../../functions/upload-cancel/index.ts",
@@ -99,5 +101,5 @@ for (const file of files) {
   }
 }
 console.log(
-  `PASS: ${files.length} Edge functions/bundles load and pass CORS preflight checks under Node`,
+  `PASS: ${files.length} Edge functions load from production sources and pass CORS preflight checks under Node`,
 );

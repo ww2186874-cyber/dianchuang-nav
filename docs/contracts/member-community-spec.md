@@ -281,12 +281,7 @@
 | `supabase/manual/001_initial_install.sql` | **生成物（勿手改）**：由 0001–0012 + `tests/001_schema_contract_checks.sql` 合并的单次 SQL Editor 安装脚本；空库预检、显式事务、失败不提交 |
 | `supabase/manual/002_bootstrap_first_admin.sql` | 首个管理员一次性种子模板（4 个占位符；单事务；只允许无 approved 管理员时执行；不创建 function、不写密码/session token；见 7.9） |
 | `supabase/manual/003_account_workflows.sql` | 已安装 0001–0012 的 dev 后续安装 0013 的单事务脚本：只含 0013 + tests/003 目录检查；预检函数不存在，成功才 COMMIT；不并入/重跑初始安装器 |
-| `supabase/manual/edge/account-apply.index.ts` | **生成物（勿手改）**：Dashboard 单文件 `account-apply`；内联固定顺序共享实现，无相对 import/_shared 依赖 |
-| `supabase/manual/edge/admin-review.index.ts` | **生成物（勿手改）**：Dashboard 单文件 `admin-review`；同上 |
-| `supabase/manual/edge/admin-read.index.ts` | **生成物（勿手改）**：Dashboard 单文件 `admin-read`；同上 |
-| `supabase/manual/edge/generate_edge_bundles.py` | 从生产 functions/ 源生成上述 3 个单文件；固定模块顺序并校验 import |
-| `supabase/manual/edge/static_checks.py` | 比对生成物与生产源、检查无常量安全步骤遗漏/相对依赖/旧写路径 |
-| `supabase/manual/edge/node_load_check.mjs` | Node type-stripping 可加载性与 CORS 预检检查（不执行 handler 业务） |
+| `supabase/manual/edge/node_load_check.mjs` | **20 个生产源**的 Node type-stripping 可加载性与 CORS 预检（不执行 handler 业务）；S108 起不再维护 Dashboard 单文件 bundle——旧 bundle/生成器/比对器已删除，历史留档见 git `8cf3dff` |
 | `supabase/functions/_shared/errors.ts` | 统一错误构造与 `{error:{code,message,request_id}}` 输出；映射数据库 RPC 的固定错误码 token |
 | `supabase/functions/_shared/http.ts` | CORS/JSON/request_id/请求体上限/统一响应头；只允许配置的 HTTPS origin |
 | `supabase/functions/_shared/cors.ts` | `COMMUNITY_ALLOWED_ORIGINS` 精确 HTTPS origin 解析与预检响应头 |

@@ -62,6 +62,8 @@
 6. **双环境（S92 起）**：dev = `wkmhpfcsgixhxoabhwns`（`dianchuang-nav-dev`），prod = `dlveuxllnuydzlpmzcqn`（`dianchuang-community-dev`，历史命名沿用，承载线上真实数据）。日常开发、迁移与函数部署默认只推 dev；prod 的迁移/函数变更须用户明确批准、单独记录，并在真实链路冒烟后才算完成（§F）。
 7. **函数授权（S94 踩坑固化）**：Supabase 在**新建函数时会显式**给 `anon` / `authenticated` 授 EXECUTE，`revoke … from public` 撤不掉这层显式授权。迁移在 `grant execute …` 之后**必须显式** `revoke all on function … from anon, authenticated;`（公开读函数除外，按需保留 anon）；否则「只给 authenticated」的名义授权实际对 anon 生效（S94 的 mine 三函数曾如此：`security invoker` + `auth.uid()` 为空，返回 0 行、无数据泄露，但违反最小权限）。
 
+8. **Dashboard 单文件 bundle 仅作历史留档，不得作为部署输入（S108 起）**：`supabase/manual/edge/*.index.ts` 已删除；从 git 历史取出旧 bundle 去 Dashboard 覆盖部署，会把函数打回 2026-11-26 基线——`admin-read` 将缺 S83 的 `dashboard_counts`/`account_history`/`admin_content` 与 S100 的 `reports`/`appeals`，管理台三个 tab 直接坏掉。唯一部署通道是本条第 4 点的 `supabase functions deploy`。
+
 ---
 
 ## C. 测试纪律
@@ -74,7 +76,7 @@
 | --- | --- | --- |
 | `supabase/functions/tests/static_checks.py` | Edge 源码静态契约（错误码/头/无外部 import/无 `select=*`/config 一致性） | `python supabase/functions/tests/static_checks.py` |
 | `supabase/functions/tests/run_pure_cases.ts` | 纯逻辑（校验/映射/CORS/状态机镜像） | `node --experimental-strip-types supabase/functions/tests/run_pure_cases.ts` |
-| `supabase/manual/edge/node_load_check.mjs` | 生成物可加载性 + CORS 预检 | `node --experimental-strip-types supabase/manual/edge/node_load_check.mjs` |
+| `supabase/manual/edge/node_load_check.mjs` | **20 个生产源**的 Node 可加载性 + CORS 预检（S108 起不再有单文件 bundle；不执行 handler 业务） | `node --experimental-strip-types supabase/manual/edge/node_load_check.mjs` |
 | `community/tests/static_checks.py` | 前端静态契约（CSP/无 inline/敏感模式/vendor/根跳转/探索版心卡脚等；项数以脚本输出为准） | `python community/tests/static_checks.py` |
 | `community/tests/*_probe.mjs`（+ `edge_harness.mjs`） | 浏览器探针：canonical `browser_stub_probe`（386 条断言，fetch stub + 假会话，不连云端；S106 起含加载更多控制器 10 条）、`browser_probe` 真页面匿名、6 个专用探针（管理台审批/取数时序/鉴权事件/状态页/注册错误生命周期）；默认经 harness 启停（`DC_DEBUG_URL` 可复用已有浏览器），分工见 [app-modules.md](app-modules.md) §8 | `node community/tests/browser_stub_probe.mjs`（其余同名；需本地 8123） |
 | `supabase/tests/001–007` | 数据库目录级断言与事务内行为断言（需连 dev；005 为 S83 管理台 RPC/状态目录断言；006 为 S100 举报/申诉 RLS/RPC 状态机断言；007 为 S102 配额删除回退断言；006/007 均为单事务 begin/rollback、自造 dc-test-* 夹具、跑完零残留） | `supabase db query --remote=<ref> --yes -f <file>` |
@@ -262,6 +264,7 @@
 | T41 | dev 上无 `Authorization` 的请求仍进入函数体 | 本轮核验发现：对 dev 不带 JWT 调用治理函数会返回业务错误码（而非网关 401），与既有函数同款行为；`verify_jwt` 在当前 dev 的网关口径未能据此区分。需单独核查「网关签名/JWT 校验配置 vs 函数内 `requireUser/requireAdmin` 兜底」两层边界，本轮不改，登记待专项（不得据此宣称「无鉴权可写」——函数内仍实时校验）。 | `supabase/config.toml`、`supabase/functions/_shared/auth.ts` |
 | T42 | owner 被隐藏评论缺 UI 申诉入口 | 0028 的 `appeals` 只对 `post` 目标开放（`appeal-create` 校验），但产品上「我的评论被隐藏」同样需要申诉路径；数据库/Edge 已有 comment 目标判定的基础，缺「我的评论」列表与入口。是否加「我的评论」tab 属产品决策，登记待定。 | `community/assets/js/v104/profile.js`、`supabase/migrations/0028_reports_appeals.sql` |
 | T43 | ~~加载更多「自动加载」只接了探索页（成员主页/资源库仍是按钮追加）~~ | **已关闭（S107，2026-12-02）**：`base.createLoadMoreController` 已接入**四条路径**——探索（S106）、成员主页作品、成员主页资源分享（两路子请求任一失败即 ok=false）、资源库（浏览态列表 + 搜索态分组，共用同一实例）；公开主页资源分享原先按 `[data-id]` 去重的缺陷（公开行无 `data-id`，会重复追加）同轮改为视图内 `renderedShareIds` 去重。哨兵位置沿用零高哨兵、`.btn-row .load-more-row` 结构不变（CSS 零改动）。 | `community/assets/js/v107/profile.js`、`community/assets/js/v107/wiki.js` |
+| T44 | ~~`supabase/manual/edge/` 的 Dashboard 单文件 bundle 自 2026-11-26 起未再生成，`manual/edge/static_checks.py` 长期红~~ | **已关闭（S108，2026-12-02，b 方案：删死路径）**：7 个 `*.index.ts` bundle + `generate_edge_bundles.py` + `manual/edge/static_checks.py` 全部 `git rm`；`node_load_check.mjs` 改为 **20 个入口全部加载生产源**（实测 `PASS: 20 Edge functions load from production sources …`、exit 0）；§B 增第 8 条硬禁止；spec 文件清单与 `supabase/README.md` 同步；CI 原本未引用该比对器（`ci.yml` 4 项不含它），无需移除。**T44-A 证据**：bundle 内联块逐行等于 `8cf3dff`（2026-11-26）源，漂移自 S83（`1e90870`：validate 289→387、admin-read 242→460）起、S100（`d46edcc`：387→499 / 460→674）扩大；红点不是 S100；dev 20/20 函数 `UPDATED_AT=2026-12-02 03:42–03:51Z`、VERSION 3/1，线上已最新，**无需重部署**。历史留档靠 git（`8cf3dff`），不另存 zip。 | `supabase/manual/edge/`、`supabase/README.md`、`docs/contracts/member-community-spec.md`、`docs/contracts/maintenance.md` |
 | T40-注 | dev 配额对账（S100） | dev 上 `profiles.quota_bytes_used` 与实际附件不一致的历史残留已对账（1204 → 0，业务数据 0 附件）。**根因已于 S102 由 0029 触发器根治**（见 T40 行）；本行仅保留 S100 的对账事实。 | `supabase/migrations/0026_admin_console.sql` |
 
 ### G.3 已解决（S1–S93）
@@ -295,7 +298,7 @@ S99 收尾时发现提交消息里的 BEL 事故并重建历史链（详见 [mai
 | S99 命名与陈旧描述台账 | `6716e88` | `1f75d8c` | 6 files, +25/−22 |
 | S105 加载更多仅追加（探索/主页/资源库三路径） | — | `b8fe005` | 12 模块 + main + tests + docs，详见该行 |
 | S106 加载更多控制器（base）+ 探索单路径自动加载（含 S105 S106 交接诊断与拆小决策） | — | `8059cd9` | 12 模块目录 v105→v106 + main + index/tool-run 版本点位 + tests + docs，详见该行 |
-| S107 四路径加载更多接入（成员主页作品/资源、资源库浏览态+搜索态分组；T43 关闭） | — | 本笔提交（见 maintenance-log「S107」行） | 12 模块目录 v106→v107 + main + index/tool-run 版本点位 + tests + docs，详见该行 |
+| S107 四路径加载更多接入（成员主页作品/资源、资源库浏览态+搜索态分组；T43 关闭） | — | `87a71a7` | 12 模块目录 v106→v107 + main + index/tool-run 版本点位 + tests + docs，详见该行 |
 
 - 校验口径：新旧对象 `git diff` 全为空（树完全一致）；各笔 `git show --stat` 与原对象逐笔一致；`5caf151..1f75d8c` = 25 笔、全链 276 笔消息控制字符 0（截至 S99 台账笔 `1f75d8c`；含勘误文档提交 `4f46f63` 为 26 笔 / 277 笔，后续轮次另计）。
 - 中间产物（已弃用，勿引用）：`70575dd`、`aa4ba61`（首次重写的错误父链）、`85308bb`、`41bafa3`、`fe16257`（S99 首次提交尝试）。
