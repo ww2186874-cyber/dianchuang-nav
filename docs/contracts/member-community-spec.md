@@ -958,10 +958,10 @@ published/hidden ──本人删除（需仍获批）──► （行删除）
 - **`reason` 校验**：Edge `validateAdminReviewInput` 对 `reject`/`disable`/`enable` 先 trim 后要求非空；`approve` 可省略。RPC 对实际动作同样要求；重复同结果请求也应携带非空 `reason`，仍返回 200 且不重复写审计。
 - **最后一名管理员保护**：任何 reject / 停用 / 注销 / 降级前，在同一事务内、持有全局管理员锁时统计剩余 approved 管理员，≤1 则拒绝（`FORBIDDEN`）。管理员停用或拒绝自己同样受此约束；0013 当前覆盖 `admin_review`，未来注销/降级端点必须复用同一全局锁。
 - 幂等：重复批准/拒绝/停用/启用同一结果返回 200 + 当前状态，不重复写审计；反向/旁路迁移返回 `STATE_CONFLICT`。
-- **管理 UI 本地更新**：`admin-review` 成功返回后，前端用返回的 status 从当前待审列表移除该行并更新计数/空态，**不得**为刷新列表再发一次 `admin-read`；`STATE_CONFLICT` 等失败才重新拉取，失败不得本地移除已处理项。手动「刷新列表」保留。
-- **管理首载并行与安全 guard**：仅当 session `app_metadata.role=admin` 前置通过时，前端可同时启动管理员 `profiles` 校验与 `admin-read pending_applications`；profile 未 approved 或 admin-read 失败均必须 guard，不得展示列表/详情。非 admin 不得发管理请求。后端 admin-read/admin-review 仍是真正权限边界，不得因并行/缓存绕过。
-- **详情缓存**：`application_detail` 可按 `user_id` 缓存在**当前管理页/当前管理员会话内存**，首次仍请求，重复打开不得重复请求；审批/拒绝后清除对应项，手动刷新/退出/换用户/离开管理路由清空。私密字段不得写入 localStorage/sessionStorage 或跨会话持久化。
-- **手动刷新**：保留旧列表并显示局部刷新状态；失败不得清空已读列表/详情，显示局部错误与重试；不得整屏 loading 或清空已读内容。
+- **管理 UI 刷新口径（S83 起；S97 按实现裁决，关闭 T38）**：`admin-review` 成功返回后，前端关闭详情 dialog、toast 提示，并**静默重取**当前列表（`loadAdminAccounts(silent)`：不清空列表、不闪骨架）与看板计数（`adminDashboardCounts`），由服务端结果收敛行与计数，保证列表与看板一致。**不做**本地移除行 + 本地改计数：本地更新会与状态筛选、分页偏移、`has_more` 漂移，也反映不了服务端计数（S83 管理台重构已取代旧口径）。失败（`STATE_CONFLICT` 等）走错误块/重试，不得把已处理项留在旧位置。手动刷新入口是 44px 图标按钮（`aria-label`/`title="刷新"`），刷新失败清空列表并落错误块 + 「重试」。该口径由 `community/tests/admin_no_refetch_probe.mjs` 钉住（3 次 `admin-read`：初始列表 / 详情 / 审批后静默重取；重取期间骨架出现 0 次；文件名沿用历史）。
+- **管理首载顺序与安全 guard（S83 起）**：先以 `getMyProfile` 校验管理员（`profiles.status='approved'`），通过后再取列表（`admin-read account_history`）与看板计数（`adminDashboardCounts`），两者同一拍发起；profile 未 approved、profile 读取失败或列表读取失败都必须 guard，不得展示列表/详情。非 admin 不得发起任何管理请求（S96 探针实测：非管理员的 `adminRead` 与 `adminDashboardCounts` 均为 0 次）。后端 admin-read/admin-review 仍是真正权限边界，不得因缓存绕过。
+- **详情缓存（S83 起）**：`application_detail` 按 `user_id` 缓存在**当前管理页/当前管理员会话内存**，首次仍请求，重复打开不重复请求；审批/拒绝成功后删除对应项；退出/换用户（`hooks.onAuthReset`）与离开管理路由（`hooks.onRouteLeave`）清空。**手动刷新不清详情缓存**（S96 探针实测：刷新后再「查看」仍 0 新增请求）。私密字段不得写入 localStorage/sessionStorage 或跨会话持久化。
+- **手动刷新（S83 起）**：入口是 44px 图标按钮（`aria-label`/`title="刷新"`，刷新中 `is-busy` 旋转且 `disabled`）；刷新走**非静默**取数——清空列表、显示骨架、清空分页，失败时落错误块 + 「重试」，按钮随即解锁。「保留旧列表 + 局部刷新状态」的旧口径已作废；审批成功后的静默重取见上一条。
 
 ### 10.4 密码找回（人工）
 
