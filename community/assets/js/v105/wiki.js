@@ -102,7 +102,7 @@ export function loadWikiMembers(q) {
 }
 
 export function loadMoreWiki(done) {
-  if (wikiCache.loadingMore || (!wikiCache.routesMore && !wikiCache.sitesMore)) { if (done) done(); return; }
+  if (wikiCache.loadingMore || (!wikiCache.routesMore && !wikiCache.sitesMore)) { if (done) done(false); return; }
   wikiCache.loadingMore = true;
   var q = state.routeParams.q || "";
   var jobs = [];
@@ -124,7 +124,10 @@ export function loadMoreWiki(done) {
       }
     }));
   }
-  Promise.all(jobs).then(function () { wikiCache.loadingMore = false; if (done) done(); });
+  Promise.all(jobs).then(function () {
+    wikiCache.loadingMore = false;
+    if (done) done(true);
+  });
 }
 
 /* 资源库统一行 anatomy：索引 34×34 / 主体 1fr / 侧列 200；
@@ -426,9 +429,68 @@ export async function renderWiki() {
   function wikiMoreRow() {
     var box = el("div", { class: "btn-row load-more-row" });
     var b = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, "加载更多资料");
-    b.addEventListener("click", function () { b.disabled = true; loadMoreWiki(paint); });
+    b.addEventListener("click", function () {
+      if (b.disabled) return;
+      b.disabled = true;
+      b.textContent = "加载中…";
+      loadMoreWiki(function (ok) {
+        b.disabled = false;
+        b.textContent = "加载更多资料";
+        if (!ok) return; /* 失败保留已有列表，可重试 */
+        appendMoreWiki();
+      });
+    });
     box.appendChild(b);
     return box;
+  }
+  /* S105：加载更多只追加新成员行，不重建 panel/分组 */
+  function appendMoreWiki() {
+    var rows = wikiRowsFor(tab).filter(function (r) { return wikiMatch(r, tokens); });
+    if (tab === "sites" && siteKind) {
+      rows = rows.filter(function (r) {
+        if (r.kind === "member-site") return siteKind === "site";
+        return siteKindOf(r.item) === siteKind;
+      });
+    }
+    if (tab === "sites" && src) {
+      rows = rows.filter(function (r) { return src === "member" ? r.kind === "member-site" : r.kind === "official"; });
+    }
+    var seen = {};
+    Array.prototype.forEach.call(panel.querySelectorAll("[data-row]"), function (n) { seen[n.getAttribute("data-row")] = true; });
+    var fresh = rows.filter(function (r) {
+      var id = r.kind === "official" ? r.item.id : r.id;
+      return !seen[id] && (r.kind === "route" || r.kind === "member-site");
+    });
+    if (!fresh.length) return;
+    if (q) {
+      fresh.forEach(function (r) {
+        var key = r.kind === "route" ? "routes" : "sites";
+        var sec = null;
+        Array.prototype.forEach.call(panel.querySelectorAll(".global-group"), function (s) {
+          if (!sec && s.getAttribute("data-group") === key) sec = s;
+        });
+        if (!sec) {
+          sec = el("section", { class: "global-group", "data-group": key });
+          var h = el("h2", { class: "global-head" }, (key === "routes" ? "学习路线" : "工具与站点") + " ");
+          h.appendChild(el("span", { class: "global-n" }, "0"));
+          sec.appendChild(h);
+          sec.appendChild(el("div", { class: "res-list " + (key === "routes" ? "route-grid" : "tool-grid") }));
+          var more = panel.querySelector(".load-more-row");
+          if (more) panel.insertBefore(sec, more); else panel.appendChild(sec);
+        }
+        var box = sec.querySelector(".res-list");
+        box.appendChild(wikiRenderRow(r, box.children.length, tokens));
+        var n = sec.querySelector(".global-n");
+        if (n) n.textContent = String(box.children.length);
+      });
+    } else {
+      var list = panel.querySelector(".res-list");
+      if (!list) return;
+      fresh.forEach(function (r) { list.appendChild(wikiRenderRow(r, list.children.length, tokens)); });
+    }
+    var old = panel.querySelector(".load-more-row");
+    if (old) old.parentNode.removeChild(old);
+    if (wikiCache.routesMore || wikiCache.sitesMore) panel.appendChild(wikiMoreRow());
   }
   function renderList() {
     var rows = wikiRowsFor(tab).filter(function (r) { return wikiMatch(r, tokens); });
@@ -451,6 +513,7 @@ export async function renderWiki() {
         var h = el("h2", { class: "global-head" }, title + " ");
         h.appendChild(el("span", { class: "global-n" }, String(list.length)));
         sec.appendChild(h);
+        sec.setAttribute("data-group", key);
         var box = el("div", { class: "res-list " + (key === "routes" ? "route-grid" : (key === "sites" ? "tool-grid" : "resource-list")) });
         list.forEach(function (r, i) { box.appendChild(wikiRenderRow(r, i, tokens)); });
         sec.appendChild(box);

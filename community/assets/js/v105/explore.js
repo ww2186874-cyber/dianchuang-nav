@@ -58,17 +58,19 @@ export function loadExploreRows(p) {
 }
 
 export function loadMoreExplore(done) {
-  if (!exploreCache.hasMore || exploreCache.loadingMore) { if (done) done(); return; }
+  if (!exploreCache.hasMore || exploreCache.loadingMore) { if (done) done(false); return; }
   exploreCache.loadingMore = true;
   var p = exploreParams();
   Api.listPublishedPage({ limit: EXPLORE_PAGE, type: p.cat || undefined, q: p.q || undefined, cursor: exploreCache.cursor }).then(function (r) {
     exploreCache.loadingMore = false;
+    var ok = false;
     if (r.ok) {
       exploreCache.rows = (exploreCache.rows || []).concat(r.data.rows);
       exploreCache.cursor = r.data.cursor;
       exploreCache.hasMore = r.data.has_more;
+      ok = r.data.rows.length > 0;
     }
-    if (done) done();
+    if (done) done(ok);
   });
 }
 
@@ -578,17 +580,35 @@ export function renderExplore() {
     feedEl.hidden = false;
     feedEl.dataset.view = cur.view;
     feedEl.dataset.seed = String(getExploreSeed());
-    res.list.forEach(function (row, i) { feedEl.appendChild(exploreCard(row, tokens, i)); });
-    if (exploreCache.hasMore) {
-      var moreBox = el("li", { class: "feed-more" });
-      var moreBtn = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, "加载更多作品");
-      moreBtn.addEventListener("click", function () {
-        moreBtn.disabled = true;
-        loadMoreExplore(function () { if (explorePaint) explorePaint(); });
-      });
-      moreBox.appendChild(moreBtn);
-      feedEl.appendChild(moreBox);
+    var renderedIds = {};
+    res.list.forEach(function (row, i) { renderedIds[row.id] = true; feedEl.appendChild(exploreCard(row, tokens, i)); });
+    /* S105：加载更多只把新卡追加到 feed 尾部（不重建 feed、不动视图头） */
+    var moreBox = el("li", { class: "feed-more" });
+    var moreBtn = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, "加载更多作品");
+    function syncMoreRow() {
+      if (!exploreCache.hasMore) { if (moreBox.parentNode) moreBox.parentNode.removeChild(moreBox); return; }
+      if (moreBox.parentNode !== feedEl) feedEl.appendChild(moreBox);
     }
+    moreBtn.addEventListener("click", function () {
+      if (moreBtn.disabled) return;
+      moreBtn.disabled = true;
+      moreBtn.textContent = "加载中…";
+      loadMoreExplore(function (ok) {
+        moreBtn.disabled = false;
+        moreBtn.textContent = "加载更多作品";
+        if (!ok) return; /* 失败保留已有列表，按钮可重试 */
+        var cur2 = exploreParams();
+        var res2 = filteredForExplore(cur2, exploreCache.rows || []);
+        res2.list.forEach(function (row, i) {
+          if (renderedIds[row.id]) return;
+          renderedIds[row.id] = true;
+          feedEl.insertBefore(exploreCard(row, res2.tokens, i), moreBox);
+        });
+        syncMoreRow();
+      });
+    });
+    moreBox.appendChild(moreBtn);
+    syncMoreRow();
     if (cur.q) {
       var marks = feedEl.querySelectorAll("mark");
       if (marks.length) { /* 命中高亮由 mark 样式承担 */ }

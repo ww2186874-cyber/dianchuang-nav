@@ -3043,6 +3043,90 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
     JSON.stringify({ before: s95WikiBefore, after: s95WikiAfter, clicked: s95WikiClicked }));
 
 
+  /* ── S105：加载更多只追加（节点身份不变、增量=页大小、无重复 id、按钮态） ── */
+  await nav("#/");
+  await ev(ws, `(() => {
+    const boards = [], routes = [], sites = [];
+    for (let i = 0; i < 40; i++) boards.push({ id: 'dddddddd-aaaa-1111-2222-' + String(100000 + i), type: 'board', title: 'dc-test-s105-board-' + i, author_id: '33333333-3333-3333-3333-333333333333', details: { body: 'S105 bulk ' + i } });
+    for (let i = 0; i < 30; i++) routes.push({ id: 'dddddddd-bbbb-1111-2222-' + String(100000 + i), type: 'route', title: 'dc-test-s105-route-' + i, author_id: '33333333-3333-3333-3333-333333333333', details: { body: 'S105 route ' + i } });
+    for (let i = 0; i < 30; i++) sites.push({ id: 'dddddddd-cccc-1111-2222-' + String(100000 + i), type: 'site', title: 'dc-test-s105-site-' + i, author_id: '33333333-3333-3333-3333-333333333333', details: { site_name: 'S105 站 ' + i, site_url: 'https://example.com/s105-' + i } });
+    window.__stubBulkAdd(sites);
+    window.__stubBulkAdd(boards); window.__stubBulkAdd(routes);
+    return true;
+  })()`);
+
+  /* 探索：12/页，点加载更多 → 只追加 12 张，视图头/首卡节点身份不变 */
+  await nav("#/explore");
+  await waitFor(`document.querySelectorAll('.feed-item').length >= 12`, 8000);
+  const s105ExploreBefore = await ev(ws, `(() => {
+    window.__s105 = { head: document.querySelector('.explore-head'), card: document.querySelector('.feed-item') };
+    return { cards: document.querySelectorAll('.feed-item').length };
+  })()`);
+  const s105ExploreClicked = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多作品'); if (!b) return false; b.click(); return true; })()`);
+  await sleep(1600);
+  const s105ExploreAfter = await ev(ws, `(() => {
+    const cards = document.querySelectorAll('.feed-item');
+    const ids = Array.from(cards).map(x => x.getAttribute('data-item'));
+    return {
+      cards: cards.length,
+      unique: new Set(ids).size === ids.length,
+      headSame: document.querySelector('.explore-head') === window.__s105.head,
+      firstSame: document.querySelector('.feed-item') === window.__s105.card,
+      moreBtn: !!Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多作品')
+    };
+  })()`);
+  rec("s105_explore_append_only", s105ExploreClicked && s105ExploreAfter.cards === s105ExploreBefore.cards + 12
+    && s105ExploreAfter.unique && s105ExploreAfter.headSame && s105ExploreAfter.firstSame,
+    JSON.stringify({ before: s105ExploreBefore, after: s105ExploreAfter, clicked: s105ExploreClicked }));
+
+  /* 成员主页：20/页，点加载更多作品 → 行数 +20，资料头/tab/首行节点身份不变 */
+  await nav("#/u/33333333-3333-3333-3333-333333333333");
+  await waitFor(`document.querySelectorAll('.profile-panel .work-row').length >= 20`, 8000);
+  const s105ProfileBefore = await ev(ws, `(() => {
+    window.__s105p = { name: document.querySelector('.member-name'), tabs: document.querySelector('.profile-tabs'), row: document.querySelector('.profile-panel .work-row') };
+    return { rows: document.querySelectorAll('.profile-panel .work-row').length };
+  })()`);
+  const s105ProfileClicked = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多作品'); if (!b) return false; b.click(); return true; })()`);
+  await sleep(1600);
+  const s105ProfileAfter = await ev(ws, `(() => {
+    const rows = document.querySelectorAll('.profile-panel .work-row');
+    const ids = Array.from(rows).map(x => x.getAttribute('data-id'));
+    return {
+      rows: rows.length,
+      unique: new Set(ids).size === ids.length,
+      nameSame: document.querySelector('.member-name') === window.__s105p.name,
+      tabsSame: document.querySelector('.profile-tabs') === window.__s105p.tabs,
+      firstRowSame: document.querySelector('.profile-panel .work-row') === window.__s105p.row
+    };
+  })()`);
+  rec("s105_profile_append_only", s105ProfileClicked && s105ProfileAfter.rows === s105ProfileBefore.rows + 20
+    && s105ProfileAfter.unique && s105ProfileAfter.nameSame && s105ProfileAfter.tabsSame && s105ProfileAfter.firstRowSame,
+    JSON.stringify({ before: s105ProfileBefore, after: s105ProfileAfter, clicked: s105ProfileClicked }));
+
+  /* 资源库：20/页，点加载更多资料 → 行数增加，视图头/搜索框节点身份不变 */
+  await nav("#/wiki");
+  await waitFor(`document.querySelectorAll('.wiki-panel .res-row').length >= 1`, 8000);
+  /* 强制重载成员条目：切一次搜索词再清空（wikiCache 按 q 缓存，切换即重取首页） */
+  await ev(ws, `(() => { const i = document.getElementById('wiki-search'); i.value = 'dc-test-s105'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await sleep(900);
+  await ev(ws, `(() => { const i = document.getElementById('wiki-search'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await sleep(1400);
+  const s105WikiBefore = await ev(ws, `(() => {
+    window.__s105w = { head: document.querySelector('.wiki-head'), search: document.querySelector('#wiki-search') };
+    return { rows: document.querySelectorAll('.wiki-panel .res-row').length };
+  })()`);
+  const s105WikiClicked = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多资料'); if (!b) return false; b.click(); return true; })()`);
+  await sleep(1600);
+  const s105WikiAfter = await ev(ws, `(() => ({
+    rows: document.querySelectorAll('.wiki-panel .res-row').length,
+    headSame: document.querySelector('.wiki-head') === window.__s105w.head,
+    searchSame: document.querySelector('#wiki-search') === window.__s105w.search
+  }))()`);
+  rec("s105_wiki_append_only", s105WikiClicked && s105WikiAfter.rows > s105WikiBefore.rows
+    && s105WikiAfter.headSame && s105WikiAfter.searchSame,
+    JSON.stringify({ before: s105WikiBefore, after: s105WikiAfter, clicked: s105WikiClicked }));
+
+
   R.consoleErrors = consoleErrors;
   R.exceptions = exceptions;
   const failed = Object.keys(R).filter((k) => R[k] && R[k].ok === false);
@@ -3058,5 +3142,6 @@ main().catch(async (e) => {
   console.log(JSON.stringify(R, null, 2));
   process.exit(1);
 });
+
 
 

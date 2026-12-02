@@ -46,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v104/base.js", "assets/js/v104/upload.js", "assets/js/v104/stores.js", "assets/js/v104/core.js", "assets/js/v104/account.js", "assets/js/v104/explore.js", "assets/js/v104/wiki.js", "assets/js/v104/media.js", "assets/js/v104/detail.js", "assets/js/v104/profile.js", "assets/js/v104/publish.js", "assets/js/v104/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v105/base.js", "assets/js/v105/upload.js", "assets/js/v105/stores.js", "assets/js/v105/core.js", "assets/js/v105/account.js", "assets/js/v105/explore.js", "assets/js/v105/wiki.js", "assets/js/v105/media.js", "assets/js/v105/detail.js", "assets/js/v105/profile.js", "assets/js/v105/publish.js", "assets/js/v105/admin.js"]
 
 # S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
 #   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==
@@ -2329,22 +2329,44 @@ def main():
     works_more = fn_body("function loadMoreWorks()")
     share_more = fn_body("function loadMoreShare()")
     wiki_more = fn_body("function loadMoreWiki(done)")
+    append_works = fn_body("function appendMoreWorks(newRows)")
+    append_share = fn_body("function appendMoreShare()")
+    append_wiki = fn_body("function appendMoreWiki()")
     check("S95-1 探索加载更多只重绘列表（不得调用整页 renderExplore）",
-          "loadMoreExplore(function () { if (explorePaint) explorePaint(); });" in app_js
-          and "loadMoreExplore(function () { renderExplore(); })" not in app_js
+          "loadMoreExplore(function () { renderExplore(); })" not in app_js
           and "renderExplore()" not in explore_more
-          and "explorePaint()" in app_js)
+          and "explorePaint()" not in explore_more)
     check("S95-2 成员主页加载更多只更新 panel/resBody（不得重渲染 renderUser）",
-          "renderMain()" in works_more and "renderShare()" in share_more
+          "appendMoreWorks(r.data.rows)" in works_more and "appendMoreShare()" in share_more
           and "renderUser()" not in works_more and "renderUser()" not in share_more
           and "onRoute()" not in works_more and "onRoute()" not in share_more)
     check("S95-3 资源库加载更多只重绘 panel（loadMoreWiki(paint)）",
-          "loadMoreWiki(paint)" in app_js and "wikiPaint = paint;" in app_js
+          "appendMoreWiki()" in app_js and "loadMoreWiki(paint)" not in app_js
           and app_js.count("renderWiki()") == 2)  # R5 起路由表存引用而非调用，整页渲染调用点少 1
     check("S95-4 页面级渲染调用总数不变（加载更多不再触发整页渲染）",
           app_js.count("renderExplore()") == 2 and app_js.count("renderWiki()") == 2
           and app_js.count("renderUser()") == 1
           and "renderExplore()" not in explore_more)
+
+    # S105：三条 load-more 路径「仅追加」契约（用户验收回归：整视图重渲染）
+    check("S105-1 探索：新卡 insertBefore 到 moreBox 之前，不 clear feed",
+          "feedEl.insertBefore(exploreCard(row, res2.tokens, i), moreBox);" in app_js
+          and "if (renderedIds[row.id]) return;" in app_js
+          and "clear(feedEl)" not in explore_more
+          and "loadMoreExplore(function (ok)" in app_js)
+    check("S105-2 成员主页：作品/分享都只 appendChild 新行 + 重建 more 行",
+          "list.appendChild(workRow(w));" in append_works
+          and "rl.appendChild(ownAccount ? ownerRouteRow(r) : publicRouteRow(r, i));" in append_share
+          and "clear(panel)" not in append_works and "clear(resBody)" not in append_share
+          and "function refreshMoreRow()" in app_js)
+    check("S105-3 资源库：按分组/列表 appendChild 新成员行，不重画 panel",
+          "box.appendChild(wikiRenderRow(r, box.children.length, tokens));" in append_wiki
+          and "list.appendChild(wikiRenderRow(r, list.children.length, tokens));" in append_wiki
+          and "clear(panel)" not in append_wiki)
+    check("S105-4 三条加载更多失败时保留已有列表（ok=false 直接返回，可重试）",
+          app_js.count("if (!ok) return;") >= 3
+          and "moreBtn.textContent = \"加载中…\";" in app_js
+          and "b.textContent = \"加载中…\";" in app_js)
 
     # S100 治理：举报 / 申诉（0028 + 四 Edge 函数 + 前端三入口）
     detail_js = read_module("detail")

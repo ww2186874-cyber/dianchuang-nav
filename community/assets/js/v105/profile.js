@@ -444,6 +444,26 @@ export async function renderUser() {
     box.appendChild(b);
     return box;
   }
+  /* S105：加载更多只追加新行，不重建面板 */
+  var renderedWorkIds = {};
+  function appendMoreWorks(newRows) {
+    var list = panel.querySelector(".work-grid");
+    if (!list) { renderMain(); return; }
+    var types = tabTypes(curTab);
+    newRows.forEach(function (w) {
+      if (!w || renderedWorkIds[w.id]) return;
+      if (types.indexOf(w.type) < 0) return;
+      if (ownAccount && (w.status || "published") !== curStatus) return;
+      renderedWorkIds[w.id] = true;
+      list.appendChild(workRow(w));
+    });
+    refreshMoreRow();
+  }
+  function refreshMoreRow() {
+    var old = panel.querySelector(".load-more-row");
+    if (old) old.parentNode.removeChild(old);
+    if (pageState.works.hasMore && listFor(curTab, curStatus).length) panel.appendChild(moreRow("加载更多作品", loadMoreWorks));
+  }
   function loadMoreWorks() {
     var st = pageState.works;
     if (!st.hasMore || st.loading) return;
@@ -458,8 +478,10 @@ export async function renderUser() {
         st.cursor = r.data.cursor;
         st.hasMore = r.data.has_more;
         rebuildLists();
+        appendMoreWorks(r.data.rows);
+      } else {
+        refreshMoreRow();
       }
-      renderMain();
     });
   }
   function loadMoreShare() {
@@ -492,7 +514,38 @@ export async function renderUser() {
         }
       }));
     }
-    Promise.all(jobs).then(function () { rebuildLists(); renderShare(); });
+    Promise.all(jobs).then(function () {
+      rebuildLists();
+      appendMoreShare();
+    });
+  }
+  /* S105：资源分享面板同样只追加新行 */
+  function appendMoreShare() {
+    var seen = {};
+    resBody.querySelectorAll("[data-id]").forEach(function (n) { seen[n.getAttribute("data-id")] = true; });
+    if (shareRoutes.length) {
+      var rl = resBody.querySelector(".p-route-list");
+      if (rl) {
+        shareRoutes.forEach(function (r, i) {
+          if (seen[r.id]) return;
+          rl.appendChild(ownAccount ? ownerRouteRow(r) : publicRouteRow(r, i));
+        });
+      }
+    }
+    if (shareSites.length) {
+      var sl = resBody.querySelector(".p-work-list");
+      if (sl) {
+        shareSites.forEach(function (s) {
+          if (seen[s.id]) return;
+          sl.appendChild(ownAccount ? ownerSiteRow(s) : publicSiteRow(s));
+        });
+      }
+    }
+    var old = resBody.querySelector(".load-more-row");
+    if (old) old.parentNode.removeChild(old);
+    if ((pageState.routes.hasMore || pageState.sites.hasMore) && (shareRoutes.length || shareSites.length)) {
+      resBody.appendChild(moreRow("加载更多资源", loadMoreShare));
+    }
   }
   function hashFor() {
     var parts = [];
@@ -507,7 +560,9 @@ export async function renderUser() {
   function renderMain() {
     panel.setAttribute("aria-labelledby", "profile-tab-" + curTab);
     clear(panel);
+    renderedWorkIds = {};
     var items = listFor(curTab, curStatus);
+    items.forEach(function (w) { renderedWorkIds[w.id] = true; });
     var emptyText = curStatus === "draft" ? "还没有草稿" : curStatus === "hidden" ? "还没有隐藏内容" : "还没有作品";
     var glyph = curTab === "all" ? "board" : (TAB_TYPES[curTab] || ["board"])[0];
     renderWorkList(items, emptyText, glyph);
