@@ -250,7 +250,7 @@
 | `community/assets/app.js` | 入口 main：启动、路由表装配、钩子注入、鉴权事件；**所有成员/管理员输入的文本一律经 `textContent` 或统一转义函数输出**，禁止用 `innerHTML` 拼接用户数据（见 4.6） |
 | `community/assets/api.js` | PostgREST 与 Edge Function 调用封装、错误码映射、`request_id` 透出 |
 | `community/assets/js/v<N>/upload.js` | 选文件、类型/大小前置校验、`upload-init` → OSS 直传 → `upload-complete` 流程（模块化后位于版本目录，见 §4.8） |
-| `community/assets/js/<版本>/markdown.js`（S113） | Markdown 子集**渲染器**（字符串 → DOM）：只依赖 `base.js`，**禁 innerHTML/outerHTML/insertAdjacentHTML**，文本走 `textContent`、不解码实体；链接仅 `https://`（渲染前再校验）、插图仅 `attachment:<uuid>`（经 `imageUrlFor` 换签名 URL）；输出 `DocumentFragment`。规格见 [rich-detail.md](rich-detail.md) §3 |
+| `community/assets/js/<版本>/markdown.js`（S113） | Markdown 子集**渲染器与客户端校验**（字符串 → DOM；S114 起另导出 `checkMarkdown`/`markdownDetailsBytes`/`isMarkdownHttps`，供编辑器预览、发布前结构与预算校验）：只依赖 `base.js`，**禁 innerHTML/outerHTML/insertAdjacentHTML**，文本走 `textContent`、不解码实体；链接仅 `https://`（渲染前再校验）、插图仅 `attachment:<uuid>`（经 `imageUrlFor` 换签名 URL）；输出 `DocumentFragment`。规格见 [rich-detail.md](rich-detail.md) §3 |
 | `community/config.js` | **仅** Supabase URL + publishable/anon key（可公开），见 D8 |
 | `community/vendor/supabase-js-<版本>.min.js` | 固定版本 UMD 产物，运行时不走 CDN |
 | `community/vendor/LICENSE.supabase-js.txt` | 上游 MIT 许可原文 |
