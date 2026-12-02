@@ -258,7 +258,7 @@ export function fmtRelativeDate(iso) {
 
 /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
 export function toolRunUrl(postId) {
-  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=106";
+  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=107";
 }
 
 export function fmtBytes(n) {
@@ -587,8 +587,9 @@ export function createLoadMoreController(o) {
     sentinel = el("div", { class: "load-more-sentinel", "data-load-more-sentinel": "", "aria-hidden": "true" });
     btn = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, label);
     btn.addEventListener("click", function () { run(false); });
-    row.appendChild(sentinel);
+    /* 按钮在前、哨兵在后：more 行可能是 .btn-row（flex + gap），零宽哨兵排在按钮之后才不会顶开按钮。 */
     row.appendChild(btn);
+    row.appendChild(sentinel);
     host.appendChild(row);
     setState("idle");
   }

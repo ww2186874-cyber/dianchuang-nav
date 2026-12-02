@@ -46,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v106/base.js", "assets/js/v106/upload.js", "assets/js/v106/stores.js", "assets/js/v106/core.js", "assets/js/v106/account.js", "assets/js/v106/explore.js", "assets/js/v106/wiki.js", "assets/js/v106/media.js", "assets/js/v106/detail.js", "assets/js/v106/profile.js", "assets/js/v106/publish.js", "assets/js/v106/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v107/base.js", "assets/js/v107/upload.js", "assets/js/v107/stores.js", "assets/js/v107/core.js", "assets/js/v107/account.js", "assets/js/v107/explore.js", "assets/js/v107/wiki.js", "assets/js/v107/media.js", "assets/js/v107/detail.js", "assets/js/v107/profile.js", "assets/js/v107/publish.js", "assets/js/v107/admin.js"]
 
 # S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
 #   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==
@@ -2255,7 +2255,7 @@ def main():
           and "Api.listPublishedPage({ type: \"route\", limit: WIKI_PAGE, q: key || undefined })" in app_js
           and "function loadMoreWiki(done)" in app_js and "加载更多资料" in app_js
           and "Api.listPublishedPage({ authorId: id, limit: 20, types: workTypes })" in app_js
-          and "function loadMoreWorks()" in app_js and "加载更多作品" in app_js
+          and "function loadMoreWorks(done)" in app_js and "加载更多作品" in app_js
           and "Api.listMyPostsPage({ limit: 30, types: workTypes })" in app_js)
     check("S94-4 计数来自服务端矩阵（状态∩类型；全部=Σ类型；资源面板同源）",
           "var countsP = ownAccount ? Api.myPostCounts() : Api.publishedTypeCounts({ authorId: id });" in app_js
@@ -2326,8 +2326,8 @@ def main():
         return app_js[b:j]
 
     explore_more = fn_body("function loadMoreExplore(done)")
-    works_more = fn_body("function loadMoreWorks()")
-    share_more = fn_body("function loadMoreShare()")
+    works_more = fn_body("function loadMoreWorks(done)")
+    share_more = fn_body("function loadMoreShare(done)")
     wiki_more = fn_body("function loadMoreWiki(done)")
     append_works = fn_body("function appendMoreWorks(newRows)")
     append_share = fn_body("function appendMoreShare()")
@@ -2354,21 +2354,20 @@ def main():
           and "if (renderedIds[row.id]) return;" in app_js
           and "clear(feedEl)" not in explore_more
           and "loadMoreExplore(function (ok)" in app_js)
-    check("S105-2 成员主页：作品/分享都只 appendChild 新行 + 重建 more 行",
+    check("S105-2 成员主页：作品/分享都只 appendChild 新行 + more 行交给控制器",
           "list.appendChild(workRow(w));" in append_works
-          and "rl.appendChild(ownAccount ? ownerRouteRow(r) : publicRouteRow(r, i));" in append_share
+          and "rl.appendChild(ownAccount ? ownerRouteRow(r) : publicRouteRow(r, i++));" in append_share
           and "clear(panel)" not in append_works and "clear(resBody)" not in append_share
-          and "function refreshMoreRow()" in app_js)
+          and "profileWorksMore.mount();" in app_js and "profileShareMore.mount();" in app_js)
     check("S105-3 资源库：按分组/列表 appendChild 新成员行，不重画 panel",
           "box.appendChild(wikiRenderRow(r, box.children.length, tokens));" in append_wiki
           and "list.appendChild(wikiRenderRow(r, list.children.length, tokens));" in append_wiki
           and "clear(panel)" not in append_wiki)
-    check("S105-4 三条加载更多失败时保留已有列表（ok=false 直接返回，可重试）",
-          "if (!ok) { if (done) done(false); return; }" in app_js   # 探索：失败交给控制器停自动 + 按钮重试
-          and "if (!ok) return; /* 失败保留已有列表，可重试 */" in app_js
-          and "b.textContent = \"加载中…\";" in app_js
-          and "refreshMoreRow();" in works_more                      # 成员主页：失败后重建 more 行（可再点）
-          and "resBody.appendChild(moreRow(\"加载更多资源\", loadMoreShare));" in append_share)
+    check("S105-4 四条加载更多失败时保留已有列表（真实结果 ok=false，可重试）",
+          "if (!ok) { if (done) done(false); return; }" in app_js          # 探索
+          and "if (!r.ok) { if (done) done(false); return; }" in works_more  # 成员主页作品
+          and "failed += 1;" in share_more and "if (done) done(failed === 0);" in share_more  # 成员主页资源
+          and "failed += 1;" in wiki_more and "if (done) done(failed === 0);" in wiki_more)    # 资源库
 
     # S106：加载更多控制器骨架 + 探索单路径自动加载（自动哨兵 + 按钮兜底；成员主页/资源库下一轮接）
     base_js = read_module("base")
@@ -2421,6 +2420,40 @@ def main():
           and "exploreMoreWaiters.push(done)" in explore_more
           and "var waiters = exploreMoreWaiters;" in explore_more)
 
+    # S107：把同一控制器接入其余三路径（成员主页作品/资源、资源库浏览态+搜索态分组）
+    profile_js = read_module("profile")
+    wiki_js = read_module("wiki")
+    check("S107-1 成员主页作品：hasMore = 服务端 hasMore ∩ 当前 tab 行数；重绘先 dispose，失败 ok=false",
+          "hasMore: function () { return !!(pageState.works.hasMore && listFor(curTab, curStatus).length); }" in app_js
+          and "function renderMain() {\n    disposeWorksMore();" in app_js
+          and "profileWorksMore.mount();" in app_js
+          and "if (!r.ok) { if (done) done(false); return; }" in works_more)
+    check("S107-2 成员主页资源：两路子请求真实结果（任一失败 ok=false）、行交给控制器（不再重建 more 行）",
+          "failed += 1;" in share_more and "if (done) done(failed === 0);" in share_more
+          and "hasMore: function () { return (pageState.routes.hasMore || pageState.sites.hasMore) && !!(shareRoutes.length || shareSites.length); }" in app_js
+          and "function renderShare() {\n    disposeShareMore();" in app_js
+          and "profileShareMore.mount();" in app_js
+          and "moreRow(" not in profile_js and "refreshMoreRow" not in profile_js)
+    check("S107-3 资源库：浏览态列表与搜索态分组共用控制器（两处 mount），loadMoreWiki 真实子请求结果 + 异常折 ok=false",
+          "function mountWikiMore() {" in app_js and app_js.count("mountWikiMore();") == 2
+          and "hasMore: function () { return !!(wikiCache.routesMore || wikiCache.sitesMore); }" in app_js
+          and "failed += 1;" in wiki_more and "if (done) done(failed === 0);" in wiki_more
+          and ".catch(function () { return { ok: false }; }).then(function (r) {" in wiki_more
+          and "function paint() {\n    /* 重绘前先断开上一实例" in app_js)
+    check("S107-4 搜索态分组追加：缺组时新建并插到 more 行之前、组计数按容器行数更新、不重建 panel",
+          'sec = el("section", { class: "global-group", "data-group": key });' in append_wiki
+          and "if (more) panel.insertBefore(sec, more); else panel.appendChild(sec);" in append_wiki
+          and "if (n) n.textContent = String(box.children.length);" in append_wiki
+          and "clear(panel)" not in append_wiki)
+    check("S107-5 路由离开统一 dispose 三处加载更多控制器（不新增第三个钩子）",
+          "disposeExploreLoadMore();" in app_js.split('onRouteLeave: function (route) {')[-1]
+          and "disposeProfileLoadMore();" in app_js.split('onRouteLeave: function (route) {')[-1]
+          and "disposeWikiLoadMore();" in app_js.split('onRouteLeave: function (route) {')[-1]
+          and "export function disposeProfileLoadMore()" in profile_js
+          and "export function disposeWikiLoadMore()" in wiki_js)
+    check("S107-6 more 行沿用既有 .btn-row .load-more-row 结构（CSS 零改动）；哨兵排在按钮之后不顶开按钮",
+          app_js.count('rowClass: "btn-row load-more-row",') == 3
+          and "row.appendChild(btn);\n    row.appendChild(sentinel);" in app_js)
     # S100 治理：举报 / 申诉（0028 + 四 Edge 函数 + 前端三入口）
     detail_js = read_module("detail")
     profile_js = read_module("profile")

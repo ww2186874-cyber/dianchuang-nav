@@ -3326,7 +3326,8 @@ await ev(ws, `window.scrollTo(0, 0)`);
   await ev(ws, `window.scrollTo(0, document.documentElement.scrollHeight)`);
   const s106RouteAuto = await waitFor(`document.querySelectorAll('.feed-item').length >= ${s106RouteCards + 12}`, 12000);
   const s106IoBack = await ev(ws, `window.__ioStats`);
-  rec("s106_route_dispose_reset", s106IoLeft.live === 0 && s106IoLeft.disconnected >= s106Io0.disconnected + 1
+  /* 目标路由现在自己也挂加载更多控制器（S107）：只要求「旧 observer 断开（disconnected+1）且不出现双活」 */
+  rec("s106_route_dispose_reset", s106IoLeft.live <= 1 && s106IoLeft.disconnected >= s106Io0.disconnected + 1
     && s106RouteAuto && s106IoBack.live === 1 && s106IoBack.created >= s106Io0.created + 1,
     JSON.stringify({ before: s106Io0, left: s106IoLeft, back: s106IoBack, routeCards: s106RouteCards, auto: s106RouteAuto }));
 
@@ -3352,7 +3353,7 @@ await ev(ws, `window.scrollTo(0, 0)`);
 
   await send(ws, "Page.bringToFront"); await sleep(200);
   /* IO 不可用降级：整页重载后哨兵/按钮仍在，滚动不自动追加，点按钮可追加（键盘/读屏路径不变） */
-  await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: "try { delete window.IntersectionObserver; } catch (e) { window.IntersectionObserver = undefined; }" });
+  const s106NoIoScript = await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: "try { delete window.IntersectionObserver; } catch (e) { window.IntersectionObserver = undefined; }" });
   await send(ws, "Page.navigate", { url: currentBase + "&noio=1#/" });
   await waitFor(`document.readyState === "complete"`, 15000);
   await waitFor(`!!document.getElementById('view') && document.getElementById('view').textContent.trim().length > 40`, 15000);
@@ -3374,6 +3375,304 @@ await ev(ws, `window.scrollTo(0, 0)`);
   rec("s106_no_io_button_fallback", s106Fb0.state === 'fallback' && s106Fb0.io.created === 0
     && s106Fb1.cards === s106Fb0.cards && s106FbClick && s106FbGrew && s106Fb0.btn === '加载更多作品',
     JSON.stringify({ base: s106Fb0, scrolled: s106Fb1, clicked: s106FbClick, grew: s106FbGrew }));
+  /* ── S107：其余三路径接入同一控制器（成员主页作品/资源分享、资源库浏览态 + 搜索态分组） ──
+     复用 S106 控制器语义：哨兵自动追加、按钮兜底、失败停自动 + 重试、cap=5、末页移除、路由 dispose。
+     夹具：UAU 205 件作品 + 25 路线/25 站点（分享面板 26/26）；UM 25 路线/25 站点（仅用于搜索分组失败用例）。 */
+  await send(ws, "Page.removeScriptToEvaluateOnNewDocument", { identifier: s106NoIoScript.identifier });
+  await send(ws, "Page.navigate", { url: currentBase + "&s107=1#/" });
+  await waitFor(`document.readyState === "complete"`, 15000);
+  await waitFor(`!!document.getElementById('view') && document.getElementById('view').textContent.trim().length > 40`, 15000);
+  await sleep(800);
+  await send(ws, "Page.bringToFront"); await sleep(300);
+  await ev(ws, `(() => {
+    const UAU = '33333333-3333-3333-3333-333333333333', UM = '11111111-1111-1111-1111-111111111111', UL = '44444444-4444-4444-4444-444444444444';
+    const works = [], rx = [], sx = [], ry = [], sy = [];
+    for (let i = 0; i < 200; i++) works.push({ id: 'dddddddd-8888-1111-2222-' + String(800000 + i), type: 'board', title: 'dc-test-s107-work-' + i, author_id: UAU, details: { body: 'S107 work ' + i } });
+    for (let i = 0; i < 25; i++) rx.push({ id: 'dddddddd-8888-3333-4444-' + String(810000 + i), type: 'route', title: 'dc-test-s107x-route-' + i, author_id: UL, details: { body: 'S107x route ' + i } });
+    for (let i = 0; i < 25; i++) sx.push({ id: 'dddddddd-8888-5555-6666-' + String(820000 + i), type: 'site', title: 'dc-test-s107x-site-' + i, author_id: UL, details: { site_name: 'S107x 站 ' + i, site_url: 'https://example.com/s107x-' + i } });
+    for (let i = 0; i < 25; i++) ry.push({ id: 'dddddddd-8888-7777-8888-' + String(830000 + i), type: 'route', title: 'dc-test-s107y-route-' + i, author_id: UM, details: { body: 'S107y route ' + i } });
+    for (let i = 0; i < 25; i++) sy.push({ id: 'dddddddd-8888-9999-aaaa-' + String(840000 + i), type: 'site', title: 'dc-test-s107y-site-' + i, author_id: UM, details: { site_name: 'S107y 站 ' + i, site_url: 'https://example.com/s107y-' + i } });
+    window.__stubBulkAdd(works); window.__stubBulkAdd(rx); window.__stubBulkAdd(sx); window.__stubBulkAdd(ry); window.__stubBulkAdd(sy);
+    return true;
+  })()`);
+  await ev(ws, `location.hash = '#/u/33333333-3333-3333-3333-333333333333'`);
+  await waitFor(`document.querySelectorAll('.profile-panel .work-row').length >= 20`, 15000);
+  await sleep(700);
+
+  /* ① 成员主页作品：哨兵挂载在 panel、hasMore 初值 true、按钮不被 flex gap 顶开 */
+  const s107Base = await ev(ws, `(() => {
+    const row = document.querySelector('.profile-panel .load-more-row');
+    const sen = row ? row.querySelector('.load-more-sentinel') : null;
+    const btn = row ? row.querySelector('button') : null;
+    return { rows: document.querySelectorAll('.profile-panel .work-row').length, more: !!row, sentinel: !!sen,
+      zeroH: sen ? Math.round(sen.getBoundingClientRect().height) === 0 : false,
+      state: row ? row.getAttribute('data-load-more-state') : null, btn: btn ? btn.textContent : null,
+      btnX: btn ? Math.round(btn.getBoundingClientRect().x) : null, rowX: row ? Math.round(row.getBoundingClientRect().x) : null,
+      io: window.__ioStats, rpc: window.__stubListCalls };
+  })()`);
+  rec("s107_profile_sentinel", s107Base.rows === 20 && s107Base.more && s107Base.sentinel && s107Base.zeroH
+    && s107Base.state === 'idle' && s107Base.btn === '加载更多作品'
+    && s107Base.btnX === s107Base.rowX && s107Base.io.live >= 1,
+    JSON.stringify(s107Base));
+
+  /* ② 哨兵进视口自动追加 20（无需点击），上方节点身份不变、无重复 id */
+  const s107Auto0 = await ev(ws, `(() => {
+    window.__s107 = { name: document.querySelector('.member-name'), first: document.querySelector('.profile-panel .work-row') };
+    return { rows: document.querySelectorAll('.profile-panel .work-row').length, rpc: window.__stubListCalls };
+  })()`);
+  await ev(ws, `(() => { const r = document.querySelector('.profile-panel .load-more-row'); if (!r) return false; r.scrollIntoView({ block: 'center' }); return true; })()`);
+  const s107AutoGrew = await waitFor(`document.querySelectorAll('.profile-panel .work-row').length >= ${s107Auto0.rows + 20}`, 12000);
+  await sleep(400);
+  const s107Auto1 = await ev(ws, `(() => {
+    const rows = Array.from(document.querySelectorAll('.profile-panel .work-row'));
+    const ids = rows.map(x => x.getAttribute('data-id'));
+    const row = document.querySelector('.profile-panel .load-more-row');
+    return { rows: rows.length, unique: new Set(ids).size === ids.length,
+      nameSame: document.querySelector('.member-name') === window.__s107.name,
+      firstSame: document.querySelector('.profile-panel .work-row') === window.__s107.first,
+      state: row ? row.getAttribute('data-load-more-state') : null, rpc: window.__stubListCalls };
+  })()`);
+  rec("s107_profile_auto_append", s107AutoGrew && s107Auto1.rows === s107Auto0.rows + 20 && s107Auto1.unique
+    && s107Auto1.nameSame && s107Auto1.firstSame && s107Auto1.state === 'idle' && s107Auto1.rpc === s107Auto0.rpc + 1,
+    JSON.stringify({ before: s107Auto0, after: s107Auto1, grew: s107AutoGrew }));
+
+  /* ③ 失败停自动 + 按钮「重试加载」可点；手动重试成功恢复自动 */
+  await send(ws, "Page.bringToFront"); await sleep(200);
+  await ev(ws, `window.scrollTo(0, 0)`); await sleep(400);
+  await ev(ws, `window.__stubRpcFail = { rn: 'posts_list_published', times: 1 }`);
+  const s107Fail0 = await ev(ws, `({ rows: document.querySelectorAll('.profile-panel .work-row').length, rpc: window.__stubListCalls })`);
+  await ev(ws, `(() => { const r = document.querySelector('.profile-panel .load-more-row'); if (!r) return false; r.scrollIntoView({ block: 'center' }); return true; })()`);
+  const s107FailSeen = await waitFor(`(() => { const b = Array.from(document.querySelectorAll('.profile-panel button')).find(x => x.textContent.trim() === '重试加载'); return !!b && !b.disabled; })()`, 12000);
+  await sleep(250);
+  const s107Fail1 = await ev(ws, `(() => {
+    const row = document.querySelector('.profile-panel .load-more-row');
+    const btn = row ? row.querySelector('button') : null;
+    return { rows: document.querySelectorAll('.profile-panel .work-row').length, rpc: window.__stubListCalls,
+      retry: !!btn && btn.textContent === '重试加载' && !btn.disabled, state: row ? row.getAttribute('data-load-more-state') : null };
+  })()`);
+  await ev(ws, `window.scrollTo(0, 0)`); await sleep(350);
+  await ev(ws, `(() => { const r = document.querySelector('.profile-panel .load-more-row'); if (!r) return false; r.scrollIntoView({ block: 'center' }); return true; })()`);
+  await sleep(1000);
+  const s107Fail2 = await ev(ws, `({ rows: document.querySelectorAll('.profile-panel .work-row').length, rpc: window.__stubListCalls })`);
+  rec("s107_profile_fail_stops_auto", s107FailSeen && s107Fail1.retry && s107Fail1.state === 'failed'
+    && s107Fail1.rows === s107Fail0.rows && s107Fail1.rpc === s107Fail0.rpc + 1
+    && s107Fail2.rows === s107Fail1.rows && s107Fail2.rpc === s107Fail1.rpc,
+    JSON.stringify({ before: s107Fail0, failed: s107Fail1, after: s107Fail2 }));
+
+  const s107RetryClick = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('.profile-panel button')).find(x => x.textContent.trim() === '重试加载'); if (!b) return false; b.click(); return true; })()`);
+  const s107RetryGrew = await waitFor(`document.querySelectorAll('.profile-panel .work-row').length >= ${s107Fail1.rows + 20}`, 12000);
+  await sleep(300);
+  const s107Retry1 = await ev(ws, `(() => { const row = document.querySelector('.profile-panel .load-more-row'); return { rows: document.querySelectorAll('.profile-panel .work-row').length, state: row ? row.getAttribute('data-load-more-state') : null }; })()`);
+  await ev(ws, `window.scrollTo(0, 0)`); await sleep(350);
+  await ev(ws, `(() => { const r = document.querySelector('.profile-panel .load-more-row'); if (!r) return false; r.scrollIntoView({ block: 'center' }); return true; })()`);
+  const s107RetryAuto = await waitFor(`document.querySelectorAll('.profile-panel .work-row').length >= ${s107Retry1.rows + 20}`, 12000);
+  rec("s107_profile_retry_restores_auto", s107RetryClick && s107RetryGrew && s107Retry1.state === 'idle' && s107RetryAuto,
+    JSON.stringify({ clicked: s107RetryClick, grew: s107RetryGrew, after: s107Retry1, auto: s107RetryAuto }));
+
+  /* ④ cap=5 连续自动后暂停（按钮在），手动点击重置预算 */
+  await send(ws, "Page.bringToFront"); await sleep(200);
+  let s107Rows = await ev(ws, `document.querySelectorAll('.profile-panel .work-row').length`);
+  const s107CapPages = [];
+  for (let i = 0; i < 5; i++) {
+    await ev(ws, `window.scrollTo(0, 0)`); await sleep(300);
+    await ev(ws, `(() => { const r = document.querySelector('.profile-panel .load-more-row'); if (!r) return false; r.scrollIntoView({ block: 'center' }); return true; })()`);
+    const grew = await waitFor(`document.querySelectorAll('.profile-panel .work-row').length >= ${s107Rows + 20}`, 8000);
+    s107Rows = await ev(ws, `document.querySelectorAll('.profile-panel .work-row').length`);
+    s107CapPages.push(grew);
+    await sleep(200);
+  }
+  const s107CapState = await ev(ws, `(() => {
+    const row = document.querySelector('.profile-panel .load-more-row');
+    const btn = row ? row.querySelector('button') : null;
+    return { rows: document.querySelectorAll('.profile-panel .work-row').length, state: row ? row.getAttribute('data-load-more-state') : null, btn: btn ? btn.textContent : null };
+  })()`);
+  rec("s107_profile_auto_cap_five", s107CapPages.length === 5 && s107CapPages.slice(0, 4).every(Boolean) && s107CapPages[4] === false
+    && s107CapState.state === 'paused' && s107CapState.btn === '加载更多作品' && s107CapState.rows === s107Rows,
+    JSON.stringify({ pages: s107CapPages, state: s107CapState }));
+
+  await ev(ws, `window.scrollTo(0, 0)`); await sleep(300);
+  const s107ManualClick = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('.profile-panel button')).find(x => x.textContent.trim() === '加载更多作品'); if (!b) return false; b.click(); return true; })()`);
+  const s107ManualGrew = await waitFor(`document.querySelectorAll('.profile-panel .work-row').length >= ${s107Rows + 20}`, 12000);
+  const s107ManualRows = await ev(ws, `document.querySelectorAll('.profile-panel .work-row').length`);
+  await ev(ws, `window.scrollTo(0, 0)`); await sleep(300);
+  await ev(ws, `(() => { const r = document.querySelector('.profile-panel .load-more-row'); if (!r) return false; r.scrollIntoView({ block: 'center' }); return true; })()`);
+  const s107ManualAuto = await waitFor(`document.querySelectorAll('.profile-panel .work-row').length >= ${s107ManualRows + 20}`, 12000);
+  rec("s107_profile_manual_resets_budget", s107ManualClick && s107ManualGrew && s107ManualAuto,
+    JSON.stringify({ clicked: s107ManualClick, grew: s107ManualGrew, rows: s107ManualRows, auto: s107ManualAuto }));
+
+  /* ⑤ 末页：继续推进（最多 4 轮）直到 hasMore=false → 哨兵+按钮移除、observer 断开 */
+  let s107EndGone = false;
+  for (let i = 0; i < 4 && !s107EndGone; i++) {
+    await ev(ws, `window.scrollTo(0, 0)`); await sleep(300);
+    await ev(ws, `(() => { const r = document.querySelector('.profile-panel .load-more-row'); if (r) { r.scrollIntoView({ block: 'center' }); return true; } return false; })()`);
+    await sleep(900);
+    if (await ev(ws, `!document.querySelector('.profile-panel .load-more-row')`)) { s107EndGone = true; break; }
+    await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('.profile-panel button')).find(x => x.textContent.trim() === '加载更多作品' || x.textContent.trim() === '重试加载'); if (!b) return false; b.click(); return true; })()`);
+    await sleep(900);
+    if (await ev(ws, `!document.querySelector('.profile-panel .load-more-row')`)) s107EndGone = true;
+  }
+  const s107End = await ev(ws, `({ rows: document.querySelectorAll('.profile-panel .work-row').length, more: !!document.querySelector('.profile-panel .load-more-row'), sentinel: document.querySelectorAll('.profile-panel .load-more-sentinel').length, rpc: window.__stubListCalls, io: window.__ioStats })`);
+  await ev(ws, `window.scrollTo(0, 0)`); await sleep(300);
+  await ev(ws, `window.scrollTo(0, document.documentElement.scrollHeight)`); await sleep(900);
+  const s107EndAfter = await ev(ws, `({ rows: document.querySelectorAll('.profile-panel .work-row').length, rpc: window.__stubListCalls })`);
+  rec("s107_profile_end_removes_more", s107EndGone && s107End.rows === 205 && s107End.more === false
+    && s107End.sentinel === 0 && s107EndAfter.rows === 205,
+    JSON.stringify({ end: s107End, after: s107EndAfter, gone: s107EndGone }));
+
+  /* ⑥ 成员主页资源分享（UL 公开主页：0 作品、25 路线 / 25 站点；行无 data-id）：两路子请求 + 自动追加、去重、末页移除 */
+  await send(ws, "Page.bringToFront"); await sleep(200);
+  await ev(ws, `location.hash = '#/u/44444444-4444-4444-4444-444444444444'`);
+  await waitFor(`document.querySelectorAll('#res-share-body .p-route').length >= 10`, 15000);
+  await sleep(800);
+  const s107Share0 = await ev(ws, `(() => {
+    window.__s107share = { title: document.querySelector('#res-share-title'), list: document.querySelector('#res-share-body .p-route-list') };
+    const row = document.querySelector('#res-share-body .load-more-row');
+    return { routes: document.querySelectorAll('#res-share-body .p-route').length, sites: document.querySelectorAll('#res-share-body .p-work').length,
+      more: !!row, state: row ? row.getAttribute('data-load-more-state') : null,
+      worksRows: document.querySelectorAll('.profile-panel .work-row').length, worksMore: !!document.querySelector('.profile-panel .load-more-row') };
+  })()`);
+  let s107ShareEnd = false;
+  for (let i = 0; i < 6 && !s107ShareEnd; i++) {
+    await ev(ws, `(() => { const r = document.querySelector('#res-share-body .load-more-row'); if (!r) return false; r.scrollIntoView({ block: 'center' }); return true; })()`);
+    s107ShareEnd = await waitFor(`!document.querySelector('#res-share-body .load-more-row')`, 8000);
+  }
+  await sleep(300);
+  const s107Share1 = await ev(ws, `(() => {
+    const routeTitles = Array.from(document.querySelectorAll('#res-share-body .p-route .p-route-title')).map(x => x.textContent.trim());
+    const siteTitles = Array.from(document.querySelectorAll('#res-share-body .p-work .p-work-title')).map(x => x.textContent.trim());
+    return { routes: document.querySelectorAll('#res-share-body .p-route').length, sites: document.querySelectorAll('#res-share-body .p-work').length,
+      routeUnique: new Set(routeTitles).size === routeTitles.length, siteUnique: new Set(siteTitles).size === siteTitles.length,
+      titleSame: document.querySelector('#res-share-title') === window.__s107share.title,
+      listSame: document.querySelector('#res-share-body .p-route-list') === window.__s107share.list,
+      more: !!document.querySelector('#res-share-body .load-more-row') };
+  })()`);
+  rec("s107_profile_share_auto_end", s107Share0.worksRows === 0 && s107Share0.worksMore === false
+    && s107Share0.more && s107Share0.state === 'idle'
+    && s107ShareEnd && s107Share1.routes > s107Share0.routes
+    && s107Share1.routes === 25 && s107Share1.sites === 25
+    && s107Share1.routeUnique && s107Share1.siteUnique
+    && s107Share1.titleSame && s107Share1.listSame && s107Share1.more === false,
+    JSON.stringify({ before: s107Share0, after: s107Share1, end: s107ShareEnd }));
+
+  /* ⑦ 资源库浏览态：自动追加 40（20 路线 + 20 站点），列表/首行节点身份不变 */
+  await send(ws, "Page.bringToFront"); await sleep(200);
+  await ev(ws, `location.hash = '#/wiki'`);
+  await waitFor(`document.querySelectorAll('.wiki-panel .res-row').length >= 20 && !!document.querySelector('.wiki-panel .load-more-row')`, 15000);
+  await sleep(700);
+  const s107Wiki0 = await ev(ws, `(() => {
+    window.__s107wiki = { list: document.querySelector('.wiki-panel .res-list'), first: document.querySelector('.wiki-panel .res-row') };
+    const row = document.querySelector('.wiki-panel .load-more-row');
+    return { rows: document.querySelectorAll('.wiki-panel .res-row').length, more: !!row, state: row ? row.getAttribute('data-load-more-state') : null, rpc: window.__stubListCalls };
+  })()`);
+  await ev(ws, `(() => { const r = document.querySelector('.wiki-panel .load-more-row'); if (!r) return false; r.scrollIntoView({ block: 'center' }); return true; })()`);
+  const s107WikiGrew = await waitFor(`document.querySelectorAll('.wiki-panel .res-row').length >= ${s107Wiki0.rows + 40}`, 12000);
+  await sleep(500);
+  const s107Wiki1 = await ev(ws, `(() => {
+    const row = document.querySelector('.wiki-panel .load-more-row');
+    return { rows: document.querySelectorAll('.wiki-panel .res-row').length,
+      listSame: document.querySelector('.wiki-panel .res-list') === window.__s107wiki.list,
+      firstSame: document.querySelector('.wiki-panel .res-row') === window.__s107wiki.first,
+      more: !!row, state: row ? row.getAttribute('data-load-more-state') : null, rpc: window.__stubListCalls };
+  })()`);
+  rec("s107_wiki_auto_append", s107Wiki0.more && s107WikiGrew && s107Wiki1.rows === s107Wiki0.rows + 40
+    && s107Wiki1.listSame && s107Wiki1.firstSame && s107Wiki1.state === 'idle',
+    JSON.stringify({ before: s107Wiki0, after: s107Wiki1, grew: s107WikiGrew }));
+
+  /* ⑧ 路由离开 dispose：wiki 控制器仍可加载（未到末页）→ 切走 disconnect（旧 observer 断开、无双活），回来重新挂载 */
+  const s107Io0 = await ev(ws, `window.__ioStats`);
+  await ev(ws, `location.hash = '#/explore'`);
+  await sleep(1200);
+  const s107IoLeave = await ev(ws, `window.__ioStats`);
+  await ev(ws, `location.hash = '#/wiki'`);
+  await waitFor(`document.querySelectorAll('.wiki-panel .res-row').length >= 20`, 15000);
+  await sleep(800);
+  const s107IoBack = await ev(ws, `window.__ioStats`);
+  rec("s107_route_dispose", s107IoLeave.live <= 1 && s107IoLeave.disconnected >= s107Io0.disconnected + 1
+    && s107IoBack.live >= 1 && s107IoBack.created >= s107IoLeave.created + 1,
+    JSON.stringify({ before: s107Io0, left: s107IoLeave, back: s107IoBack }));
+  /* 回到浏览态后继续推进到末页：+22（11 路线 + 11 站点）→ 行移除、observer 断开 */
+  await ev(ws, `window.scrollTo(0, 0)`); await sleep(300);
+  await ev(ws, `(() => { const r = document.querySelector('.wiki-panel .load-more-row'); if (!r) return false; r.scrollIntoView({ block: 'center' }); return true; })()`);
+  const s107WikiEnd = await waitFor(`!document.querySelector('.wiki-panel .load-more-row')`, 12000);
+  const s107Wiki2 = await ev(ws, `({ rows: document.querySelectorAll('.wiki-panel .res-row').length, more: !!document.querySelector('.wiki-panel .load-more-row'), io: window.__ioStats })`);
+  rec("s107_wiki_end_removes_more", s107WikiEnd && s107Wiki2.more === false && s107Wiki2.rows === s107Wiki1.rows + 22
+    && s107Wiki2.io.live === 0,
+    JSON.stringify({ end: s107WikiEnd, before: s107Wiki1.rows, after: s107Wiki2 }));
+
+  /* ⑨ 搜索态分组自动追加（S105 偏差3 遗留）：新行进对应 data-group，组计数随之更新、组节点身份不变 */
+  await send(ws, "Page.bringToFront"); await sleep(200);
+  await ev(ws, `window.scrollTo(0, 0)`); await sleep(350);
+  await ev(ws, `(() => { const i = document.getElementById('wiki-search'); i.value = 'dc-test-s107x'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  const s107SearchReady = await waitFor(`document.querySelectorAll('.wiki-panel .global-group').length === 2 && document.querySelectorAll('.wiki-panel .res-row').length >= 40`, 15000);
+  await sleep(500);
+  const s107Search0 = await ev(ws, `(() => {
+    const groups = Array.from(document.querySelectorAll('.wiki-panel .global-group'));
+    window.__s107groups = groups;
+    return { groups: groups.length, ids: groups.map(g => g.getAttribute('data-group')),
+      rows: document.querySelectorAll('.wiki-panel .res-row').length,
+      counts: groups.map(g => (g.querySelector('.global-n') || {}).textContent || null),
+      more: !!document.querySelector('.wiki-panel .load-more-row'),
+      state: (document.querySelector('.wiki-panel .load-more-row') || {}).getAttribute ? document.querySelector('.wiki-panel .load-more-row').getAttribute('data-load-more-state') : null };
+  })()`);
+  await ev(ws, `(() => { const r = document.querySelector('.wiki-panel .load-more-row'); if (!r) return false; r.scrollIntoView({ block: 'center' }); return true; })()`);
+  const s107SearchGrew = await waitFor(`document.querySelectorAll('.wiki-panel .res-row').length >= ${s107Search0.rows + 10}`, 12000);
+  await sleep(500);
+  const s107Search1 = await ev(ws, `(() => {
+    const groups = Array.from(document.querySelectorAll('.wiki-panel .global-group'));
+    return { groups: groups.length, rows: document.querySelectorAll('.wiki-panel .res-row').length,
+      sameSections: groups.length === window.__s107groups.length && groups.every((g, i) => g === window.__s107groups[i]),
+      counts: groups.map(g => (g.querySelector('.global-n') || {}).textContent || null),
+      routeRows: document.querySelectorAll('.wiki-panel .global-group[data-group="routes"] .res-row').length,
+      siteRows: document.querySelectorAll('.wiki-panel .global-group[data-group="sites"] .res-row').length,
+      more: !!document.querySelector('.wiki-panel .load-more-row') };
+  })()`);
+  rec("s107_wiki_search_auto_grouped", s107SearchReady && s107Search0.groups === 2
+    && s107Search0.ids.join(',') === 'routes,sites' && s107Search0.counts.join(',') === '20,20'
+    && s107SearchGrew && s107Search1.rows === s107Search0.rows + 10
+    && s107Search1.routeRows === 25 && s107Search1.siteRows === 25
+    && s107Search1.counts.join(',') === '25,25' && s107Search1.sameSections && s107Search1.more === false,
+    JSON.stringify({ before: s107Search0, after: s107Search1, grew: s107SearchGrew }));
+
+  /* ⑩ 搜索态失败：两路子请求任一失败 → ok=false（停自动 + 重试），重试后补齐并移除末页行 */
+  await ev(ws, `window.scrollTo(0, 0)`); await sleep(350);
+  await ev(ws, `(() => { const i = document.getElementById('wiki-search'); i.value = 'dc-test-s107y'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  const s107SFReady = await waitFor(`document.querySelectorAll('.wiki-panel .global-group').length === 2 && document.querySelectorAll('.wiki-panel .res-row').length >= 40`, 15000);
+  await sleep(600);
+  const s107SF0 = await ev(ws, `(() => {
+    const row = document.querySelector('.wiki-panel .load-more-row');
+    return { rows: document.querySelectorAll('.wiki-panel .res-row').length, more: !!row, state: row ? row.getAttribute('data-load-more-state') : null };
+  })()`);
+  await ev(ws, `window.__stubRpcFail = { rn: 'posts_list_published', times: 1 }`);
+  await ev(ws, `(() => { const r = document.querySelector('.wiki-panel .load-more-row'); if (!r) return false; r.scrollIntoView({ block: 'center' }); return true; })()`);
+  const s107SFSeen = await waitFor(`(() => { const b = Array.from(document.querySelectorAll('.wiki-panel button')).find(x => x.textContent.trim() === '重试加载'); return !!b && !b.disabled; })()`, 12000);
+  await sleep(300);
+  const s107SF1 = await ev(ws, `(() => {
+    const row = document.querySelector('.wiki-panel .load-more-row');
+    const btn = row ? row.querySelector('button') : null;
+    return { rows: document.querySelectorAll('.wiki-panel .res-row').length, retry: !!btn && btn.textContent === '重试加载' && !btn.disabled, state: row ? row.getAttribute('data-load-more-state') : null };
+  })()`);
+  const s107SFRpc = await ev(ws, `window.__stubListCalls`);
+  await ev(ws, `window.scrollTo(0, 0)`); await sleep(350);
+  await ev(ws, `(() => { const r = document.querySelector('.wiki-panel .load-more-row'); if (!r) return false; r.scrollIntoView({ block: 'center' }); return true; })()`);
+  await sleep(1000);
+  const s107SF2 = await ev(ws, `({ rows: document.querySelectorAll('.wiki-panel .res-row').length, rpc: window.__stubListCalls })`);
+  const s107SFRetry = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('.wiki-panel button')).find(x => x.textContent.trim() === '重试加载'); if (!b) return false; b.click(); return true; })()`);
+  const s107SFGrew = await waitFor(`document.querySelectorAll('.wiki-panel .res-row').length >= ${s107SF1.rows + 10}`, 12000);
+  await sleep(500);
+  const s107SF3 = await ev(ws, `(() => {
+    const groups = Array.from(document.querySelectorAll('.wiki-panel .global-group'));
+    return { rows: document.querySelectorAll('.wiki-panel .res-row').length,
+      routeRows: document.querySelectorAll('.wiki-panel .global-group[data-group="routes"] .res-row').length,
+      siteRows: document.querySelectorAll('.wiki-panel .global-group[data-group="sites"] .res-row').length,
+      counts: groups.map(g => (g.querySelector('.global-n') || {}).textContent || null),
+      more: !!document.querySelector('.wiki-panel .load-more-row') };
+  })()`);
+  rec("s107_wiki_search_fail_retry", s107SFReady && s107SF0.more && s107SFSeen && s107SF1.retry && s107SF1.state === 'failed'
+    && s107SF1.rows === s107SF0.rows && s107SF2.rows === s107SF1.rows && s107SF2.rpc === s107SFRpc
+    && s107SFRetry && s107SFGrew && s107SF3.routeRows === 25 && s107SF3.siteRows === 25
+    && s107SF3.counts.join(',') === '25,25' && s107SF3.more === false,
+    JSON.stringify({ before: s107SF0, failed: s107SF1, afterFail: s107SF2, retried: s107SFRetry, grew: s107SFGrew, end: s107SF3 }));
+
   R.consoleErrors = consoleErrors;
   R.exceptions = exceptions;
   const failed = Object.keys(R).filter((k) => R[k] && R[k].ok === false);

@@ -2,13 +2,32 @@
 // 由 assets/app.js 逐字迁出（仅去掉原 IIFE 的两空格缩进，语句与注释文本不变）。
 // 依赖方向见 docs/contracts/app-modules.md（由终验收尾轮建立）。
 // 相对 import 一律带 .js；除 main 外不发起监听/启动等顶层副作用。
-import { DIFF_LABEL, POST_STATUS_LABEL, appendChildren, card, clear, commentCountChip, el, emptyBlock, feedTypeBadge, firstLineOf, fmtBytes, fmtDate, fmtRelativeDate, heading, hostNote, isHttps, modelGlyphNode, otherGlyphNode, safeLink, svgIcon, teaserOf, toolGlyphNode } from "./base.js";
+import { DIFF_LABEL, POST_STATUS_LABEL, appendChildren, card, clear, commentCountChip, createLoadMoreController, el, emptyBlock, feedTypeBadge, firstLineOf, fmtBytes, fmtDate, fmtRelativeDate, heading, hostNote, isHttps, modelGlyphNode, otherGlyphNode, safeLink, svgIcon, teaserOf, toolGlyphNode } from "./base.js";
 import { avatarNode, imageUrlFor } from "./upload.js";
 import { invalidateExplore, invalidateWiki } from "./stores.js";
 import { Api, dlg, errorBox, focusHeading, guardApprovedForContent, makeField, maybeHandleAuthError, navigate, onRoute, openConfirmDialog, openDialog, openPublishEntry, renderNav, setLoginNotice, setPendingRoute, setProfile, setProfileStatusHint, state, toast, viewEl } from "./core.js";
 import { avatarEditor } from "./media.js";
 
 /* 申请表单卡（未获批用户从 #/me 进入） */
+/* S107：成员主页两处「加载更多」控制器（作品面板 / 资源分享面板）。模块私有，重绘前 dispose、
+   路由离开由 main 的 onRouteLeave 调 disposeProfileLoadMore()。 */
+var profileWorksMore = null;
+var profileShareMore = null;
+function disposeWorksMore() {
+  if (!profileWorksMore) return;
+  profileWorksMore.dispose();
+  profileWorksMore = null;
+}
+function disposeShareMore() {
+  if (!profileShareMore) return;
+  profileShareMore.dispose();
+  profileShareMore = null;
+}
+export function disposeProfileLoadMore() {
+  disposeWorksMore();
+  disposeShareMore();
+}
+
 /* ══════════ S100 申诉入口（owner 被隐藏内容） ══════════ */
 export function openAppealDialog(targetType, targetId, trigger) {
   var errSlot = el("div", null);
@@ -436,19 +455,13 @@ export async function renderUser() {
     TABS.forEach(function (t) { if (countNodes[t.key]) countNodes[t.key].textContent = String(countFor(t.key, curStatus)); });
     if (ownAccount) STATUS_KEYS.forEach(function (s) { segCountNodes[s].textContent = String(countFor(curTab, s)); });
   }
-  /* 分页推进：作品面板与资源分享面板各自「加载更多」 */
-  function moreRow(label, onClick) {
-    var box = el("div", { class: "btn-row load-more-row" });
-    var b = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, label);
-    b.addEventListener("click", function () { b.disabled = true; onClick(); });
-    box.appendChild(b);
-    return box;
-  }
+  /* 分页推进：作品面板与资源分享面板各自「加载更多」。
+     行/零高哨兵/按钮/失败重试由 base.createLoadMoreController 统一管理（S107 接入）。 */
   /* S105：加载更多只追加新行，不重建面板 */
   var renderedWorkIds = {};
   function appendMoreWorks(newRows) {
     var list = panel.querySelector(".work-grid");
-    if (!list) { renderMain(); return; }
+    if (!list) return;
     var types = tabTypes(curTab);
     newRows.forEach(function (w) {
       if (!w || renderedWorkIds[w.id]) return;
@@ -457,47 +470,46 @@ export async function renderUser() {
       renderedWorkIds[w.id] = true;
       list.appendChild(workRow(w));
     });
-    refreshMoreRow();
   }
-  function refreshMoreRow() {
-    var old = panel.querySelector(".load-more-row");
-    if (old) old.parentNode.removeChild(old);
-    if (pageState.works.hasMore && listFor(curTab, curStatus).length) panel.appendChild(moreRow("加载更多作品", loadMoreWorks));
-  }
-  function loadMoreWorks() {
+  function loadMoreWorks(done) {
     var st = pageState.works;
-    if (!st.hasMore || st.loading) return;
+    if (!st.hasMore || st.loading) { if (done) done(false); return; }
     st.loading = true;
     var p = ownAccount
       ? Api.listMyPostsPage({ limit: 30, types: workTypes, cursor: st.cursor })
       : Api.listPublishedPage({ authorId: id, limit: 20, types: workTypes, cursor: st.cursor });
-    p.then(function (r) {
+    /* 失败口径：请求异常折成 ok:false 复位 loading，由控制器停自动 + 按钮「重试加载」 */
+    p.catch(function () { return { ok: false }; }).then(function (r) {
       st.loading = false;
-      if (r.ok) {
-        workRows = workRows.concat(r.data.rows);
-        st.cursor = r.data.cursor;
-        st.hasMore = r.data.has_more;
-        rebuildLists();
-        appendMoreWorks(r.data.rows);
-      } else {
-        refreshMoreRow();
-      }
+      if (!r.ok) { if (done) done(false); return; }
+      workRows = workRows.concat(r.data.rows);
+      st.cursor = r.data.cursor;
+      st.hasMore = r.data.has_more;
+      rebuildLists();
+      appendMoreWorks(r.data.rows);
+      if (done) done(true);
     });
   }
-  function loadMoreShare() {
-    var jobs = [];
+  function loadMoreShare(done) {
+    var jobs = [], started = 0, failed = 0;
+    function track(p) {
+      started += 1;
+      return p.catch(function () { return { ok: false }; }).then(function (r) {
+        if (!r.ok) failed += 1;
+        return r;
+      });
+    }
     if (pageState.routes.hasMore && !pageState.routes.loading) {
       pageState.routes.loading = true;
       var rq = ownAccount
         ? Api.listMyPostsPage({ limit: 10, types: ["route"], cursor: pageState.routes.cursor })
         : Api.listPublishedPage({ authorId: id, limit: 10, types: ["route"], cursor: pageState.routes.cursor });
-      jobs.push(rq.then(function (r) {
+      jobs.push(track(rq).then(function (r) {
         pageState.routes.loading = false;
-        if (r.ok) {
-          routeRows = routeRows.concat(r.data.rows);
-          pageState.routes.cursor = r.data.cursor;
-          pageState.routes.hasMore = r.data.has_more;
-        }
+        if (!r.ok) return;
+        routeRows = routeRows.concat(r.data.rows);
+        pageState.routes.cursor = r.data.cursor;
+        pageState.routes.hasMore = r.data.has_more;
       }));
     }
     if (pageState.sites.hasMore && !pageState.sites.loading) {
@@ -505,30 +517,40 @@ export async function renderUser() {
       var sq = ownAccount
         ? Api.listMyPostsPage({ limit: 10, types: ["site"], cursor: pageState.sites.cursor })
         : Api.listPublishedPage({ authorId: id, limit: 10, types: ["site"], cursor: pageState.sites.cursor });
-      jobs.push(sq.then(function (r) {
+      jobs.push(track(sq).then(function (r) {
         pageState.sites.loading = false;
-        if (r.ok) {
-          siteRows = siteRows.concat(r.data.rows);
-          pageState.sites.cursor = r.data.cursor;
-          pageState.sites.hasMore = r.data.has_more;
-        }
+        if (!r.ok) return;
+        siteRows = siteRows.concat(r.data.rows);
+        pageState.sites.cursor = r.data.cursor;
+        pageState.sites.hasMore = r.data.has_more;
       }));
     }
+    /* 两侧都已在途/已无更多：不误报失败，交给控制器按 hasMore 收口 */
+    if (!started) { if (done) done(true); return; }
+    /* 真实结果：任一子请求失败即 ok=false（成功侧已推进游标，重试只补失败侧/下一页） */
     Promise.all(jobs).then(function () {
       rebuildLists();
       appendMoreShare();
+      if (done) done(failed === 0);
     });
   }
-  /* S105：资源分享面板同样只追加新行 */
+  /* S105：资源分享面板同样只追加新行（more 行由控制器维护）。
+     S107：去重改用视图内 id 集合 —— 公开主页的行没有 data-id（公开路线用 data-route、站点无 id 属性），
+     原实现按 [data-id] 取 seen 对公开主页恒为空，会把已渲染的累计行重复追加。 */
+  var renderedShareIds = {};
+  function markShareIds() {
+    shareRoutes.forEach(function (r) { renderedShareIds[r.id] = true; });
+    shareSites.forEach(function (s) { renderedShareIds[s.id] = true; });
+  }
   function appendMoreShare() {
-    var seen = {};
-    resBody.querySelectorAll("[data-id]").forEach(function (n) { seen[n.getAttribute("data-id")] = true; });
     if (shareRoutes.length) {
       var rl = resBody.querySelector(".p-route-list");
       if (rl) {
-        shareRoutes.forEach(function (r, i) {
-          if (seen[r.id]) return;
-          rl.appendChild(ownAccount ? ownerRouteRow(r) : publicRouteRow(r, i));
+        var i = rl.children.length;
+        shareRoutes.forEach(function (r) {
+          if (renderedShareIds[r.id]) return;
+          renderedShareIds[r.id] = true;
+          rl.appendChild(ownAccount ? ownerRouteRow(r) : publicRouteRow(r, i++));
         });
       }
     }
@@ -536,15 +558,11 @@ export async function renderUser() {
       var sl = resBody.querySelector(".p-work-list");
       if (sl) {
         shareSites.forEach(function (s) {
-          if (seen[s.id]) return;
+          if (renderedShareIds[s.id]) return;
+          renderedShareIds[s.id] = true;
           sl.appendChild(ownAccount ? ownerSiteRow(s) : publicSiteRow(s));
         });
       }
-    }
-    var old = resBody.querySelector(".load-more-row");
-    if (old) old.parentNode.removeChild(old);
-    if ((pageState.routes.hasMore || pageState.sites.hasMore) && (shareRoutes.length || shareSites.length)) {
-      resBody.appendChild(moreRow("加载更多资源", loadMoreShare));
     }
   }
   function hashFor() {
@@ -558,6 +576,7 @@ export async function renderUser() {
     if (location.hash !== want) { try { history.replaceState(null, "", want); } catch (_) { /* ignore */ } }
   }
   function renderMain() {
+    disposeWorksMore();
     panel.setAttribute("aria-labelledby", "profile-tab-" + curTab);
     clear(panel);
     renderedWorkIds = {};
@@ -566,7 +585,15 @@ export async function renderUser() {
     var emptyText = curStatus === "draft" ? "还没有草稿" : curStatus === "hidden" ? "还没有隐藏内容" : "还没有作品";
     var glyph = curTab === "all" ? "board" : (TAB_TYPES[curTab] || ["board"])[0];
     renderWorkList(items, emptyText, glyph);
-    if (items.length && pageState.works.hasMore) panel.appendChild(moreRow("加载更多作品", loadMoreWorks));
+    /* S107：加载更多交给控制器（哨兵自动 + 按钮兜底）；无本页行或已到末页时 mount 不出行 */
+    profileWorksMore = createLoadMoreController({
+      host: panel,
+      rowClass: "btn-row load-more-row",
+      label: "加载更多作品",
+      hasMore: function () { return !!(pageState.works.hasMore && listFor(curTab, curStatus).length); },
+      load: function (done) { loadMoreWorks(done); }
+    });
+    profileWorksMore.mount();
   }
   function selectTab(key) {
     curTab = key;
@@ -845,7 +872,9 @@ export async function renderUser() {
 
   /* ── 资源分享面板（路线 + 站点）：独立于类型 tab，不随切换隐藏 ── */
   function renderShare() {
+    disposeShareMore();
     clear(resBody);
+    renderedShareIds = {};
     var shown = 0;
     if (shareRoutes.length) {
       resBody.appendChild(el("h3", { class: "res-share-sub" }, "学习路线"));
@@ -862,7 +891,16 @@ export async function renderUser() {
       shown += shareSites.length;
     }
     if (!shown) resBody.appendChild(el("p", { class: "p-empty" }, "还没有资源分享"));
-    if (shown && (pageState.routes.hasMore || pageState.sites.hasMore)) resBody.appendChild(moreRow("加载更多资源", loadMoreShare));
+    markShareIds();
+    /* S107：资源分享「加载更多」同控制器；两路子请求任一失败即 ok=false（控制器停自动 + 重试） */
+    profileShareMore = createLoadMoreController({
+      host: resBody,
+      rowClass: "btn-row load-more-row",
+      label: "加载更多资源",
+      hasMore: function () { return (pageState.routes.hasMore || pageState.sites.hasMore) && !!(shareRoutes.length || shareSites.length); },
+      load: function (done) { loadMoreShare(done); }
+    });
+    profileShareMore.mount();
     var n = document.getElementById("res-share-n");
     if (n) n.textContent = String(shareCountTotal());
   }
@@ -878,6 +916,7 @@ export async function renderUser() {
   resPanel.hidden = !ownAccount && shareCountTotal() === 0;
 
   if (!worksR.ok) {
+    disposeProfileLoadMore();
     clear(panel);
     panel.appendChild(errorBox(worksR.error, function () { onRoute(); }));
     clear(resBody);

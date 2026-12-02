@@ -2,9 +2,18 @@
 // 由 assets/app.js 逐字迁出（仅去掉原 IIFE 的两空格缩进，语句与注释文本不变）。
 // 依赖方向见 docs/contracts/app-modules.md（由终验收尾轮建立）。
 // 相对 import 一律带 .js；除 main 外不发起监听/启动等顶层副作用。
-import { DIFF_LABEL, SVG_NS, WIKI_TABS, absDateLabel, clear, el, emptyBlock, firstLineOf, fmtRelativeDate, heading, highlightInto, hostNote, svgIcon } from "./base.js";
+import { DIFF_LABEL, SVG_NS, WIKI_TABS, absDateLabel, clear, createLoadMoreController, el, emptyBlock, firstLineOf, fmtRelativeDate, heading, highlightInto, hostNote, svgIcon } from "./base.js";
 import { navFind, navItemsOf, resolveOfficialUrl, wikiCache } from "./stores.js";
 import { Api, errorBox, focusHeading, state, viewEl } from "./core.js";
+
+/* S107：资源库「加载更多」控制器（浏览态列表 / 搜索态分组共用）。模块私有；
+   重绘（paint）前 dispose，路由离开由 main 的 onRouteLeave 调 disposeWikiLoadMore()。 */
+var wikiLoadMore = null;
+export function disposeWikiLoadMore() {
+  if (!wikiLoadMore) return;
+  wikiLoadMore.dispose();
+  wikiLoadMore = null;
+}
 
 /* ══════════ 资源库（08 目录式；官方资料只读 ../data/links.js） ══════════ */
 
@@ -102,31 +111,38 @@ export function loadWikiMembers(q) {
 }
 
 export function loadMoreWiki(done) {
-  if (wikiCache.loadingMore || (!wikiCache.routesMore && !wikiCache.sitesMore)) { if (done) done(false); return; }
+  /* 无更多：不是失败，交给控制器按 hasMore 收口；在途（单飞下基本不可达）也不误报失败 */
+  if (!wikiCache.routesMore && !wikiCache.sitesMore) { if (done) done(true); return; }
+  if (wikiCache.loadingMore) { if (done) done(true); return; }
   wikiCache.loadingMore = true;
   var q = state.routeParams.q || "";
-  var jobs = [];
+  var jobs = [], failed = 0;
+  /* 真实结果：任一子请求失败即 ok=false（成功侧已推进游标）；异常统一折成 ok:false */
+  function track(p) {
+    return p.catch(function () { return { ok: false }; }).then(function (r) {
+      if (!r.ok) failed += 1;
+      return r;
+    });
+  }
   if (wikiCache.routesMore) {
-    jobs.push(Api.listPublishedPage({ type: "route", limit: WIKI_PAGE, q: q || undefined, cursor: wikiCache.routesCursor }).then(function (r) {
-      if (r.ok) {
-        wikiCache.routes = (wikiCache.routes || []).concat(r.data.rows);
-        wikiCache.routesCursor = r.data.cursor;
-        wikiCache.routesMore = r.data.has_more;
-      }
+    jobs.push(track(Api.listPublishedPage({ type: "route", limit: WIKI_PAGE, q: q || undefined, cursor: wikiCache.routesCursor })).then(function (r) {
+      if (!r.ok) return;
+      wikiCache.routes = (wikiCache.routes || []).concat(r.data.rows);
+      wikiCache.routesCursor = r.data.cursor;
+      wikiCache.routesMore = r.data.has_more;
     }));
   }
   if (wikiCache.sitesMore) {
-    jobs.push(Api.listPublishedPage({ type: "site", limit: WIKI_PAGE, q: q || undefined, cursor: wikiCache.sitesCursor }).then(function (r) {
-      if (r.ok) {
-        wikiCache.sites = (wikiCache.sites || []).concat(r.data.rows);
-        wikiCache.sitesCursor = r.data.cursor;
-        wikiCache.sitesMore = r.data.has_more;
-      }
+    jobs.push(track(Api.listPublishedPage({ type: "site", limit: WIKI_PAGE, q: q || undefined, cursor: wikiCache.sitesCursor })).then(function (r) {
+      if (!r.ok) return;
+      wikiCache.sites = (wikiCache.sites || []).concat(r.data.rows);
+      wikiCache.sitesCursor = r.data.cursor;
+      wikiCache.sitesMore = r.data.has_more;
     }));
   }
   Promise.all(jobs).then(function () {
     wikiCache.loadingMore = false;
-    if (done) done(true);
+    if (done) done(failed === 0);
   });
 }
 
@@ -426,22 +442,21 @@ export async function renderWiki() {
     srcBox.appendChild(chip("成员", memberCount, "member"));
   }
 
-  function wikiMoreRow() {
-    var box = el("div", { class: "btn-row load-more-row" });
-    var b = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, "加载更多资料");
-    b.addEventListener("click", function () {
-      if (b.disabled) return;
-      b.disabled = true;
-      b.textContent = "加载中…";
-      loadMoreWiki(function (ok) {
-        b.disabled = false;
-        b.textContent = "加载更多资料";
-        if (!ok) return; /* 失败保留已有列表，可重试 */
-        appendMoreWiki();
-      });
+  /* S107：加载更多交给控制器（哨兵自动 + 按钮兜底）；浏览态列表与搜索态分组共用同一实例 */
+  function mountWikiMore() {
+    wikiLoadMore = createLoadMoreController({
+      host: panel,
+      rowClass: "btn-row load-more-row",
+      label: "加载更多资料",
+      hasMore: function () { return !!(wikiCache.routesMore || wikiCache.sitesMore); },
+      load: function (done) {
+        loadMoreWiki(function (ok) {
+          if (ok) appendMoreWiki();
+          if (done) done(ok);
+        });
+      }
     });
-    box.appendChild(b);
-    return box;
+    wikiLoadMore.mount();
   }
   /* S105：加载更多只追加新成员行，不重建 panel/分组 */
   function appendMoreWiki() {
@@ -488,9 +503,6 @@ export async function renderWiki() {
       if (!list) return;
       fresh.forEach(function (r) { list.appendChild(wikiRenderRow(r, list.children.length, tokens)); });
     }
-    var old = panel.querySelector(".load-more-row");
-    if (old) old.parentNode.removeChild(old);
-    if (wikiCache.routesMore || wikiCache.sitesMore) panel.appendChild(wikiMoreRow());
   }
   function renderList() {
     var rows = wikiRowsFor(tab).filter(function (r) { return wikiMatch(r, tokens); });
@@ -527,7 +539,7 @@ export async function renderWiki() {
       group("器件与手册", "docs", docs);
       group("工具与站点", "sites", sites);
       group("课业传承", "heritage", heritage);
-      if ((wikiCache.routesMore || wikiCache.sitesMore) && groups) panel.appendChild(wikiMoreRow());
+      if ((wikiCache.routesMore || wikiCache.sitesMore) && groups) mountWikiMore();
       if (!groups) {
         panel.appendChild(emptyBlock({
           icon: "search", title: "没有找到匹配内容",
@@ -554,10 +566,12 @@ export async function renderWiki() {
     var list = el("div", { class: "res-list " + (tab === "routes" ? "route-grid" : (tab === "sites" ? "tool-grid" : "resource-list")) });
     rows.forEach(function (r, i) { list.appendChild(wikiRenderRow(r, i, tokens)); });
     panel.appendChild(list);
-    if (wikiCache.routesMore || wikiCache.sitesMore) panel.appendChild(wikiMoreRow());
+    if (wikiCache.routesMore || wikiCache.sitesMore) mountWikiMore();
   }
 
   function paint() {
+    /* 重绘前先断开上一实例（旧 observer 挂在即将被清空的 panel 上，不先断会泄漏/重复触发） */
+    disposeWikiLoadMore();
     updateCounts();
     setTabState(tab);
     if (searchInput.value !== q) searchInput.value = q;
@@ -606,6 +620,7 @@ export async function renderWiki() {
   if (state.route !== "/wiki") return;
   paint();
   if (wikiCache.error) {
+    disposeWikiLoadMore();
     clear(panel);
     panel.appendChild(errorBox(wikiCache.error, function () { wikiCache.routes = null; wikiCache.sites = null; wikiCache.error = null; renderWiki(); }));
   }
