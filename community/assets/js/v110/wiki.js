@@ -286,11 +286,9 @@ export async function renderWiki() {
   var layout = el("div", { class: "wiki-layout" }, [dir, main]);
   var h1 = heading("h1", "资源库");
   h1.id = "wiki-title";
+  /* S113：wiki 页头与 explore 同口径——删解释性副标题，其余 wiki 口径不动（S110 已统一）。 */
   var wrap = el("div", { class: "wiki-wrap" }, [
-    el("header", { class: "wiki-head" }, [
-      h1,
-      el("p", { class: "wiki-sub" }, "官方资料全文，成员路线与好站按索引呈现；个人内容在成员主页维护。")
-    ]),
+    el("header", { class: "wiki-head" }, [h1]),
     layout
   ]);
   viewEl.appendChild(el("section", { class: "view view-in", id: "view-wiki" }, el("div", { class: "container" }, wrap)));

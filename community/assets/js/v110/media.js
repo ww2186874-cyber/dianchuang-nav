@@ -3,15 +3,19 @@
 // 依赖方向见 docs/contracts/app-modules.md（由终验收尾轮建立）。
 // 相对 import 一律带 .js；除 main 外不发起监听/启动等顶层副作用。
 import { clear, el, fmtBytes, toolRunUrl } from "./base.js";
-import { IMAGE_MIME, MAX_AVATAR_BYTES, MIME_LABEL, avatarUrlCache, compressAvatarFile, imageUrlFor, mimeSuffixOk, normalizeUploadMime, resolveAvatarUrl, trackUploadAbort, uploadErrorText, uploadOneFile, validateUploadFile } from "./upload.js";
+import { IMAGE_MIME, MAX_AVATAR_BYTES, MIME_LABEL, avatarUrlCache, compressAvatarFile, imageUrlFor, mimeSuffixOk, normalizeUploadMime, refreshImageUrl, resolveAvatarUrl, trackUploadAbort, uploadErrorText, uploadOneFile, validateUploadFile } from "./upload.js";
 import { Api, errorBox, maybeHandleAuthError, renderNav, state, toast } from "./core.js";
 
 /* 详情页只读附件列表（匿名可下公开帖附件；点击时才换 120 秒签名 URL）。
  * 工具帖的 html 附件：给「运行」与「下载」（下载源码默认开放）。 */
-/* 详情图集：主图（contain，≤480px）+ 缩略图行（64px）；点缩略图换主图，点主图开 lightbox。 */
-export function postGallery(ids, title) {
+/* 详情图集：主图（contain，≤480px）+ 缩略图行（64px）；点缩略图换主图，点主图开 lightbox。
+ * S113（rich-detail §5.4/§7）：galleryState 补 ids；thumbs roving ←/→/Home/End + Enter/Space 开灯箱；
+ *   img error 重签一次（refreshImageUrl）；开灯箱前刷新当前张。可选 opts.onOpenAt(index) 让详情页用
+ *   「图集 + 正文插图」合并的灯箱范围。 */
+export function postGallery(ids, title, options) {
+  var opts = options || {};
   if (!ids || !ids.length) return null;
-  var galleryState = { index: 0, urls: [] };
+  var galleryState = { index: 0, ids: ids.slice(), urls: [] };
   var mainWrap = el("div", { class: "gallery-main" });
   var mainImg = el("img", { class: "gallery-main-img", alt: title || "" });
   mainWrap.appendChild(mainImg);
@@ -20,19 +24,35 @@ export function postGallery(ids, title) {
     el("h3", null, "图片（" + ids.length + "）"), mainWrap, thumbs
   ]);
 
+  function bindResign(img, id) {
+    img.addEventListener("error", function () {
+      if (img.__galleryResigned) return;
+      img.__galleryResigned = true;
+      refreshImageUrl(id).then(function (url) { if (url) img.src = url; }, function () { /* ignore */ });
+    });
+  }
+  function openAt(index) {
+    if (typeof opts.onOpenAt === "function") { opts.onOpenAt(index); return; }
+    var id = galleryState.ids[index];
+    var go = function () { openLightbox(galleryState.urls, index, title); };
+    if (id) refreshImageUrl(id).then(function (url) { if (url) galleryState.urls[index] = url; go(); }, go);
+    else go();
+  }
   function setActive(i) {
     galleryState.index = i;
+    mainImg.__galleryResigned = false;
     if (galleryState.urls[i]) mainImg.src = galleryState.urls[i];
     Array.prototype.forEach.call(thumbs.childNodes, function (node, idx) {
       node.classList.toggle("is-active", idx === i);
       node.setAttribute("aria-current", idx === i ? "true" : "false");
+      node.tabIndex = idx === i ? 0 : -1;
     });
   }
 
   ids.forEach(function (id, idx) {
     var thumb = el("button", {
-      class: "gallery-thumb", type: "button", "data-index": String(idx),
-      "aria-label": "查看第 " + (idx + 1) + " 张图片"
+      class: "gallery-thumb", type: "button", "data-index": String(idx), "data-id": String(id),
+      tabindex: "-1", "aria-label": "查看第 " + (idx + 1) + " 张图片"
     }, el("span", { class: "gallery-thumb-ph" }, "…"));
     thumb.addEventListener("click", function () { setActive(idx); });
     thumbs.appendChild(thumb);
@@ -40,19 +60,42 @@ export function postGallery(ids, title) {
       if (!url) return;
       galleryState.urls[idx] = url;
       var img = el("img", { class: "gallery-thumb-img", src: url, alt: "", loading: "lazy" });
+      bindResign(img, id);
       clear(thumb); thumb.appendChild(img);
       if (idx === 0) setActive(0);
     });
   });
 
+  thumbs.addEventListener("keydown", function (ev) {
+    var n = galleryState.ids.length;
+    var next = -1;
+    if (ev.key === "ArrowRight") next = (galleryState.index + 1) % n;
+    else if (ev.key === "ArrowLeft") next = (galleryState.index - 1 + n) % n;
+    else if (ev.key === "Home") next = 0;
+    else if (ev.key === "End") next = n - 1;
+    else if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openAt(galleryState.index); return; }
+    if (next < 0) return;
+    ev.preventDefault();
+    setActive(next);
+    var target = thumbs.childNodes[next];
+    if (target && target.focus) target.focus();
+  });
+
+  mainImg.addEventListener("error", function () {
+    if (mainImg.__galleryResigned) return;
+    mainImg.__galleryResigned = true;
+    var id = galleryState.ids[galleryState.index];
+    if (!id) return;
+    refreshImageUrl(id).then(function (url) { if (url) { galleryState.urls[galleryState.index] = url; mainImg.src = url; } }, function () { /* ignore */ });
+  });
   mainWrap.addEventListener("click", function () {
-    if (galleryState.urls.length) openLightbox(galleryState.urls, galleryState.index, title);
+    if (galleryState.urls.length) openAt(galleryState.index);
   });
   mainWrap.setAttribute("role", "button");
   mainWrap.setAttribute("tabindex", "0");
   mainWrap.setAttribute("aria-label", "查看大图");
   mainWrap.addEventListener("keydown", function (ev) {
-    if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openLightbox(galleryState.urls, galleryState.index, title); }
+    if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openAt(galleryState.index); }
   });
   return root;
 }

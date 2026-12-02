@@ -117,6 +117,9 @@ const STUB = `(function(){
   window.__stubBulkAdd=function(list){(list||[]).forEach(function(x){var p=P(x.id||nid(),x.type||'board',x.title||'dc-test-bulk','published',x.is_featured===true,x.details||{body:'bulk 正文'},x.author_id||UM);if(x.published_at)p.published_at=x.published_at;if(x.updated_at)p.updated_at=x.updated_at;if(x.summary)p.summary=x.summary;posts.push(p);});};
   function author(id){var p=profiles[id];return p?{id:p.id,nickname:p.nickname,avatar_attachment_id:p.avatar_attachment_id||null}:null;}
   function P(id,type,title,status,feat,details,aid){return {id:id,type:type,title:title,summary:title+'摘要',details:details,status:status,is_featured:!!feat,author_id:aid,author:author(aid),published_at:status==='published'?'2026-02-01T00:00:00Z':null,created_at:'2026-01-01T00:00:00Z',updated_at:'2026-02-01T00:00:00Z'};}
+  var MD_IMG_ID='eeeeeeee-eeee-eeee-eeee-eeeeeeee0013';
+  var BT=String.fromCharCode(96);
+  var MD_BODY='## 二级标题\\n### 三级标题\\n\\n**加粗** *斜体* '+BT+'code'+BT+' [链接](https://example.com/x)\\n\\n- 项一\\n- 项二\\n\\n1. 第一\\n2. 第二\\n\\n> 引用一行\\n\\n'+BT+BT+BT+'c\\nint main(){return 0;}\\n'+BT+BT+BT+'\\n\\n![插图说明](attachment:'+MD_IMG_ID+')\\n\\n[坏链](javascript:alert(1)) ![外链](https://evil.example/x.png) {red}红{/red}\\n\\n**a**<b>x</b> 纯文本段的 <script>alert(1)</script> 与 &amp; 实体';
   var posts=[
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001','board','STM32 最小系统板','published',true,{function_desc:'最小系统板',main_chip:'STM32F103C8T6',board_size:'50x30',design_notes:'note',repo_url:'https://github.com/x/y',tags:['电源','STM32']},UAU),
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002','driver','ESP32 驱动','published',false,{platform:'ESP32-S3',features:['驱动A','驱动B'],language:'C',build_note:'env',repo_url:'https://github.com/x/d',tags:['驱动']},UAU),
@@ -129,6 +132,11 @@ const STUB = `(function(){
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0006','site','隐藏站','hidden',false,{site_name:'隐藏站',site_url:'https://hidden.example.com',why:'x'},UAU),
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0007','driver','我的驱动','published',false,{platform:'MSPM0',features:['f1'],repo_url:'https://github.com/x/m',tags:['驱动']},UM),
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa000b','site','我的隐藏站','hidden',false,{site_name:'隐藏站',site_url:'https://hidden-um.example.com',why:'x'},UM)
+  ];
+  /* S113 富文本夹具：不进公开列表/计数（只在详情页按 id 取用），避免改动既有固定数据量 */
+  var mdPosts=[
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013','other','富文本测试帖','published',false,{body:MD_BODY,image_ids:[MD_IMG_ID],tags:['测试']},UAU),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0014','other','纯文本兼容帖','published',false,{body:'第一段第一行\\n第一段第二行\\n\\n第二段',tags:['测试']},UAU)
   ];
   /* 回归用：第二张卡无摘要，验证固定摘要槽位不会让元信息行错位。 */
   posts[1].summary = '';
@@ -159,7 +167,9 @@ const STUB = `(function(){
     {id:'cccccccc-cccc-cccc-cccc-cccccccc0003',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UAU,author:author(UAU),body:'隐藏评论',status:'hidden',created_at:'2026-02-04T00:00:00Z'}
   ];
   var attachments=[
-    {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0001',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',owner_id:UAU,kind:'post_file',file_name:'原理图.pdf',mime_type:'application/pdf',size_bytes:2048,status:'ready',created_at:'2026-02-01T00:00:00Z'}
+    {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0001',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',owner_id:UAU,kind:'post_file',file_name:'原理图.pdf',mime_type:'application/pdf',size_bytes:2048,status:'ready',created_at:'2026-02-01T00:00:00Z'},
+    {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0013',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013',owner_id:UAU,kind:'post_file',file_name:'插图.png',mime_type:'image/png',size_bytes:1234,status:'ready',created_at:'2026-02-02T00:00:00Z'},
+    {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0014',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013',owner_id:UAU,kind:'post_file',file_name:'说明.pdf',mime_type:'application/pdf',size_bytes:3072,status:'ready',created_at:'2026-02-03T00:00:00Z'}
   ];
   /* S100 治理夹具：3 条待处理举报 + 1 条已处理；1 条待处理申诉（UAU 的隐藏站）。
      stub 每次整页重载都会重置夹具，因此“成员阶段新建的单据”只在该文档内断言；
@@ -181,7 +191,7 @@ const STUB = `(function(){
   window.__stubComments=comments;
   var seq=100; function nid(){seq++;return 'dddddddd-dddd-dddd-dddd-dddddddd'+String(seq).padStart(4,'0');}
   function iso(){return new Date().toISOString();}
-  function findPost(id){for(var i=0;i<posts.length;i++)if(posts[i].id===id)return posts[i];return null;}
+  function findPost(id){for(var i=0;i<posts.length;i++)if(posts[i].id===id)return posts[i];for(var j=0;j<mdPosts.length;j++)if(mdPosts[j].id===id)return mdPosts[j];return null;}
   function findAnyPost(id){var p=findPost(id);if(p)return p;for(var i=0;i<adminMore.length;i++)if(adminMore[i].id===id)return adminMore[i];return null;}
   function adminAllPosts(){return posts.concat(adminMore);}
   function adminCountsNow(){
@@ -382,7 +392,7 @@ const STUB = `(function(){
       function inTypes(p,single,types){if(single&&p.type!==single)return false;if(types&&types.length&&types.indexOf(p.type)<0)return false;return true;}
       function hitQ(p,q){if(!q)return true;var toks=String(q).toLowerCase().split(/\s+/).filter(Boolean);if(!toks.length)return true;var au=profiles[p.author_id]||{};var d=p.details||{};var hay=(String(p.title||'')+' '+String(p.summary||'')+' '+String(d.body||'')+' '+String(d.site_name||'')+' '+String(d.why||'')+' '+((d.tags||[]).join(' '))+' '+String(au.nickname||'')).toLowerCase();return toks.every(function(t){return hay.indexOf(t)>=0;});}
       function hitTag(p,tg){if(!tg)return true;var arr=(p.details&&p.details.tags)||[];return arr.indexOf(tg)>=0;}
-      function rowOf(p){var au=profiles[p.author_id]||{};var c=comments.filter(function(x){return x.post_id===p.id&&x.status==='published';}).length;var o=Object.assign({},p);o.author={id:p.author_id,nickname:au.nickname||null,avatar_attachment_id:au.avatar_attachment_id||null};o.comment_count=c;delete o.comments;return o;}
+      function rowOf(p){var au=profiles[p.author_id]||{};var c=comments.filter(function(x){return x.post_id===p.id&&x.status==='published';}).length;var o=Object.assign({},p);o.author={id:p.author_id,nickname:au.nickname||null,avatar_attachment_id:au.avatar_attachment_id||null};o.comment_count=c;var mine=attachments.filter(function(a){return a.post_id===p.id&&a.kind==='post_file'&&a.status==='ready';});o.attachment_count=mine.length;o.image_count=mine.filter(function(a){return String(a.mime_type||'').indexOf('image/')===0;}).length;delete o.comments;return o;}
       if(rn==='posts_list_published'){
         var rs=posts.filter(function(p){return p.status==='published'&&inTypes(p,rb.p_type,rb.p_types)&&hitQ(p,rb.p_q)&&hitTag(p,rb.p_tag)&&(!rb.p_author||p.author_id===rb.p_author);});
         var sortKey=rb.p_sort==='updated'?'updated_at':'published_at';rs.sort(function(a,b){var x=String(a[sortKey]||''),y=String(b[sortKey]||'');if(x===y)return a.id<b.id?-1:1;return x<y?1:-1;});
@@ -721,21 +731,95 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   })(), JSON.stringify(await ev(ws, "window.__skel || []")));
   rec("explore_page_heading", await ev(ws, `(() => {
     const h1 = document.querySelector('#explore-title');
-    const sub = document.querySelector('.explore-sub');
-    const link = sub && sub.querySelector('a.explore-sub-link');
+    const row = document.querySelector('.explore-head .explore-search-row');
+    const stat = document.getElementById('explore-stat');
     return !!h1 && h1.textContent.trim() === '成员作品'
-      && sub.textContent.indexOf('成员作品与开发记录') >= 0
-      && !!link && link.getAttribute('href') === '#/wiki' && link.textContent.trim() === '资源库'
+      && !!row && row.querySelector('h1') === h1 && !!stat && !!stat.closest('.explore-search-row')
+      && !document.querySelector('.explore-sub')
       && document.title === '电创导航 · 成员作品';
   })()`));
-  rec("explore_cards_real_types", (await count(".feed-item .type-chip")) === 6);
+  rec("explore_header_declutter", await ev(ws, `(() => {
+    const head = document.querySelector('.explore-head');
+    if (!head) return false;
+    const h1 = head.querySelector('.explore-search-row h1');
+    const cs = h1 ? getComputedStyle(h1) : null;
+    return !!h1 && h1.textContent.trim() === '成员作品'
+      && h1 === document.getElementById('explore-title')
+      && cs && cs.fontSize === '15px' && cs.fontWeight === '600'
+      && !document.querySelector('.explore-sub') && !document.querySelector('.explore-head-top');
+  })()`));
+  rec("explore_two_line_header", await ev(ws, `(() => {
+    const head = document.querySelector('.explore-head');
+    const filter = document.querySelector('.filter-bar');
+    if (!head || !filter) return false;
+    const padTop = parseFloat(getComputedStyle(head).paddingTop);
+    const gap = Math.round(filter.getBoundingClientRect().top - head.getBoundingClientRect().bottom);
+    const firstCard = document.querySelector('.feed-item');
+    const cardTop = firstCard ? Math.round(firstCard.getBoundingClientRect().top) : -1;
+    return padTop === 28 && gap >= 12 && gap <= 20 && cardTop > 0 && cardTop < 320;
+  })()`));
+  rec("explore_card_badges", await ev(ws, `(() => {
+    const boxes = Array.from(document.querySelectorAll('.feed-item .feed-badges'));
+    if (!boxes.length) return false;
+    const okBox = boxes.every(b => {
+      const cs = getComputedStyle(b);
+      const badges = Array.from(b.querySelectorAll('.feed-badge'));
+      return cs.position === 'absolute' && cs.pointerEvents === 'none'
+        && badges.length >= 1
+        && badges.every(x => /^(\\d+) (张图片|个附件)$/.test(x.getAttribute('aria-label') || '') && x.textContent.trim().length > 0)
+        && badges.every(x => x.classList.contains('is-image') || x.classList.contains('is-attach'));
+    });
+    const hasAttach = !!document.querySelector('.feed-item .feed-badge.is-attach');
+    const noZeroBadges = !Array.from(boxes).some(b => /^0 /.test((b.querySelector('.feed-badge') || {}).getAttribute && b.querySelector('.feed-badge').getAttribute('aria-label') || ''));
+    return okBox && hasAttach && noZeroBadges;
+  })()`), await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('.feed-item')).map(c => ({ t: (c.querySelector('.feed-title')||{}).textContent || '', badges: Array.from(c.querySelectorAll('.feed-badge')).map(n => ({ cls: n.className, aria: n.getAttribute('aria-label'), txt: n.textContent.trim() })) })))`));
+  rec("explore_card_single_line", await ev(ws, `(() => {
+    const cards = Array.from(document.querySelectorAll('.feed-item'));
+    if (cards.length < 4) return false;
+    return cards.every(c => {
+      const t = c.querySelector('.feed-title'); if (!t) return false;
+      const cs = getComputedStyle(t);
+      const lh = parseFloat(cs.lineHeight);
+      const teaser = c.querySelector('.feed-teaser');
+      const tcs = teaser ? getComputedStyle(teaser) : null;
+      return Math.abs(t.getBoundingClientRect().height - lh) <= 1
+        && (cs.webkitLineClamp === '1' || cs.lineClamp === '1')
+        && (!teaser || (Math.abs(teaser.getBoundingClientRect().height - parseFloat(tcs.lineHeight)) <= 1 && (tcs.webkitLineClamp === '1' || tcs.lineClamp === '1')));
+    });
+  })()`), await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('.feed-item .feed-title')).slice(0,4).map(t => ({h: Math.round(t.getBoundingClientRect().height), lh: getComputedStyle(t).lineHeight, clamp: getComputedStyle(t).webkitLineClamp})))`));
+  rec("explore_focus_ring", await ev(ws, `(() => {
+    for (const sheet of Array.from(document.styleSheets)) {
+      let rules; try { rules = sheet.cssRules; } catch (_) { continue; }
+      for (const r of Array.from(rules || [])) {
+        if (r.selectorText && r.selectorText.indexOf('.explore-head h1:focus-visible') >= 0 && /outline/.test(r.cssText)) return true;
+      }
+    }
+    return false;
+  })()`));
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 780, deviceScaleFactor: 1, mobile: false });
+  await sleep(400);
+  rec("explore_360_two_rows", await ev(ws, `(() => {
+    const h1 = document.querySelector('.explore-search-row h1');
+    const stat = document.getElementById('explore-stat');
+    const box = document.querySelector('.explore-search-row .search-box');
+    const card = document.querySelector('.feed-item');
+    if (!h1 || !stat || !box || !card) return false;
+    const rowOf = (n) => Math.round(n.getBoundingClientRect().top);
+    const searchRow = rowOf(box) > rowOf(h1) + 4;
+    const cardTop = Math.round(card.getBoundingClientRect().top);
+    const over = document.documentElement.scrollWidth > innerWidth + 1;
+    return searchRow && Math.abs(rowOf(stat) - rowOf(h1)) <= 2 && cardTop > 0 && cardTop < 420 && !over;
+  })()`), await ev(ws, `JSON.stringify({h1: Math.round((document.querySelector('.explore-search-row h1')||{getBoundingClientRect:()=>({top:-1})}).getBoundingClientRect().top), stat: Math.round((document.getElementById('explore-stat')||{getBoundingClientRect:()=>({top:-1})}).getBoundingClientRect().top), box: Math.round((document.querySelector('.explore-search-row .search-box')||{getBoundingClientRect:()=>({top:-1})}).getBoundingClientRect().top), card: Math.round((document.querySelector('.feed-item')||{getBoundingClientRect:()=>({top:-1})}).getBoundingClientRect().top)})`));
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await sleep(350);
+  rec("explore_cards_real_types", (await count(".feed-item .type-chip")) === 6, "typeChips=" + (await count(".feed-item .type-chip")) + " cards=" + (await count(".feed-item")));
   const exTxt = (await txt("#view")) || "";
   rec("explore_excludes_route_site", exTxt.indexOf("入门路线") < 0 && exTxt.indexOf("示例好站") < 0);
   rec("explore_five_chips", (await count("#cat-filters .chip")) === 6);
   /* S66：三类锚点分色 / glyph 签名 / 母题签名 / 模型徽章 */
   const anchorSig = await ev(ws, "JSON.stringify((function(){function sig(card){var a=card.querySelector('.media-anchor');if(!a)return null;var t=a.querySelector('.anchor-trace');var g=a.querySelector('.anchor-glyph');return {type:a.className.replace('media-anchor is-',''),color:getComputedStyle(a).color,motif:Array.from(t.querySelectorAll('path,rect,circle')).map(function(n){return n.getAttribute('d')||n.getAttribute('x')||n.getAttribute('cx')||'';}).join('|'),glyph:Array.from(g.querySelectorAll('path')).map(function(n){return n.getAttribute('d');}).join('|'),variant:t.getAttribute('data-trace'),traceType:t.getAttribute('data-trace-type')};}var out={};document.querySelectorAll('.feed-item').forEach(function(c){var x=sig(c);if(x&&!out[x.type])out[x.type]=x;});var chip=document.querySelector('.type-chip.is-model');return {byType:out,badge:chip?{color:getComputedStyle(chip).color,bg:getComputedStyle(chip).backgroundColor}:null};})())");
   const sigObj = JSON.parse(anchorSig);
-  rec("anchor_colors_distinct", await ev(ws, "(function(){var b=getComputedStyle(document.querySelector('.media-anchor.is-board')).color;var d=getComputedStyle(document.querySelector('.media-anchor.is-driver')).color;var m=getComputedStyle(document.querySelector('.media-anchor.is-model')).color;return b!==d&&d!==m&&b!==m;})()"), anchorSig.slice(0, 200));
+  rec("anchor_colors_distinct", await ev(ws, "(function(){var b=document.querySelector('.media-anchor.is-board');var d=document.querySelector('.media-anchor.is-driver');var m=document.querySelector('.media-anchor.is-model');if(!b||!d||!m)return false;b=getComputedStyle(b).color;d=getComputedStyle(d).color;m=getComputedStyle(m).color;return b!==d&&d!==m&&b!==m;})()"), anchorSig.slice(0, 200));
   rec("anchor_model_color_steel", !!sigObj.byType.model && sigObj.byType.model.color === "rgb(47, 86, 102)");
   rec("anchor_board_driver_colors", !!sigObj.byType.board && !!sigObj.byType.driver
     && sigObj.byType.board.color === "rgb(140, 31, 25)" && sigObj.byType.driver.color === "rgb(69, 84, 54)");
@@ -896,9 +980,9 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(300); return mm;
   })();
-  rec("explore_search_cap_2550", searchCap2550.search.w > 1400 && searchCap2550.search.w >= 1300
-    && searchCap2550.search.w >= searchCap2550.vw * 0.5
-    && searchCap2550.search.l === searchCap2550.feed.l && searchCap2550.search.r <= searchCap2550.stat.l
+  rec("explore_search_cap_2550", searchCap2550.search.w <= 1400 && searchCap2550.search.w >= 1200
+    && searchCap2550.search.w >= searchCap2550.vw * 0.4
+    && searchCap2550.search.l > searchCap2550.feed.l && searchCap2550.search.r <= searchCap2550.stat.l
     && !searchCap2550.overflow, JSON.stringify(searchCap2550));
   rec("explore_stat_right_2550", searchCap2550.stat.r === searchCap2550.feed.r && searchCap2550.head.r === searchCap2550.feed.r
     && Math.abs(searchCap2550.stat.cy - searchCap2550.search.cy) <= 1, JSON.stringify(searchCap2550));
@@ -910,7 +994,10 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
       const s = document.querySelector('.search-box').getBoundingClientRect();
       const f = document.querySelector('.feed').getBoundingClientRect();
       const st = document.querySelector('.explore-stat').getBoundingClientRect();
-      return { cols: grid.split(' ').length, searchW: Math.round(s.width), searchLeftEqFeed: Math.round(s.left) === Math.round(f.left), statRightEqFeed: Math.round(st.right) === Math.round(f.right), statBelowSearch: st.top >= s.bottom - 1, ok: grid.split(' ').length === 1 && document.documentElement.scrollWidth <= innerWidth + 1 && Math.round(s.left) === Math.round(f.left) && Math.round(st.right) === Math.round(f.right) && st.top >= s.bottom - 1 };
+      const h1 = document.querySelector('.explore-search-row h1').getBoundingClientRect();
+      const sameRowH1 = Math.abs((st.top + st.height / 2) - (h1.top + h1.height / 2)) <= 2;
+      const searchBelow = s.top >= st.bottom - 1;
+      return { cols: grid.split(' ').length, searchW: Math.round(s.width), searchLeftEqFeed: Math.round(s.left) === Math.round(f.left), statRightEqFeed: Math.round(st.right) === Math.round(f.right), sameRowH1: sameRowH1, searchBelow: searchBelow, ok: grid.split(' ').length === 1 && document.documentElement.scrollWidth <= innerWidth + 1 && Math.round(s.left) === Math.round(f.left) && Math.round(st.right) === Math.round(f.right) && sameRowH1 && searchBelow };
     })()`);
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(300); return mm;
@@ -1093,12 +1180,12 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   /* 版心：标题区 / 简介 / 搜索 / 筛选 / 网格同宽同边界（1440）；计数与搜索同处一行、贴右线 */
   const sameMeasure = await ev(ws, `(() => {
     const box = (s) => { const n = document.querySelector(s); if (!n) return null; const b = n.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width), cy: Math.round(b.top + b.height / 2) }; };
-    const head = box('.explore-head'), feed = box('.feed'), search = box('.search-box'), filter = box('.filter-bar'), stat = box('.explore-stat');
-    if (!head || !feed || !search || !filter || !stat) return null;
+    const head = box('.explore-head'), feed = box('.feed'), search = box('.search-box'), filter = box('.filter-bar'), stat = box('.explore-stat'), h1 = box('.explore-search-row h1');
+    if (!head || !feed || !search || !filter || !stat || !h1) return null;
     return {
-      head, feed, search, filter, stat,
-      ok: head.l === feed.l && head.r === feed.r && search.l === feed.l
-        && search.w <= 1400 && search.r <= stat.l && stat.r === feed.r
+      head, feed, search, filter, stat, h1,
+      ok: head.l === feed.l && head.r === feed.r && h1.l === feed.l
+        && search.l > h1.l && search.w <= 1400 && search.r <= stat.l && stat.r === feed.r
         && Math.abs(stat.cy - search.cy) <= 1
         && filter.l === feed.l && filter.r === feed.r
         && feed.l > 0 && feed.r < innerWidth
@@ -1127,7 +1214,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
     const r = navAlign[w];
     return !!r && Math.abs(r.brandLeft - r.feedLeft) <= 1 && Math.abs(r.actionsRight - r.feedRight) <= 1 && !r.overflow;
   }), JSON.stringify(navAlign));
-  /* 标题区固定两行高：单行标题也占两行，上下留白对称，同排分割线与 meta 行同高 */
+  /* 标题区单行（S113 clamp1）：单行标题占一行，上下留白对称 ≥12px，同排分割线与 foot 行同高 */
   rec("explore_title_area_rhythm", await ev(ws, `(() => {
     const cards = Array.from(document.querySelectorAll('.feed-item'));
     if (cards.length < 4) return false;
@@ -1137,42 +1224,36 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
       const foot = c.querySelector('.feed-foot').getBoundingClientRect();
       const media = c.querySelector('.feed-media').getBoundingClientRect();
       const lh = parseFloat(getComputedStyle(t).lineHeight);
-      const rng = document.createRange(); rng.selectNodeContents(t);
-      const rects = Array.from(rng.getClientRects()).filter(x => x.height > 1);
-      const lines = new Set(rects.map(x => Math.round(x.top))).size;
       return {
-        twoLines: Math.abs(tb.height - 2 * lh) <= 0.5,
+        oneLine: Math.abs(tb.height - lh) <= 1,
         gapAbove: Math.round(tb.top - media.bottom),
         gapBelow: Math.round(foot.top - tb.bottom),
         divider: Math.round(foot.top * 100) / 100,
-        footH: Math.round(foot.height * 100) / 100,
-        lines,
-        textTopOffset: rects.length ? Math.round(rects[0].top - tb.top) : -99
+        footH: Math.round(foot.height * 100) / 100
       };
     });
-    /* 卡数超过一行时（如 5 张 4 列），分隔线 top 会随行位移；只对同一行的卡片比较对齐 */
     const firstRow = rows.slice().sort((a, b) => a.divider - b.divider)[0];
     const sameRow = rows.filter(r => Math.abs(r.divider - firstRow.divider) <= 1);
     const spreadOf = (list, k) => Math.max(...list.map(r => r[k])) - Math.min(...list.map(r => r[k]));
-    return rows.every(r => r.twoLines && r.gapAbove >= 12 && r.gapBelow >= 12)
-      && sameRow.length >= 3 && spreadOf(sameRow, 'divider') <= 1 && spreadOf(sameRow, 'footH') <= 1
-      && rows.some(r => r.lines === 1 && Math.abs(r.textTopOffset) <= 1);
+    return rows.every(r => r.oneLine && r.gapAbove >= 12 && r.gapBelow >= 12)
+      && sameRow.length >= 3 && spreadOf(sameRow, 'divider') <= 1 && spreadOf(sameRow, 'footH') <= 1;
   })()`));
-  /* 双行（被截断的）标题底到分割线同样 ≥12px（临时改长标题后还原，不写库） */
+  /* 单行 clamp：临时改长标题后仍只显示一行且被裁切，高度不变；还原（不写库） */
   rec("explore_title_two_line_gap", await ev(ws, `(() => {
     const t = document.querySelector('.feed-item .feed-title');
     if (!t) return false;
     const orig = t.textContent;
-    t.textContent = '超长标题测试：强制换成两行以核对标题区底部留白 ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const before = Math.round(t.getBoundingClientRect().height);
+    t.textContent = '超长标题测试：强制换成两行以核对 clamp1 ABCDEFGHIJKLMNOPQRSTUVWXYZ';
     const lh = parseFloat(getComputedStyle(t).lineHeight);
     const tb = t.getBoundingClientRect();
     const card = t.closest('.feed-item');
     const foot = card.querySelector('.feed-foot').getBoundingClientRect();
     const media = card.querySelector('.feed-media').getBoundingClientRect();
-    /* 行数按「可见行」算：clamp 后 scrollHeight 仍是全文排版高度，故用 clientHeight 判断可见两行 */
     const visibleLines = Math.round(t.clientHeight / lh);
     const clamped = t.scrollHeight > t.clientHeight + 1;
-    const ok = visibleLines === 2 && clamped && Math.abs(tb.height - 2 * lh) <= 0.5
+    const ok = visibleLines === 1 && clamped && Math.abs(tb.height - lh) <= 1
+      && Math.abs(Math.round(tb.height) - before) <= 1
       && Math.round(foot.top - tb.bottom) >= 12 && Math.round(tb.top - media.bottom) >= 12;
     t.textContent = orig;
     return ok;
@@ -1460,13 +1541,21 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   await sleep(1000);
   rec("wiki_page_heading", await ev(ws, `(() => {
     const h1 = document.querySelector('#wiki-title');
-    const sub = document.querySelector('.wiki-sub');
     const kicker = document.querySelector('.wiki-dir-kicker');
     return !!h1 && h1.textContent.trim() === '资源库'
       && !!kicker && kicker.textContent.trim() === '资源目录'
-      && !!sub && sub.textContent.indexOf('官方资料全文') >= 0 && sub.textContent.indexOf('成员主页维护') >= 0
+      && !document.querySelector('.wiki-sub')
       && document.title === '电创导航 · 资源库与成员主页';
   })()`));
+  rec("wiki_header_declutter", await ev(ws, `(() => {
+    const head = document.querySelector('.wiki-head');
+    const layout = document.querySelector('.wiki-layout');
+    if (!head || !layout) return false;
+    const padTop = parseFloat(getComputedStyle(head).paddingTop);
+    const kids = Array.from(head.children).filter(n => n.tagName !== 'SCRIPT');
+    return padTop === 24 && kids.length === 1 && kids[0].tagName === 'H1'
+      && Math.round(layout.getBoundingClientRect().top) <= 175;
+  })()`), await ev(ws, `JSON.stringify({padTop: (document.querySelector('.wiki-head')?getComputedStyle(document.querySelector('.wiki-head')).paddingTop:null), layoutTop: (document.querySelector('.wiki-layout')?Math.round(document.querySelector('.wiki-layout').getBoundingClientRect().top):null)})`));
   rec("wiki_five_dir_items", (await count(".wiki-dir-item")) === 5);
   rec("wiki_page_cards", (await count(".wiki-dir.page-card")) === 1 && (await count(".wiki-main.page-card")) === 1
       && (await ev(ws, `!!document.querySelector('.wiki-main.page-card .wiki-panel')`)));
@@ -1684,15 +1773,110 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0003");
   rec("route_detail_stages", (await count(".stage-block")) === 2 && (await count(".detail-cols.is-08")) === 1);
   rec("route_detail_body", await ev(ws, `(() => {
-    const b = document.querySelector('.route-body');
+    const b = document.querySelector('.detail-body');
     const s = document.querySelector('.route-structure');
     return !!b && b.textContent.indexOf('第一行正文') >= 0 && b.textContent.indexOf('第二行正文') >= 0
+      && !document.querySelector('.route-body')
       && !!s && s.textContent.indexOf('难度') >= 0;
   })()`));
   rec("route_detail_legacy_structure", await ev(ws, `(() => {
     const s = document.querySelector('.route-structure');
     return !!s && s.textContent.indexOf('阶段') >= 0 && s.textContent.indexOf('预计') >= 0;
   })()`));
+
+// ── S113 富文本详情（rich-detail v1.0 §2/§3/§5/§7/§9.2） ──
+  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013");
+  await waitFor(`!!document.querySelector('.detail-body') && document.querySelectorAll('.md-figure').length === 1`, 8000);
+  await sleep(300);
+  const mdDom = JSON.parse(await ev(ws, `JSON.stringify((function(){
+    const body = document.querySelector('.detail-body');
+    const q = (s) => body ? body.querySelectorAll(s).length : 0;
+    const gal = document.getElementById('gallery');
+    const att = document.getElementById('rail-attachments');
+    const bodyText = body ? body.textContent.replace(/\\s+/g, ' ') : '';
+    return {
+      h2: q('h2'), h3: q('h3'), ul: q('ul'), ol: q('ol'), blockquote: q('blockquote'), pre: q('pre'),
+      strong: q('strong'), em: q('em'), code: q('code'), figure: q('.md-figure'), img: q('.md-figure-img'),
+      bTag: q('b'), scriptTag: q('script'), figureTag: q('figure'),
+      galleryBeforeBody: !!(gal && body && (gal.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING)),
+      galleryTop: gal ? Math.round(gal.getBoundingClientRect().top) : -1,
+      bodyTop: body ? Math.round(body.getBoundingClientRect().top) : -1,
+      railFiles: att ? att.querySelectorAll('.rail-file').length : -1,
+      railBadges: att ? Array.from(att.querySelectorAll('.attach-ico')).map(n => n.textContent.trim()).join(',') : '',
+      railHasDownload: !!(att && att.querySelector('.rail-file-actions button')),
+      badLinks: body ? body.querySelectorAll('a[href^="javascript"], a[href^="http:"]').length : -1,
+      badSrc: body ? body.querySelectorAll('img[src*="evil.example"], img[src^="data:"], img[src^="attachment:"]').length : -1,
+      textHasEntity: bodyText.indexOf('&amp;') >= 0,
+      textHasScriptLiteral: bodyText.indexOf('<script>alert(1)</script>') >= 0,
+      textHasB: bodyText.indexOf('<b>x</b>') >= 0,
+      caption: body ? Array.from(body.querySelectorAll('figcaption')).map(n => n.textContent.trim()).join(',') : '',
+      mdText: bodyText.slice(0, 160)
+    };
+  })())`));
+  rec("md_render_blocks", mdDom.h2 >= 1 && mdDom.h3 >= 1 && mdDom.ul >= 1 && mdDom.ol >= 1
+    && mdDom.blockquote >= 1 && mdDom.pre >= 1 && mdDom.strong >= 1 && mdDom.em >= 1 && mdDom.code >= 2
+    && mdDom.figure >= 1 && mdDom.caption.indexOf('插图说明') >= 0, JSON.stringify(mdDom));
+  rec("md_render_no_innerHTML", mdDom.bTag === 0 && mdDom.scriptTag === 0 && mdDom.figureTag === 1
+    && mdDom.textHasB && mdDom.textHasScriptLiteral, JSON.stringify({ b: mdDom.bTag, script: mdDom.scriptTag, btxt: mdDom.textHasB, stxt: mdDom.textHasScriptLiteral }));
+  rec("md_gallery_top", mdDom.galleryBeforeBody && mdDom.galleryTop >= 0 && mdDom.bodyTop > mdDom.galleryTop, JSON.stringify({ before: mdDom.galleryBeforeBody, g: mdDom.galleryTop, b: mdDom.bodyTop }));
+  rec("md_rail_formats", mdDom.railFiles === 2 && mdDom.railHasDownload, JSON.stringify({ files: mdDom.railFiles, dl: mdDom.railHasDownload }));
+  const mdResign = await ev(ws, `(async () => {
+    const img = document.querySelector('.md-figure-img');
+    if (!img) return { none: true };
+    const countDl = () => (window.__stubFunctions || []).filter(n => n === 'attachment-download-url').length;
+    const before = countDl();
+    img.dispatchEvent(new Event('error'));
+    await new Promise(r => setTimeout(r, 400));
+    img.dispatchEvent(new Event('error'));
+    await new Promise(r => setTimeout(r, 400));
+    const after = countDl();
+    return { calls: after - before, hasSrc: !!img.getAttribute('src'), resignedFlag: img.__mdResigned === true };
+  })()`);
+  rec("md_image_resign", mdResign && mdResign.hasSrc && mdResign.calls <= 1 && mdResign.resignedFlag === true, JSON.stringify(mdResign));
+  rec("md_xss_cases", mdDom.badLinks === 0 && mdDom.badSrc === 0 && mdDom.bTag === 0 && mdDom.scriptTag === 0
+    && mdDom.textHasEntity && mdDom.textHasScriptLiteral
+    && mdDom.mdText.indexOf('javascript:alert(1)') >= 0 && mdDom.mdText.indexOf('{red}') >= 0,
+    JSON.stringify({ links: mdDom.badLinks, src: mdDom.badSrc, entity: mdDom.textHasEntity }));
+  /* D-4：360 单列时 rail 附件行两行布局（文件名一行；徽章+大小+下载一行）实测 */
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 780, deviceScaleFactor: 1, mobile: false });
+  await sleep(450);
+  const rail360 = JSON.parse(await ev(ws, `JSON.stringify((function(){
+    const row = document.querySelector('#rail-attachments .rail-file');
+    const name = row && row.querySelector('.rail-file-name');
+    const badge = row && row.querySelector('.attach-ico');
+    const acts = row && row.querySelector('.rail-file-actions');
+    const R = (n) => n ? Math.round(n.getBoundingClientRect().top) : -1;
+    return { rowTop: R(row), nameTop: R(name), badgeTop: R(badge), actTop: R(acts),
+      over: document.documentElement.scrollWidth > innerWidth + 1 };
+  })())`));
+  rec("md_rail_360_rows", !!rail360 && !rail360.over && rail360.nameTop < rail360.badgeTop
+    && Math.abs(rail360.badgeTop - rail360.actTop) <= 2,
+    JSON.stringify(rail360));
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await sleep(350);
+  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0014");
+  await waitFor(`!!document.querySelector('.detail-body')`, 8000);
+  await sleep(200);
+  const mdPlain = JSON.parse(await ev(ws, `JSON.stringify((function(){
+    const body = document.querySelector('.detail-body');
+    if (!body) return null;
+    return { paras: body.querySelectorAll(':scope > p').length, brs: body.querySelectorAll('br').length,
+      text: body.textContent.replace(/\\s+/g, ' '), marker: body.textContent.indexOf('**') >= 0 || body.textContent.indexOf('##') >= 0 };
+  })())`));
+  rec("md_plain_compat", !!mdPlain && mdPlain.paras === 2 && mdPlain.brs === 1 && mdPlain.text.indexOf('第一段第一行') >= 0 && mdPlain.text.indexOf('第二段') >= 0 && !mdPlain.marker, JSON.stringify(mdPlain));
+  /* 列表口径（S112 服务端摘要 + 新计数列）：卡片不截出标记；「N 附件 / N 图」角标读 attachment_count/image_count */
+  await nav("#/explore");
+  await waitFor(`document.querySelectorAll('.feed-item').length >= 4`, 8000);
+  await sleep(300);
+  const listMark = JSON.parse(await ev(ws, `JSON.stringify((function(){
+    const teasers = Array.from(document.querySelectorAll('.feed-item .feed-teaser')).map(n => n.textContent);
+    const badges = Array.from(document.querySelectorAll('.feed-item .feed-badge')).map(n => ({ cls: n.className, aria: n.getAttribute('aria-label'), text: n.textContent.trim() }));
+    return { teasers: teasers, badges: badges, marker: teasers.some(t => /\\*\\*|##|\\{(accent|muted|warn|ok|code)\\}/.test(t) || t.indexOf(String.fromCharCode(96).repeat(3)) >= 0) };
+  })())`));
+  rec("md_list_summary_plain", !listMark.marker && listMark.teasers.length > 0, JSON.stringify(listMark.teasers));
+  rec("md_attachment_counts", mdDom.railFiles === 2 && mdDom.railBadges.indexOf('PNG') >= 0
+    && listMark.badges.some(b => b.aria === '1 个附件') && listMark.badges.every(b => b.cls.indexOf('is-image') < 0),
+    JSON.stringify({ rail: mdDom.railFiles, badges: listMark.badges }));
 
 // ── 成员公开主页（S82：新头部 / tab / 作品行） ──
 await nav("#/u/33333333-3333-3333-3333-333333333333");
@@ -1974,11 +2158,11 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   rec("stub_avatar_nav_img", await waitFor(`(() => { const i=document.querySelector('.avatar-btn-img'); return !!i && (i.src||'').indexOf('aliyuncs.com')>=0; })()`, 5000));
 
   await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
-  rec("stub_detail_attach_section", await waitFor(`!!document.querySelector('#attachments') && document.querySelectorAll('#attachments .attach-row').length === 1`, 5000));
-  rec("stub_detail_attach_name", ((await txt("#attachments")) || "").indexOf("原理图.pdf") >= 0);
-  rec("stub_detail_attach_size", ((await txt("#attachments")) || "").indexOf("2.0 KB") >= 0, await txt("#attachments"));
+  rec("stub_detail_attach_section", await waitFor(`!!document.querySelector('#rail-attachments') && document.querySelectorAll('#rail-attachments .rail-file').length === 1`, 5000));
+  rec("stub_detail_attach_name", ((await txt("#rail-attachments")) || "").indexOf("原理图.pdf") >= 0);
+  rec("stub_detail_attach_size", ((await txt("#rail-attachments")) || "").indexOf("2.0 KB") >= 0, await txt("#rail-attachments"));
   rec("stub_detail_author_avatar", await waitFor(`!!document.querySelector('.author-row .avatar-img')`, 5000));
-  rec("stub_detail_download_click", await clickIn("#attachments", "下载")); await sleep(500);
+  rec("stub_detail_download_click", await clickIn("#rail-attachments", "下载")); await sleep(500);
   rec("stub_detail_signed_url", await ev(ws, `(window.__stubOpens||[]).some(u=>u.indexOf('aliyuncs.com')>=0)`));
 
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 780, deviceScaleFactor: 1, mobile: true });
@@ -3714,8 +3898,8 @@ await ev(ws, `window.scrollTo(0, 0)`);
 
   /* 死代码：wikiTabLabel 删除；resourceNote 在 row.js 有调用点 */
   rec("wiki_dead_code_removed", await (async () => {
-    const w = await (await fetch(LOCAL.replace('/community/index.html', '') + '/community/assets/js/v109/wiki.js')).text();
-    const r = await (await fetch(LOCAL.replace('/community/index.html', '') + '/community/assets/js/v109/row.js')).text();
+    const w = await (await fetch(LOCAL.replace('/community/index.html', '') + '/community/assets/js/v110/wiki.js')).text();
+    const r = await (await fetch(LOCAL.replace('/community/index.html', '') + '/community/assets/js/v110/row.js')).text();
     return w.indexOf('wikiTabLabel') < 0 && w.indexOf('export function resourceNote') < 0
       && r.indexOf('export function resourceNote') >= 0 && r.indexOf('resourceNote(r.item)') >= 0;
   })());
@@ -4026,6 +4210,5 @@ main().catch(async (e) => {
   console.log(JSON.stringify(R, null, 2));
   process.exit(1);
 });
-
 
 

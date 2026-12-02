@@ -1,4 +1,4 @@
-/* >>> 段 16/17 · member · 原 community.css L2881–L3090（210 行，未重排） >>> */
+/* >>> 段 16/17 · member · 原 community.css L2946–L3155（210 行，未重排） >>> */
 /* 选择器族：成员主页（S91）：.profile-wrap、.profile-header-card、.member-、.member-stats、.profile-tabs、.tabs-more、.tabs-arrow、.profile-toolbar、.status-seg、.res-share、.work-grid、.work-row、.icon-btn、.p-empty；@media */
 /* ══════════ 成员主页（S82 重构 / S91 大改版：单卡四块 + 6 主 tab + 状态 segmented + 资源面板） ══════════ */
 .profile-wrap { width: 100%; margin: 0; }

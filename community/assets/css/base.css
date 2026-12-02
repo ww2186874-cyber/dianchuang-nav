@@ -1,4 +1,4 @@
-/* >>> 段 1/17 · base · 原 community.css L1–L330（330 行，未重排） >>> */
+/* >>> 段 1/17 · base · 原 community.css L1–L332（332 行，未重排） >>> */
 /* 选择器族：文件头、@font-face、:root token、reset·焦点·skip-link、.app/.main/.view/.container 骨架、顶栏（.topbar/.brand/.topnav/.btn-console/.account-wrap/.menu-）、页脚、通用按钮 .btn-、[data-reveal] */
 /* ==========================================================================
    电创导航 · 成员社区（真实数据）
@@ -56,6 +56,8 @@
   --paper: var(--bg);
   --paper-2: var(--card);
   --paper-3: #f6f1e7;
+  /* S113：契约 rich-detail §7 点名的下沉面（图集 hero 背景）；与 --paper-3 同值，作为语义别名 */
+  --surface-sunken: var(--paper-3);
   --rule-soft: rgba(27, 24, 19, .06);
   --rule-strong: rgba(27, 24, 19, .22);
   --dark: #1b1813;
@@ -94,7 +96,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   outline-offset: 2px;
 }
 h1:focus, h2:focus, h3:focus, main:focus { outline: none; }
-.hero h1:focus, .explore-head h1:focus, .wiki-head h1:focus, .me-head h1:focus,
+.hero h1:focus, .wiki-head h1:focus, .me-head h1:focus,
 .page-head h1:focus, .detail-article h1:focus, .member-name:focus { outline: none; }
 
 .visually-hidden {

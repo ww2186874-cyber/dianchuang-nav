@@ -312,3 +312,21 @@ export function imageUrlFor(attachmentId) {
     return r.data.url;
   }, function () { return ""; });
 }
+
+/* S113：强制重签（忽略缓存；同一附件并发只发一次，进行中 Promise 复用）——
+   供详情页 img error 重签一次与开灯箱前刷新当前张（契约 rich-detail §5.4）。 */
+var imageRefreshInflight = {};
+export function refreshImageUrl(attachmentId) {
+  var key = String(attachmentId);
+  if (imageRefreshInflight[key]) return imageRefreshInflight[key];
+  imageRefreshInflight[key] = Api.downloadUrl(key).then(function (r) {
+    delete imageRefreshInflight[key];
+    if (!r.ok || !r.data || !r.data.url) return "";
+    imageUrlCache[key] = { url: r.data.url, expiresAt: Date.now() + IMAGE_URL_TTL };
+    return r.data.url;
+  }, function () {
+    delete imageRefreshInflight[key];
+    return "";
+  });
+  return imageRefreshInflight[key];
+}

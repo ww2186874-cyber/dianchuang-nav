@@ -1,5 +1,5 @@
-/* >>> 段 2/17 · home · 原 community.css L331–L574（244 行，未重排） >>> */
-/* 选择器族：首页 .hero、.hero-glow、.hero-inner、.eyebrow、.hero-in、.hero-visual、.float-tag、.scroll-hint、.section、.entry、.tint-色、.works-grid、.work-card 系列；@keyframes hero-rise/tag-float/hint-bob */
+/* >>> 段 2/17 · home · 原 community.css L333–L567（235 行，未重排） >>> */
+/* 选择器族：首页 .hero、.hero-glow、.hero-inner、.hero-in、.hero-visual、.float-tag、.scroll-hint、.section、.entry、.tint-色、.works-grid、.work-card 系列；@keyframes hero-rise/tag-float/hint-bob */
 
 /* ════════════════════════════════════════════════════════
    06 产品首页
@@ -23,15 +23,6 @@
     radial-gradient(960px 540px at 50% 80%, rgba(196, 154, 90, .11), transparent 72%);
 }
 .hero-inner { position: relative; text-align: center; max-width: 860px; }
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 13px;
-  letter-spacing: .24em;
-  color: var(--muted);
-}
-.eyebrow-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--red); }
 .hero h1 {
   margin-top: 20px;
   font-size: clamp(44px, 4.6vw, 64px);

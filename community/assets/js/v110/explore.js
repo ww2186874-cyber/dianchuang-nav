@@ -445,6 +445,17 @@ export function exploreCard(row, tokens, index) {
   if (row.is_featured) flags.appendChild(el("span", { class: "feat-mark" }, "精选"));
   li.appendChild(flags);
 
+  /* S113：列表角标（契约 rich-detail §6 新列）——image_count / attachment_count；0 不渲染。
+     位置：封面右上（.feed-badges），类型徽章与精选保持封面左上（.card-flags）；具体样式由 iris 按此 class 落 CSS。 */
+  var imgN = Number(row.image_count) || 0;
+  var attN = Number(row.attachment_count) || 0;
+  if (imgN > 0 || attN > 0) {
+    var stats = el("div", { class: "feed-badges" });
+    if (imgN > 0) stats.appendChild(el("span", { class: "feed-badge is-image", "aria-label": imgN + " 张图片" }, imgN + " 图"));
+    if (attN > 0) stats.appendChild(el("span", { class: "feed-badge is-attach", "aria-label": attN + " 个附件" }, attN + " 附件"));
+    li.appendChild(stats);
+  }
+
   var foot = el("div", { class: "feed-foot" });
   if (author.id) {
     foot.appendChild(el("a", {
@@ -496,19 +507,15 @@ export function renderExplore() {
   var feedEl = el("ul", { class: "feed", id: "feed", "aria-label": "内容流" });
   var emptyEl = el("div", { class: "empty-block", id: "feed-empty", hidden: true });
 
+  /* S113：页头 declutter（task-60）——删 kicker「大学生电子创新协会 · 社区」与解释性副标题整行；
+     h1「成员作品」改为可见小标题并入搜索行左（lead 裁决：焦点可见 + 零额外行高），
+     可见页头两行 = [小标题+搜索框+条数] / 分类 chips+换一批·推荐·最新。 */
+  var h1 = heading("h1", "成员作品");
+  h1.id = "explore-title";
   var head = el("header", { class: "explore-head" }, [
-    el("div", { class: "explore-head-top" }, [
-      el("div", { class: "explore-head-text" }, [
-        el("p", { class: "eyebrow" }, [el("span", { class: "eyebrow-dot", "aria-hidden": "true" }), "大学生电子创新协会 · 社区"]),
-        heading("h1", "成员作品"),
-        el("p", { class: "explore-sub" }, ["成员作品与开发记录，按时间浏览；手册、工具、课业与路线索引在", el("a", { class: "explore-sub-link", href: "#/wiki" }, "资源库"), "。"])
-      ])
-    ]),
-    el("div", { class: "explore-search-row" }, [searchBox, statEl]),
+    el("div", { class: "explore-search-row" }, [h1, searchBox, statEl]),
     statusEl
   ]);
-  var h1 = head.querySelector("h1");
-  if (h1) h1.id = "explore-title";
 
   var filterBar = el("div", { class: "filter-bar" }, [
     el("div", { class: "filter-row" }, [

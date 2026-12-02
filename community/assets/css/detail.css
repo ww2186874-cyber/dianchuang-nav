@@ -1,4 +1,4 @@
-/* >>> 段 4/17 · detail · 原 community.css L1106–L1348（243 行，未重排） >>> */
+/* >>> 段 4/17 · detail · 原 community.css L1115–L1422（308 行，未重排） >>> */
 /* 选择器族：.detail-、.back-link、.dc-、.author-row、.approved-chip、.feature-list、.risk-note、.rail-、.copy-link、.comments、.comment、.composer；早期 .admin-row、.admin-actions、.admin-hint（后由 admin 段覆盖） */
 
 /* ════════════════════════════════════════════════════════
@@ -102,6 +102,39 @@
   color: var(--ink-2);
   line-height: 1.8;
 }
+/* S113 G-3：图集置顶（section#gallery 移到 .detail-body 之前）；覆盖 .dc-section 的 margin-top */
+section#gallery { margin-top: 0; margin-bottom: 24px; }
+/* ═══ S113 富文本正文（契约 rich-detail §2 语法表 / §5.3 插图尺寸；容器 .detail-body 由渲染器填充） ═══
+   只排版原生元素 + 契约冻结的 md-* class；颜色 token 见 .md-c-*，围栏语言标记 .md-lang-* 仅作语义 class。 */
+.detail-body { max-width: 72ch; margin-top: 18px; font-size: 15px; line-height: 1.8; color: var(--ink-2); overflow-wrap: break-word; }
+.detail-body > :first-child { margin-top: 0; }
+.detail-body p { margin: 0 0 14px; }
+.detail-body h2 { margin: 28px 0 12px; font-size: 21px; font-weight: 650; line-height: 1.35; color: var(--ink); }
+.detail-body h3 { margin: 24px 0 10px; font-size: 18px; font-weight: 650; line-height: 1.4; color: var(--ink); }
+.detail-body h4 { margin: 20px 0 8px; font-size: 16px; font-weight: 650; line-height: 1.45; color: var(--ink); }
+.detail-body ul, .detail-body ol { margin: 0 0 14px; padding-left: 22px; }
+.detail-body ul > li { list-style: disc; }
+.detail-body ol > li { list-style: decimal; }
+.detail-body li { margin: 4px 0; line-height: 1.7; }
+.detail-body blockquote { margin: 16px 0; padding: 10px 16px; border-left: 3px solid var(--red); border-radius: 0 8px 8px 0; background: var(--paper-3); color: var(--muted); }
+.detail-body blockquote > :last-child { margin-bottom: 0; }
+.detail-body pre { margin: 16px 0; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-3); overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.65; }
+.detail-body pre code { padding: 0; border: 0; background: none; font-size: inherit; color: var(--ink-2); }
+.detail-body code { padding: 1px 5px; border-radius: 5px; background: var(--paper-3); font-family: var(--mono); font-size: .92em; color: var(--red-deep); }
+.detail-body strong { font-weight: 650; color: var(--ink); }
+.detail-body em { font-style: italic; }
+.detail-body a { color: var(--red); text-decoration: underline; text-underline-offset: 2px; }
+.detail-body a:hover { color: var(--red-deep); }
+/* 颜色 token（契约 §2.2 五个：accent / muted / warn / ok / code） */
+.md-c-accent { color: var(--red-deep); }
+.md-c-muted { color: var(--muted); }
+.md-c-warn { color: var(--amber); }
+.md-c-ok { color: var(--olive-deep); }
+.md-c-code { color: var(--ink-2); font-family: var(--mono); }
+/* 正文插图（契约 §5.3：单列、max-width 100%、height auto、圆角 6px、不裁切；alt 进 figcaption） */
+.md-figure { margin: 16px 0; }
+.md-figure img { display: block; max-width: 100%; height: auto; border-radius: 6px; }
+.md-figure figcaption { margin-top: 8px; font-size: 12.5px; line-height: 1.6; color: var(--faint); }
 .dc-meta {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -166,6 +199,38 @@
 .rail-meta > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
 .rail-meta i { font-style: normal; color: var(--faint); flex: none; }
 .rail-meta b { font-weight: 600; color: var(--ink-2); text-align: right; overflow-wrap: anywhere; }
+/* S113 附件下载列表（契约 §7 rail 行：文件名 + 格式徽章 + 大小 + 下载/运行）。
+   ≥901：单行紧凑（徽章 · 文件名/大小 · 动作右对齐）；≤900：两行（文件名独占首行，徽章/大小/动作同排）。 */
+.rail-files { display: flex; flex-direction: column; gap: 8px; }
+.rail-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--bg-2);
+}
+.rail-file .attach-ico { flex: none; width: 30px; height: 30px; border-radius: 7px; font-size: 9.5px; }
+.rail-file-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rail-file-name { font-size: 13px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-file-meta { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.rail-file-actions { flex: none; display: flex; align-items: center; gap: 6px; }
+.rail-file-actions .btn, .rail-file-actions .btn-quiet { white-space: nowrap; }
+@media (max-width: 900px) {
+  .rail-files .rail-file {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "name name name" "ico meta actions";
+    align-items: start;
+    gap: 6px 10px;
+  }
+  .rail-files .rail-file-main { display: contents; }
+  .rail-files .rail-file-name { grid-area: name; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rail-files .rail-file-meta { grid-area: meta; }
+  .rail-files .rail-file .attach-ico { grid-area: ico; }
+  .rail-files .rail-file-actions { grid-area: actions; justify-self: end; }
+}
 .copy-link {
   border: 0;
   background: none;

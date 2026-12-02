@@ -1,4 +1,4 @@
-/* >>> 段 12/17 · responsive · 原 community.css L2177–L2373（197 行，未重排） >>> */
+/* >>> 段 12/17 · responsive · 原 community.css L2250–L2437（188 行，未重排） >>> */
 /* 选择器族：全站断点 @media ≥1600、≥2200、≤1599、≤1100、≤900 + prefers-reduced-motion（跨域，整块保留原位） */
 
 /* ════════════════════════════════════════════════════════
@@ -19,7 +19,6 @@
   .entry-desc { font-size: 15px; }
   .work-title { font-size: 21px; }
   .work-summary { font-size: 15px; }
-  .explore-sub { font-size: 17px; }
   .feed-title { font-size: 16px; }
   .feed-summary { font-size: 13.5px; }
   .detail-cols { grid-template-columns: minmax(0, 1fr) 320px; gap: 72px; }
@@ -52,7 +51,6 @@
   .work-title { font-size: 23px; }
   .work-summary { font-size: 16.5px; }
   .app.is-home .footer-inner { padding: 40px var(--page-pad) 44px; }
-  .explore-head h1 { font-size: 52px; }
   .feed-title { font-size: 17px; }
   .feed-summary { font-size: 14px; }
   .detail-article h1 { font-size: 46px; }
@@ -73,8 +71,6 @@
 }
 
 @media (max-width: 1599px) {
-  .explore-head { padding-top: 32px; }
-  .explore-sub { margin-top: 8px; }
   .search-box { margin-top: 20px; height: 50px; }
   .explore-search-row { margin-top: 20px; }
   .search-status { margin-top: 8px; min-height: 18px; }
@@ -115,10 +111,6 @@
   .entry { padding: 20px 16px; }
   .works-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 30px; }
   #works { padding-bottom: 64px; }
-  .explore-head { padding-top: 26px; }
-  .explore-head h1 { font-size: 34px; }
-  .explore-sub { font-size: 14.5px; }
-  .wiki-sub { font-size: 14.5px; }
   .filter-row { align-items: flex-start; }
   .filter-actions { width: 100%; margin-left: 0; justify-content: space-between; }
   .feed-item { border-radius: 14px; }
@@ -141,7 +133,6 @@
   .author-home { margin-left: 0; }
   .comments { margin-top: 32px; padding-top: 24px; }
   .composer-foot { align-items: flex-start; }
-  .wiki-head { padding-top: 26px; }
   .wiki-head h1 { font-size: 34px; }
   .wiki-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; margin-top: 18px; }
   .wiki-dir { position: static; max-height: none; overflow: visible; padding-bottom: 0; }

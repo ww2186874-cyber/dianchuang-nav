@@ -46,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v109/base.js", "assets/js/v109/row.js", "assets/js/v109/upload.js", "assets/js/v109/stores.js", "assets/js/v109/core.js", "assets/js/v109/account.js", "assets/js/v109/explore.js", "assets/js/v109/wiki.js", "assets/js/v109/media.js", "assets/js/v109/detail.js", "assets/js/v109/profile.js", "assets/js/v109/publish.js", "assets/js/v109/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v110/base.js", "assets/js/v110/row.js", "assets/js/v110/markdown.js", "assets/js/v110/upload.js", "assets/js/v110/stores.js", "assets/js/v110/core.js", "assets/js/v110/account.js", "assets/js/v110/explore.js", "assets/js/v110/wiki.js", "assets/js/v110/media.js", "assets/js/v110/detail.js", "assets/js/v110/profile.js", "assets/js/v110/publish.js", "assets/js/v110/admin.js"]
 
 # S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
 #   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==
@@ -775,15 +775,18 @@ def main():
             and ".media-anchor .anchor-trace" in css_x and "opacity: .10;" in css_x
             and ".media-anchor .anchor-glyph { position: relative; display: inline-flex; opacity: .15; }" in css_x)
 
-    check("P10k 计数移到搜索行右侧（同一行左搜索右计数、垂直居中，窄屏整行换行）",
-          'class: "explore-search-row"' in app_js
-          and 'el("div", { class: "explore-search-row" }, [searchBox, statEl])' in app_js
-          and 'el("div", { class: "explore-head-top" }, [' in app_js
+    check("P10k 计数在搜索行右侧（可见 h1 首位 + 搜索 1fr + #explore-stat 右，同一行；窄屏整行换行）",
+          'el("div", { class: "explore-search-row" }, [h1, searchBox, statEl])' in app_js
+          and 'h1.id = "explore-title"' in app_js
+          and 'el("header", { class: "explore-head" }' in app_js
           and ".explore-search-row {" in css_x
+          and "display: flex" in css_x.split(".explore-search-row {")[1].split("}")[0]
           and "align-items: center" in css_x.split(".explore-search-row {")[1].split("}")[0]
           and "flex-wrap: wrap" in css_x.split(".explore-search-row {")[1].split("}")[0]
+          and ".explore-head .explore-search-row h1 { flex: none; margin: 0 12px 0 0; font-size: 15px; font-weight: 600;" in css_x
           and ".explore-search-row .search-box { margin-top: 0; flex: 1 1 auto; min-width: 0; }" in css_x
-          and ".explore-search-row .search-box { flex-basis: 100%; }" in css_x)
+          and "flex-basis: 100%" in css_x
+          and "outline: none" not in css_x.split(".explore-head h1 {")[1].split("}")[0])
     check("P10l 顶栏与正文同宽（全站单一版心，无 is-explore 特例）",
           "--page-pad: 32px" in css_x
           and "--page-max: min(1560px, calc(100vw - 96px))" in css_x
@@ -795,9 +798,9 @@ def main():
           and "--page-pad: 18px" in css_x and "--page-max: 100vw" in css_x)
     card_body_css = css_x.split(".card-body {")[1].split("}")[0] if ".card-body {" in css_x else ""
     title_css = css_x.split(".feed-title {")[1].split("}")[0] if ".feed-title {" in css_x else ""
-    check("P10m 标题区固定两行高（min-height=2×line-height）、上下留白对称 12px",
+    check("P10m 标题区固定一行高（min-height=1×line-height）、上下留白对称 12px（S113 单行口径）",
           "padding: 12px 11px" in card_body_css
-          and "min-height: calc(2 * 1.25em)" in title_css
+          and "min-height: calc(1 * 1.25em)" in title_css
           and "line-height: 1.25" in title_css
           and "margin-top" not in title_css)
 
@@ -812,11 +815,11 @@ def main():
           and 'el("p", { class: "wiki-dir-kicker" }, "资源目录")' in app_js
           and "社区探索" not in app_js and "知识库" not in app_js
           and "社区探索" not in html and "知识库" not in html)
-    check("R2 探索副标题带真链接指向资源库、资源库有定位副标题",
-          'el("a", { class: "explore-sub-link", href: "#/wiki" }, "资源库")' in app_js
-          and '"成员作品与开发记录，按时间浏览；手册、工具、课业与路线索引在"' in app_js
-          and 'class: "wiki-sub"' in app_js
-          and "官方资料全文，成员路线与好站按索引呈现；个人内容在成员主页维护。" in app_js)
+    check("R2 旧副标题/链接式页头已清理：explore-sub-link 与 wiki-sub 均不存在，wiki 页头只留 h1",
+          "explore-sub-link" not in app_js and "wiki-sub" not in app_js
+          and "explore-sub-link" not in css_x and "wiki-sub" not in css_x
+          and 'el("header", { class: "wiki-head" }, [h1])' in app_js
+          and 'el("header", { class: "explore-head" }' in app_js)
     check("R3 文档标题与发布分组用新名",
           '"/explore": "电创导航 · 成员作品"' in app_js
           and '"/wiki": "电创导航 · 资源库与成员主页"' in app_js
@@ -1017,9 +1020,10 @@ def main():
           'class: "btn-quiet author-edit", href: "#/me/edit/" + encodeURIComponent(post.id)' in app_js
           and 'act("编辑", { href: "#/me/edit/" + encodeURIComponent(p.id) })' in app_js
           and '"查看路线"' in app_js and '"查看详情"' in app_js)
-    check("X22 路线详情渲染正文（pre-wrap）+ legacy 结构作「可选结构」块",
-          'el("p", { class: "route-body" }, String(d.body))' in app_js
-          and ".route-body { white-space: pre-wrap;" in css_x
+    check("X22 正文统一走 Markdown 渲染器（route 不再单 <p>；legacy 结构仍作「可选结构」块）",
+          "renderMarkdown(bodyText" in app_js
+          and 'el("section", { class: "dc-section detail-body", id: "detail-body" })' in app_js
+          and 'el("p", { class: "route-body" }, String(d.body))' not in app_js
           and 'el("section", { class: "dc-section route-structure" }, [el("h3", null, "可选结构"), overview])' in app_js)
     check("X23 概览 summary||body 首行；路线标签=难度+tags（合计≤3 +N）",
           'r.summary || firstLineOf(d.body) || ""' in app_js
@@ -1317,17 +1321,18 @@ def main():
 
     # S96. 拆分结构契约（R14，五条）：import DAG 白名单/无环、版本一致、导出唯一、顶层副作用只在 main
     VIEW_MODULES = {"account", "explore", "wiki", "detail", "profile", "publish", "admin"}
-    INFRA_MODULES = {"base", "row", "upload", "stores", "core", "media"}
+    INFRA_MODULES = {"base", "row", "markdown", "upload", "stores", "core", "media"}
     ALLOWED_EDGES = {
         "base": set(),
         "row": {"base"},
+        "markdown": {"base"},
         "upload": {"base"},
         "stores": {"base"},
         "core": {"base", "upload", "stores"},
         "media": {"base", "core", "upload"},
     }
     for v in VIEW_MODULES:
-        ALLOWED_EDGES[v] = {"base", "core", "stores", "upload", "media", "row"}
+        ALLOWED_EDGES[v] = {"base", "core", "stores", "upload", "media", "row", "markdown"}
 
     def module_of(rel):
         if rel == "assets/app.js":
@@ -1393,7 +1398,7 @@ def main():
 
     edge_bad = [(s, d) for s, ds in edges.items() for d in ds
                 if s != "main" and d not in ALLOWED_EDGES.get(s, set())]
-    check("S96-2 允许边白名单：views→base/core/stores/upload/media、media→base/core/upload、core→base/upload/stores、base→∅（禁 view→view / core→view）",
+    check("S96-2 允许边白名单：views→base/core/stores/upload/media/row/markdown、markdown/row→base、media→base/core/upload、core→base/upload/stores、base→∅（禁 view→view / core→view）",
           not edge_bad, str(edge_bad))
 
     dir_m = re.search(r"assets/js/v(\d+)/", APP_JS_MANIFEST[1] if len(APP_JS_MANIFEST) > 1 else "")
@@ -1423,7 +1428,7 @@ def main():
         [x for ns in export_map.values() for x in ns]).items() if c > 1)
     state_owners = sorted(m for m, ns in export_map.items() if "state" in ns)
     expected_modules = {"main"} | VIEW_MODULES | INFRA_MODULES
-    check("S96-4 导出名跨模块唯一、state 单例只在 core，且 main + 13 个模块文件齐全",
+    check("S96-4 导出名跨模块唯一、state 单例只在 core，且 main + 14 个模块文件齐全",
           not dup_exports and state_owners == ["core"]
           and set(export_map) == expected_modules,
           f"dup={dup_exports} state={state_owners} modules={sorted(set(export_map) ^ expected_modules)}")
@@ -1848,14 +1853,77 @@ def main():
           and 'el("img", { class: "feed-cover"' in app_js
           and "exploreMediaAnchor(row.type, row.id)" in app_js
           and ".feed-media .feed-cover" in css_x)
-    check("S74-6 详情图集 + lightbox：主图 contain、缩略图 64px、计数/键盘/遮罩/Esc/回焦",
+    check("S74-6 详情图集：置顶（正文前）、hero contain 420/260、thumbs 64、roving ←/→/Home/End + 灯箱",
           "function postGallery(" in app_js and "function openLightbox(" in app_js
-          and "max-height: 480px" in css_x and "width: 64px" in css_x
+          and "max-height: 420px" in css_x and "max-height: 260px" in css_x
+          and "object-fit: contain" in css_x
+          and "width: 64px" in css_x and "height: 64px" in css_x
+          and 'ev.key === "ArrowRight"' in app_js and 'ev.key === "ArrowLeft"' in app_js
+          and 'ev.key === "Home"' in app_js and 'ev.key === "End"' in app_js
+          and "tabIndex = idx === i ? 0 : -1" in app_js
           and "gallery-thumb.is-active" in css_x
           and "aria-modal" in app_js and "lightbox-count" in app_js
-          and 'ev.key === "Escape"' in app_js and 'ev.key === "ArrowLeft"' in app_js
-          and "if (ev.target === wrap) close();" in app_js
+          and 'ev.key === "Escape"' in app_js and "if (ev.target === wrap) close();" in app_js
           and "trigger.focus({ preventScroll: true })" in app_js)
+    # S113. 富文本详情 + explore/wiki 页头收口（rich-detail v1.0 §2/§3/§7/§9/§13）
+    md_js = read("assets/js/v110/markdown.js") if exists("assets/js/v110/markdown.js") else ""
+    ts_md_path = os.path.join(ROOT, "..", "supabase", "functions", "_shared", "markdown.ts")
+    sql_0031_path = os.path.join(ROOT, "..", "supabase", "migrations", "0031_rich_detail_backend.sql")
+    ts_md = open(ts_md_path, encoding="utf-8").read() if os.path.isfile(ts_md_path) else ""
+    sql_0031 = open(sql_0031_path, encoding="utf-8").read() if os.path.isfile(sql_0031_path) else ""
+    check("S113-1 markdown.js 存在且无 innerHTML/outerHTML/insertAdjacentHTML/document.write，文本走 createTextNode",
+          bool(md_js)
+          and all(x not in md_js for x in (".innerHTML", ".outerHTML", "insertAdjacentHTML(", "document.write("))
+          and "createTextNode" in md_js
+          and "export function renderMarkdown(" in md_js
+          and "export function plainSummary(" in md_js
+          and "export var MD_LIMITS" in md_js)
+    check("S113-2 MD_LIMITS 与 Edge/DB 同口径（8000/10/9/120/400/32768 + 颜色/语言白名单三处一致）",
+          "bodyChars: 8000" in md_js and "links: 10" in md_js and "images: 9" in md_js
+          and "blocks: 120" in md_js and "lines: 400" in md_js and "detailsBytes: 32768" in md_js
+          and "MD_MAX_BODY_CHARS = 8000" in ts_md and "MD_MAX_LINKS = 10" in ts_md
+          and "MD_MAX_IMAGES = 9" in ts_md and "MD_MAX_BLOCKS = 120" in ts_md
+          and "MD_MAX_LINES = 400" in ts_md and "MD_DETAILS_MAX_BYTES = 32768" in ts_md
+          and "char_length(p_body) > 8000" in sql_0031 and "pg_column_size(details) <= 32768" in sql_0031
+          and "v_blocks > 120" in sql_0031 and "v_lines, 1), 0) > 400" in sql_0031
+          and '["accent", "muted", "warn", "ok", "code"]' in md_js
+          and '["accent", "muted", "warn", "ok", "code"]' in ts_md
+          and "in ('accent','muted','warn','ok','code')" in sql_0031
+          and '["", "c", "cpp", "py", "js", "bash", "text", "ini"]' in md_js
+          and '["", "c", "cpp", "py", "js", "bash", "text", "ini"]' in ts_md
+          and "in ('c','cpp','py','js','bash','text','ini')" in sql_0031)
+    check("S113-3 图集置顶：detail.js 先挂 #gallery 再挂 .detail-body（正文在正文之后）",
+          "article.appendChild(gallery)" in app_js and "article.appendChild(bodySec)" in app_js
+          and app_js.index("article.appendChild(gallery)") < app_js.index("article.appendChild(bodySec)")
+          and "postGallery(imageIds, post.title, { onOpenAt:" in app_js
+          and "renderMarkdown(bodyText" in app_js)
+    check("S113-4 rail 附件下载列表：格式徽章 + 文件名 + fmtBytes + 下载；tool HTML 保留「运行」",
+          'class: "rail-files", id: "rail-attachments"' in app_js
+          and "rail-file-name" in app_js and "rail-file-meta" in app_js
+          and "fmtBytes(a.size_bytes)" in app_js
+          and "MIME_LABEL[a.mime_type]" in app_js
+          and "downloadAttachment(a, dl)" in app_js
+          and 'href: toolRunUrl(post.id) }, "运行"' in app_js)
+    check("S113-5 explore 页头几何：padding-top 28、搜索行第一，h1 15px/600/mr12、focus-visible 焦点环、filter-bar 间距 14",
+          ".explore-head { padding-top: 28px; }" in css_x
+          and ".filter-bar {" in css_x and "margin-top: 14px;" in css_x.split(".filter-bar {")[1].split("}")[0]
+          and ".explore-head .explore-search-row h1 { flex: none; margin: 0 12px 0 0; font-size: 15px; font-weight: 600;" in css_x
+          and ".explore-head h1:focus-visible { outline: 2px solid var(--red);" in css_x)
+    check("S113-6 wiki 页头：padding-top 24、无 .wiki-sub",
+          ".wiki-head { padding-top: 24px; }" in css_x and "wiki-sub" not in css_x and "wiki-sub" not in app_js)
+    check("S113-7 死 CSS 清单已删（eyebrow/eyebrow-dot/explore-head-top/explore-head-text/explore-sub/explore-sub-link/wiki-sub）",
+          all(x not in css_x for x in (".eyebrow", ".eyebrow-dot", ".explore-head-top", ".explore-head-text", ".explore-sub", ".wiki-sub")))
+    check("S113-8 360 搜索行两行换行（h1+stat 行 1、搜索整行；首卡 top 断言由探针覆盖）",
+          ".explore-head .explore-search-row h1 { order: 1; }" in css_x
+          and ".explore-search-row .search-box { order: 3; flex-basis: 100%; }" in css_x
+          and ".explore-search-row .explore-stat { order: 2; }" in css_x)
+    check("S113-9 列表角标：.feed-badges + 0 不渲染 + aria-label「N 张图片 / N 个附件」",
+          'class: "feed-badges"' in app_js
+          and 'class: "feed-badge is-image", "aria-label": imgN + " 张图片"' in app_js
+          and 'class: "feed-badge is-attach", "aria-label": attN + " 个附件"' in app_js
+          and "if (imgN > 0 || attN > 0)" in app_js
+          and ".feed-badges {" in css_x and ".feed-badge.is-image {" in css_x and ".feed-badge.is-attach {" in css_x)
+
     check("S73-1 极简表单结构与站点配色：白卡容器、16px 输入、去帮助小字、类型色聚焦",
           ".form-minimal {" in css_x and "max-width: 680px" in css_x
           and "background: var(--card);" in css_x and "border-radius: 18px" in css_x

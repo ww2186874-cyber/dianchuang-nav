@@ -2,11 +2,13 @@
 // 由 assets/app.js 逐字迁出（仅去掉原 IIFE 的两空格缩进，语句与注释文本不变）。
 // 依赖方向见 docs/contracts/app-modules.md（由终验收尾轮建立）。
 // 相对 import 一律带 .js；除 main 外不发起监听/启动等顶层副作用。
-import { DIFF_LABEL, POST_STATUS_LABEL, TYPE_LABEL, appendChildren, clear, el, emptyBlock, fmtDate, heading, isHttps, safeLink, svgIcon, toolRunUrl } from "./base.js";
-import { avatarNode } from "./upload.js";
+// S113：正文改富文本（markdown.js 子集渲染，纯渲染模块，只依赖 base）。
+import { DIFF_LABEL, POST_STATUS_LABEL, TYPE_LABEL, appendChildren, clear, el, emptyBlock, fmtBytes, fmtDate, heading, isHttps, safeLink, svgIcon, toolRunUrl } from "./base.js";
+import { MIME_LABEL, avatarNode, imageUrlFor, refreshImageUrl } from "./upload.js";
 import { invalidateExplore, takeProfileSource, wikiSession } from "./stores.js";
 import { Api, dlg, errorBox, focusHeading, isAdminHint, makeField, maybeHandleAuthError, navigate, onRoute, openDialog, openModerateDialog, state, toast, viewEl } from "./core.js";
-import { attachmentReadonlyList, postGallery } from "./media.js";
+import { renderMarkdown } from "./markdown.js";
+import { attachmentReadonlyList, downloadAttachment, openLightbox, postGallery } from "./media.js";
 
 /* ══════════ 视图：内容详情 + 评论（07 详情 / 08 路线详情） ══════════ */
 export function detailBackHref(type) {
@@ -90,9 +92,13 @@ export function renderTypeDetail(article, post) {
     }
   } else if (post.type === "driver") {
     var info = el("div", { class: "dc-meta" });
-    if (d.platform) info.appendChild(metaRowNode("平台", d.platform));
-    if (d.language) info.appendChild(metaRowNode("语言", d.language));
-    article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "驱动信息"), info]));
+    /* S113：驱动信息 meta 密度整理（平台/语言合并为一行，不再两条 label/value 堆叠） */
+    if (d.platform || d.language) {
+      var bits = [];
+      if (d.platform) bits.push("平台 " + d.platform);
+      if (d.language) bits.push("语言 " + d.language);
+      article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "驱动信息"), el("p", { class: "plain-value" }, bits.join(" · "))]));
+    }
     if (Array.isArray(d.features) && d.features.length) {
       var fl = el("ul", { class: "feature-list" }, d.features.map(function (f) { return el("li", null, String(f)); }));
       article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "特性"), fl]));
@@ -101,12 +107,6 @@ export function renderTypeDetail(article, post) {
       article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "构建说明"), el("p", { class: "plain-value" }, d.build_note)]));
     }
   } else if (post.type === "route") {
-    if (d.body) {
-      article.appendChild(el("section", { class: "dc-section" }, [
-        el("h3", null, "正文"),
-        el("p", { class: "route-body" }, String(d.body))
-      ]));
-    }
     var overview = el("div", { class: "dc-meta" });
     if (d.difficulty) overview.appendChild(metaRowNode("难度", DIFF_LABEL[d.difficulty] || d.difficulty));
     if (Array.isArray(d.stages) && d.stages.length) overview.appendChild(metaRowNode("阶段", d.stages.length + " 个"));
@@ -139,22 +139,10 @@ export function renderTypeDetail(article, post) {
       article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "参考链接"), links]));
     }
   } else if (post.type === "tool") {
-    if (d.body) {
-      article.appendChild(el("section", { class: "dc-section" }, [
-        el("h3", null, "正文"),
-        el("p", { class: "route-body" }, String(d.body))
-      ]));
-    }
     article.appendChild(el("p", { class: "tool-open-row" }, el("a", {
       class: "btn btn-primary", href: toolRunUrl(post.id)
     }, "打开工具")));
   } else if (post.type === "other") {
-    if (d.body) {
-      article.appendChild(el("section", { class: "dc-section" }, [
-        el("h3", null, "正文"),
-        el("p", { class: "route-body" }, String(d.body))
-      ]));
-    }
     if (Array.isArray(d.resource_urls) && d.resource_urls.length) {
       var oLinks = el("ul", { class: "feature-list" }, d.resource_urls.map(function (u) {
         var li = el("li");
@@ -165,12 +153,6 @@ export function renderTypeDetail(article, post) {
       article.appendChild(el("section", { class: "dc-section" }, [el("h3", null, "参考链接"), oLinks]));
     }
   } else if (post.type === "model") {
-    if (d.body) {
-      article.appendChild(el("section", { class: "dc-section" }, [
-        el("h3", null, "正文"),
-        el("p", { class: "route-body" }, String(d.body))
-      ]));
-    }
     if (Array.isArray(d.resource_urls) && d.resource_urls.length) {
       var mLinks = el("ul", { class: "feature-list" }, d.resource_urls.map(function (u) {
         var li = el("li");
@@ -308,7 +290,7 @@ export async function renderPost() {
   else authorName.appendChild(document.createTextNode(authorNick));
   authorName.appendChild(el("span", { class: "approved-chip" }, "已获批"));
   authorMain.appendChild(authorName);
-  authorMain.appendChild(el("div", { class: "author-sub" }, "成员 · " + (post.published_at ? "发布于 " + fmtDate(post.published_at) : "尚未发布")));
+  authorMain.appendChild(el("div", { class: "author-sub" }, "成员"));
   authorRow.appendChild(authorMain);
   if (author.id) {
     var home = el("a", { class: "btn-quiet author-home", href: "#/u/" + encodeURIComponent(author.id), "aria-label": "查看 " + authorNick + " 的公开主页" }, "查看主页");
@@ -323,21 +305,42 @@ export async function renderPost() {
 
   renderTypeDetail(article, post);
 
-  /* 附件：只展示 ready 的 post_file；元数据来自 RLS 过滤后的显式列。
-   * 下载走点击时签名（匿名限流 20 次/小时/IP，因此不预加载）。 */
+  /* S113：附件枚举（只 ready post_file；元数据来自 RLS 过滤后的显式列；下载点击时才签名，
+   * 匿名限流 20 次/小时/IP，因此不预加载） */
   var readyAttachments = (Array.isArray(post.attachments) ? post.attachments : []).filter(function (a) {
     return a && a.kind === "post_file" && a.status === "ready";
   });
   var imageIds = post.details && Array.isArray(post.details.image_ids) ? post.details.image_ids : [];
-  var gallery = postGallery(imageIds, post.title);
+  var bodyText = post.details && typeof post.details.body === "string" ? post.details.body : "";
+  var bodyIds = [];
+
+  /* 灯箱范围 = 图集 ids + 正文插图 ids（去重、按渲染顺序；契约 §5.2） */
+  function openCombinedAt(id) {
+    var allIds = imageIds.slice();
+    bodyIds.forEach(function (bid) { if (allIds.indexOf(bid) < 0) allIds.push(bid); });
+    var start = allIds.indexOf(id);
+    if (start < 0) return;
+    Promise.all(allIds.map(function (aid) {
+      return imageUrlFor(aid).then(function (u) { return u || ""; }, function () { return ""; });
+    })).then(function (urls) { openLightbox(urls, start, post.title); });
+  }
+
+  /* 图集置顶：紧随类型元信息块之后、正文之前（契约 §7；组件不动，只前移挂载点） */
+  var gallery = postGallery(imageIds, post.title, { onOpenAt: function (i) { openCombinedAt(imageIds[i]); } });
   if (gallery) article.appendChild(gallery);
 
-  if (readyAttachments.length) {
-    article.appendChild(el("section", { class: "dc-section", id: "attachments" }, [
-      el("h3", null, "附件（" + readyAttachments.length + "）"),
-      attachmentReadonlyList(readyAttachments, { postType: post.type, postId: post.id }),
-      el("p", { class: "attach-hint" }, "附件由成员上传，请自行判断来源与安全性；下载链接 2 分钟内有效。")
-    ]));
+  /* 正文：Markdown 子集富文本（旧纯文本等价：单 \n → <br>，双 \n → 段落） */
+  if (bodyText) {
+    var bodySec = el("section", { class: "dc-section detail-body", id: "detail-body" });
+    bodySec.appendChild(renderMarkdown(bodyText, {
+      imageUrlFor: imageUrlFor,
+      refreshImageUrl: refreshImageUrl,
+      onImageClick: openCombinedAt
+    }));
+    article.appendChild(bodySec);
+    bodyIds = Array.prototype.map.call(bodySec.querySelectorAll("[data-md-attachment]"), function (n) {
+      return n.getAttribute("data-md-attachment");
+    });
   }
 
   var risk = el("div", { class: "risk-note" });
@@ -467,7 +470,8 @@ export async function renderPost() {
     primary.appendChild(svgIcon("ext", 14));
     railCard.appendChild(primary);
   } else if (readyAttachments.length) {
-    railCard.appendChild(el("p", { class: "rail-note" }, "附件 " + readyAttachments.length + " 个，见正文下方「附件」。"));
+    /* 有附件但无外部主链接：附件列表本身已在右栏，不再写「见正文下方」提示 */
+    railCard.appendChild(el("p", { class: "rail-note" }, "本条内容没有外部链接。"));
   } else {
     railCard.appendChild(el("p", { class: "rail-note" }, "本条内容没有外部链接或附件。"));
   }
@@ -484,6 +488,31 @@ export async function renderPost() {
   });
   railCard.appendChild(copy);
 
+  /* S113：附件下载列表进右栏（文件名 + 格式徽章 + 大小 + 下载；tool 的 HTML 附件保留「运行」）。
+     360 单列时 rail 落到正文之后；行允许两行布局（文件名一行、徽章/大小/下载一行，样式由 iris 按契约 §9 补）。 */
+  if (readyAttachments.length) {
+    var fileBox = el("div", { class: "rail-files", id: "rail-attachments" });
+    fileBox.appendChild(el("p", { class: "rail-kicker" }, "附件"));
+    readyAttachments.forEach(function (a) {
+      var row = el("div", { class: "rail-file", "data-attachment": a.id });
+      row.appendChild(el("span", { class: "attach-ico" }, MIME_LABEL[a.mime_type] || "FILE"));
+      var fmain = el("div", { class: "rail-file-main" });
+      fmain.appendChild(el("div", { class: "rail-file-name", title: a.file_name }, a.file_name));
+      fmain.appendChild(el("div", { class: "rail-file-meta" }, fmtBytes(a.size_bytes)));
+      row.appendChild(fmain);
+      var facts = el("div", { class: "rail-file-actions" });
+      if (post.type === "tool" && String(a.mime_type || "") === "text/html") {
+        facts.appendChild(el("a", { class: "btn btn-primary btn-sm", href: toolRunUrl(post.id) }, "运行"));
+      }
+      var dl = el("button", { class: "btn-quiet btn-sm", type: "button" }, "下载");
+      dl.addEventListener("click", function () { downloadAttachment(a, dl); });
+      facts.appendChild(dl);
+      row.appendChild(facts);
+      fileBox.appendChild(row);
+    });
+    railCard.appendChild(fileBox);
+  }
+
   if (canComment && post.author_id !== state.user.id) {
     var reportPost = el("button", { class: "btn-quiet", type: "button", id: "report-post" }, "举报内容");
     reportPost.addEventListener("click", function () { openReportDialog("post", post.id, reportPost); });
@@ -493,7 +522,7 @@ export async function renderPost() {
   var railMeta = el("div", { class: "rail-meta" });
   railMeta.appendChild(metaRowNode("类型", typeLabel));
   railMeta.appendChild(metaRowNode("状态", POST_STATUS_LABEL[post.status] || post.status));
-  if (post.published_at) railMeta.appendChild(metaRowNode("发布", fmtDate(post.published_at)));
+  /* S113：发布时间只在页头 flags 出现一次（原 rail「发布」行与作者行日期重复，已合并删除） */
   if (post.is_featured) railMeta.appendChild(metaRowNode("推荐", "社区精选"));
   if (readyAttachments.length) railMeta.appendChild(metaRowNode("附件", readyAttachments.length + " 个"));
   railCard.appendChild(railMeta);
@@ -515,7 +544,7 @@ export async function renderPost() {
     });
     acts.appendChild(feat);
     adminRow.appendChild(acts);
-    adminRow.appendChild(el("p", { class: "admin-hint" }, "不做发布前审核；隐藏/精选均为事后操作，原因与动作写入审计。"));
+    /* S113（§C.1）：删除 ADMIN 解释性小字（隐藏/精选均为事后操作的口径留在维护文档，不上界面） */
     railCard.appendChild(adminRow);
   }
 

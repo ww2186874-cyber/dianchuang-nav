@@ -1,6 +1,6 @@
 # 电创导航 · 富文本详情契约（S112 定稿，S113/S60/S61/S62 唯一依据）
 
-> 版本：**v1.0（2026-12-03，S112）**　适用代码：`community/`（当前 `assets/js/v109/`；S113 将升至 `v110`，`?v=110`）
+> 版本：**v1.1（2026-12-03，S113）**　适用代码：`community/`（当前 `assets/js/v110/`；`?v=110`；13→14 个模块，新增 `markdown.js`）
 > 路线（lead 拍板，不另选）：**Markdown 子集字符串路线** —— `details.body` 仍是 string；不走块模型、不走 HTML 白名单、
 > **不动 CSP**、**不放宽 `<>` 禁令**、标题/摘要/评论保持纯文本。
 > 后端口径已由迁移 [0031_rich_detail_backend.sql](../../supabase/migrations/0031_rich_detail_backend.sql) 落地；
@@ -156,6 +156,7 @@
 
 - **挂载点**：`detail.js` 把 `postGallery(imageIds, title)` 从「正文之后」移到**正文之前**（紧随标题/元信息块之后、`.detail-body` 之前）；`postGallery` 组件本身不改（`media.js:12-58`）。
 - **hero（首图）**：桌面 `max-height: 420px`、`object-fit: contain`（**不裁切**，示意图/实物照片都完整）、背景 `--surface-sunken`；窄屏 `width:100%; max-height:260px`。
+  - 注（G-5）：`--surface-sunken` 当前实际取值 = `var(--paper-3)`（`#f6f1e7`），语义等价，视为已满足。
 - **thumbs**：64×64、`object-fit: cover`、圆角 4px；当前项 `aria-selected="true"` + 主色描边；**roving tabindex**：`←/→` 在 thumbs 间移动焦点并切换 hero，`Home/End` 跳首尾，`Enter/Space` 打开灯箱（对齐 S74-6 的键盘口径，需改写断言见 §9）。
 - **文件下载 rail**（右栏附件区）：保持 `media.attachmentReadonlyList`，新增每行：文件名（截断）+ **格式徽章**（`fmt`/扩展名映射：`zip/pdf/stl/scad/3mf/html/png…`）+ `fmtBytes(size)` + 「下载」按钮（签名 URL，`target=_blank rel=noopener`）；`tool` 帖的 HTML 附件额外「运行」按钮（`#/tool/<id>` 深链，保留现有行为）；360 单列堆叠（rail 在正文之后）。
 - **route/site 标题类**：无 `image_ids`，不渲染图集；正文插图（`attachment:` 引用）可用（F10）。
@@ -193,7 +194,7 @@
 | `md_xss_cases` | §10 的用例逐条：全部**拒收**（发布 400/VALIDATION_FAILED）或**渲染为文本** |
 | `md_gallery_top` | 图集 DOM 在 `.detail-body` 之前（DOM 顺序断言） |
 | `md_image_resign` | 模拟 `error` 事件后触发一次 `refreshImageUrl`，`src` 更新；不无限重试 |
-| `md_rail_formats` | rail 行含格式徽章 + 大小 + 下载按钮；tool 帖 HTML 附件有「运行」入口；360 单列无溢出 |
+| `md_rail_formats` | rail 行含格式徽章 + 大小 + 下载按钮；tool 帖 HTML 附件有「运行」入口；360 单列无溢出。**360 单列时附件行允许两行布局**（文件名一行；格式徽章 + 大小 + 下载一行），避免窄屏文件名被截成约 10 字（S111 取证实测），样式由 iris 按此口径补 |
 
 ### 9.3 命令
 ```powershell
@@ -249,6 +250,53 @@ node --experimental-strip-types supabase/functions/tests/run_pure_cases.ts
 
 ---
 
-## 13. 变更规则
+## 13. explore/wiki 页头与卡片（S60/S61 冻结；S113 集成写入）
+
+> 冻结于 2026-12-03（lead 核 leo 提案 + iris 交付后）。本节是 explore/wiki 页头的**唯一几何与选择器口径**；
+> 实现：[explore.js](../../community/assets/js/v109/explore.js)、[wiki.js](../../community/assets/js/v109/wiki.js)，
+> 样式：[explore.css](../../community/assets/css/explore.css)、[wiki.css](../../community/assets/css/wiki.css)。
+
+### 13.1 explore 页头（两行可见）
+
+| 项 | 冻结值 |
+| --- | --- |
+| 可见 h1 | 并入 `.explore-search-row` **首位**（不需要 visually-hidden；焦点可见基线）；选择器冻结 `.explore-head .explore-search-row h1`，15px / 600 / `margin-right: 12px`；`id="explore-title"` 保留（`focusHeading` 聚焦它） |
+| 页头留白 | `.explore-head { padding-top: 28px; }`（原 56） |
+| 搜索行 | `.explore-search-row` = h1 + 搜索 `1fr` + `#explore-stat` 右侧；`display:flex; align-items:center; flex-wrap:wrap` |
+| 与筛选行间距 | `.filter-bar { margin-top: 14px; }`，断言 12–20px |
+| 首卡 top | 1440 **< 320px**；360 **< 420px**（探针实测断言） |
+| 360 换行（≤900） | 行 1 = h1 + `#explore-stat`；行 2 = 搜索整行（≈100px）；首卡 <420 仍成立 |
+| 焦点环 | `.explore-head h1:focus { outline:none }` **必须**改为 `:focus-visible` 描边（断言钉规则存在）；不允许全局去掉焦点环 |
+| 卡片节奏 | `.feed` gap 18 保持；`.feed-media` 16:9 cover 保持；`.card-flags` 左上 10px / h26 保持（type-chip + feat-mark） |
+| 新增角标 | `.feed-badges`（absolute top10 right10，flex gap4 h26，字号 11–12，`pointer-events:none`）+ `.feed-badge.is-image` / `.feed-badge.is-attach`；**0 不渲染**；`aria-label` 为「N 张图片」「N 个附件」 |
+| 卡片单行 | `.feed-title` clamp1（1440 h20 / 360 h24）；`.feed-teaser` clamp1 h20；`.feed-foot` nowrap 保持 |
+| DOM 顺序 | link → badges → foot；`.feed-item` `position:relative`（iris 核） |
+
+### 13.2 wiki 页头
+
+| 项 | 冻结值 |
+| --- | --- |
+| 留白 | `.wiki-head { padding-top: 24px; }`（原 34） |
+| 副标题 | 删 `.wiki-sub` 规则与 DOM；页头只留 h1（自然收紧，不额外加 padding） |
+| 版心 top | `.wiki-layout` top **≤ 175px**（1440，探针断言） |
+
+### 13.3 死 CSS 删除清单（iris 执行，S113 已核）
+
+删：`.eyebrow`、`.eyebrow-dot`、`.explore-head-top`、`.explore-head-text`、`.explore-sub`、`.explore-sub-link`、`.wiki-sub`。
+
+### 13.4 iris 偏差裁决（lead 2026-12-03）
+
+- D-1 接受（首卡实测 256.94px/1440、378.91px/360，只需达标）；
+- D-2 接受（`.feed-media` 16:9 与 clamp1 优先，不强行加 padding 破比例）；
+- D-3 半死 `.explore-head h1` 基础规则**保留**（记微清理候选，S113 不动）；
+- D-4 rail 附件行 360 两行布局以集成实测为准（见 §9.2 `md_rail_formats`）。
+
+### 13.5 断言（S113 集成轮）
+
+新增：`explore_header_declutter`（h1 可见口径）、`explore_two_line_header`、`explore_card_badges`、`explore_card_single_line`、`wiki_header_declutter`；
+改写：P10k / P10m / R2 / P10x(R2 链接式副标题→不存在性)、`explore_page_heading` / `explore_title_area_rhythm` / `explore_title_two_line_gap` / `wiki_page_heading`；
+几何断言：首卡 top（<320 / <420）、`.wiki-layout` top ≤175、360 搜索行换行、h1 `:focus-visible` 规则存在。
+
+## 14. 变更规则
 - 本文件由 S112 定稿；S113/S60/S61/S62 若发现冲突 → **先停报 lead**，批准后同轮更新本文件 + spec + changelog。
 - 数据/权限/错误码仍以 spec 为准；本文件只规定富文本正文与详情展示口径。

@@ -1,19 +1,11 @@
-/* >>> 段 3/17 · explore · 原 community.css L575–L1105（531 行，未重排） >>> */
+/* >>> 段 3/17 · explore · 原 community.css L568–L1114（547 行，未重排） >>> */
 /* 选择器族：.explore-、.search-、.filter-、.chip、.feed-、.card-cover、.card-body、.card-flags、.type-chip、.src-badge、.author-chip、.mini-avatar、.empty-block；骨架 .sk-；.tool-run-、.media-anchor；@keyframes item-in/sk-shimmer */
 
 /* ════════════════════════════════════════════════════════
    07 成员作品（最终卡片版）
    ════════════════════════════════════════════════════════ */
 .explore-wrap { width: 100%; max-width: none; margin: 0; }
-.explore-head { padding-top: 56px; }
-.explore-head-top {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 6px 28px;
-  flex-wrap: wrap;
-}
-.explore-head-text { min-width: 0; }
+.explore-head { padding-top: 28px; }
 .explore-head h1 {
   margin-top: 16px;
   font-size: clamp(38px, 1.1vw + 22.2px, 48px);
@@ -21,15 +13,7 @@
   line-height: 1.2;
   letter-spacing: .01em;
 }
-.explore-head h1:focus { outline: none; }
-.explore-sub { margin-top: 10px; font-size: 16px; color: var(--muted); }
-.explore-sub-link {
-  color: var(--red);
-  text-decoration: none;
-  border-bottom: 1px solid rgba(176, 42, 34, .32);
-  transition: color .18s, border-color .18s;
-}
-.explore-sub-link:hover { color: var(--red-deep); border-bottom-color: var(--red); }
+.explore-head h1:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; border-radius: 4px; }
 /* 作品统计：贴内容右线（与搜索行同一行垂直居中；窄屏换行后仍贴右线）；只有这一处总数 */
 .explore-stat {
   flex: none;
@@ -103,9 +87,13 @@
   gap: 8px 18px;
   margin-top: 28px;
 }
+.explore-head .explore-search-row h1 { flex: none; margin: 0 12px 0 0; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--ink); white-space: nowrap; }
 .explore-search-row .search-box { margin-top: 0; flex: 1 1 auto; min-width: 0; }
-@media (max-width: 599px) {
-  .explore-search-row .search-box { flex-basis: 100%; }
+@media (max-width: 900px) {
+  /* S113：≤900 搜索行两行口径 = 行1 h1 + 计数（靠右）、行2 搜索框整行；用 order 保证不依赖 DOM 顺序 */
+  .explore-head .explore-search-row h1 { order: 1; }
+  .explore-search-row .explore-stat { order: 2; }
+  .explore-search-row .search-box { order: 3; flex-basis: 100%; }
 }
 .search-status { margin-top: 12px; min-height: 22px; font-size: 13px; color: var(--faint); }
 .demo-note {
@@ -128,7 +116,7 @@
   margin-top: 7px;
 }
 .filter-bar {
-  margin-top: 18px;
+  margin-top: 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -374,6 +362,34 @@
    双行标题底到分割线同样是 12px，同排卡片的标题区/分割线/meta 行因此等高 */
 .card-body { padding: 12px 11px; display: flex; flex: 1; flex-direction: column; gap: 2px; }
 /* 类型徽章叠在封面左上角：板卡=红系芯片，驱动=墨绿系代码；省掉卡身一整行 */
+/* S113 封面右上角标（N 图 / N 附件）：与类型徽章 .card-flags 分居两侧，纯展示不接收指针 */
+.feed-badges {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  pointer-events: none;
+}
+.feed-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  pointer-events: none;
+  background: rgba(255, 253, 249, .92);
+  color: var(--ink-2);
+  box-shadow: 0 1px 3px rgba(27, 24, 19, .12);
+}
+.feed-badge.is-image { color: var(--steel); background: rgba(255, 253, 249, .94); }
+.feed-badge.is-attach { color: var(--muted); background: rgba(255, 253, 249, .94); }
 .card-flags {
   position: absolute;
   left: 10px;
@@ -430,10 +446,10 @@
 .feat-mark { display: inline-flex; align-items: center; gap: 4px; color: var(--red); font-size: 12px; }
 .feed-title {
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  min-height: calc(2 * 1.25em);   /* 固定两行高（与下方 line-height 一致），单行标题不多占也不塌陷 */
+  min-height: calc(1 * 1.25em);   /* S113：标题固定单行（1440 20px / 360 24px），不随内容换行 */
   font-size: 16px;
   font-weight: 650;
   line-height: 1.25;

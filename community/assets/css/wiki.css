@@ -1,10 +1,10 @@
-/* >>> 段 5/17 · wiki · 原 community.css L1349–L1656（308 行，未重排） >>> */
+/* >>> 段 5/17 · wiki · 原 community.css L1423–L1729（307 行，未重排） >>> */
 /* 选择器族：.wiki-、.directory-、.res-、.route-card、.rc-、.tool-card、.tool-、.site-、.global-group、.resource-list、.cf-optional；资料详情 .dc-meta-line、.stage-、.pack-、.resource-note */
    08 资源库：左侧目录 + 右侧目录行
    ════════════════════════════════════════════════════════ */
 .wiki-wrap { margin: 0; }
 .profile-wrap { margin: 0; }
-.wiki-head { padding-top: 34px; }
+.wiki-head { padding-top: 24px; }
 .wiki-head h1 {
   margin-top: 0;
   font-size: clamp(38px, 1.1vw + 22.2px, 48px);
@@ -13,7 +13,6 @@
   letter-spacing: .01em;
 }
 .wiki-head h1:focus { outline: none; }
-.wiki-sub { margin-top: 10px; font-size: 16px; color: var(--muted); }
 .wiki-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 36px; align-items: start; margin-top: 24px; }
 .wiki-dir {
   position: sticky; top: calc(var(--topbar-h) + 20px);
