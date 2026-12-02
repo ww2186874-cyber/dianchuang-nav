@@ -274,7 +274,14 @@ declare
   v_result jsonb;
   v_status text;
   v_count integer;
+  v_base_reports integer;
+  v_base_appeals integer;
 begin
+  /* S104 起 dev 有长期种子数据（dc-seed-*）：看板计数按「本测试相对基线的增量」断言。 */
+  v_result := public.admin_dashboard_counts('9f000000-0000-4000-8000-000000000003');
+  v_base_reports := (v_result ->> 'reports_pending')::integer;
+  v_base_appeals := (v_result ->> 'appeals_pending')::integer;
+
   -- 1) 举报创建
   v_result := public.report_create(
     '9f000000-0000-4000-8000-000000000001', 'post',
@@ -327,13 +334,14 @@ begin
       if sqlerrm <> 'FORBIDDEN' then raise; end if;
   end;
 
-  -- 6) 看板计数：待处理举报 2
+  -- 6) 看板计数：本测试新增 2 条待处理举报（相对基线）
   v_result := public.admin_dashboard_counts('9f000000-0000-4000-8000-000000000003');
-  if (v_result ->> 'reports_pending')::integer <> 2 then
-    raise exception 'FAIL: reports_pending 应为 2，实际 %', v_result ->> 'reports_pending';
+  if (v_result ->> 'reports_pending')::integer <> v_base_reports + 2 then
+    raise exception 'FAIL: reports_pending 应比基线多 2（基线 %，实际 %）',
+      v_base_reports, v_result ->> 'reports_pending';
   end if;
-  if (v_result ->> 'appeals_pending')::integer <> 0 then
-    raise exception 'FAIL: appeals_pending 应为 0';
+  if (v_result ->> 'appeals_pending')::integer <> v_base_appeals then
+    raise exception 'FAIL: appeals_pending 应等于基线（%）', v_base_appeals;
   end if;
 
   -- 7) uphold → resolved 且联动隐藏帖子
@@ -438,10 +446,11 @@ begin
       if sqlerrm <> 'STATE_CONFLICT' then raise; end if;
   end;
 
-  -- 14) 看板：待处理申诉 1
+  -- 14) 看板：本测试新增 1 条待处理申诉（相对基线）
   v_result := public.admin_dashboard_counts('9f000000-0000-4000-8000-000000000003');
-  if (v_result ->> 'appeals_pending')::integer <> 1 then
-    raise exception 'FAIL: appeals_pending 应为 1';
+  if (v_result ->> 'appeals_pending')::integer <> v_base_appeals + 1 then
+    raise exception 'FAIL: appeals_pending 应比基线多 1（基线 %，实际 %）',
+      v_base_appeals, v_result ->> 'appeals_pending';
   end if;
 
   -- 15) reject → rejected，内容维持隐藏
@@ -496,11 +505,13 @@ begin
     raise exception 'FAIL: 缺少 appeal_approve 审计';
   end if;
 
-  -- 17) 全部处置后看板归零
+  -- 17) 全部处置后回到基线
   v_result := public.admin_dashboard_counts('9f000000-0000-4000-8000-000000000003');
-  if (v_result ->> 'reports_pending')::integer <> 0
-     or (v_result ->> 'appeals_pending')::integer <> 0 then
-    raise exception 'FAIL: 处置后看板应归零：%', v_result;
+  if (v_result ->> 'reports_pending')::integer <> v_base_reports
+     or (v_result ->> 'appeals_pending')::integer <> v_base_appeals then
+    raise exception 'FAIL: 处置后看板应回到基线（reports %/% appeals %/%）：%',
+      v_base_reports, v_result ->> 'reports_pending',
+      v_base_appeals, v_result ->> 'appeals_pending', v_result;
   end if;
 
   raise notice 'PASS: 0028 状态机 / 唯一约束 / hide·unhide 联动断言通过';
@@ -620,22 +631,30 @@ declare
   v_updated integer;
   v_handle text;
 begin
-  select count(*) into v_reports from public.reports;
+  /* S104 起 dev 有长期种子数据（dc-seed-*）：管理员看全表的断言限定在本测试夹具范围内，
+     不依赖「库中只有本测试数据」的干净基线。 */
+  select count(*) into v_reports from public.reports
+  where reporter_id in (
+    '9f000000-0000-4000-8000-000000000001',
+    '9f000000-0000-4000-8000-000000000004'
+  );
   if v_reports <> 3 then
-    raise exception 'FAIL: 管理员应看到全部 3 条举报（含 4.1 的 RLS 自举报），实际 %', v_reports;
+    raise exception 'FAIL: 管理员应看到本测试的 3 条举报（含 4.1 的 RLS 自举报），实际 %', v_reports;
   end if;
-  select count(*) into v_appeals from public.appeals;
+  select count(*) into v_appeals from public.appeals
+  where appellant_id = '9f000000-0000-4000-8000-000000000002';
   if v_appeals <> 2 then
-    raise exception 'FAIL: 管理员应看到全部 2 条申诉，实际 %', v_appeals;
+    raise exception 'FAIL: 管理员应看到本测试的 2 条申诉，实际 %', v_appeals;
   end if;
 
   update public.reports set handle_note = 'dc-test 管理员复核'
-  where status = 'resolved';
+  where status = 'resolved' and reporter_id = '9f000000-0000-4000-8000-000000000001';
   get diagnostics v_updated = row_count;
   if v_updated <> 1 then
     raise exception 'FAIL: 管理员 RLS 更新举报应命中 1 行，实际 %', v_updated;
   end if;
-  select handle_note into v_handle from public.reports where status = 'resolved';
+  select handle_note into v_handle from public.reports
+  where status = 'resolved' and reporter_id = '9f000000-0000-4000-8000-000000000001';
   if v_handle <> 'dc-test 管理员复核' then
     raise exception 'FAIL: 管理员更新未生效';
   end if;
