@@ -216,6 +216,15 @@
 - **路由权威**：本节 §4.3 第 1 条列的是早期草稿（含已不存在的 `#/feed` 与旧 `#/me` 语义）；实际 15 条路由、`parseRoute` 的旧深链归一化与 `onRoute` 执行顺序以 app-modules §4 与 `assets/app.js` 的 `setRouteTable` 为准。
 - **测试**：模块或路由改动至少跑 `community/tests/static_checks.py`（含 S96-1…5 结构断言：DAG 无环/base 叶子/允许边/版本一致/导出唯一 + state 单例/顶层副作用只在 main）与对应浏览器探针，探针分工见 app-modules §8。
 
+### 4.9 样式分段结构（S97 CSS 拆分后，2026-12-02）
+
+- **文件形态**：样式由单文件 `community/assets/community.css`（3336 行）改为 `community/assets/css/` 下 **17 段**：base / home / explore / detail / wiki / profile-base / base-components / upload-avatar / status-apply / admin-base / dialog-toast / responsive / profile-overrides / publish / media-viewer / member / admin。拆法是「按原文件连续行区间切分、**不重排**」——`index.html` 的 17 条 `<link>` 顺序 == 原文件顺序 == 级联顺序，任何两条规则的相对顺序不变（静态 S97-1…7 校验）。
+- **段头注释**：每段首 2 行（段号/17、段名、原 `community.css` 行区间与行数、选择器族）。`static_checks.read_css()` 剥离段头后按 link 序拼接成原文本，历史「单文件 CSS」断言因此继续生效。段头族描述里**不得出现 `*`**、每行只能有一个行尾 `*/`：拼出 `*` + `/` 会提前终止块注释，紧随其后的规则被 CSS 解析器丢弃（S97 实测 `.hero*/.float-tag` 曾让 home 段 `.hero` 丢规则、`min-height` 计算值变 `auto`；S97-7 防复发）。
+- **唯一内容差异**：`@font-face` 因目录层级变化，字体相对路径由 `../../assets/title-sc.ttf` 改为 `../../../assets/title-sc.ttf`（base 段，+3 字符；S97-5 锁定）。除该处外，按 link 序拼接的结果与拆分前**逐字符相等**：归一化后 134,387 字符（未归一化 134,390）。
+- **等价证据**：`browser_stub_probe` 的 `frame_360/1440/2550` 七路由版心三条线（brand 左 / actions 右 / 主块左右）与拆分前逐值相同——360：18/342；1440：80/1345；2550：520/2016；`FAILED=[]`、console/exceptions 0。真页面 `browser_probe` exit 0。
+- **归属与协作**：17 段的主属模块、共享段（`responsive.css` 全站断点、`profile-overrides.css` 跨域覆盖层）的**单写者协调规则**见 [app-modules.md](app-modules.md) §7.1——跨域改动需 lead 协调串行。改样式只改段内规则；增删段必须同步 `CSS_SEGMENTS`、`index.html` 的 link 顺序与段头注释。
+- **本地预览提示**：本地 `python -m http.server` 实测为 **HTTP/1.0**（`Server: SimpleHTTP/0.6`，无 keep-alive），17 条 link 在浏览器每域 6 并发下分 3 批建连，首屏样式到达比单文件慢（未量化）；GitHub Pages 走 HTTP/2 多路复用不受影响。属预览噪声，不改变渲染结果。
+
 ---
 
 ## 5. 文件清单与实施路径
@@ -235,10 +244,10 @@
 | 路径 | 职责 |
 | --- | --- |
 | `community/index.html` | 页面骨架、hash 路由容器、meta/CSP、`?v=N` 引用 vendor 与自身资源 |
-| `community/assets/community.css` | 社区全部样式（独立 `:root` 变量；复用首页视觉语言但不 import 首页 CSS） |
-| `community/assets/app.js` | 路由、视图渲染、表单、状态管理入口；**所有成员/管理员输入的文本一律经 `textContent` 或统一转义函数输出**，禁止用 `innerHTML` 拼接用户数据（见 4.6） |
+| `community/assets/css/*.css`（17 段，见 §4.9） | 社区全部样式（独立 `:root` 变量；复用首页视觉语言但不 import 首页 CSS）；按域分段、link 序即级联序，段清单与归属见 §4.9 与 app-modules §7.1 |
+| `community/assets/app.js` | 入口 main：启动、路由表装配、钩子注入、鉴权事件；**所有成员/管理员输入的文本一律经 `textContent` 或统一转义函数输出**，禁止用 `innerHTML` 拼接用户数据（见 4.6） |
 | `community/assets/api.js` | PostgREST 与 Edge Function 调用封装、错误码映射、`request_id` 透出 |
-| `community/assets/upload.js` | 选文件、类型/大小前置校验、`upload-init` → OSS 直传 → `upload-complete` 流程 |
+| `community/assets/js/v<N>/upload.js` | 选文件、类型/大小前置校验、`upload-init` → OSS 直传 → `upload-complete` 流程（模块化后位于版本目录，见 §4.8） |
 | `community/assets/markdown.js`（可选） | 若实现 Markdown，**必须**先经白名单 sanitize（禁止原始 HTML、事件属性、`javascript:` URL）；第一版只做纯文本换行/链接时用 `textContent` 构造；不含富文本编辑器 |
 | `community/config.js` | **仅** Supabase URL + publishable/anon key（可公开），见 D8 |
 | `community/vendor/supabase-js-<版本>.min.js` | 固定版本 UMD 产物，运行时不走 CDN |
