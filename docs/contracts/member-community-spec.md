@@ -208,6 +208,14 @@
 
 **纪律**：迁移、函数部署与 `supabase/tests/001–005` 默认对 dev；prod 变更需用户明确批准、单独记录并在真实链路冒烟后才算完成。prod 真实数据只读；dev 只做可清理的测试写入。**首管理员首次登录后应立即改密**（初始凭据只在仓库外 `dc-nav-private/`）。
 
+### 4.8 前端模块结构（S96 拆分后，2026-12-02）
+
+- **文件形态**：`community/assets/app.js` 只做入口（main，162 行：启动、路由表装配、钩子注入、鉴权事件、全局兜底监听）；全部视图与基础设施在 `community/assets/js/v<N>/` 的 12 个模块里（base / upload / stores / core / account / explore / wiki / media / detail / profile / publish / admin，合计 307 个导出）。`N` 必须等于 `index.html` 的 `?v=N`（当前取值见 [maintenance.md](maintenance.md) §D）。
+- **权威契约**：[app-modules.md](app-modules.md)。内容：state 归属（`core.state` 唯一单例 + 各模块私有态）、import DAG 与允许边白名单、路由注入协议（15 条路由 + 2 个钩子）、共享 UI 签名冻结清单、DOM id 归属（30 个稳定句柄）、版本协议、测试归属。
+- **结构约束（摘要）**：模块之间只允许白名单内的同目录相对 import（`./<name>.js`）；禁止 view→view、core→view、模块→main、动态 `import()`；除 main 外不挂顶层监听/启动副作用；`core` 不 import 任何视图，视图经 `setRouteTable`/`setHooks` 由 main 注入（R5 消环方案）。
+- **路由权威**：本节 §4.3 第 1 条列的是早期草稿（含已不存在的 `#/feed` 与旧 `#/me` 语义）；实际 15 条路由、`parseRoute` 的旧深链归一化与 `onRoute` 执行顺序以 app-modules §4 与 `assets/app.js` 的 `setRouteTable` 为准。
+- **测试**：模块或路由改动至少跑 `community/tests/static_checks.py`（含 S96-1…5 结构断言：DAG 无环/base 叶子/允许边/版本一致/导出唯一 + state 单例/顶层副作用只在 main）与对应浏览器探针，探针分工见 app-modules §8。
+
 ---
 
 ## 5. 文件清单与实施路径

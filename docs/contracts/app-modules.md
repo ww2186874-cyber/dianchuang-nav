@@ -4,7 +4,7 @@
 > 本文件是前端模块结构的**并行契约**：依赖方向、state 归属、路由注入协议、共享 UI 签名冻结、DOM id 归属、版本协议与测试归属。
 > 规格（功能/数据/权限）仍以 [member-community-spec.md](member-community-spec.md) 为准；维护纪律见 [maintenance.md](maintenance.md)（版本号见 §D，测试入口见 §C）。
 
-拆分背景：S96 的 R1–R14 把原先单文件 `community/assets/app.js`（约 304KB）拆成 1 个入口 + 12 个模块（`git log f334fc0^..d7a85ae` 可逆向逐轮回滚）。拆分**只搬不改**：语句与注释文本保持不变，仅去掉原 IIFE 两格缩进；本轮起修改前端必须遵守下面的归属与依赖规则。
+拆分背景：S96 的 R1–R14 把原先单文件 `community/assets/app.js`（约 304KB）拆成 1 个入口 + 12 个模块（`git log f334fc0^..d7a85ae` 可逆向逐轮回滚）。拆分**只搬不改**：语句与注释文本保持不变，仅去掉原 IIFE 两格缩进；本轮起修改前端必须遵守下面的归属与依赖规则。当前 main 为 **162 行 / 6,783 B**（R14 终态 163 行，收尾轮删掉 `onRouteReset` 死钩子注入 1 行）。
 
 ---
 
@@ -111,7 +111,7 @@ main   → base, upload, core, account, explore, wiki, detail, profile, publish,
 
 | 钩子 | 调用点 | 参数 | 用途 |
 | --- | --- | --- | --- |
-| `onRouteLeave(toRoute)` | `core.onRoute()` 第 7 步 | **目标**路由（不是来源路由；命名有歧义，按此口径理解） | 离开视图收尾：非 `/admin` 目标时 `clearAdminDetailCache()` |
+| `onRouteLeave(toRoute)` | `core.onRoute()` 第 6 步 | **目标**路由（不是来源路由；命名有歧义，按此口径理解） | 离开视图收尾：非 `/admin` 目标时 `clearAdminDetailCache()` |
 | `onAuthReset()` | `finishLogout()`、`resetAuthScopedState()` | — | 登出/换号重置：`resetAdminState()` + `resetAccountState()` |
 
 `core.onRoute()` 的执行顺序（改路由相关代码前按此顺序核对）：

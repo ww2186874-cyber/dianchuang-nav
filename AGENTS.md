@@ -12,6 +12,7 @@
 - 品牌资产：`assets/logo.png`、`assets/title-sc.ttf`、favicon 系列、`assets/og-image.png` 等继续保留；图标/字体许可文件不得删除。
 - 原型：`previews/` 仅作历史与设计参考，不是正式入口。
 - 缓存：社区 `community/index.html` 引用的本地资源共用 `?v=N`；CSS/JS/数据/config/vendor 任一变化，全部登记点位同步 +1（点位清单见 §D）。**当前取值的唯一权威见 [docs/contracts/maintenance.md](docs/contracts/maintenance.md) §D，不在本文件硬编码**。根跳转页无 `?v`。
+- 前端模块目录 `community/assets/js/v<N>/` 的版本号必须与 `?v=N` 同值（升版含 `git mv` 目录与 import 改动，清单见 [docs/contracts/app-modules.md](docs/contracts/app-modules.md) §7）。
 
 ## 2. 数据规则（`data/links.js` 是唯一真实来源）
 

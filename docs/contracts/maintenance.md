@@ -76,6 +76,7 @@
 | `supabase/functions/tests/run_pure_cases.ts` | 纯逻辑（校验/映射/CORS/状态机镜像） | `node --experimental-strip-types supabase/functions/tests/run_pure_cases.ts` |
 | `supabase/manual/edge/node_load_check.mjs` | 生成物可加载性 + CORS 预检 | `node --experimental-strip-types supabase/manual/edge/node_load_check.mjs` |
 | `community/tests/static_checks.py` | 前端静态契约（CSP/无 inline/敏感模式/vendor/根跳转/探索版心卡脚等；项数以脚本输出为准） | `python community/tests/static_checks.py` |
+| `community/tests/*_probe.mjs`（+ `edge_harness.mjs`） | 浏览器探针：canonical `browser_stub_probe`（347 断言，fetch stub + 假会话，不连云端）、`browser_probe` 真页面匿名、6 个专用探针（管理台审批/取数时序/鉴权事件/状态页/注册错误生命周期）；默认经 harness 启停（`DC_DEBUG_URL` 可复用已有浏览器），分工见 [app-modules.md](app-modules.md) §8 | `node community/tests/browser_stub_probe.mjs`（其余同名；需本地 8123） |
 | `supabase/tests/001–005` | 数据库目录级断言与事务内行为断言（只读 DO 脚本，需连 dev；005 为 S83 管理台 RPC/状态目录断言） | `supabase db query --remote=<ref> --yes -f <file>` |
 
 补充：
@@ -150,7 +151,7 @@
 | 资源 | 当前值 | 规则 |
 | --- | --- | --- |
 | 根 `index.html` | **无 ?v** | 仅极简跳转页，不加载 CSS/JS/数据；不适用版本号 |
-| 社区 `community/` 资源 | **`?v=85`** | 全部登记点位同值（共 10 处）。点位清单：① `community/index.html` 六处——`assets/community.css`、`vendor/supabase-js-2.119.2.min.js`、`config.js`、`../data/links.js`、`assets/api.js`、`assets/app.js`；② `community/tool-run.html` 三处——`assets/tool-run.css`、`config.js`、`assets/tool-run.js`；③ `community/assets/app.js` 的工具深链 `toolRunUrl()` 的 `&v=` 参数（跳转 `tool-run.html?post=<id>&v=N`）。升版规则：CSS/JS/数据/config/vendor 任一变化 → 全部登记点位同步 +1 并强刷验证（打包成一轮只加一次；不再只数「六处」） |
+| 社区 `community/` 资源 | **`?v=100`** | 全部登记点位同值（共 10 处）。点位清单：① `community/index.html` 六处——`assets/community.css`、`vendor/supabase-js-2.119.2.min.js`、`config.js`、`../data/links.js`、`assets/api.js`、`assets/app.js`；② `community/tool-run.html` 三处——`assets/tool-run.css`、`config.js`、`assets/tool-run.js`；③ `community/assets/app.js` 的工具深链 `toolRunUrl()` 的 `&v=` 参数（跳转 `tool-run.html?post=<id>&v=N`）。**④ 模块版本目录（S96 起）**：前端 12 个模块放在 `community/assets/js/v<N>/`，目录版本必须与 `?v=N` 同值（静态 S96-3 断言），模块之间只允许同目录 `./<name>.js` 相对 import。升版规则：CSS/JS/数据/config/vendor 任一变化 → 全部登记点位同步 +1 并强刷验证（打包成一轮只加一次；不再只数「六处」）；升版除上述点位外还要 `git mv` 模块目录、改 `assets/app.js` 的 10 条 import 与 `community/tests/static_checks.py` 的 `APP_JS_MANIFEST` 12 条路径，完整 7 步清单见 [app-modules.md](app-modules.md) §7 |
 | `og-image.png` | `?v=26` | 品牌资产保留；仅图片本身变化时升级，不与社区 N 同步 |
 
 注意：改站点名/副标题需同步重生成 `og-image.png`（1200×630）；根跳转页与社区资源版本完全独立。
@@ -168,6 +169,7 @@
 | `docs/contracts/member-community-acceptance.md` | 验收矩阵：§18（18.1–18.7） | 验收项变更走这里 |
 | `docs/contracts/member-community-changelog.md` | 版本历史、状态说明原文、§20 / §20.1 / §20.2 | **只追加**，不改历史行 |
 | `docs/contracts/maintenance.md` | 本文件：角色、部署纪律、测试纪律、缓存版本、敏感/环境事实、债务台账（G.1 / G.2） | 每轮收尾更新台账 |
+| `docs/contracts/app-modules.md` | 前端模块并行契约：state 归属、import DAG 白名单、路由注入协议（15 路由 + 2 钩子）、共享 UI 签名冻结、DOM id 归属、版本协议、测试归属 | 模块结构 / 依赖边 / 路由表 / 钩子变化时更新（S96 建立） |
 | `docs/contracts/maintenance-log.md` | 执行日志（原 §G.3，S1–S93…） | **只追加**，不改历史行 |
 
 防复发纪律：
@@ -222,7 +224,7 @@
 | T4 | P6 正式首页换版 | 需用户先确认风格，单独立项 |
 | T5 | ~~契约文档分层~~ | **已关闭（S93，2026-12-02）**：`member-community.md` 拆为 spec / acceptance / changelog + 薄索引，执行日志迁入 `maintenance-log.md`；纪律见 §E |
 | T6 | ~~轻量 CI~~ | **已关闭（S18，2026-11-29）**：`.github/workflows/ci.yml` 已落地（push / pull_request、`permissions: contents: read`），首次 run `46247867041` success；见 §C.2 |
-| T7 | `assets/app.js` 约 304KB 单文件膨胀风险评估 | 只评估不改写；若超阈值再讨论拆分。当前实测 311,131 字节（约 304KB），旧台账写的 62KB 已过时；评估仍未做，本项保持开放 |
+| T7 | ~~`assets/app.js` 约 304KB 单文件膨胀风险评估~~ | **已关闭（S96，2026-12-02）**：评估结论 = 拆分，而非仅评估。R1–R14 把 311,131 B 的单文件拆成 `assets/app.js`（main，162 行）+ `assets/js/v100/` 12 个模块（最大 `admin.js` 45,030 B，base 23,138 B），依赖方向与 state 归属见 [app-modules.md](app-modules.md)；结构由静态 S96-1…5 与 8 个浏览器探针锁定，`?v=100`。原「若超阈值再讨论拆分」的待办描述作废 |
 | T8 | ~~旧 AccessKey 善后~~ | **已关闭（台账卫生）**：旧 AccessKey 已由用户在 RAM 控制台删除，结论见 G.3 S1；如再发现遗留副本需立即作废 |
 | T9 | ~~C5 扩展名与 MIME 一致性校验~~ | **已完成（E-16，2026-11-28）**：`899c7d6` 在 `supabase/functions/_shared/attachment_policy.ts` 的 `validateUploadInitInput()` 增加后缀-MIME 比对；stage3-impl 真实重验 mismatch → 400 `VALIDATION_FAILED`、reservations=0，一致 → 200；纯逻辑用例已补 |
 | T10 | F9 定时清理 5s 超时 | **已关闭（D1，2026-11-29）**：dev cron 仍为 `cleanup-uploads-expired`（`:05`）/`cleanup-uploads-orphans`（`:35`），`timeout_milliseconds := 30000` 不变。`cleanup-uploads` 冷启动加固：首轮只列 100 个 key、之后 1000/页，单页 8s，整轮 20s 总预算 + 一次 500ms 退避重试；仅改 cleanup-uploads 未改 `_shared`，已单独重部署。dev 部署后首调（冷态）orphans 三次均 **200**：3.15s / 3.61s / 5.56s，均 `scanned=0` 且写 `cleanup_run`；热态 1.76–2.54s。失败审计新增 `metadata.error`（AppError code），保留每小时重试兜底。边界见 G.1 K5（单轮最多 1000 key/50 删除，超 20s 放弃本轮） |
@@ -253,6 +255,8 @@
 | T35 | ~~前端 key 体系统一为 publishable（legacy anon key 退出 config）~~ | **已关闭（S92，2026-12-02）**：`community/config.js` 双环境的 `supabaseAnonKey` 均为 `sb_publishable_`，不再出现 `eyJ` JWT anon key；prod 的 URL/key 逐字保留未改；由 D2/S92-4 断言与 G1 敏感模式扫描兜底（D2 的 legacy `eyJ` 豁免已移除）。 | `community/config.js`、`community/tests/static_checks.py` |
 | T36 | ~~新建 checkout / 新 worktree 下 vendor 的 UMD SHA256 校验失败（行尾被 autocrlf 转换）~~ | **已关闭（S94，2026-12-02）**：根因是 Windows `core.autocrlf=true` 时新检出把 `community/vendor/*.js` 转成 CRLF，与 `vendor/SHA256SUMS.txt` 的 LF 哈希不符（主工作树因历史检出保持 LF 才一直绿）。修复：新增仓库根 `.gitattributes` 一行 `community/vendor/*.js -text`；在临时 git worktree 的新检出上复验 F1 绿（vendor 保持 LF），验毕清理 worktree。 | `.gitattributes` |
 | T37 | 中文 1–2 字关键词的搜索召回与性能 | 0027 的服务端搜索用 `ILIKE '%q%'` + pg_trgm GIN；trgm 对 1–2 字中文词基本不产生可用索引项，实际退化为全表扫描（召回正确、成本随行数增长）。万级行下的延迟未测，也未引入分词 / `tsvector`。属搜索能力边界，另立项（task 队列），本轮只登记。 | `supabase/migrations/0027_list_pagination.sql` |
+| T38 | spec 管理台「本地更新」行与 S83 实现相反 | `member-community-spec.md` §10.3 审批（L953）仍写「`admin-review` 成功后前端用返回 status 从当前待审列表移除该行并更新计数/空态，**不得**为刷新列表再发一次 `admin-read`；手动「刷新列表」保留」。S83 管理台重构后的实现是：批准/拒绝后 `loadAdminAccounts(true)` 静默重取列表 + `loadAdminCounts()` 刷新看板，手动入口已改为 44px 图标按钮（`aria-label/title="刷新"`，失败落错误块 + 重试）。本轮探针按**实现**口径断言（`admin_no_refetch_probe` 文件名不改、断言改为「静默重取不闪骨架」）。处置二选一，需 lead/用户定：① 把该行改写为 S83 口径；② 若要回到「本地移除不重取」，则属产品改动需另立一轮。 | `docs/contracts/member-community-spec.md` §10.3、`supabase/functions/admin-review/`、`community/assets/js/v100/admin.js` |
+| T39 | `community/README.md` 多节口径陈旧（拆分前 + 旧管理台行为） | 仍写「审批成功后本地移除已处理行、不发整表 refetch」「手动刷新保留旧行 + 局部提示」「profile+list 并行」「`?v=10`/`?v=9` 等历史值」，与 S83 管理台、S94 服务端分页、R1–R14 模块拆分、`?v=100` 均不符；探针清单也未说明 `edge_harness` 与 `DC_DEBUG_URL` 已是默认路径（正文有旧段落）。属文档专项，本轮只登记（同 T17 的处理方式：数字以脚本输出为准）。 | `community/README.md` |
 
 ### G.3 已解决（S1–S93）
 
