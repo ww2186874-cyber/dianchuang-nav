@@ -45,7 +45,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v95/base.js", "assets/js/v95/upload.js", "assets/js/v95/stores.js", "assets/js/v95/core.js", "assets/js/v95/account.js", "assets/js/v95/explore.js", "assets/js/v95/wiki.js", "assets/js/v95/media.js", "assets/js/v95/detail.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v96/base.js", "assets/js/v96/upload.js", "assets/js/v96/stores.js", "assets/js/v96/core.js", "assets/js/v96/account.js", "assets/js/v96/explore.js", "assets/js/v96/wiki.js", "assets/js/v96/media.js", "assets/js/v96/detail.js", "assets/js/v96/profile.js"]
 
 def read_app_js():
     parts = []
@@ -1430,10 +1430,10 @@ def main():
           and 'stats.appendChild(statCell("works", "作品", publishedWorks.length));' in app_js
           and "created_at" in ("id,nickname,avatar_attachment_id,bio,direction,homepage_url,status,created_at"))
     check("S82-2 主行 tab：6 类型 + all 默认 + 横滑 + 状态 segmented 仅 owner + 深链归一",
-          'var TABS = [\n      { key: "all", label: "全部" },' in app_js
+          'var TABS = [\n    { key: "all", label: "全部" },' in app_js
           and 'var MAX_VISIBLE_TABS = 8;' in app_js
           and "overflow-x: auto;" in css_x and "flex-wrap: nowrap;" in css_x
-          and "if (ownAccount) {\n      toolbar = el(\"div\", { class: \"profile-toolbar\", id: \"profile-toolbar\" });" in app_js
+          and "if (ownAccount) {\n    toolbar = el(\"div\", { class: \"profile-toolbar\", id: \"profile-toolbar\" });" in app_js
           and 'role: "radiogroup", "aria-label": "内容状态"' in app_js)
     check("S82-3 作品卡片：网格 + 封面/标题/teaser/meta + 图标操作",
           "function workRow(w)" in app_js and "function workCoverNode(w)" in app_js
@@ -1829,7 +1829,7 @@ def main():
           and "return statusWorks(status).filter(function (x) { return types.indexOf(x.type) >= 0; });" in app_js
           and "TABS.forEach(function (t) { if (countNodes[t.key]) countNodes[t.key].textContent = String(countFor(t.key, curStatus)); });" in app_js and "function countFor(key, status) {" in app_js)
     check("S91-2 状态 segmented 仅 owner 渲染、radiogroup 语义、计数=当前主行类型 ∩ 该状态",
-          'if (ownAccount) {\n      toolbar = el("div", { class: "profile-toolbar", id: "profile-toolbar" });' in app_js
+          'if (ownAccount) {\n    toolbar = el("div", { class: "profile-toolbar", id: "profile-toolbar" });' in app_js
           and 'role: "radio", "data-status": s' in app_js
           and '"aria-checked": s === curStatus ? "true" : "false"' in app_js
           and "if (ownAccount) STATUS_KEYS.forEach(function (s) { segCountNodes[s].textContent = String(countFor(curTab, s)); });" in app_js
@@ -1838,7 +1838,7 @@ def main():
           'el("section", { class: "res-share", id: "res-share", "aria-labelledby": "res-share-title" }' in app_js
           and 'el("h2", { class: "res-share-title", id: "res-share-title" }, "资源分享")' in app_js
           and "function renderShare() {" in app_js
-          and "renderMain();\n      renderShare();" in app_js
+          and "renderMain();\n    renderShare();" in app_js
           and 'shareRoutes.forEach(function (r, i) { rl.appendChild(ownAccount ? ownerRouteRow(r) : publicRouteRow(r, i)); });' in app_js
           and ".res-share { border-top: 1px solid var(--rule);" in css_x)
     check("S91-4 作品主页链接双视角：有 homepage_url 才渲染、文字「作品主页」、meta 用「·」分隔",

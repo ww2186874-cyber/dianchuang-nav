@@ -2,7 +2,7 @@
 // 由 assets/app.js 逐字迁出（仅去掉原 IIFE 的两空格缩进，语句与注释文本不变）。
 // 依赖方向见 docs/contracts/app-modules.md（由终验收尾轮建立）。
 // 相对 import 一律带 .js；除 main 外不发起监听/启动等顶层副作用。
-import { CONTENT_TYPES, EXPLORE_TYPES, PUBLISH_GROUPS, PUBLISH_TYPE_META, WIKI_TABS, clear, el, exploreHash, modelGlyphNode, otherGlyphNode, svgIcon, toolGlyphNode } from "./base.js";
+import { CONTENT_TYPES, EXPLORE_TYPES, PUBLISH_GROUPS, PUBLISH_TYPE_META, STATUS_LABEL, WIKI_TABS, appendChildren, card, clear, el, exploreHash, modelGlyphNode, otherGlyphNode, pageShell, svgIcon, toolGlyphNode } from "./base.js";
 import { abortActiveUploads, resolveAvatarUrl } from "./upload.js";
 import { invalidateExplore, invalidateWiki, noteExploreRouteChange, setExplorePrevHash } from "./stores.js";
 
@@ -336,6 +336,36 @@ export function openLogoutConfirm() {
     },
     onSuccess: function () { finishLogout(); }
   });
+}
+
+export async function guardApprovedForContent(onReady) {
+  if (!state.session) {
+    appendChildren(viewEl, [pageShell("COMMUNITY / 创作", "需要登录", "请先登录后再创作内容。", [
+      card([
+        el("div", { class: "btn-row" }, el("button", { class: "btn btn-primary", type: "button", onclick: function () { setPendingRoute(location.hash.replace(/^#/, "") || "/me"); navigate("/login"); } }, "去登录"))
+      ])
+    ])]);
+    focusHeading();
+    return;
+  }
+  var pr = await Api.getMyProfile();
+  if (!pr.ok) {
+    if (maybeHandleAuthError(pr.error)) return;
+    appendChildren(viewEl, [pageShell("COMMUNITY / 创作", "我的内容", null, errorBox(pr.error, function () { onRoute(); }))]);
+    focusHeading();
+    return;
+  }
+  if (!pr.data || pr.data.status !== "approved") {
+    appendChildren(viewEl, [pageShell("COMMUNITY / 创作", "需要获批", "获批成员才能创作内容。当前状态：" + (STATUS_LABEL[pr.data && pr.data.status] || "未申请") + "。", [
+      card([
+        el("div", { class: "btn-row" }, el("a", { class: "btn btn-ghost", href: "#/status" }, "查看账号与权限"))
+      ])
+    ])]);
+    focusHeading();
+    return;
+  }
+  setProfile(pr.data);
+  await onReady();
 }
 
 /* 路由表与生命周期钩子由 main 注入：core 不 import 任何视图，避免循环依赖。
