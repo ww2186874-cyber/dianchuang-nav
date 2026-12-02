@@ -551,6 +551,8 @@
 > `kind='avatar'` 且 `status='ready'` 的不变量由 `upload-complete` / `commit_upload` 事务与 `attachments_one_ready_avatar` 唯一索引保证；`profiles.avatar_attachment_id` 外键只保证引用存在。`deleted` 行可在删帖/注销时级联清除；`deleting` 且 `quota_settled=true` 的行必须先完成对象删除与配额结算，之后才可被删除。
 >
 > `posts` / `profiles` 的 BEFORE DELETE 防误删触发器（`prevent_unsafe_post_delete` / `prevent_unsafe_profile_delete`）在相关附件仍有 `status <> 'deleted'` 时抛 `STATE_CONFLICT`，防止级联丢 `object_key`；正常情况下 `post-delete` / `account-delete` 先把全部附件处理为 `deleted`，触发器不会阻断收尾。
+>
+> 另有 `attachments_refund_quota_on_delete`（`AFTER DELETE`，`security definer` + 固定 `search_path`，仅供触发器调用、不向任何角色授 EXECUTE；0029，T40）：被物理删除的行若 `quota_settled=true`，在同一事务内回退 `profiles.quota_bytes_used`（见 9.3 第 5 条）。它与上面两个防误删触发器不冲突：后者先拦住仍有非 `deleted` 附件的父行删除，本触发器只在行真的被删除时结算。
 
 ### 7.7 七种 `posts.details` 契约（服务端白名单校验）
 
@@ -910,6 +912,7 @@ deleting ──删除失败──► 保持 deleting（重试，上限后告警�
 >    - 若 `quota_settled = false`：不扣配额。
 > 3. 随后 `update attachments set status='deleted', quota_settled=false where id = ? and status = 'deleting' returning id`；已 `deleted` → 幂等跳过。
 > 4. 任何情况下不得把「扣减」与「置 deleted」拆成两个事务，也不得对 `quota_settled=true` 的行重复扣减（行锁 + 状态条件 + 标志位三重保证）；`failed` 行删除时一律走 `false` 分支。
+> 5. **绕过 Edge 的直接删行兜底（0029 起，T40）**：`attachments` 上的 `AFTER DELETE` 触发器 `attachments_refund_quota_on_delete` 只对 `OLD.quota_settled = true` 的行回退 `used`（`greatest(0, used - size)` 防漂移），覆盖清库脚本 / 控制台手删 / 任何不经过 `release_upload` 的删除路径（含级联删除）；正常释放路径已在第 3 步把 `quota_settled` 复位为 `false`，因此不会二次扣减。
 >
 > **v1.1.2 补充**：
 > - 第一版状态枚举移除无人产生/处理的 `uploaded` 死角；`reserved → uploading → verifying → ready`（或 `failed`）是唯一上传路径，`cleanup-uploads` 也只处理 `reserved/uploading/verifying/failed/deleting`。
@@ -1084,6 +1087,7 @@ published/hidden ──本人删除（需仍获批）──► （行删除）
 - 并发：同一成员并发上传多个文件时，行锁串行化预留，超出即 `QUOTA_EXCEEDED`。
 - 展示：`rpc/get_my_quota` 返回 `{used, reserved, limit}`；管理面板可看某成员用量（经函数）。
 - 不建议**降低**已用配额：删除附件才会回落；管理员如需强制清理，走删除附件流程（不直接改数字）。
+- 删除兜底：绕过 Edge 的直接删行（历史清理脚本、控制台手删、级联删除）由 `attachments` 的 `AFTER DELETE` 触发器 `attachments_refund_quota_on_delete` 回退 `used`——仅 `quota_settled=true` 的行、且用 `greatest(0, used - size)` 兜底；正常 `release_upload` 路径已在置 `deleted` 的同一 UPDATE 内复位 `quota_settled=false`，不会双扣（0029，T40 关闭）。
 
 ### 11.6 删除、附件挂接校验与孤儿清理
 

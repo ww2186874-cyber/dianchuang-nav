@@ -486,6 +486,54 @@ def main() -> int:
         if token not in validate_body:
             fail(f"_shared/validate.ts missing S100 token {token}")
 
+    # -----------------------------------------------------------------------
+    # S102（T40）：0029 配额删除兜底触发器 / 007 行为断言
+    # -----------------------------------------------------------------------
+    migration29 = SUPABASE / "migrations" / "0029_quota_delete_fallback.sql"
+    test7 = SUPABASE / "tests" / "007_quota_fallback_checks.sql"
+    for path in (migration29, test7):
+        if not path.is_file():
+            fail(f"missing SQL file: {path.relative_to(PROJECT).as_posix()}")
+
+    if migration29.is_file() and test7.is_file():
+        sql29 = read(migration29)
+        t7 = read(test7)
+        for token in (
+            "create or replace function public.refund_attachment_quota_on_delete",
+            "after delete on public.attachments",
+            "for each row execute function public.refund_attachment_quota_on_delete",
+            "old.quota_settled",
+            "greatest(0",
+            "old.size_bytes",
+            "security definer",
+            "set search_path = public, pg_temp",
+            "revoke all",
+            "anon, authenticated, service_role",
+        ):
+            if token not in sql29:
+                fail(f"0029 migration missing {token}")
+        # 迁移本身不得删业务行（兜底只回退配额）；注释里的 down 语句不计。
+        sql29_code = "\n".join(
+            line for line in sql29.splitlines()
+            if not line.strip().startswith("--")
+        )
+        if "delete from" in sql29_code.lower():
+            fail("0029 migration must not delete business rows")
+        for token in (
+            "to_regprocedure",
+            "attachments_refund_quota_on_delete",
+            "quota_settled",
+            "release_upload",
+            "greatest",
+            "STATE_CONFLICT",
+            "attachments_settled_flag",
+            "prosecdef",
+        ):
+            if token not in t7:
+                fail(f"007 checks missing {token}")
+        if "begin;" not in t7 or "rollback;" not in t7 or "commit;" in t7:
+            fail("007 checks must be a single begin/rollback transaction (no residue)")
+
     # 旧命名的 cleanup 文件不得存在；阶段 3 只允许 0015_cleanup_cron.sql。
     for forbidden_file in (
         SUPABASE / "migrations" / "0014_cleanup_cron.sql",
