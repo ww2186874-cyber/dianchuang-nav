@@ -16,6 +16,7 @@
 用法： python community/tests/static_checks.py
 """
 import hashlib
+import collections
 import os
 import re
 import shutil
@@ -45,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v98/base.js", "assets/js/v98/upload.js", "assets/js/v98/stores.js", "assets/js/v98/core.js", "assets/js/v98/account.js", "assets/js/v98/explore.js", "assets/js/v98/wiki.js", "assets/js/v98/media.js", "assets/js/v98/detail.js", "assets/js/v98/profile.js", "assets/js/v98/publish.js", "assets/js/v98/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v99/base.js", "assets/js/v99/upload.js", "assets/js/v99/stores.js", "assets/js/v99/core.js", "assets/js/v99/account.js", "assets/js/v99/explore.js", "assets/js/v99/wiki.js", "assets/js/v99/media.js", "assets/js/v99/detail.js", "assets/js/v99/profile.js", "assets/js/v99/publish.js", "assets/js/v99/admin.js"]
 
 def read_app_js():
     parts = []
@@ -1214,6 +1215,136 @@ def main():
             check(f"H node --check {rel} (module)", ok, detail)
     else:
         print("[SKIP] H node --check（未找到 node，跳过语法检查）")
+
+    # S96. 拆分结构契约（R14，五条）：import DAG 白名单/无环、版本一致、导出唯一、顶层副作用只在 main
+    VIEW_MODULES = {"account", "explore", "wiki", "detail", "profile", "publish", "admin"}
+    INFRA_MODULES = {"base", "upload", "stores", "core", "media"}
+    ALLOWED_EDGES = {
+        "base": set(),
+        "upload": {"base"},
+        "stores": {"base"},
+        "core": {"base", "upload", "stores"},
+        "media": {"base", "core", "upload"},
+    }
+    for v in VIEW_MODULES:
+        ALLOWED_EDGES[v] = {"base", "core", "stores", "upload", "media"}
+
+    def module_of(rel):
+        if rel == "assets/app.js":
+            return "main"
+        name = os.path.basename(rel)
+        return name[:-3] if name.endswith(".js") else name
+
+    def parse_imports(rel):
+        src = read(rel) if exists(rel) else ""
+        out = []
+        for m in re.finditer(r'(?m)^import\s+\{([^}]*)\}\s+from\s+"([^"]+)"\s*;', src):
+            out.append((m.group(2), [x.strip() for x in m.group(1).split(",") if x.strip()]))
+        return out
+
+    def resolve_import(src_rel, spec):
+        if not spec.startswith("./") or not spec.endswith(".js"):
+            return None
+        if src_rel == "assets/app.js":
+            return os.path.normpath(os.path.join("assets", spec[2:])).replace("\\", "/")
+        return os.path.normpath(os.path.join(os.path.dirname(src_rel), spec)).replace("\\", "/")
+
+    known = {rel: module_of(rel) for rel in APP_JS_MANIFEST}
+    edges = {}
+    bad_imports = []
+    import_specs = {}
+    for rel in APP_JS_MANIFEST:
+        dsts = []
+        specs = []
+        for spec, names in parse_imports(rel):
+            target = resolve_import(rel, spec)
+            specs.append(spec)
+            if target is None or target not in known:
+                bad_imports.append(f"{rel}: {spec}")
+                continue
+            dsts.append(known[target])
+        edges[module_of(rel)] = dsts
+        import_specs[module_of(rel)] = specs
+
+    def has_cycle(graph):
+        WHITE, GRAY, BLACK = 0, 1, 2
+        color = {n: WHITE for n in graph}
+        stack = []
+
+        def visit(n):
+            color[n] = GRAY
+            for m in graph.get(n, []):
+                if color.get(m, WHITE) == GRAY:
+                    stack.append((n, m))
+                    return True
+                if color.get(m, WHITE) == WHITE and visit(m):
+                    return True
+            color[n] = BLACK
+            return False
+
+        for n in list(graph):
+            if color[n] == WHITE and visit(n):
+                return True
+        return False
+
+    check("S96-1 import DAG 无环且 base 为无依赖叶子（相对 import 必须落在本目录版本目录）",
+          not bad_imports and not edges.get("base") and not has_cycle(edges),
+          f"bad={bad_imports} base={edges.get('base')}")
+
+    edge_bad = [(s, d) for s, ds in edges.items() for d in ds
+                if s != "main" and d not in ALLOWED_EDGES.get(s, set())]
+    check("S96-2 允许边白名单：views→base/core/stores/upload/media、media→base/core/upload、core→base/upload/stores、base→∅（禁 view→view / core→view）",
+          not edge_bad, str(edge_bad))
+
+    dir_m = re.search(r"assets/js/v(\d+)/", APP_JS_MANIFEST[1] if len(APP_JS_MANIFEST) > 1 else "")
+    dir_v = dir_m.group(1) if dir_m else ""
+    version_bad = []
+    if not dir_v or dir_v != asset_v:
+        version_bad.append(f"版本目录 v{dir_v} != index ?v={asset_v}")
+    for rel in APP_JS_MANIFEST:
+        name = module_of(rel)
+        for spec in import_specs.get(name, []):
+            if name == "main":
+                if not spec.startswith("./js/v" + dir_v + "/"):
+                    version_bad.append(f"main import {spec}")
+            elif not re.fullmatch(r"\./[a-z]+\.js", spec):
+                version_bad.append(f"{name} import {spec}")
+    check("S96-3 模块版本与 index ?v 同值，模块间 import 均为同目录 ./<name>.js",
+          not version_bad, str(version_bad))
+
+    export_map = {}
+    for rel in APP_JS_MANIFEST:
+        name = module_of(rel)
+        src = read(rel) if exists(rel) else ""
+        names = re.findall(r"(?m)^export\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)", src)
+        names += re.findall(r"(?m)^export\s+(?:var|let|const)\s+([A-Za-z_$][\w$]*)", src)
+        export_map[name] = names
+    dup_exports = sorted(n for n, c in collections.Counter(
+        [x for ns in export_map.values() for x in ns]).items() if c > 1)
+    state_owners = sorted(m for m, ns in export_map.items() if "state" in ns)
+    expected_modules = {"main"} | VIEW_MODULES | INFRA_MODULES
+    check("S96-4 导出名跨模块唯一、state 单例只在 core，且 13 个模块文件齐全",
+          not dup_exports and state_owners == ["core"]
+          and set(export_map) == expected_modules,
+          f"dup={dup_exports} state={state_owners} modules={sorted(set(export_map) ^ expected_modules)}")
+
+    side_effect_bad = []
+    for rel in APP_JS_MANIFEST:
+        name = module_of(rel)
+        if name == "main":
+            continue
+        src = read(rel) if exists(rel) else ""
+        for ln in src.split("\n"):
+            if not ln or ln[0].isspace():
+                continue
+            if re.match(r'(?:document|window)\.addEventListener\s*\(', ln) or "new MutationObserver" in ln:
+                side_effect_bad.append(f"{name}: {ln.strip()[:40]}")
+    main_src = read("assets/app.js")
+    main_ok = ('boot();' in main_src and "setRouteTable({" in main_src and "setHooks({" in main_src
+               and 'window.addEventListener("unhandledrejection"' in main_src
+               and 'window.addEventListener("beforeunload"' in main_src)
+    check("S96-5 只有 main 有顶层副作用（监听/启动/装配），其余模块顶层不挂监听",
+          not side_effect_bad and main_ok, f"bad={side_effect_bad} main={main_ok}")
 
     print("=" * 64)
     # S. 测试卫生：Edge harness（唯一 profile/端口，禁止按名杀）

@@ -11,7 +11,7 @@ import { Api, errorBox, maybeHandleAuthError, renderNav, state, toast } from "./
 /* 详情图集：主图（contain，≤480px）+ 缩略图行（64px）；点缩略图换主图，点主图开 lightbox。 */
 export function postGallery(ids, title) {
   if (!ids || !ids.length) return null;
-  var state = { index: 0, urls: [] };
+  var galleryState = { index: 0, urls: [] };
   var mainWrap = el("div", { class: "gallery-main" });
   var mainImg = el("img", { class: "gallery-main-img", alt: title || "" });
   mainWrap.appendChild(mainImg);
@@ -21,8 +21,8 @@ export function postGallery(ids, title) {
   ]);
 
   function setActive(i) {
-    state.index = i;
-    if (state.urls[i]) mainImg.src = state.urls[i];
+    galleryState.index = i;
+    if (galleryState.urls[i]) mainImg.src = galleryState.urls[i];
     Array.prototype.forEach.call(thumbs.childNodes, function (node, idx) {
       node.classList.toggle("is-active", idx === i);
       node.setAttribute("aria-current", idx === i ? "true" : "false");
@@ -38,7 +38,7 @@ export function postGallery(ids, title) {
     thumbs.appendChild(thumb);
     imageUrlFor(id).then(function (url) {
       if (!url) return;
-      state.urls[idx] = url;
+      galleryState.urls[idx] = url;
       var img = el("img", { class: "gallery-thumb-img", src: url, alt: "", loading: "lazy" });
       clear(thumb); thumb.appendChild(img);
       if (idx === 0) setActive(0);
@@ -46,13 +46,13 @@ export function postGallery(ids, title) {
   });
 
   mainWrap.addEventListener("click", function () {
-    if (state.urls.length) openLightbox(state.urls, state.index, title);
+    if (galleryState.urls.length) openLightbox(galleryState.urls, galleryState.index, title);
   });
   mainWrap.setAttribute("role", "button");
   mainWrap.setAttribute("tabindex", "0");
   mainWrap.setAttribute("aria-label", "查看大图");
   mainWrap.addEventListener("keydown", function (ev) {
-    if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openLightbox(state.urls, state.index, title); }
+    if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openLightbox(galleryState.urls, galleryState.index, title); }
   });
   return root;
 }

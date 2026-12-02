@@ -309,7 +309,7 @@ export function renderNav() {
 export function finishLogout() {
   setSession(null);
   if (hooks.onAuthReset) hooks.onAuthReset();
-  state.profile = null; state.profileStatusHint = null; state.draftApply = null;
+  state.profile = null; state.profileStatusHint = null;
   renderNav();
   toast("已退出登录");
   navigate("/");
@@ -730,5 +730,4 @@ export function resetAuthScopedState() {
   if (hooks.onAuthReset) hooks.onAuthReset();
   state.profile = null;
   state.profileStatusHint = null;
-  state.draftApply = null;
 }
