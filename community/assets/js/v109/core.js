@@ -440,14 +440,19 @@ export function parseRoute() {
   if (seg[0] === "u" && seg[1]) {
     state.routeParams.id = seg[1];
     var uParams = new URLSearchParams(qs);
-    state.routeParams.tab = uParams.get("tab") || "";
-    state.routeParams.status = uParams.get("status") || "";
-    /* ?public=1 是旧链接遗留参数，语义已废弃：保持旧链可达，但清掉以维持 hash 干净。 */
-    if (uParams.has("public")) {
-      uParams.delete("public");
+    /* S111：?tab= 白名单 = 两个内容 tab（works/share）+ 旧类型/草稿/资源分组深链；非法值纠正为规范 hash。
+       ?public=1 是旧链接遗留参数，语义已废弃：保持旧链可达，但清掉以维持 hash 干净。 */
+    var U_TABS = ["", "works", "share", "all", "boards", "drivers", "models", "tools", "others", "drafts", "routes", "sites"];
+    var uTab = uParams.get("tab") || "";
+    var uDirty = false;
+    if (U_TABS.indexOf(uTab) < 0) { uParams.delete("tab"); uTab = ""; uDirty = true; }
+    if (uParams.has("public")) { uParams.delete("public"); uDirty = true; }
+    if (uDirty) {
       var uQs = uParams.toString();
       try { history.replaceState(null, "", "#/u/" + encodeURIComponent(seg[1]) + (uQs ? "?" + uQs : "")); } catch (_) {}
     }
+    state.routeParams.tab = uTab;
+    state.routeParams.status = uParams.get("status") || "";
     return "/u";
   }
   if (seg[0] === "me") {

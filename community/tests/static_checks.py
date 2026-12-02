@@ -46,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v108/base.js", "assets/js/v108/row.js", "assets/js/v108/upload.js", "assets/js/v108/stores.js", "assets/js/v108/core.js", "assets/js/v108/account.js", "assets/js/v108/explore.js", "assets/js/v108/wiki.js", "assets/js/v108/media.js", "assets/js/v108/detail.js", "assets/js/v108/profile.js", "assets/js/v108/publish.js", "assets/js/v108/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v109/base.js", "assets/js/v109/row.js", "assets/js/v109/upload.js", "assets/js/v109/stores.js", "assets/js/v109/core.js", "assets/js/v109/account.js", "assets/js/v109/explore.js", "assets/js/v109/wiki.js", "assets/js/v109/media.js", "assets/js/v109/detail.js", "assets/js/v109/profile.js", "assets/js/v109/publish.js", "assets/js/v109/admin.js"]
 
 # S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
 #   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==
@@ -1031,14 +1031,15 @@ def main():
           and 'history.replaceState(null, "", "#/u/" + encodeURIComponent(state.user.id));' in app_js
           and 'history.replaceState(null, "", "#/status");' in app_js
           and "applyCard" not in app_js)
-    check("X25 主页深链：6 主 tab + works→boards + drafts→all&草稿 state + routes/sites→资源面板；非法→all 清参",
+    check("X25 主页深链（S111）：内容 tab works|share + 旧类型/草稿/资源分组深链；非法→all 清参",
           'var MAIN_TAB_KEYS = ["all", "boards", "drivers", "models", "tools", "others"];' in app_js
-          and 'if (wantedTab === "works") wantedTab = "boards";' in app_js
+          and 'if (wantedTab === "share") { contentTab = "share"; wantedTab = ""; }' in app_js
+          and 'if (wantedTab === "works") wantedTab = "";' in app_js
           and 'if (wantedTab === "drafts") { wantedTab = "all"; if (ownAccount) wantedStatus = "draft"; }' in app_js
-          and 'if (wantedTab === "routes" || wantedTab === "sites") { wantedTab = "all"; focusShare = true; }' in app_js
+          and 'if (wantedTab === "routes" || wantedTab === "sites") { contentTab = "share"; focusShare = true; wantedTab = ""; }' in app_js
           and 'if (MAIN_TAB_KEYS.indexOf(wantedTab) < 0) wantedTab = "all";' in app_js
           and 'if (!ownAccount || STATUS_KEYS.indexOf(wantedStatus) < 0) wantedStatus = "published";' in app_js
-          and "function writeHash() {" in app_js and 'history.replaceState(null, "", want)' in app_js)
+          and "function writeHash(push) {" in app_js and "if (push) history.pushState(null, \"\", want); else history.replaceState(null, \"\", want);" in app_js)
     check("X26 owner 行三状态：状态分组 ∩ 类型 + updated 降序；状态标 owner-only；标题链按状态",
           "function statusWorks(status) {" in app_js
           and "function listFor(key, status) {" in app_js
@@ -2144,11 +2145,15 @@ def main():
           and 'role: "radio", "data-status": s' in app_js
           and '"aria-checked": s === curStatus ? "true" : "false"' in app_js
           and "if (ownAccount) STATUS_KEYS.forEach(function (s) { segCountNodes[s].textContent = String(countFor(curTab, s)); });" in app_js
-          and "toolbar ? [tabsRow, toolbar, panel, resPanel] : [tabsRow, panel, resPanel]" in app_js)
-    check("S91-3 资源分享面板：独立区块 + 分组标题 + 不随类型 tab 隐藏，行改用共享 row.js",
-          'id: "res-share"' in app_js and 'class: "res-share-sub"' in app_js
-          and '"学习路线"' in app_js and '"网站推荐"' in app_js
-          and "resPanel.hidden = !ownAccount && shareCountTotal() === 0" in app_js
+          and "toolbar ? [tabsRow, toolbar, panel, resPanel] : [tabsRow, panel, resPanel]" not in app_js
+          and 'var contentCard = el("div", { class: "page-card profile-content-card" }, [contentTabsRow, worksPane, resPanel]);' in app_js
+          and "if (toolbar) worksPane.appendChild(toolbar);" in app_js)
+    check("S91-3 内容 tab（S111）：作品 / 资源分享两个平级 tab + 分组标题 + 行改用共享 row.js",
+          'id: "profile-content-tabs", role: "tablist", "aria-label": "主页内容"' in app_js
+          and '"data-content-tab": t.key' in app_js
+          and 'el("h3", { class: "res-share-sub" }, "学习路线")' in app_js
+          and 'el("h3", { class: "res-share-sub" }, "网站推荐")' in app_js
+          and 'id: "res-share"' in app_js
           and "resourceRow(shareVM" in app_js)
     check("S91-4 作品主页链接双视角：有 homepage_url 才渲染、文字「作品主页」、meta 用「·」分隔",
           "if (p.homepage_url) {" in app_js
@@ -2236,7 +2241,7 @@ def main():
           and "function countFor(key, status) {" in app_js
           and "serverCounts.byStatus[status]" in app_js and "serverCounts.byType[t]" in app_js
           and "function shareCountTotal() {" in app_js
-          and "if (n) n.textContent = String(shareCountTotal());" in app_js)
+          and "contentCountNodes.share.textContent = String(shareCountTotal())" in app_js)
     check("S94-5 搜索走服务端（p_q + 多词 AND 由 0030 后端处理）；官方本地过滤同 token 规则",
           'p_q: opts.q ? String(opts.q).trim() || null : null' in api
           and 'function tokenize(q) { return String(q || "").toLowerCase().split(/\s+/).filter(Boolean); }' in app_js
@@ -2453,6 +2458,46 @@ def main():
     check("S110-5 行组件共享：资源库与主页资源分享面板都走 resourceRow",
           'import { resourceRow } from "./row.js";' in app_js
           and "resourceRow(shareVM" in app_js and "resourceRow(r, { index: i, tokens: tokens" in app_js)
+
+    # S111：成员主页内容区两个平级 tab（作品 / 资源分享），详情返回来源 tab
+    content_tab_defs = re.findall(r'\{ key: "([a-z]+)", label: "([^"]+)", panel: "profile-([a-z]+)-pane" \}', app_js)
+    check("S111-1 内容 tab：作品 / 资源分享两个平级 tab + 服务端计数徽章 + 独立 pane（aria-controls）",
+          content_tab_defs == [("works", "作品", "works"), ("share", "资源分享", "share")]
+          and 'id: "profile-content-tabs", role: "tablist", "aria-label": "主页内容"' in app_js
+          and 'id: "profile-content-tab-" + t.key, "data-content-tab": t.key,' in app_js
+          and 'contentCountNodes.works.textContent = String(countFor("all", curStatus));' in app_js
+          and 'contentCountNodes.share.textContent = String(shareCountTotal());' in app_js
+          and 'id: "profile-works-pane", role: "tabpanel"' in app_js
+          and 'id: "res-share", role: "tabpanel"' in app_js)
+    check("S111-2 深链：?tab=share 直达资源分享；作品 tab 沿用类型 ?tab=；owner status 保留；切 tab pushState",
+          'if (curContent === "share") parts.push("tab=share");' in app_js
+          and 'else if (curTab !== "all") parts.push("tab=" + encodeURIComponent(curTab));' in app_js
+          and 'if (ownAccount && curStatus !== "published") parts.push("status=" + encodeURIComponent(curStatus));' in app_js
+          and 'if (push) history.pushState(null, "", want); else history.replaceState(null, "", want);' in app_js
+          and 'var U_TABS = ["", "works", "share", "all", "boards", "drivers", "models", "tools", "others", "drafts", "routes", "sites"];' in app_js)
+    check("S111-3 切 tab：各 tab 独立控制器（切走 dispose、切回重建）+ 只换内容区不整页 render",
+          'if (curContent === "share") { disposeWorksMore(); renderShare(); }' in app_js
+          and 'else { disposeShareMore(); renderMain(); }' in app_js
+          and 'function syncContentPanes() {' in app_js
+          and 'worksPane.hidden = shareOn;' in app_js and 'resPanel.hidden = !shareOn;' in app_js
+          and 'function selectContentTab(key) {' in app_js
+          and app_js.count("renderUser()") == 1)
+    check("S111-4 内容 tab 键盘：←/→/Home/End + roving tabindex（a11y 基线）",
+          'contentTablist.addEventListener("keydown", function (ev) {' in app_js
+          and 'if (ev.key === "ArrowRight") next = Math.min(CONTENT_TABS.length - 1, idx + 1);' in app_js
+          and 'contentButtons[CONTENT_TABS[next].key].focus();' in app_js
+          and 'b.tabIndex = on ? 0 : -1;' in app_js)
+    check("S111-5 详情返回来源 tab：主页行点击记 hash、详情一次性消费并「返回主页」",
+          'noteProfileSource(hashFor());' in app_js
+          and 'export var profileSession = { listHash: "" };' in app_js
+          and 'export function noteProfileSource(hash) {' in app_js
+          and 'export function takeProfileSource() {' in app_js
+          and 'var profileBack = takeProfileSource();' in app_js
+          and 'var backLabel = profileBack ? "返回主页" : detailBackLabel(post.type);' in app_js)
+    check("S111-6 文案：内容 tab 仅「作品」「资源分享」两项，计数徽章为 tab-n（无解释性小字）",
+          len(content_tab_defs) == 2
+          and 'class: "tab-n", id: "profile-content-count-" + t.key' in app_js
+          and content_tab_defs[0][1] == "作品" and content_tab_defs[1][1] == "资源分享")
 
     # S100 治理：举报 / 申诉（0028 + 四 Edge 函数 + 前端三入口）
     detail_js = read_module("detail")

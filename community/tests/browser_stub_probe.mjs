@@ -1720,24 +1720,32 @@ rec("user_stats_public", await ev(ws, `(() => {
   return cells.length === 1 && cells[0].getAttribute('data-stat') === 'works' && n.textContent.trim() === '5';
 })()`));
 rec("user_public_tabs", await ev(ws, `(() => {
-  const tabs = Array.from(document.querySelectorAll('.profile-tabs .profile-tab'));
+  const tabs = Array.from(document.querySelectorAll('#profile-tabs .profile-tab'));
   return tabs.length === 6 && tabs.map(b => b.getAttribute('data-tab')).join(',') === 'all,boards,drivers,models,tools,others'
     && tabs.every(b => b.getAttribute('aria-controls') === 'profile-panel');
 })()`));
-rec("user_default_all", (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "all");
+rec("user_default_all", (await ev(ws, `document.querySelector('#profile-tabs .profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "all");
 rec("user_public_no_owner", (await count("#owner-edit")) === 0 && (await count("#owner-quota")) === 0 && (await count(".work-row-actions")) === 0);
   rec("user_public_no_status", (await count(".profile-panel .me-status")) === 0);
 rec("user_no_status_seg", (await count("#status-seg")) === 0);
-rec("user_res_panel", await ev(ws, `(() => {
-  const p = document.getElementById('res-share');
-  if (!p) return false;
-  const routes = p.querySelectorAll('.res-row.is-route').length;
-  const sites = p.querySelectorAll('.res-row.is-site').length;
-  const n = document.getElementById('res-share-n').textContent.trim();
-  return routes === 1 && sites === 1 && n === '2' && !p.hidden;
+rec("user_res_panel", await ev(ws, `(async () => {
+  const tab = document.getElementById('profile-content-tab-share');
+  const pane = document.getElementById('res-share');
+  if (!tab || !pane) return false;
+  const n = document.getElementById('profile-content-count-share').textContent.trim();
+  const head = document.querySelector('.member-head');
+  const panel = document.getElementById('profile-panel');
+  tab.click();
+  await new Promise(r => setTimeout(r, 300));
+  const routes = pane.querySelectorAll('.res-row.is-route').length;
+  const sites = pane.querySelectorAll('.res-row.is-site').length;
+  return n === '2' && routes === 1 && sites === 1 && !pane.hidden
+    && document.getElementById('profile-works-pane').hidden
+    && document.querySelector('.member-head') === head && document.getElementById('profile-panel') === panel
+    && location.hash.indexOf('tab=share') >= 0;
 })()`));
 rec("user_tab_counts_sum", await ev(ws, `(() => {
-  const ns = Array.from(document.querySelectorAll('.profile-tabs .profile-tab .tab-n')).map(x => Number(x.textContent));
+  const ns = Array.from(document.querySelectorAll('#profile-tabs .profile-tab .tab-n')).map(x => Number(x.textContent));
   const total = ns[0], sum = ns.slice(1).reduce((a, b) => a + b, 0);
   return ns.length === 6 && total === 5 && total === sum;
 })()`));
@@ -1781,7 +1789,7 @@ rec("owner_me_alias", (await ev(ws, `location.hash`)).indexOf("#/u/11111111-1111
 rec("owner_edit_button", (await count("#owner-edit")) === 1 && (await txt("#owner-edit")) === "编辑资料");
 /* S91：计数口径做行为一致断言——全部=Σ类型；seg 计数=类型∩状态；统计带与网格同源 */
 const countsSnap = await ev(ws, `(() => {
-  const tabs = Array.from(document.querySelectorAll('.profile-tabs .profile-tab .tab-n')).map(x => Number(x.textContent));
+  const tabs = Array.from(document.querySelectorAll('#profile-tabs .profile-tab .tab-n')).map(x => Number(x.textContent));
   const seg = document.getElementById('status-seg');
   const num = () => { const o = {}; seg.querySelectorAll('[role="radio"]').forEach(b => { o[b.getAttribute('data-status')] = Number(b.querySelector('.seg-n').textContent); }); return o; };
   const published = num();
@@ -1805,7 +1813,7 @@ rec("owner_counts_status_intersect", !!countsSnap && countsSnap.tabs.length === 
     && countsSnap.draftState.draft === countsSnap.draftRows
     && countsSnap.stats.drafts === String(countsSnap.published.draft), JSON.stringify(countsSnap));
 rec("owner_tabs_six", await ev(ws, `(() => {
-  const tabs = Array.from(document.querySelectorAll('.profile-tabs .profile-tab'));
+  const tabs = Array.from(document.querySelectorAll('#profile-tabs .profile-tab'));
   return tabs.length === 6 && tabs.map(b => b.getAttribute('data-tab')).join(',') === 'all,boards,drivers,models,tools,others';
 })()`));
 rec("owner_status_seg", await ev(ws, `(() => {
@@ -1818,8 +1826,8 @@ rec("owner_status_seg", await ev(ws, `(() => {
     && btns.map(b => b.getAttribute('data-status')).join(',') === 'published,draft,hidden';
 })()`));
 
-rec("owner_tab_scrollable", await ev(ws, `(() => { const c = getComputedStyle(document.querySelector('.profile-tabs')); return c.overflowX === 'auto' && c.flexWrap === 'nowrap'; })()`));
-rec("owner_default_all", (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "all");
+rec("owner_tab_scrollable", await ev(ws, `(() => { const c = getComputedStyle(document.querySelector('#profile-tabs')); return c.overflowX === 'auto' && c.flexWrap === 'nowrap'; })()`));
+rec("owner_default_all", (await ev(ws, `document.querySelector('#profile-tabs .profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "all");
 rec("owner_all_rows", (await count(".profile-panel .work-row")) >= 1);
   rec("owner_grid_cards", await ev(ws, `(() => {
     const grid=document.querySelector('.profile-panel .work-grid');
@@ -1833,19 +1841,26 @@ rec("owner_row_icon_actions", await ev(ws, `(() => {
   const acts = r ? Array.from(r.querySelectorAll('.work-row-actions .icon-btn')) : [];
   return acts.length >= 2 && acts.every(b => !!b.getAttribute('aria-label'));
 })()`));
-rec("owner_res_panel_status", await ev(ws, `(() => {
-  const p = document.getElementById('res-share');
-  if (!p) return false;
-  const sites = Array.from(p.querySelectorAll('.res-row.is-site'));
-  const n = document.getElementById('res-share-n').textContent.trim();
-  return !p.hidden && sites.length === 1 && !!sites[0].querySelector('.owner-actions') && n === '1';
+rec("owner_res_panel_status", await ev(ws, `(async () => {
+  const tab = document.getElementById('profile-content-tab-share');
+  const worksTab = document.getElementById('profile-content-tab-works');
+  const pane = document.getElementById('res-share');
+  if (!tab || !worksTab || !pane) return false;
+  tab.click();
+  await new Promise(r => setTimeout(r, 300));
+  const sites = Array.from(pane.querySelectorAll('.res-row.is-site'));
+  const n = document.getElementById('profile-content-count-share').textContent.trim();
+  const ok = !pane.hidden && sites.length === 1 && !!sites[0].querySelector('.owner-actions') && n === '1';
+  worksTab.click();
+  await new Promise(r => setTimeout(r, 300));
+  return ok && !document.getElementById('profile-works-pane').hidden && location.hash.indexOf('tab=share') < 0;
 })()`));
 rec("owner_tab_keyboard", await (async () => {
   const got = await ev(ws, `(() => {
-    const first = document.querySelector('.profile-tab[data-tab="all"]');
+    const first = document.querySelector('#profile-tabs .profile-tab[data-tab="all"]');
     first.focus();
     first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    const on = document.querySelector('.profile-tab[aria-selected="true"]');
+    const on = document.querySelector('#profile-tabs .profile-tab[aria-selected="true"]');
     return { tab: on && on.getAttribute('data-tab'), hash: location.hash };
   })()`);
   return !!got && got.tab === 'boards' && got.hash.indexOf('tab=boards') >= 0;
@@ -1855,7 +1870,7 @@ await sleep(1200);
 rec("owner_drafts_state", await ev(ws, `(() => {
   const seg = document.getElementById('status-seg');
   const checked = seg && seg.querySelector('[role="radio"][aria-checked="true"]');
-  const tab = document.querySelector('.profile-tab[aria-selected="true"]');
+  const tab = document.querySelector('#profile-tabs .profile-tab[aria-selected="true"]');
   return !!checked && checked.getAttribute('data-status') === 'draft'
     && !!tab && tab.getAttribute('data-tab') === 'all' && location.hash.indexOf('status=draft') >= 0;
 })()`));
@@ -1871,13 +1886,13 @@ rec("owner_draft_actions", await ev(ws, `(() => {
 await nav("#/u/11111111-1111-1111-1111-111111111111" + "?tab=manage");
 await sleep(1000);
 rec("tab_manage_normalized", (await ev(ws, `location.hash`)) === "#/u/11111111-1111-1111-1111-111111111111"
-  && (await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "all");
+  && (await ev(ws, `document.querySelector('#profile-tabs .profile-tab[aria-selected="true"]').getAttribute('data-tab')`)) === "all");
 rec("tab_drafts_hidden_public", await (async () => {
   await nav("#/u/33333333-3333-3333-3333-333333333333?tab=drafts");
   await sleep(900);
   const hash = await ev(ws, `location.hash`);
-  const tab = await ev(ws, `document.querySelector('.profile-tab[aria-selected="true"]').getAttribute('data-tab')`);
-  return (await count(".profile-tab[data-tab='drafts']")) === 0
+  const tab = await ev(ws, `document.querySelector('#profile-tabs .profile-tab[aria-selected="true"]').getAttribute('data-tab')`);
+  return (await count("#profile-tabs .profile-tab[data-tab='drafts']")) === 0
     && hash === "#/u/33333333-3333-3333-3333-333333333333" && tab === "all";
 })());
 await nav("#/me");
@@ -2215,6 +2230,9 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
     if (!b) return false; b.click(); return true;
   })()`);
   await sleep(800);
+  /* S111：被隐藏的站点行在「资源分享」tab 内（原来在主页下方的资源面板） */
+  await ev(ws, `document.getElementById('profile-content-tab-share').click()`);
+  await sleep(700);
   const s100AppealEntry = await ev(ws, `(() => {
     const rows = Array.from(document.querySelectorAll('.res-row'));
     const row = rows.find(function (r) { return r.getAttribute('data-row') === 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa000b'; });
@@ -2873,10 +2891,10 @@ await ev(ws, `window.scrollTo(0, 0)`);
   /* 成员主页（公开）：作品 21 条（20/页）→ 加载更多 → 行数增加、头部与 tab 仍各一份 */
   await nav("#/u/33333333-3333-3333-3333-333333333333");
   await waitFor(`document.querySelectorAll('.profile-panel .work-row').length >= 20`, 8000);
-  const s95ProfileBefore = await ev(ws, `({ rows: document.querySelectorAll('.profile-panel .work-row').length, name: document.querySelectorAll('.member-name').length, tabs: document.querySelectorAll('.profile-tabs').length, stats: document.querySelectorAll('#member-stats').length })`);
+  const s95ProfileBefore = await ev(ws, `({ rows: document.querySelectorAll('.profile-panel .work-row').length, name: document.querySelectorAll('.member-name').length, tabs: (document.querySelector('#profile-tabs') ? 1 : 0), stats: document.querySelectorAll('#member-stats').length })`);
   const s95ProfileClicked = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多作品'); if (!b) return false; b.click(); return true; })()`);
   await sleep(1500);
-  const s95ProfileAfter = await ev(ws, `({ rows: document.querySelectorAll('.profile-panel .work-row').length, name: document.querySelectorAll('.member-name').length, tabs: document.querySelectorAll('.profile-tabs').length, stats: document.querySelectorAll('#member-stats').length })`);
+  const s95ProfileAfter = await ev(ws, `({ rows: document.querySelectorAll('.profile-panel .work-row').length, name: document.querySelectorAll('.member-name').length, tabs: (document.querySelector('#profile-tabs') ? 1 : 0), stats: document.querySelectorAll('#member-stats').length })`);
   rec("s95_profile_load_more_no_header_dup", s95ProfileClicked && s95ProfileAfter.rows > s95ProfileBefore.rows
     && s95ProfileAfter.name === 1 && s95ProfileAfter.tabs === 1 && s95ProfileAfter.stats === 1,
     JSON.stringify({ before: s95ProfileBefore, after: s95ProfileAfter, clicked: s95ProfileClicked }));
@@ -2935,7 +2953,7 @@ await ev(ws, `window.scrollTo(0, 0)`);
   await nav("#/u/33333333-3333-3333-3333-333333333333");
   await waitFor(`document.querySelectorAll('.profile-panel .work-row').length >= 20`, 8000);
   const s105ProfileBefore = await ev(ws, `(() => {
-    window.__s105p = { name: document.querySelector('.member-name'), tabs: document.querySelector('.profile-tabs'), row: document.querySelector('.profile-panel .work-row') };
+    window.__s105p = { name: document.querySelector('.member-name'), tabs: document.querySelector('#profile-tabs'), row: document.querySelector('.profile-panel .work-row') };
     return { rows: document.querySelectorAll('.profile-panel .work-row').length };
   })()`);
   const s105ProfileClicked = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多作品'); if (!b) return false; b.click(); return true; })()`);
@@ -2947,7 +2965,7 @@ await ev(ws, `window.scrollTo(0, 0)`);
       rows: rows.length,
       unique: new Set(ids).size === ids.length,
       nameSame: document.querySelector('.member-name') === window.__s105p.name,
-      tabsSame: document.querySelector('.profile-tabs') === window.__s105p.tabs,
+      tabsSame: document.querySelector('#profile-tabs') === window.__s105p.tabs,
       firstRowSame: document.querySelector('.profile-panel .work-row') === window.__s105p.row
     };
   })()`);
@@ -3342,14 +3360,15 @@ await ev(ws, `window.scrollTo(0, 0)`);
 
   /* ⑥ 成员主页资源分享（UL 公开主页：0 作品、25 路线 / 25 站点；行无 data-id）：两路子请求 + 自动追加、去重、末页移除 */
   await send(ws, "Page.bringToFront"); await sleep(200);
-  await ev(ws, `location.hash = '#/u/44444444-4444-4444-4444-444444444444'`);
+  await ev(ws, `location.hash = '#/u/44444444-4444-4444-4444-444444444444?tab=share'`);
   await waitFor(`document.querySelectorAll('#res-share-body .res-row.is-route').length >= 10`, 15000);
   await sleep(800);
   const s107Share0 = await ev(ws, `(() => {
-    window.__s107share = { title: document.querySelector('#res-share-title'), list: document.querySelector('#res-share-body .res-row.is-route-list') };
+    window.__s107share = { pane: document.getElementById('res-share'), list: document.querySelector('#res-share-body .res-row') };
     const row = document.querySelector('#res-share-body .load-more-row');
     return { routes: document.querySelectorAll('#res-share-body .res-row.is-route').length, sites: document.querySelectorAll('#res-share-body .res-row.is-site').length,
       more: !!row, state: row ? row.getAttribute('data-load-more-state') : null,
+      shareTabOn: (document.getElementById('profile-content-tab-share') || {}).getAttribute && document.getElementById('profile-content-tab-share').getAttribute('aria-selected') === 'true',
       worksRows: document.querySelectorAll('.profile-panel .work-row').length, worksMore: !!document.querySelector('.profile-panel .load-more-row') };
   })()`);
   let s107ShareEnd = false;
@@ -3363,16 +3382,16 @@ await ev(ws, `window.scrollTo(0, 0)`);
     const siteTitles = Array.from(document.querySelectorAll('#res-share-body .res-row.is-site .res-title')).map(x => x.textContent.trim());
     return { routes: document.querySelectorAll('#res-share-body .res-row.is-route').length, sites: document.querySelectorAll('#res-share-body .res-row.is-site').length,
       routeUnique: new Set(routeTitles).size === routeTitles.length, siteUnique: new Set(siteTitles).size === siteTitles.length,
-      titleSame: document.querySelector('#res-share-title') === window.__s107share.title,
-      listSame: document.querySelector('#res-share-body .res-row.is-route-list') === window.__s107share.list,
+      paneSame: document.getElementById('res-share') === window.__s107share.pane,
+      firstSame: document.querySelector('#res-share-body .res-row') === window.__s107share.list,
       more: !!document.querySelector('#res-share-body .load-more-row') };
   })()`);
-  rec("s107_profile_share_auto_end", s107Share0.worksRows === 0 && s107Share0.worksMore === false
+  rec("s107_profile_share_auto_end", s107Share0.worksRows === 0 && s107Share0.worksMore === false && s107Share0.shareTabOn
     && s107Share0.more && s107Share0.state === 'idle'
     && s107ShareEnd && s107Share1.routes > s107Share0.routes
     && s107Share1.routes === 25 && s107Share1.sites === 25
     && s107Share1.routeUnique && s107Share1.siteUnique
-    && s107Share1.titleSame && s107Share1.listSame && s107Share1.more === false,
+    && s107Share1.paneSame && s107Share1.firstSame && s107Share1.more === false,
     JSON.stringify({ before: s107Share0, after: s107Share1, end: s107ShareEnd }));
 
   /* ⑦ 资源库浏览态：自动追加 40（20 路线 + 20 站点），列表/首行节点身份不变 */
@@ -3653,7 +3672,7 @@ await ev(ws, `window.scrollTo(0, 0)`);
     const r = document.querySelector('#wiki-panel .res-row.is-member.is-route');
     return r ? Array.from(r.classList).filter(c => c !== 'is-last-view' && c !== 'is-featured').sort().join(' ') : '';
   })()`);
-  await goHash("#/u/33333333-3333-3333-3333-333333333333");
+  await goHash("#/u/33333333-3333-3333-3333-333333333333?tab=share");
   await waitFor(`document.querySelectorAll('#res-share-body .res-row').length >= 1`, 15000);
   await sleep(700);
   const s110ProfileCls = await ev(ws, `(() => {
@@ -3695,8 +3714,8 @@ await ev(ws, `window.scrollTo(0, 0)`);
 
   /* 死代码：wikiTabLabel 删除；resourceNote 在 row.js 有调用点 */
   rec("wiki_dead_code_removed", await (async () => {
-    const w = await (await fetch(LOCAL.replace('/community/index.html', '') + '/community/assets/js/v108/wiki.js')).text();
-    const r = await (await fetch(LOCAL.replace('/community/index.html', '') + '/community/assets/js/v108/row.js')).text();
+    const w = await (await fetch(LOCAL.replace('/community/index.html', '') + '/community/assets/js/v109/wiki.js')).text();
+    const r = await (await fetch(LOCAL.replace('/community/index.html', '') + '/community/assets/js/v109/row.js')).text();
     return w.indexOf('wikiTabLabel') < 0 && w.indexOf('export function resourceNote') < 0
       && r.indexOf('export function resourceNote') >= 0 && r.indexOf('resourceNote(r.item)') >= 0;
   })());
@@ -3829,7 +3848,7 @@ await ev(ws, `window.scrollTo(0, 0)`);
   rec("wiki_density_360", !s110Density.over && (s110Density.actH == null || s110Density.actH >= 44),
     JSON.stringify(s110Density));
 
-  await goHash("#/u/33333333-3333-3333-3333-333333333333");
+  await goHash("#/u/33333333-3333-3333-3333-333333333333?tab=share");
   await waitFor(`document.querySelectorAll('#res-share-body .res-row').length >= 1`, 15000);
   await sleep(700);
   const s110ShareGeo = await ev(ws, `(() => {
@@ -3845,6 +3864,152 @@ await ev(ws, `window.scrollTo(0, 0)`);
     && s110ShareGeo.cols[2] === '200px' && s110ShareGeo.idxW === 34 && s110ShareGeo.badgeText === '成员'
     && s110ShareGeo.hasKind && s110ShareGeo.titleSize === '19px',
     JSON.stringify(s110ShareGeo));
+
+  /* ══ S111：成员主页内容 tab（作品 / 资源分享）══ */
+  await send(ws, "Page.bringToFront"); await sleep(200);
+  const S111_USER = '33333333-3333-3333-3333-333333333333';
+  await goHash("#/u/" + S111_USER);
+  await waitFor(`document.querySelectorAll('.profile-panel .work-row').length >= 1`, 12000);
+  await sleep(500);
+  const s111Tabs = await ev(ws, `(() => {
+    const tabs = Array.from(document.querySelectorAll('#profile-content-tabs .profile-tab'));
+    return {
+      keys: tabs.map(b => b.getAttribute('data-content-tab')),
+      labels: tabs.map(b => b.textContent.replace(/\\s+/g, '').replace(/\\d+$/, '')),
+      selected: tabs.filter(b => b.getAttribute('aria-selected') === 'true').map(b => b.getAttribute('data-content-tab')),
+      counts: tabs.map(b => b.querySelector('.tab-n').textContent.trim()),
+      worksCountSameAsTypeAll: tabs[0] && document.querySelector('#profile-tabs .profile-tab[data-tab="all"] .tab-n')
+        ? tabs[0].querySelector('.tab-n').textContent.trim() === document.querySelector('#profile-tabs .profile-tab[data-tab="all"] .tab-n').textContent.trim() : false,
+      controls: tabs.map(b => b.getAttribute('aria-controls')),
+      worksVisible: !document.getElementById('profile-works-pane').hidden,
+      shareHidden: document.getElementById('res-share').hidden,
+      hash: location.hash
+    };
+  })()`);
+  rec("s111_content_tabs", JSON.stringify(s111Tabs.keys) === '["works","share"]'
+    && s111Tabs.labels.join(',') === '作品,资源分享' && s111Tabs.selected.join(',') === 'works'
+    && s111Tabs.controls.join(',') === 'profile-works-pane,profile-share-pane'
+    && s111Tabs.worksCountSameAsTypeAll && /^\d+$/.test(s111Tabs.counts[1]) && Number(s111Tabs.counts[1]) > 0
+    && s111Tabs.worksVisible && s111Tabs.shareHidden && s111Tabs.hash.indexOf('tab=') < 0,
+    JSON.stringify(s111Tabs));
+
+  /* 切 tab：只换内容区（页头/统计/两层 tab/面板节点身份不变）+ 滚过内容区顶时回顶 + hash pushState */
+  const s111Switch = await ev(ws, `(async () => {
+    const before = {
+      head: document.querySelector('.member-head'), stats: document.getElementById('member-stats'),
+      contentTabs: document.getElementById('profile-content-tabs'), typeTabs: document.getElementById('profile-tabs'),
+      panel: document.getElementById('profile-panel'), pane: document.getElementById('res-share')
+    };
+    document.getElementById('profile-content-tab-share').click();
+    await new Promise(r => setTimeout(r, 400));
+    const share = {
+      headSame: document.querySelector('.member-head') === before.head,
+      statsSame: document.getElementById('member-stats') === before.stats,
+      contentTabsSame: document.getElementById('profile-content-tabs') === before.contentTabs,
+      typeTabsSame: document.getElementById('profile-tabs') === before.typeTabs,
+      panelSame: document.getElementById('profile-panel') === before.panel,
+      paneSame: document.getElementById('res-share') === before.pane,
+      shareVisible: !document.getElementById('res-share').hidden,
+      worksHidden: document.getElementById('profile-works-pane').hidden,
+      shareRows: document.querySelectorAll('#res-share-body .res-row').length,
+      hash: location.hash
+    };
+    const cardTop0 = Math.round(document.querySelector('.profile-content-card').getBoundingClientRect().top + window.scrollY);
+    window.scrollTo(0, cardTop0 + 260);
+    await new Promise(r => setTimeout(r, 150));
+    const y0 = Math.round(window.scrollY);
+    document.getElementById('profile-content-tab-works').click();
+    await new Promise(r => setTimeout(r, 400));
+    const cardTop = Math.round(document.querySelector('.profile-content-card').getBoundingClientRect().top + window.scrollY);
+    const docMax = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    const target = Math.min(cardTop, docMax);
+    return { share: share, back: {
+      worksVisible: !document.getElementById('profile-works-pane').hidden,
+      shareHidden: document.getElementById('res-share').hidden,
+      hash: location.hash,
+      rows: document.querySelectorAll('.profile-panel .work-row').length,
+      y0: y0, y: Math.round(window.scrollY), cardTop: cardTop, docMax: docMax, target: target
+    } };
+  })()`);
+  rec("s111_tab_switch_no_page_rerender", s111Switch.share.headSame && s111Switch.share.statsSame
+    && s111Switch.share.contentTabsSame && s111Switch.share.typeTabsSame && s111Switch.share.panelSame
+    && s111Switch.share.paneSame && s111Switch.share.shareVisible && s111Switch.share.worksHidden
+    && s111Switch.share.shareRows >= 2 && s111Switch.share.hash.indexOf('tab=share') >= 0
+    && s111Switch.back.worksVisible && s111Switch.back.shareHidden && s111Switch.back.rows >= 1
+    && s111Switch.back.hash.indexOf('tab=share') < 0
+    && (s111Switch.back.y0 > s111Switch.back.target
+      ? Math.abs(s111Switch.back.y - s111Switch.back.target) <= 2
+      : Math.abs(s111Switch.back.y - s111Switch.back.y0) <= 2),
+    JSON.stringify(s111Switch));
+  /* 深链：?tab=share 直达；?tab=works 归一回作品；?tab=boards 仍是作品内类型；?tab=routes 旧链落到资源分享 */
+  await goHash("#/u/" + S111_USER + "?tab=share");
+  await waitFor(`document.querySelectorAll('#res-share-body .res-row').length >= 2`, 12000);
+  await sleep(400);
+  const s111Deep = await ev(ws, `(() => ({
+    selected: (document.querySelector('#profile-content-tabs .profile-tab[aria-selected="true"]') || { getAttribute: function () { return ''; } }).getAttribute('data-content-tab'),
+    shareVisible: !document.getElementById('res-share').hidden,
+    worksHidden: document.getElementById('profile-works-pane').hidden,
+    rows: document.querySelectorAll('#res-share-body .res-row').length,
+    hash: location.hash
+  }))()`);
+  rec("s111_deeplink_share", s111Deep.selected === 'share' && s111Deep.shareVisible && s111Deep.worksHidden
+    && s111Deep.rows >= 2 && s111Deep.hash.indexOf('tab=share') >= 0, JSON.stringify(s111Deep));
+
+  await goHash("#/u/" + S111_USER + "?tab=boards");
+  await sleep(700);
+  const s111LegacyBoards = await ev(ws, `({
+    content: (document.querySelector('#profile-content-tabs .profile-tab[aria-selected="true"]') || { getAttribute: function () { return ''; } }).getAttribute('data-content-tab'),
+    type: (document.querySelector('#profile-tabs .profile-tab[aria-selected="true"]') || { getAttribute: function () { return ''; } }).getAttribute('data-tab'),
+    rows: document.querySelectorAll('.profile-panel .work-row').length, hash: location.hash
+  })`);
+  await goHash("#/u/" + S111_USER + "?tab=routes");
+  await sleep(700);
+  const s111LegacyRoutes = await ev(ws, `({
+    content: (document.querySelector('#profile-content-tabs .profile-tab[aria-selected="true"]') || { getAttribute: function () { return ''; } }).getAttribute('data-content-tab'),
+    shareVisible: !document.getElementById('res-share').hidden,
+    rows: document.querySelectorAll('#res-share-body .res-row').length, hash: location.hash
+  })`);
+  await goHash("#/u/" + S111_USER + "?tab=works");
+  await sleep(700);
+  const s111LegacyWorks = await ev(ws, `({
+    content: (document.querySelector('#profile-content-tabs .profile-tab[aria-selected="true"]') || { getAttribute: function () { return ''; } }).getAttribute('data-content-tab'),
+    type: (document.querySelector('#profile-tabs .profile-tab[aria-selected="true"]') || { getAttribute: function () { return ''; } }).getAttribute('data-tab'),
+    hash: location.hash
+  })`);
+  rec("s111_legacy_deeplinks", s111LegacyBoards.content === 'works' && s111LegacyBoards.type === 'boards'
+    && s111LegacyBoards.rows >= 1 && s111LegacyBoards.hash.indexOf('tab=boards') >= 0
+    && s111LegacyRoutes.content === 'share' && s111LegacyRoutes.shareVisible && s111LegacyRoutes.rows >= 2
+    && s111LegacyRoutes.hash.indexOf('tab=share') >= 0
+    && s111LegacyWorks.content === 'works' && s111LegacyWorks.type === 'all' && s111LegacyWorks.hash.indexOf('tab=') < 0,
+    JSON.stringify({ boards: s111LegacyBoards, routes: s111LegacyRoutes, works: s111LegacyWorks }));
+
+  /* 详情返回来源 tab：资源分享行 → 详情 back = 主页 ?tab=share + 「返回主页」→ 回到 share tab */
+  await goHash("#/u/" + S111_USER + "?tab=share");
+  await waitFor(`!!document.querySelector('#res-share-body .res-row .res-title')`, 12000);
+  await sleep(400);
+  const s111Detail = await (async () => {
+    await ev(ws, `document.querySelector('#res-share-body .res-row .res-title').click()`);
+    const okDetail = await waitFor(`!!document.getElementById('back-link')`, 12000);
+    await sleep(300);
+    const d = await ev(ws, `({
+      hash: location.hash,
+      back: (document.getElementById('back-link') || { getAttribute: function () { return ''; } }).getAttribute('href'),
+      label: (document.getElementById('back-link') || {}).textContent || ''
+    })`);
+    await ev(ws, `document.getElementById('back-link').click()`);
+    const okBack = await waitFor(`!!document.getElementById('profile-content-tabs')`, 12000);
+    await sleep(500);
+    const b = await ev(ws, `({
+      hash: location.hash,
+      selected: (document.querySelector('#profile-content-tabs .profile-tab[aria-selected="true"]') || { getAttribute: function () { return ''; } }).getAttribute('data-content-tab'),
+      shareVisible: !document.getElementById('res-share').hidden
+    })`);
+    return { okDetail: okDetail, detail: d, okBack: okBack, back: b };
+  })();
+  rec("s111_detail_back_source_tab", s111Detail.okDetail && s111Detail.detail.back.indexOf('?tab=share') >= 0
+    && s111Detail.detail.label.indexOf('返回主页') >= 0 && s111Detail.okBack
+    && s111Detail.back.hash.indexOf('tab=share') >= 0 && s111Detail.back.selected === 'share' && s111Detail.back.shareVisible,
+    JSON.stringify(s111Detail));
 
   R.consoleErrors = consoleErrors;
   R.exceptions = exceptions;

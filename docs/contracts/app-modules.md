@@ -1,10 +1,10 @@
 # 电创导航 · 前端模块契约（app.js 拆分）
 
-> 版本：**v1.5（2026-12-02；S96 建立，S98 补样式归属表，S99 起与 ?v 同值 —— 当前 v108，S106 控制器 + S107 四路径接入）**　适用代码：`community/assets/app.js`（main）+ `community/assets/js/v108/` 下 13 个模块 + `community/assets/css/` 下 17 段样式（§7.1）
+> 版本：**v1.6（2026-12-02/03；S96 建立，S98 补样式归属表，S99 起与 ?v 同值 —— 当前 v109，S110 资源库一次到位 + S111 主页内容 tab）**　适用代码：`community/assets/app.js`（main）+ `community/assets/js/v109/` 下 13 个模块 + `community/assets/css/` 下 17 段样式（§7.1）
 > 本文件是前端模块结构的**并行契约**：依赖方向、state 归属、路由注入协议、共享 UI 签名冻结、DOM id 归属、版本协议、样式归属与共享段单写者规则、测试归属。
 > 规格（功能/数据/权限）仍以 [member-community-spec.md](member-community-spec.md) 为准；维护纪律见 [maintenance.md](maintenance.md)（版本号见 §D，测试入口见 §C）。
 
-拆分背景：S96 的 R1–R14 把原先单文件 `community/assets/app.js`（约 304KB）拆成 1 个入口 + 13 个模块（`git log f334fc0^..d7a85ae` 可逆向逐轮回滚）。拆分**只搬不改**：语句与注释文本保持不变，仅去掉原 IIFE 两格缩进；本轮起修改前端必须遵守下面的归属与依赖规则。当前 main 为 **168 行 / 7,251 B**（S96 R14 终态 163 行，收尾轮删掉 `onRouteReset` 死钩子注入 1 行；此后各轮入口随路由与装配小幅增长）。
+拆分背景：S96 的 R1–R14 把原先单文件 `community/assets/app.js`（约 304KB）拆成 1 个入口 + 13 个模块（`git log f334fc0^..d7a85ae` 可逆向逐轮回滚）。拆分**只搬不改**：语句与注释文本保持不变，仅去掉原 IIFE 两格缩进；本轮起修改前端必须遵守下面的归属与依赖规则。当前 main 为 **168 行 / 7,255 B**（S96 R14 终态 163 行，收尾轮删掉 `onRouteReset` 死钩子注入 1 行；此后各轮入口随路由与装配小幅增长）。
 
 ---
 
@@ -15,19 +15,19 @@
 | 模块 | 文件 | 定位 | 主要导出（节选） |
 | --- | --- | --- | --- |
 | main | `assets/app.js` | 唯一入口：启动、路由表装配、钩子注入、鉴权事件、全局兜底监听；不含任何视图函数 | `boot`（内部）/`setRouteTable`/`setHooks`/`handleAuthEvent` |
-| base | `assets/js/v108/base.js` | 常量表 + 纯 DOM/格式化助手 + 共享 UI 组件 + 加载更多控制器（**无依赖叶子**） | `el`/`clear`/`card`/`heading`/`svgIcon`/`emptyBlock`/`badge`/`typeBadge`/`commentCountChip`/`safeLink`/`fmtDate`/`fmtBytes`/`EXPLORE_TYPES`/`createLoadMoreController`/`AUTO_PAGE_CAP` |
-| row | `assets/js/v108/row.js` | **资源行共享组件（S110）**：纯展示叶子，只依赖 base；不发请求/不读状态/不碰路由；资源库与主页资源分享面板共用 | `resourceRow`/`rowMetaLine`/`rowTags`/`rowKindLabel`/`resourceNote` |
-| upload | `assets/js/v108/upload.js` | 上传校验/压缩/直传/签名/头像节点/在途上传表 | `hasActiveUploads`/`validateUploadFile`/`uploadOneFile`/`imageUrlFor`/`avatarNode` |
-| stores | `assets/js/v108/stores.js` | explore/wiki 缓存、seed 与滚动记忆、`data/links.js` 读取与失效 | `exploreCache`/`wikiCache`/`getExploreSeed`/`noteExploreRouteChange`/`invalidateExplore`/`navData` |
-| core | `assets/js/v108/core.js` | toast/表单字段/导航/会话/**state 单例**/对话框/路由/guard；**不 import 任何视图** | `state`/`Api`/`viewEl`/`navigate`/`onRoute`/`setRouteTable`/`setHooks`/`openDialog`/`maybeHandleAuthError` |
-| account | `assets/js/v108/account.js` | 首页、登录、注册并申请、本人状态页；`accountState` 私有态 | `renderHome`/`renderLogin`/`renderRegister`/`renderStatus`/`resetAccountState` |
-| explore | `assets/js/v108/explore.js` | 探索页取数/卡片/筛选/换一批/滚动记忆/加载更多（S106 接控制器：哨兵自动 + 按钮兜底） | `renderExplore`/`exploreParams`/`loadMoreExplore`/`disposeExploreLoadMore` |
-| wiki | `assets/js/v108/wiki.js` | 资源库目录（成员路线/官方资料/工具与站点）、官方资料详情；成员条目分页（S107 接控制器：浏览态列表 + 搜索态分组） | `renderWiki`/`renderWikiDoc`/`loadMoreWiki`/`disposeWikiLoadMore` |
-| media | `assets/js/v108/media.js` | 图集/lightbox/只读附件/下载/头像编辑器；`galleryState` 私有态 | `openLightbox`/`attachmentReadonlyList`/`downloadAttachment`/`avatarEditor` |
-| detail | `assets/js/v108/detail.js` | 内容详情与路线详情、评论、工具深链跳转 | `renderPost`/`redirectToToolRun`/`renderTypeDetail` |
-| profile | `assets/js/v108/profile.js` | 公开主页、我的主页、资料编辑 dialog；owner 发布/撤回/删除入口；作品/资源分享两处分页（S107 接控制器） | `renderUser`/`renderMe`/`renderProfileEdit`/`openProfileDialog`/`disposeProfileLoadMore` |
-| publish | `assets/js/v108/publish.js` | 图片/附件入口、内容表单、新建/编辑页 | `renderMeNew`/`renderMeEdit`/`contentForm` |
-| admin | `assets/js/v108/admin.js` | 管理台：看板计数、账号审批、内容管理、自定义下拉、管理对话框；`adminState` 私有态 | `renderAdmin`/`loadAdminAccounts`/`loadAdminContent`/`resetAdminState` |
+| base | `assets/js/v109/base.js` | 常量表 + 纯 DOM/格式化助手 + 共享 UI 组件 + 加载更多控制器（**无依赖叶子**） | `el`/`clear`/`card`/`heading`/`svgIcon`/`emptyBlock`/`badge`/`typeBadge`/`commentCountChip`/`safeLink`/`fmtDate`/`fmtBytes`/`EXPLORE_TYPES`/`createLoadMoreController`/`AUTO_PAGE_CAP` |
+| row | `assets/js/v109/row.js` | **资源行共享组件（S110）**：纯展示叶子，只依赖 base；不发请求/不读状态/不碰路由；资源库与主页资源分享面板共用 | `resourceRow`/`rowMetaLine`/`rowTags`/`rowKindLabel`/`resourceNote` |
+| upload | `assets/js/v109/upload.js` | 上传校验/压缩/直传/签名/头像节点/在途上传表 | `hasActiveUploads`/`validateUploadFile`/`uploadOneFile`/`imageUrlFor`/`avatarNode` |
+| stores | `assets/js/v109/stores.js` | explore/wiki 缓存、seed 与滚动记忆、`data/links.js` 读取与失效 | `exploreCache`/`wikiCache`/`getExploreSeed`/`noteExploreRouteChange`/`invalidateExplore`/`navData` |
+| core | `assets/js/v109/core.js` | toast/表单字段/导航/会话/**state 单例**/对话框/路由/guard；**不 import 任何视图** | `state`/`Api`/`viewEl`/`navigate`/`onRoute`/`setRouteTable`/`setHooks`/`openDialog`/`maybeHandleAuthError` |
+| account | `assets/js/v109/account.js` | 首页、登录、注册并申请、本人状态页；`accountState` 私有态 | `renderHome`/`renderLogin`/`renderRegister`/`renderStatus`/`resetAccountState` |
+| explore | `assets/js/v109/explore.js` | 探索页取数/卡片/筛选/换一批/滚动记忆/加载更多（S106 接控制器：哨兵自动 + 按钮兜底） | `renderExplore`/`exploreParams`/`loadMoreExplore`/`disposeExploreLoadMore` |
+| wiki | `assets/js/v109/wiki.js` | 资源库目录（成员路线/官方资料/工具与站点）、官方资料详情；成员条目分页（S107 接控制器：浏览态列表 + 搜索态分组） | `renderWiki`/`renderWikiDoc`/`loadMoreWiki`/`disposeWikiLoadMore` |
+| media | `assets/js/v109/media.js` | 图集/lightbox/只读附件/下载/头像编辑器；`galleryState` 私有态 | `openLightbox`/`attachmentReadonlyList`/`downloadAttachment`/`avatarEditor` |
+| detail | `assets/js/v109/detail.js` | 内容详情与路线详情、评论、工具深链跳转 | `renderPost`/`redirectToToolRun`/`renderTypeDetail` |
+| profile | `assets/js/v109/profile.js` | 公开主页、我的主页、资料编辑 dialog；owner 发布/撤回/删除入口；内容区「作品 / 资源分享」两个平级 tab（S111），各 tab 独立加载更多（S107 控制器） | `renderUser`/`renderMe`/`renderProfileEdit`/`openProfileDialog`/`disposeProfileLoadMore` |
+| publish | `assets/js/v109/publish.js` | 图片/附件入口、内容表单、新建/编辑页 | `renderMeNew`/`renderMeEdit`/`contentForm` |
+| admin | `assets/js/v109/admin.js` | 管理台：看板计数、账号审批、内容管理、自定义下拉、管理对话框；`adminState` 私有态 | `renderAdmin`/`loadAdminAccounts`/`loadAdminContent`/`resetAdminState` |
 
 合计 13 个模块 317 个导出（`^export (function|var|const|let)` 计数入 manifest 后由 S96-4 断言导出名不重复）。
 

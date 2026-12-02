@@ -4,7 +4,7 @@
 // 相对 import 一律带 .js；除 main 外不发起监听/启动等顶层副作用。
 import { DIFF_LABEL, POST_STATUS_LABEL, TYPE_LABEL, appendChildren, clear, el, emptyBlock, fmtDate, heading, isHttps, safeLink, svgIcon, toolRunUrl } from "./base.js";
 import { avatarNode } from "./upload.js";
-import { invalidateExplore, wikiSession } from "./stores.js";
+import { invalidateExplore, takeProfileSource, wikiSession } from "./stores.js";
 import { Api, dlg, errorBox, focusHeading, isAdminHint, makeField, maybeHandleAuthError, navigate, onRoute, openDialog, openModerateDialog, state, toast, viewEl } from "./core.js";
 import { attachmentReadonlyList, postGallery } from "./media.js";
 
@@ -264,8 +264,9 @@ export async function renderPost() {
   var comments = (cr.ok && Array.isArray(cr.data)) ? cr.data : [];
   var author = post.author || {};
   var authorNick = author.nickname || "成员";
-  var backHref = detailBackHref(post.type);
-  var backLabel = detailBackLabel(post.type);
+  var profileBack = takeProfileSource();
+  var backHref = profileBack || detailBackHref(post.type);
+  var backLabel = profileBack ? "返回主页" : detailBackLabel(post.type);
   var typeLabel = TYPE_LABEL[post.type] || post.type;
 
   clear(viewEl);

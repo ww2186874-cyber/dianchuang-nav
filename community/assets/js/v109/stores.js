@@ -97,6 +97,17 @@ export function clearWikiLeave() {
   wikiSession.listHash = "";
   wikiSession.listScrollY = 0;
 }
+/* S111：成员主页来源辅助（「作品 / 资源分享」tab 的行进详情时记下来源 hash；详情页返回链一次性消费，
+   只做 URL 记忆，不合并 #/p 与 #/u 的 canonical，也不改导航基建口径） */
+export var profileSession = { listHash: "" };
+export function noteProfileSource(hash) {
+  profileSession.listHash = hash || "";
+}
+export function takeProfileSource() {
+  var h = profileSession.listHash;
+  profileSession.listHash = "";
+  return h;
+}
 export function invalidateWiki() {
   wikiCache.routes = null;
   wikiCache.sites = null;

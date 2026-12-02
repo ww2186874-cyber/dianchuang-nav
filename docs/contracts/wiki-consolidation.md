@@ -380,3 +380,10 @@ node community/tests/browser_stub_probe.mjs                 # 行几何断言（
 
 - 本文件由 S109 定稿；S110 实现若发现与本文件冲突，**先停报 lead**，批准后同轮更新本文件 + changelog（版本行留 S110 集成轮分配）。
 - 本文件不替代 spec：数据/权限/RLS/错误码仍以 spec 为准；本文件只规定资源库组的展示与交互口径。
+
+---
+
+## 12. S111 补记（成员主页内容 tab，2026-12-03）
+
+- 本契约的**共享资源行组件**（§3、`row.js`）与数量口径在成员主页资源分享面板继续复用；S111 只调整资源分享在主页的**位置**——从页尾区块提升为与「作品」平级的内容 tab（`#profile-content-tabs` → 作品 / 资源分享），行 DOM、冻结 class、`renderedShareIds` 去重与加载更多控制器口径不变。
+- 主页内容 tab 的计数（作品 = 当前状态五类合计、资源分享 = route + site 合计）、深链（`?tab=share` / 旧类型 / `drafts` / `routes|sites`）、切换只换内容区与详情返回来源 tab 的完整口径写入 `member-community-spec.md §4.3` 与 `app-modules.md`（profile 行）；来源记忆落在 `stores.profileSession`（详情返回链一次性消费），`row.js` 仍为纯展示叶子、不参与导航。

@@ -1,15 +1,15 @@
-import { clear, el } from "./js/v108/base.js";
-import { hasActiveUploads } from "./js/v108/upload.js";
-import { Api, appEl, bannerEl, bindDialogEvents, closeAuthDialog, dlg, gate, isAdminHint, isSecureContext, navigate, onRoute, openPublishEntry, publishTopEl, renderNav, resetAuthScopedState, setHooks, setLoginNotice, setProfile, setRouteTable, setSession, state, toast } from "./js/v108/core.js";
-import { renderHome, renderLogin, renderRegister, renderStatus, resetAccountState } from "./js/v108/account.js";
-import { disposeExploreLoadMore, renderExplore } from "./js/v108/explore.js";
-import { disposeWikiLoadMore, renderWiki, renderWikiDoc } from "./js/v108/wiki.js";
-import { redirectToToolRun, renderPost } from "./js/v108/detail.js";
-import { disposeProfileLoadMore, renderMe, renderProfileEdit, renderUser } from "./js/v108/profile.js";
-import { renderMeEdit, renderMeNew } from "./js/v108/publish.js";
-import { clearAdminDetailCache, renderAdmin, resetAdminState } from "./js/v108/admin.js";
+import { clear, el } from "./js/v109/base.js";
+import { hasActiveUploads } from "./js/v109/upload.js";
+import { Api, appEl, bannerEl, bindDialogEvents, closeAuthDialog, dlg, gate, isAdminHint, isSecureContext, navigate, onRoute, openPublishEntry, publishTopEl, renderNav, resetAuthScopedState, setHooks, setLoginNotice, setProfile, setRouteTable, setSession, state, toast } from "./js/v109/core.js";
+import { renderHome, renderLogin, renderRegister, renderStatus, resetAccountState } from "./js/v109/account.js";
+import { disposeExploreLoadMore, renderExplore } from "./js/v109/explore.js";
+import { disposeWikiLoadMore, renderWiki, renderWikiDoc } from "./js/v109/wiki.js";
+import { redirectToToolRun, renderPost } from "./js/v109/detail.js";
+import { disposeProfileLoadMore, renderMe, renderProfileEdit, renderUser } from "./js/v109/profile.js";
+import { renderMeEdit, renderMeNew } from "./js/v109/publish.js";
+import { clearAdminDetailCache, renderAdmin, resetAdminState } from "./js/v109/admin.js";
 /* 电创导航 · 成员社区 前端入口 main（app.js 拆分 R14 收尾：只保留启动、路由表与钩子装配、鉴权事件）
- * 模块：assets/js/v108/ 下 base/upload/stores/core/account/explore/wiki/media/detail/profile/publish/admin；
+ * 模块：assets/js/v109/ 下 base/row/upload/stores/core/account/explore/wiki/media/detail/profile/publish/admin；
  *      import 边白名单与 state 归属见 docs/contracts（app-modules 契约由终验收尾轮建立）。
  * 依据：docs/contracts/member-community.md §3、§4.6、§9.1、§10、§12、§13
  *
