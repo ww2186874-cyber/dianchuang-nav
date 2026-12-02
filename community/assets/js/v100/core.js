@@ -366,7 +366,12 @@ export async function guardApprovedForContent(onReady) {
 }
 
 /* 路由表与生命周期钩子由 main 注入：core 不 import 任何视图，避免循环依赖。
- * onRouteLeave(toRoute) 离开视图收尾；onRouteReset() 每次路由重置瞬时态；onAuthReset() 登出/换号重置。 */
+ * 契约只有两个钩子（docs/contracts/app-modules.md §4）：
+ *   onRouteLeave(toRoute) —— 每次路由切换后、渲染前调用；参数是**目标**路由（名字易误解，见契约说明）；
+ *   onAuthReset()        —— 登出 / 换号时重置鉴权范围内的瞬时态。
+ * 历史事实：S96 曾注入第三个钩子 onRouteReset（每次路由重置瞬时态），但 core 从未调用它；
+ * 实测若把它接在 onRoute 里逐轮清 registerError，「注册成功但申请失败」的错误块将永不显示。
+ * 因此本轮删除该死钩子，registerError 改由 account 在错误渲染一次后自行消费（S96 收尾）。 */
 export var routeTable = {};
 export function setRouteTable(table) { routeTable = table || {}; }
 export var hooks = {};

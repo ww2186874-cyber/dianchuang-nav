@@ -7,7 +7,6 @@ import { Api, doLogout, errorBox, focusHeading, makeField, maybeHandleAuthError,
 
 var accountState = { draftApply: null, loginEmail: "", registerError: null };
 export function resetAccountState() { accountState.draftApply = null; accountState.registerError = null; }
-export function clearRegisterError() { accountState.registerError = null; }
 
 export var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export var STUDENT_RE = /^[A-Za-z0-9]{4,20}$/;
@@ -302,7 +301,12 @@ export async function renderRegisterLoggedIn() {
   var title = !profile ? "提交申请" : (profile.status === "rejected" ? "重新提交申请" : "更新申请");
   clear(viewEl);
   var panelKids = [];
-  if (accountState.registerError) panelKids.push(errorBox(accountState.registerError));
+  /* 注册成功但申请失败的提示只展示一次：渲染即消费，避免离开再回来重复出现陈旧错误
+     （S96：原 main 的 onRouteReset 死钩子若接在 onRoute 里逐轮清，会让这条错误永远不显示）。 */
+  if (accountState.registerError) {
+    panelKids.push(errorBox(accountState.registerError));
+    accountState.registerError = null;
+  }
   if (!Api.configState.configured) panelKids.push(el("div", { class: "banner banner-warn" }, el("p", null, "后端未配置，暂不能提交。")));
   var form = buildApplyForm({
     prefix: "regli", prefill: prefill, disabled: !Api.configState.configured,
