@@ -1,6 +1,6 @@
 # 电创导航 · 前端模块契约（app.js 拆分）
 
-> 版本：**v1.1（2026-12-02；S96 拆分收尾轮建立，S98 补样式归属表并与 v101 同步）**　适用代码：`community/assets/app.js`（main）+ `community/assets/js/v101/` 下 12 个模块 + `community/assets/css/` 下 17 段样式（§7.1）
+> 版本：**v1.2（2026-12-02；S96 建立，S98 补样式归属表，S99 起与 v102 同步）**　适用代码：`community/assets/app.js`（main）+ `community/assets/js/v102/` 下 12 个模块 + `community/assets/css/` 下 17 段样式（§7.1）
 > 本文件是前端模块结构的**并行契约**：依赖方向、state 归属、路由注入协议、共享 UI 签名冻结、DOM id 归属、版本协议、样式归属与共享段单写者规则、测试归属。
 > 规格（功能/数据/权限）仍以 [member-community-spec.md](member-community-spec.md) 为准；维护纪律见 [maintenance.md](maintenance.md)（版本号见 §D，测试入口见 §C）。
 
@@ -13,18 +13,18 @@
 | 模块 | 文件 | 定位 | 主要导出（节选） |
 | --- | --- | --- | --- |
 | main | `assets/app.js` | 唯一入口：启动、路由表装配、钩子注入、鉴权事件、全局兜底监听；不含任何视图函数 | `boot`（内部）/`setRouteTable`/`setHooks`/`handleAuthEvent` |
-| base | `assets/js/v101/base.js` | 常量表 + 纯 DOM/格式化助手 + 共享 UI 组件（**无依赖叶子**） | `el`/`clear`/`card`/`heading`/`svgIcon`/`emptyBlock`/`badge`/`typeBadge`/`commentCountChip`/`safeLink`/`fmtDate`/`fmtBytes`/`EXPLORE_TYPES` |
-| upload | `assets/js/v101/upload.js` | 上传校验/压缩/直传/签名/头像节点/在途上传表 | `hasActiveUploads`/`validateUploadFile`/`uploadOneFile`/`imageUrlFor`/`avatarNode` |
-| stores | `assets/js/v101/stores.js` | explore/wiki 缓存、seed 与滚动记忆、`data/links.js` 读取与失效 | `exploreCache`/`wikiCache`/`getExploreSeed`/`noteExploreRouteChange`/`invalidateExplore`/`navData` |
-| core | `assets/js/v101/core.js` | toast/表单字段/导航/会话/**state 单例**/对话框/路由/guard；**不 import 任何视图** | `state`/`Api`/`viewEl`/`navigate`/`onRoute`/`setRouteTable`/`setHooks`/`openDialog`/`maybeHandleAuthError` |
-| account | `assets/js/v101/account.js` | 首页、登录、注册并申请、本人状态页；`accountState` 私有态 | `renderHome`/`renderLogin`/`renderRegister`/`renderStatus`/`resetAccountState` |
-| explore | `assets/js/v101/explore.js` | 探索页取数/卡片/筛选/换一批/滚动记忆/加载更多 | `renderExplore`/`exploreParams`/`loadMoreExplore` |
-| wiki | `assets/js/v101/wiki.js` | 资源库目录（成员路线/官方资料/工具与站点）、官方资料详情 | `renderWiki`/`renderWikiDoc`/`loadMoreWiki` |
-| media | `assets/js/v101/media.js` | 图集/lightbox/只读附件/下载/头像编辑器；`galleryState` 私有态 | `openLightbox`/`attachmentReadonlyList`/`downloadAttachment`/`avatarEditor` |
-| detail | `assets/js/v101/detail.js` | 内容详情与路线详情、评论、工具深链跳转 | `renderPost`/`redirectToToolRun`/`renderTypeDetail` |
-| profile | `assets/js/v101/profile.js` | 公开主页、我的主页、资料编辑 dialog；owner 发布/撤回/删除入口 | `renderUser`/`renderMe`/`renderProfileEdit`/`openProfileDialog` |
-| publish | `assets/js/v101/publish.js` | 图片/附件入口、内容表单、新建/编辑页 | `renderMeNew`/`renderMeEdit`/`contentForm` |
-| admin | `assets/js/v101/admin.js` | 管理台：看板计数、账号审批、内容管理、自定义下拉、管理对话框；`adminState` 私有态 | `renderAdmin`/`loadAdminAccounts`/`loadAdminContent`/`resetAdminState` |
+| base | `assets/js/v102/base.js` | 常量表 + 纯 DOM/格式化助手 + 共享 UI 组件（**无依赖叶子**） | `el`/`clear`/`card`/`heading`/`svgIcon`/`emptyBlock`/`badge`/`typeBadge`/`commentCountChip`/`safeLink`/`fmtDate`/`fmtBytes`/`EXPLORE_TYPES` |
+| upload | `assets/js/v102/upload.js` | 上传校验/压缩/直传/签名/头像节点/在途上传表 | `hasActiveUploads`/`validateUploadFile`/`uploadOneFile`/`imageUrlFor`/`avatarNode` |
+| stores | `assets/js/v102/stores.js` | explore/wiki 缓存、seed 与滚动记忆、`data/links.js` 读取与失效 | `exploreCache`/`wikiCache`/`getExploreSeed`/`noteExploreRouteChange`/`invalidateExplore`/`navData` |
+| core | `assets/js/v102/core.js` | toast/表单字段/导航/会话/**state 单例**/对话框/路由/guard；**不 import 任何视图** | `state`/`Api`/`viewEl`/`navigate`/`onRoute`/`setRouteTable`/`setHooks`/`openDialog`/`maybeHandleAuthError` |
+| account | `assets/js/v102/account.js` | 首页、登录、注册并申请、本人状态页；`accountState` 私有态 | `renderHome`/`renderLogin`/`renderRegister`/`renderStatus`/`resetAccountState` |
+| explore | `assets/js/v102/explore.js` | 探索页取数/卡片/筛选/换一批/滚动记忆/加载更多 | `renderExplore`/`exploreParams`/`loadMoreExplore` |
+| wiki | `assets/js/v102/wiki.js` | 资源库目录（成员路线/官方资料/工具与站点）、官方资料详情 | `renderWiki`/`renderWikiDoc`/`loadMoreWiki` |
+| media | `assets/js/v102/media.js` | 图集/lightbox/只读附件/下载/头像编辑器；`galleryState` 私有态 | `openLightbox`/`attachmentReadonlyList`/`downloadAttachment`/`avatarEditor` |
+| detail | `assets/js/v102/detail.js` | 内容详情与路线详情、评论、工具深链跳转 | `renderPost`/`redirectToToolRun`/`renderTypeDetail` |
+| profile | `assets/js/v102/profile.js` | 公开主页、我的主页、资料编辑 dialog；owner 发布/撤回/删除入口 | `renderUser`/`renderMe`/`renderProfileEdit`/`openProfileDialog` |
+| publish | `assets/js/v102/publish.js` | 图片/附件入口、内容表单、新建/编辑页 | `renderMeNew`/`renderMeEdit`/`contentForm` |
+| admin | `assets/js/v102/admin.js` | 管理台：看板计数、账号审批、内容管理、自定义下拉、管理对话框；`adminState` 私有态 | `renderAdmin`/`loadAdminAccounts`/`loadAdminContent`/`resetAdminState` |
 
 合计 12 个模块 307 个导出（`^export (function|var|const|let)` 计数入 manifest 后由 S96-4 断言导出名不重复）。
 
@@ -198,7 +198,7 @@ R6 把 `accountState.registerError` 的清理从 app.js 挪进 `hooks.onRouteRes
 | 29 | `view-recommended` | 运行时 | explore | `explore.js:468` → `explore.js:531/601` |
 | 30 | `wiki-search` | 运行时 | wiki | `wiki.js:322` → `app.js:97` |
 
-规则：新增 id 前先确认不会与上表重名（`getElementById` 全局唯一）；跨模块查找运行时 id 属于**隐式耦合**，改 id 必须同轮改查找点，并在 `browser_stub_probe` 补一条断言。行号为 v101 现状，仅作定位参考。
+规则：新增 id 前先确认不会与上表重名（`getElementById` 全局唯一）；跨模块查找运行时 id 属于**隐式耦合**，改 id 必须同轮改查找点，并在 `browser_stub_probe` 补一条断言。行号为 v102 现状，仅作定位参考。
 
 ---
 
@@ -298,7 +298,7 @@ R6 把 `accountState.registerError` 的清理从 app.js 挪进 `hooks.onRouteRes
 | 项 | 状态 | 位置 |
 | --- | --- | --- |
 | spec §10.3「管理 UI 本地更新」与 S83 实现相反 | **已关闭（S97）**：spec 按实现口径改写（静默重取 + 先鉴权后取数 + 刷新不清详情缓存），探针钉住 | maintenance.md G.2 T38 |
-| `community/README.md` 多节口径陈旧 | **已关闭（S97）**：文件清单/版本目录/探针入口/双环境/管理台口径已同步（保留「知识库」旧称与历史 `?v`） | maintenance.md G.2 T39 |
+| `community/README.md` 多节口径陈旧 | **已关闭（S97）**：文件清单/版本目录/探针入口/双环境/管理台口径已同步（`?v` 历史值保留；「知识库」旧称已于 S99 统一改为「资源库」） | maintenance.md G.2 T39 |
 | `onRouteReset` 死钩子 | **已删除（S96）**，见 §4.3 与 `maintenance-log.md` S96 行 | 本文件 §4.2/§4.3 |
 | 样式分段（S97）的本地预览噪声 | 本地 `python -m http.server` 实测为 **HTTP/1.0**（`Server: SimpleHTTP/0.6`），无 keep-alive；17 条 CSS link 在浏览器每域 6 并发下要分 3 批建连，首屏样式到达比单文件慢（本机未量化）。Pages 走 HTTP/2 多路复用不受影响；不改变渲染结果，不属缺陷 | 本文件 §7、maintenance-log S98 |
 | `base.js`/`stores.js` 顶部 36 行空行 | 拆分对齐痕迹，无功能影响 | 本文件 §7 |

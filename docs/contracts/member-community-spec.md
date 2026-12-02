@@ -160,6 +160,7 @@
 
 - 社区使用 hash 路由：`community/#/`、`community/#/feed`、`community/#/p/<post_id>`、`community/#/u/<user_id>`、`community/#/me`、`community/#/admin`。理由：GitHub Pages 无服务端重写，hash 路由刷新不 404，也不需要在根加 404.html。
 - 不使用 History API 路由；不引入 Service Worker（避免缓存与版本治理复杂度）。
+- **命名口径（S36 起改名，S99 统一文档与注释措辞）**：用户可见文案用「作品」（`#/explore`）与「资源库」（`#/wiki`）；**代码键与技术名一律不动**——路由 `#/explore` / `#/wiki`、`WIKI_TABS` 的 key（`all`/`routes`/`docs`/`sites`/`heritage`）、原型目录 `previews/08-knowledge-profiles`、CSS 类名与数据字段名都保持原样。资源库内的栏目名「工具与站点」是栏目本名，不属于旧称残留；历史 changelog / maintenance-log 行按「只追加」保留旧词。
 
 ### 4.4 HTTPS 与 `file://` 边界
 
