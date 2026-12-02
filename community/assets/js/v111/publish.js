@@ -5,8 +5,9 @@
 import { DIFF_LABEL, POST_STATUS_LABEL, SVG_NS, TYPE_LABEL, appendChildren, card, clear, el, fmtBytes, isHttps, pageShell, parseLines, parseTags, svgIcon, typeBadge } from "./base.js";
 import { IMAGE_MIME, MAX_UPLOAD_BYTES, MIME_LABEL, imageUrlFor, mimeSuffixOk, normalizeUploadMime, trackUploadAbort, uploadErrorText, uploadOneFile, validateUploadFile } from "./upload.js";
 import { invalidateExplore, invalidateWiki } from "./stores.js";
-import { Api, errorBox, focusHeading, guardApprovedForContent, makeField, maybeHandleAuthError, navigate, onRoute, openConfirmDialog, state, toast, viewEl } from "./core.js";
+import { Api, dlg, errorBox, focusHeading, guardApprovedForContent, makeField, maybeHandleAuthError, navigate, onRoute, openConfirmDialog, openDialog, setLastFocused, state, toast, viewEl } from "./core.js";
 import { openLightbox } from "./media.js";
+import { checkMarkdown, isMarkdownHttps, markdownDetailsBytes, MD_LIMITS, renderMarkdown } from "./markdown.js";
 
 /* 图片入口：JPG/PNG/WebP，≤9 张，第一张为封面；缩略图网格 + 设为主图 / 删除。 */
 export function imageSection(o) {
@@ -169,6 +170,11 @@ export function imageSection(o) {
     },
     hasUploading: function () {
       return items.some(function (it) { return it.status === "uploading"; });
+    },
+    readyImages: function () {
+      return items.filter(function (it) { return it.status === "ready"; }).map(function (it, index) {
+        return [it.attachmentId, it.file ? it.file.name : "图片 " + (index + 1)];
+      });
     }
   };
 }
@@ -178,7 +184,7 @@ export function attachmentSection(o) {
   var items = [];
   (o.existing || []).forEach(function (a) {
     items.push({
-      attachmentId: a.id, file_name: a.file_name, mime: a.mime_type,
+      attachmentId: a.id, file_name: a.file_name, mime: a.mime_type, kind: a.kind,
       size_bytes: a.size_bytes, status: a.status === "ready" ? "ready" : "pending",
       remote: true, progress: 0
     });
@@ -470,11 +476,230 @@ export function attachmentSection(o) {
       return items.filter(function (it) { return it.status === "ready" && it.attachmentId; })
         .map(function (it) { return it.attachmentId; });
     },
+    readyImages: function () {
+      return items.filter(function (it) {
+        return it.attachmentId && it.status === "ready" && (!it.remote || it.kind === "post_file") && /^image\//.test(it.mime);
+      }).map(function (it) { return [it.attachmentId, it.file_name]; });
+    },
     dispose: function () {
       items.forEach(function (it) {
         if (it.abort) { try { it.abort(); } catch (_) { /* ignore */ } }
         if (it.untrackAbort) it.untrackAbort();
       });
+    }
+  };
+}
+
+var MARKDOWN_ERRORS = {
+  length: "正文超过 8000 字。",
+  lines: "正文超过 400 行。",
+  blocks: "正文超过 120 块。",
+  html: "此处有不支持的尖括号。",
+  language: "不支持此代码语言。",
+  fence: "代码围栏未闭合。",
+  links: "链接超过 10 条。",
+  link: "链接必须是有效的 HTTPS 地址。",
+  linkSyntax: "链接或插图标记不完整。",
+  images: "插图超过 9 张。",
+  imageRef: "插图不是本帖已上传的图片。",
+  color: "颜色不在调色板中。",
+  colorPair: "颜色标记未闭合或不匹配。",
+  colorNested: "颜色标记不能嵌套。"
+};
+
+function markdownEditor(field, disabled) {
+  var input = field.input;
+  var preview = el("div", { id: "cf-body-preview", class: "detail-body", role: "region", "aria-label": "正文预览", hidden: true });
+  var counts = el("output", { id: "cf-body-counts", for: input.id });
+  var toolbar = el("div", { id: "cf-body-toolbar", class: "btn-row", role: "group", "aria-label": "正文工具栏" });
+  var readyImages = new Map();
+  var lastPreview = "";
+
+  function readSelection() {
+    return { start: input.selectionStart, end: input.selectionEnd };
+  }
+  function replace(selection, text, cursorStart, cursorEnd) {
+    input.setRangeText(text, selection.start, selection.end);
+    input.focus();
+    input.setSelectionRange(selection.start + cursorStart, selection.start + cursorEnd);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  function selected(selection) { return input.value.slice(selection.start, selection.end); }
+  function wrap(prefix, suffix, sample) {
+    var range = readSelection();
+    var text = selected(range) || sample;
+    if (text.includes("\n") && !prefix.includes("\n")) {
+      field.setError("第 " + (input.value.slice(0, range.start).split("\n").length) + " 行：请在同一行内设置格式。");
+      input.focus();
+      return;
+    }
+    replace(range, prefix + text + suffix, prefix.length, prefix.length + text.length);
+  }
+  function lineRange() {
+    var range = readSelection();
+    var start = range.start === 0 ? 0 : input.value.lastIndexOf("\n", range.start - 1) + 1;
+    var end = range.end > range.start && input.value.charAt(range.end - 1) === "\n"
+      ? range.end - 1 : input.value.indexOf("\n", range.end);
+    return { start: start, end: end < 0 ? input.value.length : end };
+  }
+  function prefixLines(prefix, sample) {
+    var range = lineRange();
+    var text = (selected(range) || sample).split("\n").map(function (line, index) {
+      if (prefix === "1. ") return (index + 1) + ". " + line;
+      return prefix + line;
+    }).join("\n");
+    replace(range, text, prefix.length, text.length);
+  }
+  function insertFence() {
+    var range = lineRange();
+    var text = selected(range) || "代码";
+    replace(range, "```\n" + text + "\n```", 4, 4 + text.length);
+  }
+  function action(label, handler, attrs) {
+    var button = el("button", Object.assign({ type: "button", class: "btn btn-ghost", disabled: disabled }, attrs), label);
+    button.addEventListener("click", function () { handler(button); });
+    return button;
+  }
+  function closeAndInsert(selection, markup, block) {
+    var prefix = block && selection.start > 0 && input.value.charAt(selection.start - 1) !== "\n" ? "\n" : "";
+    var suffix = block && selection.end < input.value.length && input.value.charAt(selection.end) !== "\n" ? "\n" : "";
+    setLastFocused(input);
+    dlg.close();
+    replace(selection, prefix + markup + suffix, prefix.length + markup.length, prefix.length + markup.length);
+  }
+  function dialog(title, body, footer, trigger) {
+    openDialog(title, body, [action("取消", function () { dlg.close(); })].concat(footer), trigger);
+  }
+
+  function insertLink(trigger) {
+    var range = readSelection();
+    var label = makeField({ id: "md-link-label", label: "链接文字", maxlength: 120, value: selected(range) });
+    var address = makeField({ id: "md-link-url", label: "HTTPS 地址", type: "url" });
+    function applyLink() {
+      var href = address.getValue().trim();
+      if (!isMarkdownHttps(href) || !address.input.validity.valid) {
+        address.setError(MARKDOWN_ERRORS.link);
+        address.input.focus();
+        return;
+      }
+      var text = label.getValue().trim() || "链接";
+      if (/[\[\]<>\r\n]/.test(text) || Array.from(text).length > 120) {
+        label.setError("链接文字无效。");
+        label.input.focus();
+        return;
+      }
+      closeAndInsert(range, "[" + text + "](" + href + ")");
+    }
+    [label.input, address.input].forEach(function (node) {
+      node.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); applyLink(); }
+      });
+    });
+    dialog("插入链接", [label.root, address.root], [action("插入", applyLink, { id: "md-link-apply" })], trigger);
+    address.input.focus();
+  }
+
+  function insertImage(trigger) {
+    var range = readSelection();
+    var photos = Array.from(readyImages, function (image) { return { value: image[0], label: image[1] }; });
+    if (!photos.length) {
+      dialog("从本帖附件选图", el("p", { role: "status" }, "没有已上传的图片。"), [], trigger);
+      return;
+    }
+    var picker = makeField({ id: "md-image-id", label: "图片", options: photos });
+    var alt = makeField({ id: "md-image-alt", label: "图片说明", maxlength: 100, value: selected(range) });
+    function applyImage() {
+      var text = alt.getValue().trim();
+      if (/[\]<>\r\n]/.test(text) || Array.from(text).length > 100) {
+        alt.setError("图片说明无效。");
+        alt.input.focus();
+        return;
+      }
+      var id = picker.getValue();
+      if (!readyImages.has(id)) {
+        picker.setError(MARKDOWN_ERRORS.imageRef);
+        picker.input.focus();
+        return;
+      }
+      closeAndInsert(range, "![" + text + "](attachment:" + id + ")", true);
+    }
+    dialog("从本帖附件选图", [picker.root, alt.root], [action("插入", applyImage, { id: "md-image-apply" })], trigger);
+    picker.input.focus();
+  }
+
+  function insertColor(trigger) {
+    var range = readSelection();
+    var text = selected(range) || "文字";
+    if (text.includes("\n")) {
+      field.setError("第 " + (input.value.slice(0, range.start).split("\n").length) + " 行：颜色不能跨行。");
+      input.focus();
+      return;
+    }
+    var labels = { accent: "强调", muted: "淡色", warn: "警告", ok: "通过", code: "代码色" };
+    var choices = MD_LIMITS.colorTokens.map(function (token) {
+      return action(el("span", { class: "md-c-" + token }, labels[token]), function () {
+        closeAndInsert(range, "{" + token + "}" + text + "{/" + token + "}");
+      }, { "data-md-color": token });
+    });
+    dialog("文字颜色", el("div", { class: "btn-row" }, choices), [], trigger);
+  }
+
+  function paintPreview() {
+    if (preview.hidden) return;
+    var key = JSON.stringify([input.value, Array.from(readyImages.keys())]);
+    if (key === lastPreview) return;
+    lastPreview = key;
+    preview.replaceChildren(renderMarkdown(input.value, {
+      imageUrlFor: function (id) { if (readyImages.has(id)) return imageUrlFor(id); }
+    }));
+  }
+  var previewButton = action("预览", function () {
+    preview.hidden = !preview.hidden;
+    previewButton.setAttribute("aria-pressed", String(!preview.hidden));
+    paintPreview();
+  }, { "aria-pressed": "false", "aria-controls": preview.id, "data-md-action": "preview" });
+  var controls = [
+    ["bold", "加粗", function () { wrap("**", "**", "文字"); }],
+    ["italic", "斜体", function () { wrap("*", "*", "文字"); }],
+    ["code", "行内代码", function () { wrap("`", "`", "代码"); }],
+    ["h2", "二级标题", function () { prefixLines("## ", "标题"); }],
+    ["h3", "三级标题", function () { prefixLines("### ", "标题"); }],
+    ["h4", "四级标题", function () { prefixLines("#### ", "标题"); }],
+    ["ul", "无序列表", function () { prefixLines("- ", "列表项"); }],
+    ["ol", "有序列表", function () { prefixLines("1. ", "列表项"); }],
+    ["quote", "引用", function () { prefixLines("> ", "引用"); }],
+    ["fence", "代码围栏", insertFence],
+    ["link", "链接", insertLink],
+    ["image", "插图", insertImage],
+    ["color", "颜色", insertColor]
+  ];
+  controls.forEach(function (control) {
+    toolbar.appendChild(action(control[1], control[2], { "data-md-action": control[0] }));
+  });
+  toolbar.append(previewButton, counts);
+  field.root.insertBefore(toolbar, input);
+  field.root.appendChild(preview);
+  input.setAttribute("aria-describedby", input.getAttribute("aria-describedby") + " " + counts.id);
+
+  return {
+    update: function (details, media) {
+      readyImages = new Map(media.readyImages);
+      var bytes = markdownDetailsBytes(details);
+      var check = checkMarkdown(input.value, new Set(readyImages.keys()));
+      var remaining = MD_LIMITS.detailsBytes - bytes;
+      counts.textContent = check.chars + " / " + MD_LIMITS.bodyChars + " 字 · "
+        + check.blocks + " / " + MD_LIMITS.blocks + " 块 · "
+        + (remaining < 0 ? "超出 " + -remaining : "剩余 " + remaining) + " B";
+      var error = check.issue ? "第 " + check.line + " 行：" + MARKDOWN_ERRORS[check.issue] : "";
+      if (!error && remaining < 0) error = "详情超过 32768 B。";
+      paintPreview();
+      return { error: error, line: check.line };
+    },
+    selectLine: function (line) {
+      if (line <= 0) return;
+      var lines = input.value.split("\n");
+      var start = lines.slice(0, line - 1).join("\n").length + (line > 1 ? 1 : 0);
+      input.setSelectionRange(start, start + (lines[line - 1] || "").length);
     }
   };
 }
@@ -558,7 +783,7 @@ export function contentForm(type, prefill, disabled) {
     intoMore(F.tags.root);
   } else if (type === "route") {
     /* 主字段：正文 + 标签 + 参考链接；结构字段收进「可选结构」折叠区（有值时默认展开） */
-    tf("body", { label: "正文（可选）", textarea: true, rows: 8, maxlength: 4000, placeholder: "纯文本，保留换行；留空则只展示摘要" });
+    tf("body", { label: "正文（可选）", textarea: true, rows: 8, maxlength: MD_LIMITS.bodyChars });
     tagsField();
     listField("resource_urls", { label: "参考链接（可选）", placeholder: "每行一个 https 链接，≤10 个" });
     var struct = el("details", { class: "cf-optional", id: "cf-structure" });
@@ -585,16 +810,16 @@ export function contentForm(type, prefill, disabled) {
     struct.appendChild(structBody);
     nodes.push(struct);
   } else if (type === "tool") {
-    tf("body", { label: "描述", required: true, textarea: true, rows: 6, maxlength: 4000, placeholder: "这个工具做什么、怎么用" });
+    tf("body", { label: "描述", required: true, textarea: true, rows: 6, maxlength: MD_LIMITS.bodyChars, placeholder: "这个工具做什么、怎么用" });
     tagsField();
     intoMore(F.tags.root);
   } else if (type === "other") {
-    tf("body", { label: "描述", required: true, textarea: true, rows: 6, maxlength: 4000, placeholder: "写清楚分享内容" });
+    tf("body", { label: "描述", required: true, textarea: true, rows: 6, maxlength: MD_LIMITS.bodyChars, placeholder: "写清楚分享内容" });
     listField("resource_urls", { label: "参考链接", placeholder: "https://" });
     tagsField();
     intoMore(F.tags.root);
   } else if (type === "model") {
-    tf("body", { label: "描述", required: true, textarea: true, rows: 6, maxlength: 4000, placeholder: "打印参数、拼接方式、注意事项" });
+    tf("body", { label: "描述", required: true, textarea: true, rows: 6, maxlength: MD_LIMITS.bodyChars, placeholder: "打印参数、拼接方式、注意事项" });
     listField("resource_urls", { label: "参考链接", placeholder: "https://" });
     tagsField();
     intoMore(F.tags.root);
@@ -614,9 +839,16 @@ export function contentForm(type, prefill, disabled) {
     if (hasValue) more.open = true;
   }
 
-  function validate() {
+  var editor = F.body ? markdownEditor(F.body, disabled) : null;
+  var getMedia = function () { return { imageIds: [], readyImages: [] }; };
+
+  function collect(submit) {
     var firstBad = null;
-    function check(ref, ok, msg) { ref.setError(ok ? "" : msg); if (!ok && !firstBad) firstBad = ref.input; return ok; }
+    function check(ref, ok, msg) {
+      if (submit) ref.setError(ok ? "" : msg);
+      if (!ok && !firstBad) firstBad = ref.input;
+      return ok;
+    }
     var ok = true;
     var t = title.getValue().trim();
     ok = check(title, t.length >= 4 && t.length <= 80, "标题需 4–80 字。") && ok;
@@ -664,9 +896,6 @@ export function contentForm(type, prefill, disabled) {
     } else if (type === "driver") {
       optText("platform", 40); reqList("features", 1, 10, 60); optText("language", 20); optText("build_note", 300); optUrl("repo_url", false); tags();
     } else if (type === "route") {
-      var body = F.body.getValue().trim();
-      ok = check(F.body, body.length <= 4000, "正文不能超过 4000 字。") && ok;
-      if (body) details.body = body;
       var diff = F.difficulty.getValue();
       if (diff) details.difficulty = diff;
       var stages = parseLines(F.stages.getValue());
@@ -674,7 +903,7 @@ export function contentForm(type, prefill, disabled) {
         var stagesOk = stages.length >= 2 && stages.length <= 20 && stages.every(function (x) { return x.length <= 80; });
         ok = check(F.stages, stagesOk, "阶段需 2–20 个，每个 ≤80 字；留空表示不写。") && ok;
         if (stagesOk) details.stages = stages;
-      } else {
+      } else if (submit) {
         F.stages.setError("");
       }
       var w = F.weeks.getValue().trim();
@@ -685,24 +914,46 @@ export function contentForm(type, prefill, disabled) {
       }
       optText("prereq", 200); optUrlList("resource_urls", 10); tags();
     } else if (type === "tool") {
-      reqText("body", 1, 4000);
       tags();
     } else if (type === "other") {
-      reqText("body", 1, 4000);
       optUrlList("resource_urls", 10); tags();
     } else if (type === "model") {
-      reqText("body", 1, 4000);
       optUrlList("resource_urls", 10); tags();
     } else if (type === "site") {
       reqText("site_name", 1, 60); optUrl("site_url", true); reqText("why", 1, 300); tags();
     }
-    if (firstBad) firstBad.focus();
+    var media = getMedia();
+    if (media.imageIds.length) details.image_ids = media.imageIds;
+    if (editor) {
+      var body = F.body.getValue();
+      if (body.trim()) details.body = body;
+      var markdown = editor.update(details, media);
+      var message = markdown.error || (type !== "route" && !body.trim() ? "请填写正文。" : "");
+      if (!submit) F.body.setError(markdown.error);
+      ok = check(F.body, !message, message) && ok;
+      if (submit && firstBad === F.body.input) editor.selectLine(markdown.line);
+    } else if (markdownDetailsBytes(details) > MD_LIMITS.detailsBytes) {
+      ok = check(title, false, "详情超过 32768 B。") && ok;
+    }
+    if (submit && firstBad) firstBad.focus();
     return { ok: ok, values: { title: t, summary: sm, details: details } };
   }
   return {
     nodes: nodes,
     moreNode: more,
-    validate: validate,
+    validate: function () { return collect(true); },
+    connectEditor: function (form, images, attachments) {
+      getMedia = function () {
+        var gallery = images.readyImages ? images.readyImages() : [];
+        return { imageIds: images.ids(), readyImages: gallery.concat(attachments.readyImages()) };
+      };
+      if (editor) {
+        form.addEventListener("input", function () { collect(false); });
+        form.addEventListener("change", function () { collect(false); });
+        collect(false);
+      }
+    },
+    refreshEditor: function () { if (editor) collect(false); },
     getTitle: function () { return title.getValue(); },
     getSummary: function () { return summary ? summary.getValue() : ""; },
     focusTitle: function () {
@@ -752,6 +1003,7 @@ export async function renderMeNew() {
       hasUploading: function () { return false; }
     } : imageSection({
       ensurePost: ensureDraft,
+      onChange: form.refreshEditor,
       precheck: function () {
         var t = form.getTitle().trim();
         if (t.length < 4 || t.length > 80) {
@@ -765,6 +1017,7 @@ export async function renderMeNew() {
     var attachments = attachmentSection({
       postType: type,
       ensurePost: ensureDraft,
+      onChange: form.refreshEditor,
       precheck: function () {
         var t = form.getTitle().trim();
         if (t.length < 4 || t.length > 80) {
@@ -790,6 +1043,7 @@ export async function renderMeNew() {
       mergedNodes,
       el("div", { class: "form-actions" }, [publishBtn, draftBtn])
     ]);
+    form.connectEditor(f, images, attachments);
     async function saveOnly(wantPublish, activeBtn) {
       clear(errSlot);
       var v = form.validate();
@@ -806,8 +1060,6 @@ export async function renderMeNew() {
         toast("文件仍在上传，请等待完成或取消后再保存。");
         return;
       }
-      var imageIds = images.ids();
-      if (imageIds.length) v.values.details.image_ids = imageIds;
       var label = activeBtn.textContent;
       activeBtn.disabled = true; publishBtn.disabled = true;
       activeBtn.textContent = wantPublish ? "发布中…" : "保存中…";
@@ -876,10 +1128,12 @@ export async function renderMeEdit() {
       hasUploading: function () { return false; }
     } : imageSection({
       initialIds: post.details && Array.isArray(post.details.image_ids) ? post.details.image_ids : [],
+      onChange: form.refreshEditor,
       readonly: !isDraft
     });
     var attachments = attachmentSection({
       postType: post.type,
+      onChange: form.refreshEditor,
       existing: Array.isArray(post.attachments) ? post.attachments : [],
       readonly: !isDraft,
       postId: post.id
@@ -895,12 +1149,11 @@ export async function renderMeEdit() {
       mergedNodes,
       el("div", { class: "form-actions" }, submit)
     ]);
+    form.connectEditor(f, images, attachments);
     f.addEventListener("submit", async function (ev) {
       ev.preventDefault(); clear(errSlot);
       var v = form.validate(); if (!v.ok) return;
       if (attachments.hasUploading() || images.hasUploading()) { toast("文件仍在上传，请等待完成或取消后再保存。"); return; }
-      var imageIds = images.ids();
-      if (imageIds.length) v.values.details.image_ids = imageIds;
       submit.disabled = true; submit.textContent = "保存中…";
       var r = isDraft
         ? await Api.updateDraft(post.id, v.values)

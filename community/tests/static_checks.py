@@ -46,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v110/base.js", "assets/js/v110/row.js", "assets/js/v110/markdown.js", "assets/js/v110/upload.js", "assets/js/v110/stores.js", "assets/js/v110/core.js", "assets/js/v110/account.js", "assets/js/v110/explore.js", "assets/js/v110/wiki.js", "assets/js/v110/media.js", "assets/js/v110/detail.js", "assets/js/v110/profile.js", "assets/js/v110/publish.js", "assets/js/v110/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v111/base.js", "assets/js/v111/row.js", "assets/js/v111/markdown.js", "assets/js/v111/upload.js", "assets/js/v111/stores.js", "assets/js/v111/core.js", "assets/js/v111/account.js", "assets/js/v111/explore.js", "assets/js/v111/wiki.js", "assets/js/v111/media.js", "assets/js/v111/detail.js", "assets/js/v111/profile.js", "assets/js/v111/publish.js", "assets/js/v111/admin.js"]
 
 # S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
 #   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==
@@ -1003,15 +1003,19 @@ def main():
           and "public._content_text_ok(p_details ->> 'body', 0, 4000)" in read("../supabase/migrations/0016_route_lighten.sql")
           and "jsonb_typeof(p_details -> 'stages') <> 'null'" in read("../supabase/migrations/0016_route_lighten.sql"))
 
-    check("X19 route 表单重排：标题/摘要/正文(rows 8)/标签/参考链接为主，结构字段收进「可选结构」折叠区（有值默认展开）",
-          'tf("body", { label: "正文（可选）", textarea: true, rows: 8, maxlength: 4000' in app_js
+    check("X19 route 编辑器 rows 8 / maxlength 8000 / 工具栏，保留可选结构折叠、标签和参考链接",
+          'tf("body", { label: "正文（可选）", textarea: true, rows: 8, maxlength: MD_LIMITS.bodyChars' in app_js
+          and 'bodyChars: 8000' in app_js and 'id: "cf-body-toolbar"' in app_js
+          and 'tagsField();\n    listField("resource_urls"' in app_js
           and 'el("details", { class: "cf-optional", id: "cf-structure" })' in app_js
           and "struct.open = !!(d.difficulty || (Array.isArray(d.stages) && d.stages.length) || d.weeks || d.prereq);" in app_js
           and 'struct.appendChild(el("summary", { class: "cf-optional-summary" }, "可选结构（难度 / 阶段 / 周数 / 前置）"));' in app_js
           and "nodes.push(struct);" in app_js
           and ".cf-optional {" in css_x and ".cf-optional-summary {" in css_x)
-    check("X20 route 校验放宽：body ≤4000、difficulty 可选、stages 可选（有值仍 2–20×≤80）",
-          "ok = check(F.body, body.length <= 4000" in app_js
+    check("X20 route 校验：编辑器正文 8000 字与详情 32768 B，难度和阶段仍可选",
+          "checkMarkdown(input.value" in app_js and "chars > MD_LIMITS.bodyChars" in app_js
+          and "detailsBytes: 32768" in app_js and "MD_LIMITS.detailsBytes - bytes" in app_js
+          and 'type !== "route" && !body.trim()' in app_js
           and "if (diff) details.difficulty = diff;" in app_js
           and "if (stages.length) {" in app_js
           and "stagesOk = stages.length >= 2 && stages.length <= 20 && stages.every(function (x) { return x.length <= 80; })" in app_js
@@ -1866,7 +1870,7 @@ def main():
           and 'ev.key === "Escape"' in app_js and "if (ev.target === wrap) close();" in app_js
           and "trigger.focus({ preventScroll: true })" in app_js)
     # S113. 富文本详情 + explore/wiki 页头收口（rich-detail v1.0 §2/§3/§7/§9/§13）
-    md_js = read("assets/js/v110/markdown.js") if exists("assets/js/v110/markdown.js") else ""
+    md_js = read("assets/js/v111/markdown.js") if exists("assets/js/v111/markdown.js") else ""
     ts_md_path = os.path.join(ROOT, "..", "supabase", "functions", "_shared", "markdown.ts")
     sql_0031_path = os.path.join(ROOT, "..", "supabase", "migrations", "0031_rich_detail_backend.sql")
     ts_md = open(ts_md_path, encoding="utf-8").read() if os.path.isfile(ts_md_path) else ""
@@ -1892,6 +1896,42 @@ def main():
           and '["", "c", "cpp", "py", "js", "bash", "text", "ini"]' in md_js
           and '["", "c", "cpp", "py", "js", "bash", "text", "ini"]' in ts_md
           and "in ('c','cpp','py','js','bash','text','ini')" in sql_0031)
+    contract = read("../docs/contracts/rich-detail.md")
+    sql_0032 = read("../supabase/migrations/0032_markdown_validation_alignment.sql")
+    sql_010 = read("../supabase/tests/010_markdown_validation_alignment_checks.sql")
+    budgets = [
+        ("`details.body`", 8000, "bodyChars", "MD_MAX_BODY_CHARS", "char_length(p_body) > 8000", sql_0032),
+        ("`details` 字节", 32768, "detailsBytes", "MD_DETAILS_MAX_BYTES", "pg_column_size(details) <= 32768", sql_0031),
+        ("链接", 10, "links", "MD_MAX_LINKS", "v_links > 10", sql_0032),
+        ("插图", 9, "images", "MD_MAX_IMAGES", "v_images > 9", sql_0032),
+        ("块", 120, "blocks", "MD_MAX_BLOCKS", "v_blocks > 120", sql_0032),
+        ("行", 400, "lines", "MD_MAX_LINES", "v_lines, 1), 0) > 400", sql_0032),
+    ]
+    for field, limit, client_name, edge_name, sql_limit, sql in budgets:
+        rule = next((line for line in contract.splitlines() if line.startswith("| " + field)
+                     and re.search(rf"(?<!\d){limit}(?!\d)", line)), "")
+        check(f"S114-budget-{client_name} 契约 / 客户端 / Edge / DB：{limit}",
+              bool(rule) and f"{client_name}: {limit}" in md_js
+              and f"{edge_name} = {limit}" in ts_md and sql_limit in sql)
+
+    cases = {
+        "color_mismatch": ("开闭使用同一 token", "v_open_token is distinct from v_token", "openColor !== token", "false"),
+        "color_siblings": ("可有多个独立区间", "v_open_token := null", 'openColor = ""', "true"),
+        "fence_over_budget": ("围栏开头计 1 块", "v_blocks > 120", "blocks > MD_MAX_BLOCKS", "false"),
+    }
+    for name, (rule, sql_rule, ts_rule, expected) in cases.items():
+        check(f"S114-alignment-{name} 契约 / Edge / DB 用例",
+              rule in contract and sql_rule in sql_0032 and ts_rule in ts_md
+              and re.search(rf"\('{name}', [^\n]+, {expected}\)", sql_010) is not None)
+    check("S114-editor 预览复用原渲染器、选择只接收 ready 图片、错误按行定位",
+          "renderMarkdown(input.value" in app_js and "imageUrlFor(id)" in app_js
+          and "attachments.readyImages()" in app_js and "editor.selectLine(markdown.line)" in app_js
+          and "new Set(readyImages.keys())" in app_js and "setRangeText(" in app_js)
+    check("S114-DB 010 调用两个只读函数并检查显式 revoke",
+          "begin read only;" in sql_010 and "public._content_markdown_ok(test_record.body)" in sql_010
+          and "public._content_markdown_body_ok(test_record.body, 1)" in sql_010
+          and "from anon, authenticated, service_role;" in sql_0032
+          and "from public;" in sql_0032)
     check("S113-3 图集置顶：detail.js 先挂 #gallery 再挂 .detail-body（正文在正文之后）",
           "article.appendChild(gallery)" in app_js and "article.appendChild(bodySec)" in app_js
           and app_js.index("article.appendChild(gallery)") < app_js.index("article.appendChild(bodySec)")

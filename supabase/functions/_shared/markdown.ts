@@ -75,20 +75,20 @@ export function checkMarkdownBody(body: unknown): MarkdownCheckResult {
       continue;
     }
     const open = line.match(/^```([a-z]*)[ \t]*$/);
+    if (open || /^(#{2,4} |[-*] |[0-9]{1,3}\. |[ \t]*> )/.test(line)) {
+      blocks += 1;
+      if (blocks > MD_MAX_BLOCKS) return { ...out, ok: false, issue: "MD_TOO_MANY_BLOCKS" };
+    }
     if (open) {
       if (!(MD_FENCE_LANGS as readonly string[]).includes(open[1])) {
         return { ...out, ok: false, issue: "MD_BAD_FENCE" };
       }
       inFence = true;
-      blocks += 1;
       continue;
     }
     if (line.includes(">") && !/^[ \t]*> /.test(line)) {
       return { ...out, ok: false, issue: "MD_RAW_HTML" };
     }
-    if (/^(#{2,4} |[-*] |[0-9]{1,3}\. |[ \t]*> )/.test(line)) blocks += 1;
-    if (blocks > MD_MAX_BLOCKS) return { ...out, ok: false, issue: "MD_TOO_MANY_BLOCKS" };
-
     images += countGlobal(line, IMAGE_REF_RE);
     if (images > MD_MAX_IMAGES) return { ...out, ok: false, issue: "MD_TOO_MANY_IMAGES" };
 
@@ -106,22 +106,22 @@ export function checkMarkdownBody(body: unknown): MarkdownCheckResult {
       return { ...out, ok: false, issue: "MD_MALFORMED_LINK" };
     }
 
-    let openColors = 0;
+    let openColor = "";
     for (const m of line.matchAll(new RegExp(COLOR_RE.source, "g"))) {
       const closing = m[1] === "/";
       const token = m[2] ?? "";
       if (!(MD_COLOR_TOKENS as readonly string[]).includes(token)) {
         return { ...out, ok: false, issue: "MD_BAD_COLOR" };
       }
-      if (!closing) {
-        openColors += 1;
-        if (openColors > 1) return { ...out, ok: false, issue: "MD_BAD_COLOR" };
+      if (closing) {
+        if (openColor !== token) return { ...out, ok: false, issue: "MD_COLOR_UNBALANCED" };
+        openColor = "";
       } else {
-        if (openColors === 0) return { ...out, ok: false, issue: "MD_COLOR_UNBALANCED" };
-        openColors -= 1;
+        if (openColor) return { ...out, ok: false, issue: "MD_BAD_COLOR" };
+        openColor = token;
       }
     }
-    if (openColors !== 0) return { ...out, ok: false, issue: "MD_COLOR_UNBALANCED" };
+    if (openColor) return { ...out, ok: false, issue: "MD_COLOR_UNBALANCED" };
   }
 
   if (inFence) return { ...out, ok: false, issue: "MD_UNCLOSED_FENCE" };

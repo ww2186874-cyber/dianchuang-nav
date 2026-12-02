@@ -487,11 +487,31 @@ export function runContentValidationCases(): void {
     }),
     "VALIDATION_FAILED",
   );
+  /* S114 裁决用例：颜色开闭必须同一 token；同一行允许多个独立区间 */
+  assert(
+    !checkMarkdownBody("{accent}a{/warn}").ok,
+    "markdown color open/close token mismatch rejected",
+  );
+  assert(
+    checkMarkdownBody("{accent}a{/accent} {ok}b{/ok}").ok,
+    "markdown color sibling ranges on one line accepted",
+  );
   assertCode(
     () => validatePostUpdateInput({
       post_id: postId, title: "测试标题", details: { body: "```js\nconsole.log(1)" },
     }),
     "VALIDATION_FAILED",
+  );
+  /* S114 裁决用例：围栏开头计入 120 块预算（120 过、121 拒） */
+  const fenceBody = (count: number): string =>
+    Array.from({ length: count }, () => "```\nx\n```").join("\n");
+  assert(
+    !checkMarkdownBody(fenceBody(121)).ok,
+    "markdown 121 fences exceed block budget",
+  );
+  assert(
+    checkMarkdownBody(fenceBody(120)).ok,
+    "markdown 120 fences at block budget",
   );
   assertCode(
     () => validatePostUpdateInput({

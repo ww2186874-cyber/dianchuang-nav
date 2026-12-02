@@ -1,6 +1,6 @@
-# 电创导航 · 富文本详情契约（S112 定稿，S113/S60/S61/S62 唯一依据）
+# 电创导航 · 富文本详情契约（S112 定稿，S114 编辑器与校验收口）
 
-> 版本：**v1.1（2026-12-03，S113）**　适用代码：`community/`（当前 `assets/js/v110/`；`?v=110`；13→14 个模块，新增 `markdown.js`）
+> 版本：**v1.2（2026-12-03，S114，nina）**　适用代码：`community/`（当前 `assets/js/v111/`；`?v=111`；13→14 个模块，新增 `markdown.js`）
 > 路线（lead 拍板，不另选）：**Markdown 子集字符串路线** —— `details.body` 仍是 string；不走块模型、不走 HTML 白名单、
 > **不动 CSP**、**不放宽 `<>` 禁令**、标题/摘要/评论保持纯文本。
 > 后端口径已由迁移 [0031_rich_detail_backend.sql](../../supabase/migrations/0031_rich_detail_backend.sql) 落地；
@@ -66,7 +66,7 @@
 | 行内代码 | `` `文本` `` | `<code>` | 区间内不解析任何标记 |
 | 链接 | `[文本](https://…)` | `<a href target="_blank" rel="noopener noreferrer nofollow">` | **仅 `https://`**；≤10 条/正文；文本 textContent |
 | 插图 | `![alt ≤100 字](attachment:<uuid>)` | `<figure class="md-figure"><img loading="lazy" alt="…"><figcaption>`（alt 非空才出 figcaption） | **仅本帖 ready 的图片附件**；≤9 张/正文 |
-| 颜色 | `{token}文本{/token}` | `<span class="md-c-<token>">` | token ∈ `accent`/`muted`/`warn`/`ok`/`code`；**单行内配对**、不嵌套、不跨行 |
+| 颜色 | `{token}文本{/token}` | `<span class="md-c-<token>">` | token ∈ `accent`/`muted`/`warn`/`ok`/`code`；**开闭使用同一 token**、单行内配对、不嵌套、不跨行 |
 
 ### 2.3 转义与边界
 
@@ -82,15 +82,15 @@
 | `details` 字节（`pg_column_size` / UTF-8） | **32768** |
 | 链接 | 10 条/正文 |
 | 插图 | 9 张/正文 |
-| 块（标题/列表/引用/围栏） | 120 |
+| 块（标题/列表/引用/围栏） | 120（标题、列表项、引用行和围栏开头计 1 块） |
 | 行 | 400 |
-| 颜色区间 | 每行最多 1 段、不嵌套 |
+| 颜色区间 | 同一行可有多个独立区间，开闭使用同一 token，不嵌套 |
 
 ---
 
 ## 3. 渲染器规格（S113 JS）
 
-- **位置**：新模块 `assets/js/v110/markdown.js`（纯渲染 + 解析，无 I/O；只依赖 `base.js` 的 `el`/`svgIcon` 等）。
+- **位置**：新模块 `assets/js/v111/markdown.js`（渲染、解析与校验，无 I/O；只依赖 `base.js` 的 `el`/`svgIcon` 等）。
   导出：`renderMarkdown(body)` → `DocumentFragment`；`plainSummary(body, max)`（客户端兜底，服务端已摘要）；`MD_LIMITS` 常量。
 - **算法**：`split('\n')` → 块扫描（状态机：普通段落 / 列表 / 引用 / 围栏）→ 每块内做行内扫描（单一正则 token 化：`**`、`*`、`` ` ``、`![..](..)`、`[..](..)`、`{token}`）→ 生成 DOM 节点。
 - **DOM 纪律**：
@@ -110,7 +110,7 @@
 | --- | --- | --- |
 | 客户端（编辑器） | `publish.js`（S114） | 输入时计数（字数/链接/插图/块），超限即时提示；发布前 `checkMarkdown(body)` 与 Edge 同规则（复用同一份规则常量，避免口径漂移） |
 | Edge（预校验） | `_shared/markdown.ts` + `post-update-published` | `checkMarkdownBody` / `checkMarkdownDetails`：语法 + 预算；不通过 → `VALIDATION_FAILED`。**post-mutation 输入无 details**，发布路径的 details 校验由 DB 完成（如实记录，不假装 Edge 也校验了） |
-| DB（权威） | 0031：`_content_markdown_ok` / `_content_markdown_body_ok` + 表 CHECK | 发布（`post_mutation`）与已发布编辑（`post_update_published`）校验语法 + **插图引用必须本帖 ready 图片**；草稿只受 32768B CHECK |
+| DB（权威） | 0031/0032：`_content_markdown_ok` / `_content_markdown_body_ok` + 表 CHECK | 发布（`post_mutation`）与已发布编辑（`post_update_published`）校验语法 + **插图引用必须本帖 ready 图片**；草稿只受 32768B CHECK |
 
 **消毒原则**：不「清洗后放行」，而是**校验拒绝**（返回 `VALIDATION_FAILED`）。渲染器另做一次防御性白名单（即使库里有脏数据也只渲染为文本），不依赖单一层。
 
@@ -163,13 +163,14 @@
 
 ---
 
-## 8. 编辑器（S114，仅此处定规格，S113 可先只读渲染）
+## 8. 编辑器（S114，nina）
 
-- 结构：`textarea`（保留现有 rows 逻辑，**改写 X19/X20 断言**）+ 工具栏（加粗/斜体/行内代码/标题/列表/引用/链接/插图/颜色）+ 「预览」切换。
-- 工具栏动作只做**选区包裹/前缀插入**（纯文本操作），不做富文本 contenteditable；
-- 预览 = `renderMarkdown(textarea.value)`（同一渲染器），**不是** innerHTML；
-- 字符/块计数提示在工具栏右侧（`8000 字 / 32768B` 口径）；插图按钮弹「从本帖附件选图」列表（只列 ready 图片附件）；
-- 发布前客户端校验与 Edge/DB 同规则（§4）。
+- 路线正文 textarea 保留 8 行，tool/model/other 描述保留 6 行，`maxlength=8000`。工具栏支持加粗、斜体、行内代码、h2–h4、两种列表、引用、代码围栏、链接、插图及五色调色板；直接包裹选区或为选中行加前缀。
+- 「预览」切换正文下方的预览区，输入后实时调用与详情页共用的 `renderMarkdown`；旧纯文本单换行为 br、双换行为段落。
+- 链接弹窗校验 HTTPS 并将焦点移到出错字段。插图仅从本帖 ready 图片中选，使用 `attachment:` 引用。
+- 工具栏随可用宽度换行，计数显示当前字数、块数和 details 剩余 UTF-8 字节。正文结构错误标出行号，提交时定位源行。草稿使用表级 CHECK，发布仍以 DB 为权威。
+- 长度超限的行号按**越限字符所在行**定位：从第 8001 个字符起跳过边界换行；若其后全为换行，回退到最后一个非换行字符所在行；错误提示与提交选区都指向该行（纯客户端展示口径，Edge/DB 无行号协议）。
+- 0032 与 Edge 对齐颜色 token 配对及围栏块预算，具体回归用例见 `supabase/tests/010_markdown_validation_alignment_checks.sql`。
 
 ---
 

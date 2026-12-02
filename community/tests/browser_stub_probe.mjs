@@ -448,7 +448,7 @@ var s106Rows=rs.slice(0,lim).map(rowOf);
         return json([]);}
       var id=sp.get('id');
       if(id){var one=findPost(id.replace('eq.',''));
-        return json(one?Object.assign({},one,{attachments:attachments.filter(function(a){return a.post_id===one.id;})}):null);}
+        return json(one?Object.assign({},one,{attachments:attachments.concat(window.__stubUploads).filter(function(a){return a.post_id===one.id&&a.status!=='deleted';})}):null);}
       var rows=posts.slice();
       var st=sp.get('status'); var aid=sp.get('author_id');
       if(st)rows=rows.filter(function(p){return p.status===st.replace('eq.','');});
@@ -3898,8 +3898,8 @@ await ev(ws, `window.scrollTo(0, 0)`);
 
   /* 死代码：wikiTabLabel 删除；resourceNote 在 row.js 有调用点 */
   rec("wiki_dead_code_removed", await (async () => {
-    const w = await (await fetch(LOCAL.replace('/community/index.html', '') + '/community/assets/js/v110/wiki.js')).text();
-    const r = await (await fetch(LOCAL.replace('/community/index.html', '') + '/community/assets/js/v110/row.js')).text();
+    const w = await (await fetch(LOCAL.replace('/community/index.html', '') + '/community/assets/js/v111/wiki.js')).text();
+    const r = await (await fetch(LOCAL.replace('/community/index.html', '') + '/community/assets/js/v111/row.js')).text();
     return w.indexOf('wikiTabLabel') < 0 && w.indexOf('export function resourceNote') < 0
       && r.indexOf('export function resourceNote') >= 0 && r.indexOf('resourceNote(r.item)') >= 0;
   })());
@@ -4194,6 +4194,172 @@ await ev(ws, `window.scrollTo(0, 0)`);
     && s111Detail.detail.label.indexOf('返回主页') >= 0 && s111Detail.okBack
     && s111Detail.back.hash.indexOf('tab=share') >= 0 && s111Detail.back.selected === 'share' && s111Detail.back.shareVisible,
     JSON.stringify(s111Detail));
+
+  // S114 · nina · markdown toolbar and persisted draft-to-detail round trip.
+  await setStubRole("member");
+  currentBase = LOCAL + "?stub=" + Date.now() + "md";
+  await nav("#/me/new/route");
+  rec("s114_route_editor_contract", await ev(ws, `(() => {
+    const input = document.getElementById("cf-body");
+    return input?.rows === 8 && input.maxLength === 8000 &&
+      document.querySelectorAll("#cf-body-toolbar button").length === 14 &&
+      !!document.getElementById("cf-structure");
+  })()`));
+  await nav("#/me/new/other");
+  await waitFor(`!!document.getElementById("cf-body")`);
+  const editTitle = "nina S114 编辑器探针";
+  const source = () => ev(ws, "document.getElementById('cf-body')?.value");
+  const action = async (name, value = "选中") => {
+    await setVal("cf-body", value);
+    return ev(ws, `(() => {
+      const input = document.getElementById('cf-body');
+      input.setSelectionRange(0, input.value.length);
+      document.querySelector(${JSON.stringify('[data-md-action="' + name + '"]')}).click();
+      return input.value;
+    })()`);
+  };
+  await setVal("cf-title", editTitle);
+  const tick = String.fromCharCode(96);
+  const fence = tick.repeat(3);
+  const formats = [
+    ["bold", "**选中**"], ["italic", "*选中*"], ["code", tick + "选中" + tick],
+    ["h2", "## 选中"], ["h3", "### 选中"], ["h4", "#### 选中"],
+    ["ul", "- 选中"], ["ol", "1. 选中"], ["quote", "> 选中"],
+    ["fence", fence + "\n选中\n" + fence]
+  ];
+  for (const [name, expected] of formats) {
+    const actual = await action(name);
+    rec("s114_toolbar_" + name, actual === expected, actual);
+  }
+
+  await action("link");
+  await setVal("md-link-url", "http://example.com");
+  await ev(ws, "document.getElementById('md-link-apply').click()");
+  rec("s114_https_error_focus", (await source()) === "选中" && await ev(ws, `
+    document.activeElement.id === "md-link-url" && document.getElementById("md-link-url-err").textContent.includes("HTTPS")
+  `));
+  await setVal("md-link-url", "https://example.com/ref");
+  await ev(ws, "document.getElementById('md-link-apply').click()");
+  rec("s114_link_marker", (await source()) === "[选中](https://example.com/ref)");
+
+  await action("color");
+  const palette = await ev(ws, `Array.from(document.querySelectorAll("[data-md-color]"), button => button.dataset.mdColor)`);
+  await ev(ws, `document.querySelector('[data-md-color="warn"]').click()`);
+  rec("s114_color_palette", palette.join(",") === "accent,muted,warn,ok,code" && (await source()) === "{warn}选中{/warn}");
+
+  await setFile("input[data-entry=image]", "nina-diagram.png", "image/png", 32);
+  await setFile("input[data-entry=file]", "nina.pdf", "application/pdf", 32);
+  const uploaded = await waitFor(`window.__stubUploads.some(a => a.file_name === "nina-diagram.png" && a.status === "ready") &&
+    window.__stubUploads.some(a => a.file_name === "nina.pdf" && a.status === "ready")`);
+  const photo = await ev(ws, `(() => { const a = window.__stubUploads.find(a => a.file_name === "nina-diagram.png"); return a ? {id: a.id, postId: a.post_id} : null; })()`);
+  await action("image");
+  const images = await ev(ws, `Array.from(document.querySelectorAll("#md-image-id option"), node => node.value)`);
+  await ev(ws, `document.getElementById("md-image-apply")?.click()`);
+  const imageMarker = "![选中](attachment:" + photo?.id + ")";
+  rec("s114_image_ready_selection", uploaded && images.length === 1 && images[0] === photo?.id && (await source()) === imageMarker);
+
+  const issue = () => txt("#cf-body-err");
+  const boundaryCases = [
+    ["color_mismatch", "起点\n{accent}a{/warn}", 2, "未闭合或不匹配"],
+    ["color_unknown", "起点\n{red}a{/red}", 2, "调色板"],
+    ["color_nested", "起点\n{accent}{ok}b{/ok}{/accent}", 2, "不能嵌套"],
+    ["fence_unclosed", "起点\n" + fence + "js\n1", 2, "围栏未闭合"],
+    ["fence_over_budget", (fence + "\nx\n" + fence + "\n").repeat(121).trimEnd(), 361, "120 块"],
+    ["links_over_budget", Array(11).fill("[x](https://example.com)").join("\n"), 11, "10 条"],
+    ["images_over_budget", Array(10).fill(imageMarker).join("\n"), 10, "9 张"],
+    ["lines_over_budget", Array(401).fill("x").join("\n"), 401, "400 行"],
+    ["link_unclosed", "起点\n[x](https://example.com", 2, "不完整"],
+    ["chars_over_budget", "字".repeat(8000) + "\n字", 2, "8000 字"]
+  ];
+  for (const [name, body, line, message] of boundaryCases) {
+    await setVal("cf-body", body);
+    const actual = await issue();
+    rec("s114_" + name, actual?.includes("第 " + line + " 行") && actual.includes(message), actual);
+  }
+  await clickIn("#view .form-actions", "发布");
+  rec("s114_submit_selects_invalid_line", await ev(ws, `(() => {
+    const node = document.getElementById("cf-body");
+    return document.activeElement === node && node.selectionStart === 8001 && node.selectionEnd === 8002;
+  })()`));
+  await setVal("cf-body", "字".repeat(8000));
+  rec("s114_8000_char_boundary", (await issue()) === "" && (await txt("#cf-body-counts")).includes("8000 / 8000 字"));
+  /* 图集已含 1 张 PNG，details 会带 image_ids（+53B）；预算基准必须同含，才能继续校验含图字节账 */
+  const budgetDetails = { body: "🙂".repeat(8000), resource_urls: ["https://example.com/" + "a".repeat(400)], image_ids: [photo.id] };
+  const budgetSize = new TextEncoder().encode(JSON.stringify(budgetDetails)).length;
+  await setVal("cf-resource_urls", budgetDetails.resource_urls[0] + "a".repeat(32768 - budgetSize));
+  await setVal("cf-body", budgetDetails.body);
+  const budgetAtLimit = await txt("#cf-body-counts");
+  const budgetNoError = (await issue()) === "";
+  await setVal("cf-resource_urls", budgetDetails.resource_urls[0] + "a".repeat(32769 - budgetSize));
+  rec("s114_byte_boundary", budgetNoError && budgetAtLimit.includes("剩余 0 B") && (await issue()).includes("32768 B"), budgetAtLimit);
+  await setVal("cf-resource_urls", "");
+  await setVal("cf-body", "{accent}a{/accent} {ok}b{/ok}");
+  rec("s114_color_siblings", (await issue()) === "");
+
+  const bodyForPreview = "旧文第一行\n旧文第二行\n\n## 标题\n\n**加粗** {accent}强调{/accent}\n\n"
+    + imageMarker + "\n\n" + fence + "text\n" + "x".repeat(300) + "\n" + fence;
+  await setVal("cf-body", bodyForPreview);
+  const togglePreview = () => ev(ws, `document.querySelector('[data-md-action="preview"]').click()`);
+  await togglePreview();
+  const signature = (sel) => ev(ws, `(() => {
+    const root = document.querySelector(${JSON.stringify(sel)});
+    return root ? Array.from(root.querySelectorAll("*"), node => [node.tagName, node.className, node.textContent]) : null;
+  })()`);
+  const previewSignature = await signature("#cf-body-preview");
+  rec("s114_legacy_preview", await count("#cf-body-preview p br") === 1 && await count("#cf-body-preview h2") === 1);
+  await setVal("cf-body", bodyForPreview.replace("**加粗**", "**更新预览**"));
+  rec("s114_preview_updates", (await txt("#cf-body-preview strong")) === "更新预览");
+  await setVal("cf-body", bodyForPreview);
+  for (const width of [360, 1440, 2550]) {
+    await send(ws, "Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width === 360 });
+    const layout = await ev(ws, `(() => {
+      const buttons = Array.from(document.querySelectorAll("#cf-body-toolbar button"), node => node.getBoundingClientRect());
+      const preview = document.getElementById("cf-body-preview");
+      const scroller = preview.querySelector("pre");
+      return { touch: Math.min(...buttons.map(button => Math.min(button.width, button.height))),
+        rows: new Set(buttons.map(button => Math.round(button.top))).size,
+        viewport: innerWidth, page: document.documentElement.scrollWidth,
+        preview: preview.scrollWidth, previewWidth: preview.clientWidth,
+        codeScrolls: scroller.scrollWidth > scroller.clientWidth };
+    })()`);
+    rec("s114_editor_layout_" + width, layout.touch >= 44 && layout.page <= layout.viewport + 1
+      && layout.preview <= layout.previewWidth + 1 && (width !== 360 || (layout.rows > 1 && layout.codeScrolls)),
+      JSON.stringify(layout));
+  }
+  await send(ws, "Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await togglePreview();
+  const reducedHidden = await ev(ws, `document.getElementById("cf-body-preview").hidden`);
+  await togglePreview();
+  rec("s114_editor_reduced_motion", reducedHidden && await ev(ws, `
+    matchMedia("(prefers-reduced-motion: reduce)").matches && !document.getElementById("cf-body-preview").hidden
+  `));
+  await send(ws, "Emulation.setEmulatedMedia", { features: [] });
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+
+  await clickIn("#view .form-actions", "保存草稿");
+  /* 保存后获批用户 #/me 会按 S111 规则 replaceState 到 #/u/<self>（profile.js renderMe）；#/me 或 #/u/<self> 都算保存成功 */
+  const selfHome = "#/u/11111111-1111-1111-1111-111111111111";
+  const savedToSelf = await waitFor(`location.hash === ${JSON.stringify(selfHome)}`, 8000);
+  const saved = savedToSelf || (await ev(ws, "location.hash")) === "#/me";
+  const meHome = savedToSelf ? selfHome : "#/me";
+  await nav("#/me/edit/" + photo?.postId);
+  const reloaded = await waitFor(`document.getElementById("cf-body")?.value === ${JSON.stringify(bodyForPreview)}`);
+  rec("s114_draft_round_trip", saved && reloaded);
+  await nav(meHome + "?tab=drafts");
+  const publishDraft = await ev(ws, `(() => {
+    const row = Array.from(document.querySelectorAll(".work-row")).find(node => node.textContent.includes(${JSON.stringify(editTitle)}));
+    const button = row?.querySelector('button[title="发布"], button[aria-label="发布"]');
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  const publishCalls = await ev(ws, `window.__stubFunctions.filter(name => name === "post-mutation").length`);
+  await clickIn("#dlg", "确认发布");
+  const published = await waitFor(`window.__stubFunctions.filter(name => name === "post-mutation").length === ${publishCalls + 1}`);
+  await nav("#/p/" + photo?.postId);
+  const detailSignature = await signature("#view .detail-body");
+  rec("s114_preview_matches_published_detail", publishDraft && published && previewSignature?.length > 0
+    && JSON.stringify(previewSignature) === JSON.stringify(detailSignature));
 
   R.consoleErrors = consoleErrors;
   R.exceptions = exceptions;
