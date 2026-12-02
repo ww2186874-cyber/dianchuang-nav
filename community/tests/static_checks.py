@@ -46,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v101/base.js", "assets/js/v101/upload.js", "assets/js/v101/stores.js", "assets/js/v101/core.js", "assets/js/v101/account.js", "assets/js/v101/explore.js", "assets/js/v101/wiki.js", "assets/js/v101/media.js", "assets/js/v101/detail.js", "assets/js/v101/profile.js", "assets/js/v101/publish.js", "assets/js/v101/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v102/base.js", "assets/js/v102/upload.js", "assets/js/v102/stores.js", "assets/js/v102/core.js", "assets/js/v102/account.js", "assets/js/v102/explore.js", "assets/js/v102/wiki.js", "assets/js/v102/media.js", "assets/js/v102/detail.js", "assets/js/v102/profile.js", "assets/js/v102/publish.js", "assets/js/v102/admin.js"]
 
 # S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
 #   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==
@@ -316,7 +316,7 @@ def main():
           "function commentCountOf" in api and "comment_count" in api and "delete row.comments" in api)
     app_js_c = read_app_js()
     chip_sites = app_js_c.count("commentCountChip(") + app_js_c.count("wikiCommentChip(")
-    check("C15 app.js 四处列表渲染评论数（首页/探索/知识库/公开主页）",
+    check("C15 app.js 四处列表渲染评论数（首页/探索/资源库/公开主页）",
           chip_sites >= 6 and '" 条评论"' in app_js_c, f"commentCountChip 调用 {chip_sites} 处")
 
 # I. 管理台 S83：白卡 + 看板 + 账号审批 + 内容管理（危险操作确认/批量/深链）
@@ -555,10 +555,10 @@ def main():
           and 'if (isAdminHint()) adminGroup.push(addLink("管理台", "#/admin", "menu-admin"));' in app_js
           and 'addLink("账号与权限", "#/status")' not in app_js
           and "function openProfileDialog" in app_js and "function openLogoutConfirm" in app_js)
-    check("K23 知识库成员缓存失效（发布/撤回/修改/管理后）",
+    check("K23 资源库成员缓存失效（发布/撤回/修改/管理后）",
           "function invalidateWiki" in app_js and "wikiCache.routes = null" in app_js
           and app_js.count("invalidateWiki();") >= 4)
-    check("K24 页面白卡底座：主页/成员中心/知识库/详情 + 空态在卡内",
+    check("K24 页面白卡底座：主页/成员中心/资源库/详情 + 空态在卡内",
           ".page-card" in read_css() and ".section-card" in read_css()
           and all(x in app_js for x in ["page-card profile-header-card",
               "page-card profile-content-card", "owner-row",
@@ -606,8 +606,8 @@ def main():
     check("L6 空字段整块不渲染（无方向/无简介/无链接不占位）",
           'if (p.direction)' in user_block and 'if (p.bio)' in user_block and 'if (p.homepage_url)' in user_block)
 
-    # N. 整体新版（首页/探索/知识库/导航），真实数据、无演示数据
-    check("N1 首页/探索/知识库/资料详情渲染函数与路由接入",
+    # N. 整体新版（首页/探索/资源库/导航），真实数据、无演示数据
+    check("N1 首页/探索/资源库/资料详情渲染函数与路由接入",
           all(f in app_js for f in ["async function renderHome", "function renderExplore", "async function renderWiki", "function renderWikiDoc"])
           and all(r in app_js for r in ['"/explore": renderExplore', '"/wiki": renderWiki', '"/k": renderWikiDoc', '"/": renderHome']))
     check("N2 探索覆盖真实五类（board/driver/model/tool/other）且走公开列表",
@@ -615,11 +615,11 @@ def main():
           and 'var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动", model: "模型", tool: "工具", other: "其他" };' in app_js
           and "EXPLORE_TYPES.indexOf(row.type) >= 0" in app_js
           and "EXPLORE_TYPES.forEach(function (t) {" in app_js)
-    check("N3 探索/知识库无演示图片与演示数据引用",
+    check("N3 探索/资源库无演示图片与演示数据引用",
           "demo-media" not in app_js and "links-data.js" not in app_js and "member-data.js" not in app_js
           and "dc-nav-demo-identity" not in strip_js_comments(app_js)
           and "演示身份" not in strip_js_comments(app_js))
-    check("N4 知识库官方资料只读 NAV_DATA，不复制快照",
+    check("N4 资源库官方资料只读 NAV_DATA，不复制快照",
           "window.NAV_DATA" in app_js and "function navItemsOf(catId)" in app_js
           and 'wikiOfficialItems("docs")' in app_js and 'wikiOfficialItems("tools")' in app_js
           and 'wikiOfficialItems("heritage")' in app_js)
@@ -657,7 +657,7 @@ def main():
                                     '"feed"', '"feed-item', '"feed-media', '"card-body"', '"feed-foot"',
                                     '"feed-title"', '"type-chip"', '"author-chip"', '"card-time"'])
           and "xcard" not in app_js and "xp-chip" not in app_js)
-    check("P5 知识库为 08 左侧目录 + 右侧目录行 DOM",
+    check("P5 资源库为 08 左侧目录 + 右侧目录行 DOM",
           all(c in app_js for c in ["wiki-layout", "wiki-dir", "wiki-dir-nav", "wiki-dir-item",
                                     "res-row directory-row", "res-index", "res-title", "res-side",
                                     "res-type", "res-go", "res-list"]))
@@ -805,6 +805,8 @@ def main():
           and "margin-top" not in title_css)
 
     # R. IA 改名：导航「作品 / 资源」+ 两页定位副标题（2026-11-30）
+    # R1/R4 里的 "知识库"/"社区探索" 是**旧名断言字面量**：刻意保留旧词，用来证明用户可见文本里
+    # 已不再出现。做命名清零 / 陈旧描述卫生时不要把它们改成新名——改掉等于删掉这两条防回归守卫。
     check("R1 导航/页头用新名（作品 / 资源），旧名不再出现在用户可见文本",
           '<a href="#/explore" data-nav="explore">作品</a>' in html
           and '<a href="#/wiki" data-nav="wiki">资源</a>' in html

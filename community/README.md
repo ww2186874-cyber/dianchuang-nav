@@ -1,6 +1,6 @@
 # 电创导航 · 成员社区（新版界面 + 真实数据）
 
-本目录是成员社区的独立前端，与正式导航首页完全隔离。界面已按 `previews/06`、`07`、`08` 整体换版：**产品式首页 + 卡片探索 + 目录式知识库 + 公开主页 + 详情 + 成员中心**，数据全部来自真实 Supabase（RLS 过滤后的 published 内容）与根站 `data/links.js`（只读）。**演示数据、演示身份、原型 SVG 一律不进入本目录**；附件上传与 OSS 已上线（私有桶直传 + 签名下载；图片/PDF/ZIP/STL·SCAD·3MF/HTML 工具按类型白名单校验，头像另有压缩链路），不再只有仓库链接。
+本目录是成员社区的独立前端，与正式导航首页完全隔离。界面已按 `previews/06`、`07`、`08` 整体换版：**产品式首页 + 卡片探索 + 目录式资源库 + 公开主页 + 详情 + 成员中心**，数据全部来自真实 Supabase（RLS 过滤后的 published 内容）与根站 `data/links.js`（只读）。**演示数据、演示身份、原型 SVG 一律不进入本目录**；附件上传与 OSS 已上线（私有桶直传 + 签名下载；图片/PDF/ZIP/STL·SCAD·3MF/HTML 工具按类型白名单校验，头像另有压缩链路），不再只有仓库链接。
 
 依据：[member-community.md](../docs/contracts/member-community.md)（契约版本随该索引版本行，不在此硬编码）；前端模块结构、依赖方向、state 归属与版本协议见 [app-modules.md](../docs/contracts/app-modules.md)。本目录前端 owner 为 `community-ui`；契约与共享集成 owner 为 DeepSeek `community-integration`。
 
@@ -12,7 +12,7 @@
 - **公开配置已填**：`config.js` 已填入真实 Supabase Project URL 与 publishable key（仅公开信息）；页面可进入真实 Auth 流程。未配置时仍会显示横幅并禁用按钮，不会伪造成功。
 - **已连接 dev 并完成联调**：0013/003、0014/004 已在 dev 真实执行（契约 E-04/E-07）；Edge 函数当前 **16 个**（清单与最近部署记录见 [maintenance §B/§F](../docs/contracts/maintenance.md)，不在本文件写死）。A、C 已批准，B 已拒绝（用户管理员操作；A/C 公开 `profiles.status=approved`，B 仅用户确认 rejected）。D 为虚构 pending 账号，供用户测首次管理列表/详情；Alt+Tab 状态保持已人工验收。
 - **无构建 / 无 npm / 无运行时 CDN**：只引用本地 `vendor/` 固定版 supabase-js 与本地 CSS/JS；字体/logo 复用根 `assets/` 的相对路径（只读，不改根资产）。
-- **官方资料只读复用**：知识库的器件手册、在线工具、课业传承直接读取根站 `data/links.js` 的 `window.NAV_DATA`（`community/index.html` 中以 `../data/links.js?v=N` 引入），不复制快照、不回写；成员路线/站点才是社区 posts。
+- **官方资料只读复用**：资源库的器件手册、在线工具、课业传承直接读取根站 `data/links.js` 的 `window.NAV_DATA`（`community/index.html` 中以 `../data/links.js?v=N` 引入），不复制快照、不回写；成员路线/站点才是社区 posts。
 - **安全边界在后端**：前端的路由 guard、管理员判断只是引导；真正的权限判定由 Edge 函数与数据库 RLS/事务实时完成。前端无任何提权入口。
 
 ## 2. 页面与路由（hash SPA）
@@ -21,7 +21,7 @@
 | --- | --- | --- |
 | `#/` | 首页（06 产品式） | 真实成员作品卡（`listPublishedPage`，首屏取 3 张）+ 四入口；数据走服务端分页 RPC（0027） |
 | `#/explore` | 社区探索（07 卡片流） | 真实 published 的五类作品（板卡/驱动/模型/工具/其他）；分类、服务端搜索、推荐/最新、换一批、加载更多；详情返回保留筛选与滚动 |
-| `#/wiki` | 知识库（08 目录式） | 左侧目录：总览 / 学习路线（成员）/ 器件与手册 / 工具与站点 / 课业传承；官方资料读 `NAV_DATA`，成员条目走 posts |
+| `#/wiki` | 资源库（08 目录式） | 左侧目录：总览 / 学习路线（成员）/ 器件与手册 / 工具与站点 / 课业传承；官方资料读 `NAV_DATA`，成员条目走 posts |
 | `#/k/<id>` | 官方资料详情 | 来自 `data/links.js` 的标题/摘要/标签/真实下载链接与资料包 |
 | `#/p/<post_id>` | 内容详情 | 新版排版：类型详情 + 平铺评论；获批可评论；管理员可隐藏/精选 |
 | `#/u/<user_id>` | 成员公开主页 | 开放头部（首字母头像占位 + 昵称 + 已获批 + 方向 + 简介 + 作品主页）+ 公开作品列表；**绝不显示真名/学号/邮箱** |
@@ -213,15 +213,15 @@ Alt+Tab 根因（已修）：supabase-js 2.119.2 在页面重新可见时调用 
 
 ## 5c. 新版页面与公开成员主页
 
-整体换版（`docs/contracts/prototype-integration.md` P2）：`#/` 06 产品式首页、`#/explore` 07 卡片探索、`#/wiki` 08 目录式知识库、`#/k/<id>` 官方资料详情、`#/p` 详情新版排版、`#/me` 本人主页（成员中心已并入主页），顶栏统一为「首页 / 作品 / 资源 + 发布内容 + 真实头像菜单」。所有页面只用真实 API 与 `data/links.js`；无演示数据、无演示身份、无原型 SVG、无伪造图片或评论数。公开主页（P1）沿用「开放头部 + 公开作品」，已融入同一套外壳。
+整体换版（`docs/contracts/prototype-integration.md` P2）：`#/` 06 产品式首页、`#/explore` 07 卡片探索、`#/wiki` 08 目录式资源库、`#/k/<id>` 官方资料详情、`#/p` 详情新版排版、`#/me` 本人主页（成员中心已并入主页），顶栏统一为「首页 / 作品 / 资源 + 发布内容 + 真实头像菜单」。所有页面只用真实 API 与 `data/links.js`；无演示数据、无演示身份、无原型 SVG、无伪造图片或评论数。公开主页（P1）沿用「开放头部 + 公开作品」，已融入同一套外壳。
 
 - **数据来源**：`Api.getPublicProfile(id)`（显式列 `id,nickname,avatar_attachment_id,bio,direction,homepage_url,status`）+ 服务端分页 `Api.listPublishedPage({ authorId, types })` 与计数矩阵（`publishedTypeCounts` / `myPostCounts`）；owner 另走 `listMyPostsPage` 与 `getMyQuota`。不查 `profile_private`，不调用写接口。
 - **显示规则**：昵称、方向、简介、公开作品主页「有则显示、无则整块不渲染」，不用占位文字填充；头像有上传能力（S89 起头像编辑器，压缩后直传），无图时用首字母占位、不伪造图片；作品只列 `published`（`hidden`/草稿由 RLS 排除，前端不放宽查询），显示类型、精选标记与真实 `published_at`；无作品给诚实空态；作品标题进入真实详情路由 `#/p/<post_id>`。
 - **不可访问**：不存在 / 未获批 / 已停用统一显示「该成员主页不可访问」，不区分个体状态、不显示他人资料；只有本人账号额外多一条「我的状态」入口（该分支只有本人能触发，不泄露给他人）。
-- **真实匿名 E2E（2026-11-26，整体换版后）**：`http://127.0.0.1:8123/community/`（headless Edge，未登录）31 项断言全过：首页作品卡数 = API 的 published 板卡+驱动数（2），探索卡片数同源一致、分类 chip 计数 1/1、路线与站点不混入；知识库成员路线 = API route（1）、工具与站点 = 官方 2 + 成员 1、官方资料页真实外链可达；详情渲染且评论数 = API（1）；公开主页、成员中心（匿名登录引导）正常；1440/2550 首页·探索·知识库均无横向溢出；console/exception/4xx 全空。
+- **真实匿名 E2E（2026-11-26，整体换版后）**：`http://127.0.0.1:8123/community/`（headless Edge，未登录）31 项断言全过：首页作品卡数 = API 的 published 板卡+驱动数（2），探索卡片数同源一致、分类 chip 计数 1/1、路线与站点不混入；资源库成员路线 = API route（1）、工具与站点 = 官方 2 + 成员 1、官方资料页真实外链可达；详情渲染且评论数 = API（1）；公开主页、成员中心（匿名登录引导）正常；1440/2550 首页·探索·资源库均无横向溢出；console/exception/4xx 全空。
 - **精确移植轮（2026-11-26，commit `d2e8c05`）**：以 `previews/06`、`07`、`08` 的最终 DOM/CSS 为视觉基线逐组件移植——06 全视口首页与四入口、07 最终卡片探索、08 左侧目录 + 右侧目录行、详情/公开主页/成员中心统一组件类；真实 Supabase 数据与 Auth/发布/评论/编辑/撤回/审批保留；列表查询补 `details` 列以渲染真实文字/代码封面。`community` 资源 `?v=8`。收尾实测：静态 106/106、stub 99 项全过（console/exception 0）；匿名冒烟 `#/`、`#/explore`、`#/wiki`、`#/me`（未登录引导）、任一真实 `#/p/<post_id>` 均正常，14 个 Supabase 请求全部 200、无 4xx，console/exception 为空，1440 与 2550 无横向溢出。
-- **独立评审三项几何修复（2026-11-26，commit `809719a`；桌面匿名独立视觉复核通过）**：① 匿名 `#/me` 不再渲染无意义 tabs 与 `.me-panel`，gate 直接进入 `.container`——宽 860→**1056**、中心 614.5→**712.5**、顶部 283.44→**176.8**（与原型 1056 / 712.5 / 176.8 一致）；② 应用外壳改回原型流式规则（`.app` 块级、`.main` 不再 `flex:1`），wiki/me/profile 短页 footer 由 824.91→**760**（1440×900，与原型 760 一致），长页 footer 与 wiki sticky 未回退；③ 公开主页返回链保留可点但改为 absolute 定位，不再把 `.member-head` 撑低——`.profile-top` 75.8→**61.25**、`.member-head` 165.8→**151.25**（与原型直接打开主页一致），点击返回链仍到 `#/wiki`。`?v=9`；静态 109/109、stub 110 项全过；匿名真实冒烟 22 个 Supabase 请求全部 200、无 4xx/console/exception，1440/2550/360 无横向溢出。**桌面匿名独立视觉复核已通过**：三项修复均 PASS，首页/探索/知识库无回归，复核用例 console/exception/HTTP≥400/横向溢出均为 0。
-- **P3 列表评论数（2026-11-27，`?v=10`）**：首页作品卡、探索卡、知识库成员路线/成员站点目录行、公开主页（路线/板子与驱动/网站推荐）统一显示真实的 `N 条评论`（0 也显示，不伪造）。数据来自公开列表查询嵌入的 `comments(id)` 行数，并显式带 `comments.status=eq.published` 只计公开评论；精确形状与「为什么不用 `comments(count)`」的真实报错见 `docs/contracts/prototype-integration.md` §3.2。列表只接受归一化后的 `comment_count`，绝不渲染嵌入原始对象。详情页评论仍走 `listComments`，不以列表计数替代真实评论列表。
+- **独立评审三项几何修复（2026-11-26，commit `809719a`；桌面匿名独立视觉复核通过）**：① 匿名 `#/me` 不再渲染无意义 tabs 与 `.me-panel`，gate 直接进入 `.container`——宽 860→**1056**、中心 614.5→**712.5**、顶部 283.44→**176.8**（与原型 1056 / 712.5 / 176.8 一致）；② 应用外壳改回原型流式规则（`.app` 块级、`.main` 不再 `flex:1`），wiki/me/profile 短页 footer 由 824.91→**760**（1440×900，与原型 760 一致），长页 footer 与 wiki sticky 未回退；③ 公开主页返回链保留可点但改为 absolute 定位，不再把 `.member-head` 撑低——`.profile-top` 75.8→**61.25**、`.member-head` 165.8→**151.25**（与原型直接打开主页一致），点击返回链仍到 `#/wiki`。`?v=9`；静态 109/109、stub 110 项全过；匿名真实冒烟 22 个 Supabase 请求全部 200、无 4xx/console/exception，1440/2550/360 无横向溢出。**桌面匿名独立视觉复核已通过**：三项修复均 PASS，首页/探索/资源库无回归，复核用例 console/exception/HTTP≥400/横向溢出均为 0。
+- **P3 列表评论数（2026-11-27，`?v=10`）**：首页作品卡、探索卡、资源库成员路线/成员站点目录行、公开主页（路线/板子与驱动/网站推荐）统一显示真实的 `N 条评论`（0 也显示，不伪造）。数据来自公开列表查询嵌入的 `comments(id)` 行数，并显式带 `comments.status=eq.published` 只计公开评论；精确形状与「为什么不用 `comments(count)`」的真实报错见 `docs/contracts/prototype-integration.md` §3.2。列表只接受归一化后的 `comment_count`，绝不渲染嵌入原始对象。详情页评论仍走 `listComments`，不以列表计数替代真实评论列表。
 - **未覆盖**：登录后的成员中心分栏与发布/评论/管理真实写操作（需用户账号）、≤900px 移动端观感、其他浏览器/DPR、生产 HTTPS/Pages、交互细节（hover、焦点归还、Esc、滚动等未逐项复核）；桌面匿名复核通过不等于用户人工审美验收，精确移植轮也未做逐像素视觉评审。P3 的评论提交/管理仍只有 stub 证据，评论数在登录态下对「自己的隐藏评论」不计入也未经真实登录验收。
 
 ## 6. 真实联调状态与剩余步骤
@@ -236,8 +236,8 @@ Alt+Tab 根因（已修）：supabase-js 2.119.2 在页面重新可见时调用 
 6. **管理台与状态页口径（S83/S96 后）**：审批成功后**静默重取**列表与看板（不清列表、不闪骨架，由服务端结果收敛行与计数），不做本地移除 + 本地改计数；手动刷新是图标按钮（`aria-label/title="刷新"`），失败落错误块 + 「重试」。状态页首次登录即并行 profile/private；private 失败不渲染表单并提供重试；approved 忽略 private 结果并跳本人主页。管理页**先鉴权后取数**；详情按 user_id 内存缓存。
 7. **用户人工验收**：P3 后首次加载体验**有所改善**，但用户体感仍约一秒多、**未精确计时**；仍受单次跨境 RTT 影响。注册/管理员审批切片**用户当前接受**；C 已批准，D 保持 pending。
 8. **P1 公开成员主页**：`#/u/<user_id>` 接入真实数据并改为 08 开放头部 + 公开作品列表（见 §5c）；静态 87/87、stub 69 项、真实匿名 E2E 18 项全过。
-9. **整体换版（P2）**：`community` 资源 `?v=7`；首页/探索/知识库/资料详情/详情/公开主页/成员中心全部接入新版外壳与真实数据，旧 `#/browse`、`#/featured` 规范化重定向；静态 95/95、stub 85 项、真实匿名 E2E 31 项全过；console/exception/4xx 为空。
-10. **按确认原型精确移植（P2.1，commit `d2e8c05`）**：以 06–08 最终 DOM/CSS 为基线逐组件移植首页/探索/知识库/详情/公开主页/成员中心，`?v=8`；静态 106/106、stub 99 项、匿名冒烟（`#/`、`#/explore`、`#/wiki`、`#/me` 未登录引导、真实详情）通过，1440/2550 无溢出、无 4xx/console/exception（见 §5c）。
+9. **整体换版（P2）**：`community` 资源 `?v=7`；首页/探索/资源库/资料详情/详情/公开主页/成员中心全部接入新版外壳与真实数据，旧 `#/browse`、`#/featured` 规范化重定向；静态 95/95、stub 85 项、真实匿名 E2E 31 项全过；console/exception/4xx 为空。
+10. **按确认原型精确移植（P2.1，commit `d2e8c05`）**：以 06–08 最终 DOM/CSS 为基线逐组件移植首页/探索/资源库/详情/公开主页/成员中心，`?v=8`；静态 106/106、stub 99 项、匿名冒烟（`#/`、`#/explore`、`#/wiki`、`#/me` 未登录引导、真实详情）通过，1440/2550 无溢出、无 4xx/console/exception（见 §5c）。
 11. **独立评审三项几何修复（commit `809719a`，桌面匿名独立视觉复核通过）**：匿名成员中心 gate 全宽/居中、短页 footer 回原型高度、公开主页头部不再被返回链撑高（见 §5c）；`?v=9`；静态 109/109、stub 110 项全过，匿名真实冒烟无 4xx/console/exception；桌面匿名复核无回归。
 12. **P3 列表评论数（2026-11-27，未提交）**：四处列表显示真实评论数，查询形状 `comments(id)` 嵌入 + `comments.status=eq.published`（`?v=10`）；静态 113/113、stub 122 项全过（console/exception 0，exit 0）；匿名真实只读验证：`browser_probe.mjs` exit 0、console/exception 空，另测 7 个 `/rest/v1/posts` 响应全部 200，四处列表出现真实 `1 条评论` / `0 条评论`。真实 dev 实测 `comments(count)` 不可用：顶层聚合 400 `PGRST123`、嵌入聚合 401/`42501`，故未申请权限变更、未改 SQL/Edge。
 
@@ -249,7 +249,7 @@ Alt+Tab 根因（已修）：supabase-js 2.119.2 在页面重新可见时调用 
 4. **可选状态用例**：reject 需要原因；成员可修改后重交回 pending；管理员已获批成员不能 reject（应走 disable，当前 UI 只暴露批准/拒绝，disable/enable 端点由后端支持但 UI 未提供）。
 5. **Pages 部署**：本任务未部署 Pages、未提交；社区页面上线需另行按项目 Git 规则处理。
 6. **P1 未覆盖项**：`pending`/`rejected`/`disabled` 的本人视角需要真实账号登录才能验；≤900px 移动端未设计。
-7. **整体换版未覆盖项**：登录态下的成员中心分栏、发布/编辑/撤回、评论提交、管理台 hide/feature/restore 尚未做真实登录验收（stub 覆盖）；列表分页已由 S94（迁移 0027 + 服务端 RPC）落地，但万级数据延迟未实测；知识库「官方学习路线」类目（`data/links.js` 的 `learning`）未在社区重复呈现，暂留根站。
+7. **整体换版未覆盖项**：登录态下的成员中心分栏、发布/编辑/撤回、评论提交、管理台 hide/feature/restore 尚未做真实登录验收（stub 覆盖）；列表分页已由 S94（迁移 0027 + 服务端 RPC）落地，但万级数据延迟未实测；资源库的「学习路线」栏目只呈现成员路线；`data/links.js` 的 `learning` 分类（当前条目为空）未单独呈现。
 8. **P3 评论数未覆盖项**：登录态下评论提交/删除与管理 hide/restore 仍是 stub 证据；「自己的隐藏评论不计入公开计数」由服务端计数矩阵（状态∩类型）与 `comments.status=eq.published` 口径保证，但未经真实登录验收；≤900px 移动端与人工视觉验收均未做。计数来自 RPC 后不再随可见评论行放大响应体（S94 起）。
 
 测试用例草案：
@@ -275,8 +275,8 @@ Alt+Tab 根因（已修）：supabase-js 2.119.2 在页面重新可见时调用 
 - 输入框 16px（防 iOS 缩放）、`autocomplete`、可见焦点（`:focus-visible` 红色描边）、原生 `<dialog>` 的 Esc 关闭与焦点归还、`prefers-reduced-motion` 降级、360/1440 无横向溢出。
 - 私密字段（真名/学号/备注/联系方式）只经 `account-apply` 提交；本人资料读取用显式列（`profiles`: `id,status,nickname,created_at`；`profile_private`: `user_id,real_name,student_id,apply_note,contact`），**无 `select=*`**。管理端不展示邮箱。
 - 公开成员主页（`#/u/<user_id>`）只走 `getPublicProfile` + 服务端分页 `listPublishedPage({authorId})` 与计数矩阵：不请求 `profile_private`、不读管理员数据、无演示身份切换；昵称/方向/简介/主页链接缺省时整块不渲染，不可访问时统一措辞，不区分「不存在 / 未获批 / 已停用」。
-- 知识库官方资料：只读 `window.NAV_DATA`（根站 `data/links.js`）并原样输出真实链接，不复制快照、不回写；成员路线/站点才走 `posts` 与 `#/p`。
-- 探索/知识库没有任何演示图片或占位假数据：卡片封面由真实 `details` 字段（`main_chip`/`platform`/`language`/`board_size`/`features`/`tags`）生成，无图即无图。
+- 资源库官方资料：只读 `window.NAV_DATA`（`data/links.js`）并原样输出真实链接，不复制快照、不回写；成员路线/站点才走 `posts` 与 `#/p`。
+- 探索/资源库没有任何演示图片或占位假数据：卡片封面由真实 `details` 字段（`main_chip`/`platform`/`language`/`board_size`/`features`/`tags`）生成，无图即无图。
 - 统一错误处理：16 个错误码友好文案 + `request_id` 透出；会话过期（401）自动登出并跳登录；网络异常给重试提示；不暴露内部栈。
 
 ## 8. 已知限制

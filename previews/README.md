@@ -17,7 +17,7 @@
 - 演示身份只写入 localStorage 键 `dc-nav-demo-identity-v1`（匿名 / 成员 / 管理员），三页共用；不保存真实资料或会话。
 - `links-data.js` 是 `data/links.js` 的只读快照；`member-data.js`、`comments-data.js`、`routes-data.js` 是界面演示数据。它们都不是正式数据源，改正式内容只改 `data/links.js`。
 - 成员内容、评论和站点均为**界面演示**，未连接真实后端；按钮只做流程说明，不伪造发布成功。
-- 不把预览文件复制到根正式页，不把 06/07/08 合并或直接正式化。正式首页仍是根目录三栏工作台；真实社区仍是 `community/`（需 HTTPS）。
+- 不把预览文件复制到根正式页，不把 06/07/08 合并或直接正式化。根 `/` 只是跳转页（meta refresh + JS 跳到 `./community/`）；主站是 `community/`（成员社区 + 资源库，需 HTTPS）。
 
 ## 测试
 
