@@ -1224,6 +1224,20 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 - **不得启用的替代方案（历史证据保留）**：顶层聚合 `comments(id.count())` → 400 `PGRST123`（未开 `db-aggregates`）；嵌入聚合 `comments(count)` → 401 / 42501（anon 无表级 SELECT）。scalar 子查询 + RPC 内算是当前唯一可用口径。
 - **扩展性**：每条先按 `comments(post_id)` 索引做一次 scalar count，成本随页大小而非总评论量增长；超大评论量下的逐行子查询成本未压测。
 
+### 12.5 举报 / 申诉（治理，S100）
+
+**表（0028）**：`reports(id, reporter_id, target_type ∈ post|comment, target_id, reason ∈ spam|plagiarism|inappropriate|other, detail ≤200, status ∈ pending|resolved|rejected, created_at, resolved_at, handle_note ≤200)`；`appeals(id, appellant_id, target_type ∈ post|comment, target_id, reason 1–500, status ∈ pending|approved|rejected, created_at, reviewed_at, note ≤200)`。唯一约束：`reports(reporter_id,target_type,target_id)`、`appeals(target_type,target_id)`（同一目标仅一条申诉）。`admin_actions` 的 action/target_type 约束同步扩展（`report_review`/`appeal_review`）。
+
+**RLS（6 条）**：`reports_insert_own`（仅 `reporter_id = auth.uid()` 且 approved）、`reports_select_own`、`reports_admin_all`；`appeals_insert_own`、`appeals_select_own`、`appeals_admin_all`。表权限 `revoke all from anon, authenticated` 后按策略授予；service_role 走 RPC。
+
+**RPC（security definer，固定 search_path）**：`report_create`（去重命中 `unique_violation` → `STATE_CONFLICT`）、`report_review`（uphold → 目标 published 时联动隐藏并写审计；dismiss → rejected）、`appeal_create`、`appeal_review`（approve → hidden 目标恢复并写审计）；`admin_dashboard_counts(p_actor_id)` 增 `reports_pending` / `appeals_pending`。四个 RPC 均 `revoke all from public, anon, authenticated` 后仅 `grant execute … to service_role`（§B.7）。
+
+**Edge（4 个，`verify_jwt=true`）**：`report-create`（requireUser + 20/h）、`report-review`（requireAdmin + 120/h）、`appeal-create`（requireUser + 10/h）、`appeal-review`（requireAdmin + 120/h）；`admin-read` v3 新增 `reports` / `appeals` 两个 action（状态筛选 + 分页 + 举报人/申诉人昵称 + 目标摘要 ≤60 字，不返回私密字段）。
+
+**前端入口（S100）**：详情页「举报内容」按钮（`#report-post`，approved 且非本人）；评论行「举报」（approved 且非本人）；owner 在本人主页「已隐藏」状态的作品/站点行有「申诉」；管理台第三 tab「举报申诉」（`#/admin?tab=reports`，空 `#/admin` 不写该 tab，白名单由 `parseRoute` 维护）。
+
+**状态机**：举报 `pending → resolved`（uphold）/ `rejected`（dismiss）；申诉 `pending → approved`（approve，目标 hidden→published）/ `rejected`（reject）。非 pending 再处理 → `409 STATE_CONFLICT`；目标已删除/缺失时 RPC 容忍（举报/申诉本身仍落终态，联动 hide/restore 跳过）。纯逻辑镜像见 `supabase/functions/tests/policy_spec.ts` 的 `reportReviewOutcome` / `appealReviewOutcome`。
+
 ### 12.4 状态冲突与幂等约定
 
 - 状态机非法迁移一律 `409 STATE_CONFLICT`，响应体可带 `current_status`（仅枚举值，不含私密）。

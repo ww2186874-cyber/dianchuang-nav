@@ -10,7 +10,7 @@
 
 - **需要 HTTPS**：社区涉及 Auth 会话与跨域请求，必须在 HTTPS（或 `http://localhost` 调试）下运行。直接双击 `community/index.html`（`file://`）只会显示「社区需 HTTPS」的友好说明，**不承诺可用**（契约 D11 / §4.4）。正式导航首页仍支持 `file://`，不受影响。
 - **公开配置已填**：`config.js` 已填入真实 Supabase Project URL 与 publishable key（仅公开信息）；页面可进入真实 Auth 流程。未配置时仍会显示横幅并禁用按钮，不会伪造成功。
-- **已连接 dev 并完成联调**：0013/003、0014/004 已在 dev 真实执行（契约 E-04/E-07）；Edge 函数当前 **16 个**（清单与最近部署记录见 [maintenance §B/§F](../docs/contracts/maintenance.md)，不在本文件写死）。A、C 已批准，B 已拒绝（用户管理员操作；A/C 公开 `profiles.status=approved`，B 仅用户确认 rejected）。D 为虚构 pending 账号，供用户测首次管理列表/详情；Alt+Tab 状态保持已人工验收。
+- **已连接 dev 并完成联调**：0013/003、0014/004 已在 dev 真实执行（契约 E-04/E-07）；Edge 函数当前 **20 个**（S100 新增 4 个举报/申诉函数）（清单与最近部署记录见 [maintenance §B/§F](../docs/contracts/maintenance.md)，不在本文件写死）。A、C 已批准，B 已拒绝（用户管理员操作；A/C 公开 `profiles.status=approved`，B 仅用户确认 rejected）。D 为虚构 pending 账号，供用户测首次管理列表/详情；Alt+Tab 状态保持已人工验收。
 - **无构建 / 无 npm / 无运行时 CDN**：只引用本地 `vendor/` 固定版 supabase-js 与本地 CSS/JS；字体/logo 复用根 `assets/` 的相对路径（只读，不改根资产）。
 - **官方资料只读复用**：资源库的器件手册、在线工具、课业传承直接读取根站 `data/links.js` 的 `window.NAV_DATA`（`community/index.html` 中以 `../data/links.js?v=N` 引入），不复制快照、不回写；成员路线/站点才是社区 posts。
 - **安全边界在后端**：前端的路由 guard、管理员判断只是引导；真正的权限判定由 Edge 函数与数据库 RLS/事务实时完成。前端无任何提权入口。
@@ -92,9 +92,9 @@ community/
 │   ├── README.md                    来源/版本/SHA256/升级规则
 │   └── SHA256SUMS.txt               校验清单
 └── tests/
-    ├── static_checks.py       静态契约（CSP/敏感模式/字段口径/版本与结构 S96-1…5；项数以脚本输出为准）
+    ├── static_checks.py       静态契约（CSP/敏感模式/字段口径/版本与结构 S96-1…5/S100-1…7；项数以脚本输出为准）
     ├── edge_harness.mjs       唯一 Edge 启停器（mkdtemp 唯一 profile + 随机空闲端口 + 精确 PID 清理）
-    ├── browser_stub_probe.mjs canonical 全链路 fetch-stub 探针（347 断言；不连接真实云）
+    ├── browser_stub_probe.mjs canonical 全链路 fetch-stub 探针（360 断言；不连接真实云）
     ├── browser_probe.mjs      真页面匿名探针（1440/360/console/file:// 闸门/guard）
     ├── admin_no_refetch_probe.mjs       管理台审批成功后静默重取（不闪骨架）+ 计数/空态收敛
     ├── admin_parallel_cache_probe.mjs   管理台取数时序（先鉴权后取数/列表与看板同拍）、详情缓存、刷新失败、guard
