@@ -777,8 +777,8 @@ begin
   from pg_constraint
   where conrelid = 'public.posts'::regclass and conname = 'posts_details_object';
 
-  if v_def is null or strpos(v_def, 'jsonb_typeof') = 0 or strpos(v_def, '8192') = 0 then
-    raise exception '契约检查失败：posts_details_object 不符：%', v_def;
+  if v_def is null or strpos(v_def, 'jsonb_typeof') = 0 or strpos(v_def, '32768') = 0 then
+    raise exception '契约检查失败：posts_details_object 不符（S112 起预算应为 32768）：%', v_def;
   end if;
 
   -- published 必须有 published_at

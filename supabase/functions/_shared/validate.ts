@@ -3,6 +3,7 @@
 // 依据：docs/contracts/member-community.md §7.4、§10.2、§10.3、§12.2、§12.2.1
 
 import { AppError } from "./errors.ts";
+import { checkMarkdownDetails } from "./markdown.ts";
 
 export const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -173,6 +174,10 @@ export function validatePostUpdateInput(
   ) {
     throw new AppError("VALIDATION_FAILED");
   }
+  /* S112：富文本正文预校验（Markdown 子集 + details 32KB 预算）。
+     与 DB 的 _content_markdown_ok / posts_details_object 同口径；DB 仍是权威。 */
+  const markdown = checkMarkdownDetails(body.details as Record<string, unknown>);
+  if (!markdown.ok) throw new AppError("VALIDATION_FAILED");
   const rawIds = body.attachment_ids;
   if (rawIds !== undefined && !Array.isArray(rawIds)) {
     throw new AppError("VALIDATION_FAILED");

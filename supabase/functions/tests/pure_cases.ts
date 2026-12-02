@@ -11,6 +11,9 @@ import {
   reviewOutcome,
 } from "./policy_spec.ts";
 import {
+  checkMarkdownBody,
+} from "../_shared/markdown.ts";
+import {
   validateAdminContentWriteInput,
   validateAdminReadInput,
   validateAdminReviewInput,
@@ -449,6 +452,73 @@ export function runContentValidationCases(): void {
       post_id: postId, title: "测试标题", details: [],
     }),
     "VALIDATION_FAILED",
+  );
+
+  /* S112：Markdown 子集预校验（与 DB _content_markdown_ok 同口径） */
+  const mdOk = validatePostUpdateInput({
+    post_id: postId,
+    title: "测试标题",
+    details: {
+      body: "## 标题\n\n**加粗** *斜体* `code`\n\n- a\n- b\n\n> 引用\n\n"
+        + "[链接](https://example.com/x)\n\n"
+        + "![图](attachment:00000000-0000-0000-0000-000000000001)\n\n"
+        + "{accent}强调{/accent}\n\n```c\nint x = 0;\n```",
+    },
+    attachment_ids: [],
+  });
+  assert(mdOk.details.body !== undefined, "markdown valid body passes");
+  assert(checkMarkdownBody("普通文本\n第二行").ok, "plain text body ok");
+  assert(checkMarkdownBody("```text\n[x](javascript:1) {red}\n```").ok, "fence content skipped");
+  assertCode(
+    () => validatePostUpdateInput({
+      post_id: postId, title: "测试标题", details: { body: "[x](javascript:alert(1))" },
+    }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validatePostUpdateInput({
+      post_id: postId, title: "测试标题", details: { body: "![x](https://evil.example/x.png)" },
+    }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validatePostUpdateInput({
+      post_id: postId, title: "测试标题", details: { body: "{red}红{/red}" },
+    }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validatePostUpdateInput({
+      post_id: postId, title: "测试标题", details: { body: "```js\nconsole.log(1)" },
+    }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validatePostUpdateInput({
+      post_id: postId, title: "测试标题", details: { body: "看看 <b>标签</b>" },
+    }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validatePostUpdateInput({
+      post_id: postId, title: "测试标题",
+      details: { body: "![x](attachment:00000000-0000-0000-0000-000000000001)".repeat(10) },
+    }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validatePostUpdateInput({
+      post_id: postId, title: "测试标题", details: { body: "电".repeat(8001) },
+    }),
+    "VALIDATION_FAILED",
+  );
+  assert(
+    checkMarkdownBody("[a](https://example.com/1) [b](https://example.com/2)").links === 2,
+    "markdown link count",
+  );
+  assert(
+    checkMarkdownBody("![x](attachment:00000000-0000-0000-0000-000000000001)").images === 1,
+    "markdown image count",
   );
 
   assert(

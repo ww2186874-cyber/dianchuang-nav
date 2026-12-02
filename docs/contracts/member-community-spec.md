@@ -185,7 +185,7 @@
 
 - **输出规则**：所有用户/管理员输入的文本（昵称、简介、方向、标题、摘要、`details` 文本、评论、文件名、申请备注）渲染时**必须**用 `textContent` 或统一转义函数；**禁止** `innerHTML`/`insertAdjacentHTML`/模板字符串拼接用户数据。DOM 结构可以用 `createElement` 组装。
 - **链接规则**：`homepage_url`、`repo_url`、`site_url`、`resource_urls` 只允许 `https://`；渲染为 `<a rel="noopener noreferrer nofollow" target="_blank">`，且 href 由服务端已校验的值直接设置（不经 HTML 拼接）。
-- **Markdown**：第一版不启用；如后续启用，必须先经白名单 sanitize（禁止原始 HTML、事件属性、`javascript:`/`data:` URL），且仍不得把渲染结果拼进 `innerHTML` 以外的危险 sink。
+- **Markdown**：**S112 起启用「Markdown 子集字符串」**（`details.body` 仍是 string；不走块模型、不做 HTML 白名单 sanitize —— 存储层无 HTML 通道）。口径见 [rich-detail.md](rich-detail.md)：语法子集（段落/h2–h4/列表/引用/围栏/加粗/斜体/行内代码/链接 `https://`/插图 `attachment:<uuid>`/颜色 `{token}`）+ 三层校验（客户端提示、Edge 预校验、DB 权威 `_content_markdown_ok`）+ 渲染器白名单（**禁 innerHTML**，一律 `textContent` 构造 DOM，不解码实体，`javascript:`/`data:`/外链图/原始 HTML 一律拒绝）。标题/摘要/评论保持纯文本。
 - **CSP 基线**（`community/index.html` 的 `<meta http-equiv="Content-Security-Policy">`，实施时把占位符换成真实域名）：
   - `default-src 'none'`；`script-src 'self'`；`style-src 'self'`；`img-src 'self' https://<prod-bucket>.<region>.aliyuncs.com https://<dev-bucket>.<region>.aliyuncs.com data:`；
   - `connect-src 'self' https://<prod-ref>.supabase.co https://<dev-ref>.supabase.co https://<prod-bucket>.<region>.aliyuncs.com https://<dev-bucket>.<region>.aliyuncs.com`；
@@ -250,7 +250,7 @@
 | `community/assets/app.js` | 入口 main：启动、路由表装配、钩子注入、鉴权事件；**所有成员/管理员输入的文本一律经 `textContent` 或统一转义函数输出**，禁止用 `innerHTML` 拼接用户数据（见 4.6） |
 | `community/assets/api.js` | PostgREST 与 Edge Function 调用封装、错误码映射、`request_id` 透出 |
 | `community/assets/js/v<N>/upload.js` | 选文件、类型/大小前置校验、`upload-init` → OSS 直传 → `upload-complete` 流程（模块化后位于版本目录，见 §4.8） |
-| `community/assets/markdown.js`（可选） | 若实现 Markdown，**必须**先经白名单 sanitize（禁止原始 HTML、事件属性、`javascript:` URL）；第一版只做纯文本换行/链接时用 `textContent` 构造；不含富文本编辑器 |
+| `community/assets/js/<版本>/markdown.js`（S113） | Markdown 子集**渲染器**（字符串 → DOM）：只依赖 `base.js`，**禁 innerHTML/outerHTML/insertAdjacentHTML**，文本走 `textContent`、不解码实体；链接仅 `https://`（渲染前再校验）、插图仅 `attachment:<uuid>`（经 `imageUrlFor` 换签名 URL）；输出 `DocumentFragment`。规格见 [rich-detail.md](rich-detail.md) §3 |
 | `community/config.js` | **仅** Supabase URL + publishable/anon key（可公开），见 D8 |
 | `community/vendor/supabase-js-<版本>.min.js` | 固定版本 UMD 产物，运行时不走 CDN |
 | `community/vendor/LICENSE.supabase-js.txt` | 上游 MIT 许可原文 |
@@ -489,7 +489,7 @@
 | `type` | `text` | not null；`in ('board','driver','route','site','model','other','tool')`（`posts_type_check`，末三种由 0017 / 0020 / 0021 追加） | 七种内容 |
 | `title` | `text` | not null；`char_length between 4 and 80` | 标题 |
 | `summary` | `text` | 可空；`char_length <= 300` | 摘要（列表展示） |
-| `details` | `jsonb` | not null default `'{}'`；`jsonb_typeof(details) = 'object'`；`pg_column_size(details) <= 8192` | 类型详情，契约见 7.7 |
+| `details` | `jsonb` | not null default `'{}'`；`jsonb_typeof(details) = 'object'`；`pg_column_size(details) <= 32768`（S112 由 8192 放宽，见 0031） | 类型详情，契约见 7.7 |
 | `status` | `text` | not null default `'draft'`；`in ('draft','published','hidden')` | **不得**出现 `pending/reviewing` |
 | `is_featured` | `boolean` | not null default `false` | 社区精选（不回写 `data/links.js`） |
 | `published_at` | `timestamptz` | 可空 | 首次发布/重新发布时间 |
@@ -499,7 +499,7 @@
 
 - `posts_published_at_required`：`status <> 'published' or published_at is not null`
 - `posts_featured_requires_published`：`is_featured = false or status = 'published'`
-- `posts_details_object`：`jsonb_typeof(details) = 'object' and pg_column_size(details) <= 8192`
+- `posts_details_object`：`jsonb_typeof(details) = 'object' and pg_column_size(details) <= 32768`（S112 / 0031；草稿同样受约束）
 
 索引（必须）：
 
@@ -567,11 +567,11 @@
 | --- | --- | --- | --- |
 | `board`（板卡/硬件项目） | `function_desc`（1–300，0025） | `main_chip`（≤40）、`board_size`（≤40）、`design_notes`（≤300）、`repo_url`（https）、`tags`（≤8 项，每项 ≤20）、`cover_attachment_id`、`image_ids` | 硬件项目描述；工程文件必须走 ZIP 附件，不嵌外部直链源码 |
 | `driver`（驱动/固件/程序） | `features`（1–10 项，每项 ≤60，0025） | `platform`（≤40）、`language`（≤20）、`build_note`（≤300）、`repo_url`（https）、`tags`（≤8 项，每项 ≤20）、`cover_attachment_id`、`image_ids` | 不托管可执行文件；源码/工程统一 ZIP；`platform` 与 `repo_url` 自 0025 起为选填 |
-| `route`（学习路线） | 无（结构可选，0016） | `body`（≤4000 纯文本）、`difficulty`（`beginner`/`intermediate`/`advanced`）、`stages`（2–20 项，每项 ≤80）、`weeks`（1–52 整数）、`prereq`（≤200）、`resource_urls`（≤10 个 https）、`tags`（≤8 项）、`cover_attachment_id` | 阶段为文本列表，不做嵌套结构；正文与结构都可留空 |
+| `route`（学习路线） | 无（结构可选，0016） | `body`（≤8000 字，Markdown 子集）、`difficulty`（`beginner`/`intermediate`/`advanced`）、`stages`（2–20 项，每项 ≤80）、`weeks`（1–52 整数）、`prereq`（≤200）、`resource_urls`（≤10 个 https）、`tags`（≤8 项）、`cover_attachment_id` | 阶段为文本列表，不做嵌套结构；正文与结构都可留空 |
 | `site`（好网站卡片） | `site_name`（≤60）、`site_url`（https）、`why`（≤300） | `tags`（≤8 项，每项 ≤20）、`cover_attachment_id` | **不抓取**外链 favicon/标题/截图；所有展示信息由作者填写 |
-| `model`（3D 模型/打印件） | `body`（1–4000 纯文本，0017/0025） | `tags`（≤8 项，每项 ≤20）、`resource_urls`（≤10 个 https）、`cover_attachment_id`、`image_ids` | 附件支持 STL/STEP/IGES/3MF/AMF/OBJ/FCStd/SCAD/G-code/7Z（0018），单文件 ≤100 MiB |
-| `other`（其他作品） | `body`（1–4000 纯文本，0020/0025） | `tags`（≤8 项，每项 ≤20）、`resource_urls`（≤10 个 https）、`cover_attachment_id`、`image_ids` | 无类型专属字段；键白名单与 `model` 相同 |
-| `tool`（可在线运行的小工具） | `body`（1–4000 纯文本，0021/0025） | `tags`（≤8 项，每项 ≤20）、`resource_urls`（≤10 个 https）、`cover_attachment_id`、`image_ids` | 发布时必须恰有 1 个 `kind='post_file'`、`status='ready'`、`mime_type='text/html'` 的附件（0022 触发器，`TOOL_HTML_REQUIRED`），单文件 ≤2 MiB；草稿不检查 |
+| `model`（3D 模型/打印件） | `body`（1–8000 字，Markdown 子集，0017/0025/0031） | `tags`（≤8 项，每项 ≤20）、`resource_urls`（≤10 个 https）、`cover_attachment_id`、`image_ids` | 附件支持 STL/STEP/IGES/3MF/AMF/OBJ/FCStd/SCAD/G-code/7Z（0018），单文件 ≤100 MiB |
+| `other`（其他作品） | `body`（1–8000 字，Markdown 子集，0020/0025/0031） | `tags`（≤8 项，每项 ≤20）、`resource_urls`（≤10 个 https）、`cover_attachment_id`、`image_ids` | 无类型专属字段；键白名单与 `model` 相同 |
+| `tool`（可在线运行的小工具） | `body`（1–8000 字，Markdown 子集，0021/0025/0031） | `tags`（≤8 项，每项 ≤20）、`resource_urls`（≤10 个 https）、`cover_attachment_id`、`image_ids` | 发布时必须恰有 1 个 `kind='post_file'`、`status='ready'`、`mime_type='text/html'` 的附件（0022 触发器，`TOOL_HTML_REQUIRED`），单文件 ≤2 MiB；草稿不检查 |
 
 > `site` 类型不自动探测外链内容（避免 SSRF、版权与不可控请求）；只做 URL 语法与 https 校验。
 >
@@ -1214,6 +1214,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 - **排序（S109）**：公开列表两态 `p_sort`（`published` 默认 / `updated`）；资源库「最近更新」用 `updated`，官方资料（`links.js`）无 `published_at`，按 `updated` 字段本地比较（缺失按最旧）。切换排序重置游标、回到顶部、保留 `q/tab/src`。
 - **计数（S94 起）**：计数来自服务端矩阵（公开按类型、本人按状态×类型），口径仍是「状态 ∩ 类型，全部 = Σ 五类」，与已加载页数无关；前端不得再用已加载行数当计数。资源库 tab 角标（S109 起）以「组计数」口径缓存（成员 route/site 走 `posts_counts_published`，官方走本地常量），**不随加载更多跳变**。
 - **混合口径**：资源库的「成员条目」（学习路线 / 网站推荐）走上述 RPC；「官方资料链接」仍来自 `data/links.js` 静态数据并在客户端过滤（不服务端化）。
+- **列表摘要与附件计数（S112 / 0031）**：`posts_list_published` / `posts_list_mine` 返回的 `details.body` 是**服务端纯文本摘要 ≤200 字**（`_content_markdown_plain`），并追加 `attachment_count`（本帖 ready `post_file` 总数）与 `image_count`（其中图片数）两个标量列；**详情页仍走 REST select 取全量 body**；搜索仍匹配全量 body。前端 `teaserOf`/`firstLineOf` 可安全截断（摘要无 Markdown 标记）。
 - **资源库口径统一（S109 定稿，S110 实现）**：计数/搜索/排序/筛选/共享资源行组件/来源感知返回/命名口径以 [wiki-consolidation.md](wiki-consolidation.md) 为唯一实现依据；本文件的 §12.3 只规定 RPC 口径，展示与交互细节看该契约。
 - **「换一批」（探索页）**：只对**已加载页**做确定性重排，不重新请求、不保证覆盖未加载页；分页后语义是「已加载范围内换序」。
 - **键集并发特性（已知，不做快照）**：分页途中若有人新发布 / 删除 / 改时间，可能漏掉或重复少量条目（keyset 无事务快照）；这是接受的特性，不引入游标快照表。

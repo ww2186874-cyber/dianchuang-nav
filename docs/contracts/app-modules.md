@@ -147,6 +147,11 @@ R6 把 `accountState.registerError` 的清理从 app.js 挪进 `hooks.onRouteRes
 
 ## 5. 共享 UI 签名冻结清单（base.js）
 
+> **S112 追平冻结（upload.js/media.js，S113 执行时保持）**：
+> - `upload.js#imageUrlFor(attachmentId)` **签名冻结**（现有调用点不破）；新增可选导出 `refreshImageUrl(attachmentId)`（跳过缓存强制重签一次，失败返回空串），用于详情页图片/灯箱的 TTL 重签（rich-detail.md §5.4）。
+> - `media.js#postGallery(ids, title)` 组件**签名冻结**：S113 只改**挂载点**（正文之前）与尺寸口径，不改组件参数；`openLightbox(urls, startIndex, title)` 保持，灯箱内「重签当前张」由调用方在打开前完成。
+> - 图集/正文插图共用 `upload.js` 的 `imageUrlCache`；`galleryState` 允许补 `ids` 字段（只增不改语义）。
+
 下列导出被 3 个以上模块共用，**改签名（参数/返回/语义）必须双确认**（lead + 用户），并跑完整回归（§9 全部入口）：
 
 | 导出 | 当前签名 | 说明 |
