@@ -55,11 +55,11 @@
 
 ## 6. Git 硬性规则
 
-- **`git add`、生成中文 commit message、`git commit`、`git push` 等提交执行动作一律交给 DeepSeek 子代理（`qianwen` / `deepseek-v4.1-flash-1017`），主会话不亲自执行。**
+- **`git add`、生成中文 commit message、`git commit`、`git push` 等提交执行动作一律交给主协调指定的唯一集成子代理，主会话不亲自执行。**
 - 主会话只做：范围确认（明确本次要入库的精确 paths）、只读核验（`git status`、`git diff`、`git log` 等只读命令）、验收结论汇总。
-- **小步提交**：每完成一个可独立验证的小步骤，由主会话指定的唯一 DeepSeek 集成子代理在检查后中文 commit，无需每次再单独请求提交；只有用户明确要求时才 push。
+- **小步提交**：每完成一个可独立验证的小步骤，由主协调指定的唯一集成子代理在检查后中文 commit，无需每次再单独请求提交；只有用户明确要求时才 push。
 - 提交前必须：验收通过 + 检查本次精确 paths + `git status` 无临时产物、无截图/日志/脚本废弃物、无敏感文件（token、账号、私密地址）。
-- **只有用户明确要求 push 时才由 DeepSeek 子代理执行 push**；不得自行 push，不得自动推送截图或原型。
+- **只有用户明确要求 push 时才由主协调指定的唯一集成子代理执行 push**；不得自行 push，不得自动推送截图或原型。
 - **不额外保留目录/zip 备份，以 Git 小步提交作为检查点；未跟踪文件首次提交前不受 Git 保护。**
 - 临时产物、验证脚本输出、截图中间文件、敏感文件不入库。
 - **`assets/resources/` 是 `.gitignore` 忽略的用户私有目录**：不读取、不修改、不删除、不 `git add`、不提交。它不进版本库，`git status` 默认也不显示（只有 `git status --ignored` 才会列出），核验时不把它当作「未跟踪产物」。
