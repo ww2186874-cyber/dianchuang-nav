@@ -10,7 +10,8 @@ import { Api, dlg, errorBox, focusHeading, isAdminHint, makeField, maybeHandleAu
 var adminState = {
   tab: "accounts", counts: null,
   accounts: { q: "", status: "pending", page: 0, rows: [], hasMore: false, selected: {} },
-  content: { q: "", type: "", status: "all", sort: "updated_desc", page: 0, rows: [], hasMore: false, selected: {} }
+  content: { q: "", type: "", status: "all", sort: "updated_desc", page: 0, rows: [], hasMore: false, selected: {} },
+  reports: { kind: "report", status: "pending", page: 0, rows: [], hasMore: false }
 };
 
 /* ══════════ 视图：管理台（S83 重构） ══════════ */
@@ -40,6 +41,22 @@ export var ADMIN_SORT = [
   { value: "updated_desc", label: "最近更新" },
   { value: "updated_asc", label: "最早更新" }
 ];
+/* S100：举报 / 申诉列表的状态筛选 */
+export var ADMIN_REPORT_STATUS = [
+  { value: "pending", label: "待处理" },
+  { value: "resolved", label: "已处理" },
+  { value: "rejected", label: "已驳回" },
+  { value: "all", label: "全部" }
+];
+export var ADMIN_APPEAL_STATUS = [
+  { value: "pending", label: "待处理" },
+  { value: "approved", label: "已通过" },
+  { value: "rejected", label: "已驳回" },
+  { value: "all", label: "全部" }
+];
+export var ADMIN_REPORT_REASON_LABEL = {
+  spam: "垃圾广告", plagiarism: "抄袭搬运", inappropriate: "不当内容", other: "其他"
+};
 export var ADMIN_TYPE_LABEL = {
   board: "板卡", driver: "驱动", model: "模型", tool: "工具",
   other: "其他", route: "学习路线", site: "网站"
@@ -49,7 +66,8 @@ export var adminDetailCache = new Map(), adminDetailInflight = new Map();
 export var adminStatsEl = null, adminTabBarEl = null, adminBodyEl = null;
 export var adminAccountListEl = null, adminAccountBatchEl = null, adminAccountPagerEl = null;
 export var adminContentListEl = null, adminContentBatchEl = null, adminContentPagerEl = null;
-export var adminAccountSeq = 0, adminContentSeq = 0;
+export var adminReportListEl = null, adminReportPagerEl = null;
+export var adminAccountSeq = 0, adminContentSeq = 0, adminReportSeq = 0;
 
 export function clearAdminDetailCache() {
   adminDetailCache.clear();
@@ -61,6 +79,7 @@ export function resetAdminState() {
   adminState.counts = null;
   adminState.accounts = { q: "", status: "pending", page: 0, rows: [], hasMore: false, selected: {} };
   adminState.content = { q: "", type: "", status: "all", sort: "updated_desc", page: 0, rows: [], hasMore: false, selected: {} };
+  adminState.reports = { kind: "report", status: "pending", page: 0, rows: [], hasMore: false };
 }
 
 export function adminDebounce(fn, ms) {
@@ -324,7 +343,9 @@ export function renderAdminStats() {
     { key: "pending", label: "待审批" },
     { key: "hidden", label: "已隐藏" },
     { key: "featured", label: "精选" },
-    { key: "total", label: "内容总数" }
+    { key: "total", label: "内容总数" },
+    { key: "reports_pending", label: "待处理举报" },
+    { key: "appeals_pending", label: "待处理申诉" }
   ];
   items.forEach(function (item) {
     adminStatsEl.appendChild(el("div", { class: "admin-stat", "data-key": item.key }, [
@@ -355,14 +376,16 @@ export function updateAdminTabs() {
     tabs[i].setAttribute("aria-selected", tab === adminState.tab ? "true" : "false");
     var n = tab === "accounts"
       ? (counts ? counts.pending : null)
-      : (counts ? counts.total : null);
+      : (tab === "reports"
+        ? (counts ? (Number(counts.reports_pending) || 0) + (Number(counts.appeals_pending) || 0) : null)
+        : (counts ? counts.total : null));
     var nEl = tabs[i].querySelector(".tab-n");
     if (nEl) nEl.textContent = (typeof n === "number" && isFinite(n)) ? String(n) : "";
   }
 }
 
 export function setAdminTab(tab, focusTab) {
-  if (tab !== "accounts" && tab !== "content") return;
+  if (tab !== "accounts" && tab !== "content" && tab !== "reports") return;
   if (adminState.tab === tab && adminBodyEl && adminBodyEl.childNodes.length) return;
   adminState.tab = tab;
   try { history.replaceState(null, "", "#/admin?tab=" + tab); } catch (_) { /* ignore */ }
@@ -415,11 +438,17 @@ export async function renderAdmin() {
 
   adminTabBarEl = el("div", {
     class: "profile-tabs admin-tabs", role: "tablist", "aria-label": "管理视图"
-  }, [adminTabBtn("accounts", "账号审批"), adminTabBtn("content", "内容管理")]);
+  }, [
+    adminTabBtn("accounts", "账号审批"),
+    adminTabBtn("content", "内容管理"),
+    adminTabBtn("reports", "举报/申诉")
+  ]);
   card.appendChild(adminTabBarEl);
   adminBodyEl = el("div", { class: "admin-body", id: "admin-body", role: "tabpanel" });
   card.appendChild(adminBodyEl);
-  adminState.tab = state.routeParams.tab === "content" ? "content" : "accounts";
+  adminState.tab = state.routeParams.tab === "content"
+    ? "content"
+    : (state.routeParams.tab === "reports" ? "reports" : "accounts");
   updateAdminTabs();
   renderAdminStats();
   adminBodyEl.appendChild(adminSkeleton(6, adminState.tab === "content"));
@@ -451,6 +480,7 @@ export function renderAdminBody() {
   if (!adminBodyEl) return;
   clear(adminBodyEl);
   if (adminState.tab === "content") renderAdminContentPanel();
+  else if (adminState.tab === "reports") renderAdminReportsPanel();
   else renderAdminAccountsPanel();
 }
 
@@ -462,7 +492,9 @@ export function loadAdminCounts() {
         pending: Number(r.data.pending) || 0,
         hidden: Number(r.data.hidden) || 0,
         featured: Number(r.data.featured) || 0,
-        total: Number(r.data.total) || 0
+        total: Number(r.data.total) || 0,
+        reports_pending: Number(r.data.reports_pending) || 0,
+        appeals_pending: Number(r.data.appeals_pending) || 0
       };
     }
     renderAdminStats();
@@ -991,6 +1023,279 @@ export function renderAdminPager(slot, st, reload) {
     reload(true);
   });
   appendChildren(slot, [prev, el("span", { class: "admin-page-n" }, "第 " + (st.page + 1) + " 页"), next]);
+}
+
+/* ── S100：举报 / 申诉 ── */
+export function renderAdminReportsPanel() {
+  var st = adminState.reports;
+  var kindSeg = el("div", { class: "admin-kind", role: "group", "aria-label": "举报或申诉" });
+  [
+    { kind: "report", label: "举报" },
+    { kind: "appeal", label: "申诉" }
+  ].forEach(function (item) {
+    var on = st.kind === item.kind;
+    var btn = el("button", {
+      class: "admin-act" + (on ? " is-active" : ""), type: "button",
+      "data-kind": item.kind, "aria-pressed": on ? "true" : "false"
+    }, item.label);
+    btn.addEventListener("click", function () {
+      if (st.kind === item.kind) return;
+      st.kind = item.kind;
+      st.status = "pending";
+      st.page = 0;
+      adminReportSeq += 1;
+      renderAdminBody();
+    });
+    kindSeg.appendChild(btn);
+  });
+  var statusSel = adminSelect(
+    "admin-report-status",
+    st.kind === "report" ? ADMIN_REPORT_STATUS : ADMIN_APPEAL_STATUS,
+    st.status,
+    "处理状态"
+  );
+  var refreshBtn = adminRefreshBtn(function () {
+    return Promise.all([loadAdminReports(), loadAdminCounts()]);
+  });
+  var toolbar = el("div", { class: "admin-toolbar admin-toolbar-reports" },
+    [kindSeg, statusSel, refreshBtn]);
+  adminReportListEl = el("div", { class: "admin-list" });
+  adminReportPagerEl = el("div", { class: "admin-pager" });
+  appendChildren(adminBodyEl, [toolbar, adminReportListEl, adminReportPagerEl]);
+
+  statusSel.addEventListener("change", function () {
+    st.status = statusSel.value;
+    st.page = 0;
+    loadAdminReports();
+  });
+  loadAdminReports();
+}
+
+export function loadAdminReports(silent) {
+  var st = adminState.reports;
+  if (!adminReportListEl) return;
+  var seq = ++adminReportSeq;
+  if (!silent) {
+    clear(adminReportListEl);
+    adminReportListEl.appendChild(adminSkeleton(5, false));
+    clear(adminReportPagerEl);
+  }
+  return Api.adminRead(st.kind === "report" ? "reports" : "appeals", {
+    status: st.status,
+    limit: ADMIN_PAGE_SIZE,
+    offset: st.page * ADMIN_PAGE_SIZE
+  }).then(function (r) {
+    if (seq !== adminReportSeq || state.route !== "/admin" || adminState.tab !== "reports") return;
+    if (!r.ok) {
+      if (maybeHandleAuthError(r.error)) return;
+      clear(adminReportListEl);
+      adminReportListEl.appendChild(errorBox(r.error, function () { loadAdminReports(); }));
+      return;
+    }
+    var data = r.data || {};
+    st.rows = Array.isArray(data.rows) ? data.rows : [];
+    st.hasMore = !!data.has_more;
+    if (!st.rows.length && st.page > 0) {
+      st.page -= 1;
+      return loadAdminReports();
+    }
+    renderAdminReportRows();
+    renderAdminReportPager();
+  });
+}
+
+export function renderAdminReportRows() {
+  var st = adminState.reports;
+  clear(adminReportListEl);
+  if (!st.rows.length) {
+    var kindLabel = st.kind === "report" ? "举报" : "申诉";
+    var text = st.status === "pending"
+      ? "没有待处理的" + kindLabel
+      : (st.status === "all" ? "还没有" + kindLabel : "没有符合条件的" + kindLabel);
+    adminReportListEl.appendChild(adminEmpty(text, "inbox"));
+    return;
+  }
+  var list = el("ul", { class: "admin-rows" });
+  st.rows.forEach(function (row) {
+    list.appendChild(adminReportRow(row, st.kind));
+  });
+  adminReportListEl.appendChild(list);
+}
+
+export function adminReportStatusBadge(status, kind) {
+  if (status === "pending") return el("span", { class: "badge badge-pending" }, "待处理");
+  if (status === "resolved") return el("span", { class: "badge badge-approved" }, "已处理");
+  if (status === "approved") return el("span", { class: "badge badge-approved" }, "已通过");
+  if (status === "rejected") return el("span", { class: "badge badge-rejected" }, "已驳回");
+  return el("span", { class: "badge" }, kind === "report" ? "举报" : "申诉");
+}
+
+export function adminReportRow(row, kind) {
+  var isReport = kind === "report";
+  var target = row.target || {};
+  var li = el("li", {
+    class: "admin-row admin-report-row",
+    "data-report-id": isReport ? row.id : null,
+    "data-appeal-id": isReport ? null : row.id,
+    "data-status": row.status || "",
+    "data-kind": kind
+  });
+  li.appendChild(el("span", { class: "admin-check-spacer", "aria-hidden": "true" }));
+
+  var main = el("div", { class: "admin-row-main" });
+  var head = el("div", { class: "admin-row-head" });
+  var label = target.label || (target.type === "comment" ? "（评论已删除）" : "（内容已删除）");
+  if (target.type === "post" && target.id) {
+    head.appendChild(el("a", {
+      class: "admin-row-title", href: "#/p/" + encodeURIComponent(target.id), title: label
+    }, label));
+  } else {
+    head.appendChild(el("span", { class: "admin-row-title", title: label }, label));
+  }
+  main.appendChild(head);
+
+  var meta = el("div", { class: "admin-row-meta" });
+  meta.appendChild(el("span", { class: "admin-type-chip" },
+    target.type === "comment" ? "评论" : "帖子"));
+  if (isReport) {
+    meta.appendChild(el("span", { class: "admin-type-chip" },
+      ADMIN_REPORT_REASON_LABEL[row.reason] || row.reason));
+  }
+  meta.appendChild(adminReportStatusBadge(row.status, kind));
+  var who = isReport ? row.reporter : row.appellant;
+  meta.appendChild(el("span", { class: "admin-row-author" },
+    (who && who.nickname) ? who.nickname : (isReport ? "未知举报人" : "未知申诉人")));
+  meta.appendChild(el("span", { class: "admin-row-time", title: fmtDate(row.created_at) },
+    fmtDate(row.created_at)));
+  main.appendChild(meta);
+
+  var body = isReport ? row.detail : row.reason;
+  if (body) main.appendChild(el("p", { class: "admin-row-note" }, body));
+  var handled = isReport ? row.handle_note : row.note;
+  if (handled) {
+    main.appendChild(el("p", { class: "admin-row-note" }, "处理 · " + handled));
+  }
+  li.appendChild(main);
+
+  var acts = el("div", { class: "admin-row-actions" });
+  if (row.status === "pending") {
+    var act = el("button", { class: "admin-act", type: "button" }, "处理");
+    act.addEventListener("click", function () {
+      if (isReport) openAdminReportReview(row, act);
+      else openAdminAppealReview(row, act);
+    });
+    acts.appendChild(act);
+  } else if (target.type === "post" && target.id) {
+    acts.appendChild(el("a", {
+      class: "admin-act", href: "#/p/" + encodeURIComponent(target.id)
+    }, "查看内容"));
+  }
+  li.appendChild(acts);
+  return li;
+}
+
+export function renderAdminReportPager() {
+  renderAdminPager(adminReportPagerEl, adminState.reports, loadAdminReports);
+}
+
+function reportTargetLine(row, kind) {
+  var target = row.target || {};
+  var label = target.label || (target.type === "comment" ? "（评论已删除）" : "（内容已删除）");
+  return el("p", { class: "admin-menu-meta" },
+    (target.type === "comment" ? "评论 · " : "帖子 · ") + label +
+    (kind === "report"
+      ? " · " + (ADMIN_REPORT_REASON_LABEL[row.reason] || row.reason)
+      : ""));
+}
+
+export function openAdminReportReview(row, trigger) {
+  var errSlot = el("div", null);
+  var note = makeField({
+    id: "admin-report-note", label: "处理说明", textarea: true, rows: 3,
+    maxlength: 500, required: true, autocomplete: "off"
+  });
+  var cancel = el("button", {
+    class: "btn btn-ghost", type: "button",
+    onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } }
+  }, "取消");
+  var dismiss = el("button", { class: "btn btn-ghost", type: "button" }, "驳回举报");
+  var uphold = el("button", { class: "btn btn-danger", type: "button" }, "确认违规并隐藏");
+  function run(action, btn) {
+    return async function () {
+      var text = note.getValue().trim();
+      if (!text) { note.setError("必须填写处理说明。"); note.input.focus(); return; }
+      if (text.length > 500) { note.setError("处理说明不能超过 500 字。"); note.input.focus(); return; }
+      note.setError("");
+      btn.disabled = true; cancel.disabled = true;
+      var old = btn.textContent;
+      btn.textContent = "处理中…";
+      var r = await Api.reportReview(row.id, action, text);
+      if (r.ok) {
+        setLastFocused(null);
+        try { dlg.close(); } catch (_) { /* ignore */ }
+        toast(action === "uphold" ? "已处理并隐藏内容" : "已驳回举报");
+        invalidateExplore(); invalidateWiki();
+        loadAdminReports(true); loadAdminCounts();
+        return;
+      }
+      btn.disabled = false; cancel.disabled = false; btn.textContent = old;
+      if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
+      clear(errSlot);
+      errSlot.appendChild(errorBox(r.error));
+    };
+  }
+  dismiss.addEventListener("click", run("dismiss", dismiss));
+  uphold.addEventListener("click", run("uphold", uphold));
+  adminDialog("处理举报", [
+    reportTargetLine(row, "report"),
+    row.detail ? el("p", { class: "admin-row-note" }, row.detail) : null,
+    note.root, errSlot
+  ], [cancel, dismiss, uphold], trigger);
+}
+
+export function openAdminAppealReview(row, trigger) {
+  var errSlot = el("div", null);
+  var note = makeField({
+    id: "admin-appeal-note", label: "处理说明", textarea: true, rows: 3,
+    maxlength: 500, required: true, autocomplete: "off"
+  });
+  var cancel = el("button", {
+    class: "btn btn-ghost", type: "button",
+    onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } }
+  }, "取消");
+  var reject = el("button", { class: "btn btn-ghost", type: "button" }, "驳回申诉");
+  var approve = el("button", { class: "btn btn-approve", type: "button" }, "通过并恢复");
+  function run(action, btn) {
+    return async function () {
+      var text = note.getValue().trim();
+      if (!text) { note.setError("必须填写处理说明。"); note.input.focus(); return; }
+      if (text.length > 500) { note.setError("处理说明不能超过 500 字。"); note.input.focus(); return; }
+      note.setError("");
+      btn.disabled = true; cancel.disabled = true;
+      var old = btn.textContent;
+      btn.textContent = "处理中…";
+      var r = await Api.appealReview(row.id, action, text);
+      if (r.ok) {
+        setLastFocused(null);
+        try { dlg.close(); } catch (_) { /* ignore */ }
+        toast(action === "approve" ? "已通过并恢复内容" : "已驳回申诉");
+        invalidateExplore(); invalidateWiki();
+        loadAdminReports(true); loadAdminCounts();
+        return;
+      }
+      btn.disabled = false; cancel.disabled = false; btn.textContent = old;
+      if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
+      clear(errSlot);
+      errSlot.appendChild(errorBox(r.error));
+    };
+  }
+  reject.addEventListener("click", run("reject", reject));
+  approve.addEventListener("click", run("approve", approve));
+  adminDialog("处理申诉", [
+    reportTargetLine(row, "appeal"),
+    el("p", { class: "admin-row-note" }, row.reason || ""),
+    note.root, errSlot
+  ], [cancel, reject, approve], trigger);
 }
 
 export function openAdminContentMenu(row, trigger) {

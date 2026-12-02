@@ -5,7 +5,7 @@
 import { DIFF_LABEL, POST_STATUS_LABEL, TYPE_LABEL, appendChildren, clear, el, emptyBlock, fmtDate, heading, isHttps, safeLink, svgIcon, toolRunUrl } from "./base.js";
 import { avatarNode } from "./upload.js";
 import { invalidateExplore } from "./stores.js";
-import { Api, errorBox, focusHeading, isAdminHint, maybeHandleAuthError, navigate, onRoute, openModerateDialog, state, toast, viewEl } from "./core.js";
+import { Api, dlg, errorBox, focusHeading, isAdminHint, makeField, maybeHandleAuthError, navigate, onRoute, openDialog, openModerateDialog, state, toast, viewEl } from "./core.js";
 import { attachmentReadonlyList, postGallery } from "./media.js";
 
 /* ══════════ 视图：内容详情 + 评论（07 详情 / 08 路线详情） ══════════ */
@@ -25,6 +25,51 @@ export function metaRowNode(label, value) {
   b.appendChild(document.createTextNode(value));
   row.appendChild(b);
   return row;
+}
+
+/* ── S100 举报入口（帖 / 评论共用；原因枚举 + 补充说明 ≤200） ── */
+export var REPORT_REASON_OPTIONS = [
+  { value: "spam", label: "垃圾广告" },
+  { value: "plagiarism", label: "抄袭搬运" },
+  { value: "inappropriate", label: "不当内容" },
+  { value: "other", label: "其他" }
+];
+export function openReportDialog(targetType, targetId, trigger) {
+  var errSlot = el("div", null);
+  var reason = makeField({
+    id: "report-reason", label: "原因", options: REPORT_REASON_OPTIONS
+  });
+  var detail = makeField({
+    id: "report-detail", label: "补充说明", textarea: true, rows: 3, maxlength: 200
+  });
+  var cancel = el("button", {
+    class: "btn btn-ghost", type: "button",
+    onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } }
+  }, "取消");
+  var ok = el("button", { class: "btn btn-primary", type: "button" }, "提交举报");
+  ok.addEventListener("click", async function () {
+    var text = detail.getValue().trim();
+    if (text.length > 200) {
+      detail.setError("补充说明不能超过 200 字。");
+      detail.input.focus();
+      return;
+    }
+    detail.setError("");
+    ok.disabled = true; cancel.disabled = true; ok.textContent = "提交中…";
+    var r = await Api.reportCreate(targetType, targetId, reason.getValue(), text);
+    if (r.ok) {
+      try { dlg.close(); } catch (_) { /* ignore */ }
+      toast("已提交举报");
+      return;
+    }
+    ok.disabled = false; cancel.disabled = false; ok.textContent = "提交举报";
+    if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
+    clear(errSlot);
+    errSlot.appendChild(errorBox(r.error));
+  });
+  openDialog(targetType === "post" ? "举报内容" : "举报评论", [
+    reason.root, detail.root, errSlot
+  ], [cancel, ok], trigger);
 }
 
 export function renderTypeDetail(article, post) {
@@ -338,6 +383,13 @@ export async function renderPost() {
       });
       actions.push(hideBtn);
     }
+    if (canComment && !mine) {
+      (function (commentId) {
+        var rep = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, "举报");
+        rep.addEventListener("click", function () { openReportDialog("comment", commentId, rep); });
+        actions.push(rep);
+      })(c.id);
+    }
     if (actions.length) name.appendChild(el("span", { class: "comment-actions" }, actions));
     main.appendChild(name);
     main.appendChild(el("p", { class: "comment-body" }, c.body));
@@ -430,6 +482,12 @@ export async function renderPost() {
     else copy.lastChild.textContent = "复制失败，请手动复制地址栏";
   });
   railCard.appendChild(copy);
+
+  if (canComment && post.author_id !== state.user.id) {
+    var reportPost = el("button", { class: "btn-quiet", type: "button", id: "report-post" }, "举报内容");
+    reportPost.addEventListener("click", function () { openReportDialog("post", post.id, reportPost); });
+    railCard.appendChild(reportPost);
+  }
 
   var railMeta = el("div", { class: "rail-meta" });
   railMeta.appendChild(metaRowNode("类型", typeLabel));

@@ -9,6 +9,37 @@ import { Api, dlg, errorBox, focusHeading, guardApprovedForContent, makeField, m
 import { avatarEditor } from "./media.js";
 
 /* 申请表单卡（未获批用户从 #/me 进入） */
+/* ══════════ S100 申诉入口（owner 被隐藏内容） ══════════ */
+export function openAppealDialog(targetType, targetId, trigger) {
+  var errSlot = el("div", null);
+  var reason = makeField({
+    id: "appeal-reason", label: "申诉理由", textarea: true, rows: 4,
+    maxlength: 500, required: true, autocomplete: "off"
+  });
+  var cancel = el("button", {
+    class: "btn btn-ghost", type: "button",
+    onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } }
+  }, "取消");
+  var ok = el("button", { class: "btn btn-primary", type: "button" }, "提交申诉");
+  ok.addEventListener("click", async function () {
+    var text = reason.getValue().trim();
+    if (!text) { reason.setError("必须填写申诉理由。"); reason.input.focus(); return; }
+    if (text.length > 500) { reason.setError("申诉理由不能超过 500 字。"); reason.input.focus(); return; }
+    reason.setError("");
+    ok.disabled = true; cancel.disabled = true; ok.textContent = "提交中…";
+    var r = await Api.appealCreate(targetType, targetId, text);
+    if (r.ok) {
+      try { dlg.close(); } catch (_) { /* ignore */ }
+      toast("已提交申诉");
+      return;
+    }
+    ok.disabled = false; cancel.disabled = false; ok.textContent = "提交申诉";
+    if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
+    clear(errSlot);
+    errSlot.appendChild(errorBox(r.error));
+  });
+  openDialog("申诉", [reason.root, errSlot], [cancel, ok], trigger);
+}
 /* ══════════ 视图：成员公开主页（08 开放头部 + 目录页） ══════════ */
 /* 公开主页（契约 prototype-integration P1）：只渲染 profiles 公开列 + published 帖；
  * 不读 profile_private，不显示真名/学号/邮箱；无字段就整块不渲染，不用占位填充。 */
@@ -568,6 +599,7 @@ export async function renderUser() {
       box.appendChild(act("发布", { primary: true, onclick: function () { ownerPublish(p); } }));
       box.appendChild(act("删除", { danger: true, onclick: function () { ownerDelete(p); } }));
     } else if (p.status === "hidden") {
+      box.appendChild(act("申诉", { onclick: function () { openAppealDialog("post", p.id); } }));
       box.appendChild(act("删除", { danger: true, onclick: function () { ownerDelete(p); } }));
     }
     return box;
@@ -627,6 +659,7 @@ export async function renderUser() {
       box.appendChild(iconBtn("check", "发布", function () { ownerPublish(w); }));
       box.appendChild(iconBtn("x", "删除", function () { ownerDelete(w); }, true));
     } else {
+      box.appendChild(iconBtn("info", "申诉", function () { openAppealDialog("post", w.id); }));
       box.appendChild(iconBtn("x", "删除", function () { ownerDelete(w); }, true));
     }
     return box;

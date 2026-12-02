@@ -46,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v103/base.js", "assets/js/v103/upload.js", "assets/js/v103/stores.js", "assets/js/v103/core.js", "assets/js/v103/account.js", "assets/js/v103/explore.js", "assets/js/v103/wiki.js", "assets/js/v103/media.js", "assets/js/v103/detail.js", "assets/js/v103/profile.js", "assets/js/v103/publish.js", "assets/js/v103/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v104/base.js", "assets/js/v104/upload.js", "assets/js/v104/stores.js", "assets/js/v104/core.js", "assets/js/v104/account.js", "assets/js/v104/explore.js", "assets/js/v104/wiki.js", "assets/js/v104/media.js", "assets/js/v104/detail.js", "assets/js/v104/profile.js", "assets/js/v104/publish.js", "assets/js/v104/admin.js"]
 
 # S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
 #   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==
@@ -2345,6 +2345,82 @@ def main():
           app_js.count("renderExplore()") == 2 and app_js.count("renderWiki()") == 2
           and app_js.count("renderUser()") == 1
           and "renderExplore()" not in explore_more)
+
+    # S100 治理：举报 / 申诉（0028 + 四 Edge 函数 + 前端三入口）
+    detail_js = read_module("detail")
+    profile_js = read_module("profile")
+    admin_js = read_module("admin")
+    api_js = read("assets/api.js")
+    report_dialog = fn_body("export function openReportDialog(")
+    appeal_dialog = fn_body("export function openAppealDialog(")
+    check("S100-1 详情页举报入口：帖 + 评论，原因枚举 4 项、补充 ≤200、提交走 report-create",
+          'id: "report-post"' in detail_js
+          and 'openReportDialog("post", post.id, reportPost)' in detail_js
+          and 'openReportDialog("comment", commentId, rep)' in detail_js
+          and "if (canComment && !mine) {" in detail_js
+          and "if (canComment && post.author_id !== state.user.id) {" in detail_js
+          and '{ value: "spam", label: "垃圾广告" }' in detail_js
+          and '{ value: "plagiarism", label: "抄袭搬运" }' in detail_js
+          and '{ value: "inappropriate", label: "不当内容" }' in detail_js
+          and '{ value: "other", label: "其他" }' in detail_js
+          and 'id: "report-reason"' in detail_js
+          and 'id: "report-detail", label: "补充说明", textarea: true, rows: 3, maxlength: 200' in detail_js
+          and "Api.reportCreate(targetType, targetId, reason.getValue(), text)" in detail_js,
+          "detail.js 举报入口/弹窗片段缺失")
+    check("S100-2 owner 被隐藏内容申诉入口：两处行操作 + 理由必填 ≤500 + 提交走 appeal-create",
+          'act("申诉", { onclick: function () { openAppealDialog("post", p.id); } })' in profile_js
+          and 'iconBtn("info", "申诉", function () { openAppealDialog("post", w.id); })' in profile_js
+          and 'id: "appeal-reason", label: "申诉理由", textarea: true, rows: 4,' in profile_js
+          and "maxlength: 500, required: true" in profile_js
+          and "Api.appealCreate(targetType, targetId, text)" in profile_js,
+          "profile.js 申诉入口/弹窗片段缺失")
+    check("S100-3 管理台「举报/申诉」tab：列表（状态筛选/分页）+ 处理弹窗 + 计数看板",
+          'adminTabBtn("reports", "举报/申诉")' in admin_js
+          and 'adminState.reports = { kind: "report", status: "pending", page: 0, rows: [], hasMore: false }' in admin_js
+          and "renderAdminReportsPanel" in admin_js
+          and "loadAdminReports" in admin_js
+          and 'Api.adminRead(st.kind === "report" ? "reports" : "appeals"' in admin_js
+          and "Api.reportReview(row.id, action, text)" in admin_js
+          and "Api.appealReview(row.id, action, text)" in admin_js
+          and "驳回举报" in admin_js and "确认违规并隐藏" in admin_js
+          and "驳回申诉" in admin_js and "通过并恢复" in admin_js
+          and "reports_pending" in admin_js and "appeals_pending" in admin_js
+          and "待处理举报" in admin_js and "待处理申诉" in admin_js,
+          "admin.js 举报/申诉 tab 片段缺失")
+    check("S100-4 api.js 四个治理封装：统一 callFunction + 导出，前端不直连 RPC/表",
+          'function reportCreate(' in api_js
+          and 'return callFunction("report-create", {' in api_js
+          and 'function reportReview(' in api_js
+          and 'return callFunction("report-review", {' in api_js
+          and 'function appealCreate(' in api_js
+          and 'return callFunction("appeal-create", {' in api_js
+          and 'function appealReview(' in api_js
+          and 'return callFunction("appeal-review", {' in api_js
+          and "reportCreate: reportCreate," in api_js
+          and "reportReview: reportReview," in api_js
+          and "appealCreate: appealCreate," in api_js
+          and "appealReview: appealReview," in api_js
+          and "from(\"reports\")" not in api_js
+          and "from(\"appeals\")" not in api_js,
+          "api.js 治理封装缺失或出现直连表查询")
+    check("S100-5 §C.1 文案：举报/申诉弹窗只有字段标签，无解释性小字/提示句",
+          bool(report_dialog) and bool(appeal_dialog)
+          and "hint:" not in report_dialog and "hint:" not in appeal_dialog
+          and "说明：\\ufeff" not in report_dialog
+          and "请填写" not in report_dialog and "请填写" not in appeal_dialog
+          and 'label: "原因"' in report_dialog
+          and 'openDialog(targetType === "post" ? "举报内容" : "举报评论"' in report_dialog
+          and 'openDialog("申诉", [reason.root, errSlot], [cancel, ok], trigger)' in appeal_dialog,
+          "举报/申诉弹窗出现解释性文案或字段标签缺失")
+    check("S100-6 处理弹窗双动作同屏且复用 openDialog（Esc/回焦口径一致）",
+          "[cancel, dismiss, uphold]" in admin_js
+          and "[cancel, reject, approve]" in admin_js
+          and 'adminDialog("处理举报"' in admin_js
+          and 'adminDialog("处理申诉"' in admin_js
+          and "admin-report-note" in admin_js and "admin-appeal-note" in admin_js)
+    core_js = read_module("core")
+    check("S100-7 管理台深链白名单含 reports（#/admin?tab=reports 不被回写为 #/admin）",
+          'aTab !== "accounts" && aTab !== "content" && aTab !== "reports"' in core_js)
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)

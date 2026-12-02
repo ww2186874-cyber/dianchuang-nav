@@ -1,5 +1,5 @@
-/* >>> 段 17/17 · admin · 原 community.css L3101–L3336（236 行，未重排） >>> */
-/* 选择器族：管理台（v2）：.admin-page、.admin-card、.admin- 全套；@media ≤700 */
+/* >>> 段 17/17 · admin · 原 community.css L3101–L3345（245 行，未重排） >>> */
+/* 选择器族：管理台（v2）：.admin-page、.admin-card、.admin- 全套；.admin-report-row / .admin-kind（S100 段内新增）；@media ≤700 */
 
 /* ════════════════════════════════════════════════════════
    S83 管理台（#/admin）：白卡 + 看板 + 账号审批 + 内容管理
@@ -117,6 +117,15 @@ a.admin-row-title:hover { color: var(--red-deep); }
   display: inline-flex; align-items: center; justify-content: center;
 }
 .admin-content-row { grid-template-columns: 18px 48px minmax(0, 1fr) auto; }
+/* S100：举报 / 申诉列表（无封面）+ 举报·申诉切换 */
+.admin-report-row { grid-template-columns: 18px minmax(0, 1fr) auto; align-items: start; }
+.admin-report-row .admin-row-actions { align-self: center; }
+.admin-kind {
+  display: inline-flex; align-items: center; gap: 2px; flex: none;
+  padding: 3px; border: 1px solid var(--rule-2); border-radius: 10px; background: var(--card);
+}
+.admin-kind .admin-act { min-height: 38px; padding: 0 12px; border-radius: 7px; color: var(--ink-2); }
+.admin-kind .admin-act.is-active { background: var(--red-wash); color: var(--red-deep); font-weight: 600; }
 .admin-cover {
   width: 48px; height: 48px; border-radius: 10px; flex: none;
   display: flex; align-items: center; justify-content: center;

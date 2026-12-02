@@ -668,6 +668,25 @@
     });
   }
 
+  /* ── S100 治理：举报 / 申诉（0028 四函数） ── */
+  function reportCreate(targetType, targetId, reason, detail) {
+    return callFunction("report-create", {
+      target_type: targetType, target_id: targetId, reason: reason,
+      detail: detail == null ? "" : String(detail)
+    });
+  }
+  function reportReview(reportId, action, note) {
+    return callFunction("report-review", { report_id: reportId, action: action, note: note });
+  }
+  function appealCreate(targetType, targetId, reason) {
+    return callFunction("appeal-create", {
+      target_type: targetType, target_id: targetId, reason: reason
+    });
+  }
+  function appealReview(appealId, action, note) {
+    return callFunction("appeal-review", { appeal_id: appealId, action: action, note: note });
+  }
+
   // ── 阶段 3：附件上传 / 下载 / 配额（契约 §11/§12/§13） ──
   function uploadInit(body) { return callFunction("upload-init", body); }
   function uploadComplete(attachmentId) {
@@ -787,6 +806,10 @@
     postUpdatePublished: postUpdatePublished,
     commentCreate: commentCreate,
     adminModerate: adminModerate,
+    reportCreate: reportCreate,
+    reportReview: reportReview,
+    appealCreate: appealCreate,
+    appealReview: appealReview,
     uploadInit: uploadInit,
     uploadComplete: uploadComplete,
     uploadCancel: uploadCancel,

@@ -140,7 +140,21 @@ const STUB = `(function(){
   var attachments=[
     {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0001',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',owner_id:UAU,kind:'post_file',file_name:'原理图.pdf',mime_type:'application/pdf',size_bytes:2048,status:'ready',created_at:'2026-02-01T00:00:00Z'}
   ];
+  /* S100 治理夹具：3 条待处理举报 + 1 条已处理；1 条待处理申诉（UAU 的隐藏站）。
+     stub 每次整页重载都会重置夹具，因此“成员阶段新建的单据”只在该文档内断言；
+     管理台断言按本夹具口径（reports_pending=3 / appeals_pending=1）。 */
+  var reports=[
+    {id:'ffffffff-ffff-ffff-ffff-ffffffff0001',reporter_id:UM,target_type:'post',target_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002',reason:'spam',detail:'正文夹带广告',status:'pending',created_at:'2026-03-20T00:00:00Z',resolved_at:null,handle_note:null},
+    {id:'ffffffff-ffff-ffff-ffff-ffffffff0003',reporter_id:UL,target_type:'post',target_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',reason:'inappropriate',detail:'夹带广告',status:'pending',created_at:'2026-03-22T00:00:00Z',resolved_at:null,handle_note:null},
+    {id:'ffffffff-ffff-ffff-ffff-ffffffff0004',reporter_id:UL,target_type:'comment',target_id:'cccccccc-cccc-cccc-cccc-cccccccc0001',reason:'other',detail:null,status:'pending',created_at:'2026-03-23T00:00:00Z',resolved_at:null,handle_note:null},
+    {id:'ffffffff-ffff-ffff-ffff-ffffffff0002',reporter_id:UAU,target_type:'comment',target_id:'cccccccc-cccc-cccc-cccc-cccccccc0001',reason:'inappropriate',detail:null,status:'resolved',created_at:'2026-03-19T00:00:00Z',resolved_at:'2026-03-19T03:00:00Z',handle_note:'已隐藏评论'}
+  ];
+  var appeals=[
+    {id:'abababab-abab-abab-abab-abababab0001',appellant_id:UAU,target_type:'post',target_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0006',reason:'该站点只是示例，不应隐藏',status:'pending',created_at:'2026-03-21T00:00:00Z',reviewed_at:null,note:null}
+  ];
   window.__stubUploads=[]; window.__stubFunctions=[]; window.__stubOss=[]; window.__stubOpens=[];
+  window.__stubReports=reports; window.__stubAppeals=appeals;
+  window.__stubFindPost=function(id){return findAnyPost(id);};
   function findUpload(id){for(var i=0;i<window.__stubUploads.length;i++)if(window.__stubUploads[i].id===id)return window.__stubUploads[i];return null;}
   var hiddenComment=comments[2];
   window.__stubComments=comments;
@@ -155,7 +169,9 @@ const STUB = `(function(){
       pending:Object.keys(profiles).filter(function(k){return profiles[k].status==='pending';}).length,
       hidden:all.filter(function(p){return p.status==='hidden';}).length,
       featured:all.filter(function(p){return p.status==='published'&&p.is_featured;}).length,
-      total:all.filter(function(p){return p.status==='published'||p.status==='hidden';}).length
+      total:all.filter(function(p){return p.status==='published'||p.status==='hidden';}).length,
+      reports_pending:reports.filter(function(r){return r.status==='pending';}).length,
+      appeals_pending:appeals.filter(function(a){return a.status==='pending';}).length
     };
   }
   function adminAccountHistory(b){
@@ -186,6 +202,30 @@ const STUB = `(function(){
     var off=b.offset||0,lim=b.limit||20,page=rows.slice(off,off+lim);
     return {rows:page.map(function(p){var au=profiles[p.author_id]||{};return {id:p.id,type:p.type,title:p.title,status:p.status,is_featured:!!p.is_featured,author:{id:p.author_id,nickname:au.nickname||null},cover_attachment_id:(p.details&&p.details.image_ids&&p.details.image_ids[0])||null,updated_at:p.updated_at,published_at:p.published_at};}),has_more:rows.length>off+lim};
   }
+  function reportRow(r){
+    var t={id:r.target_id,type:r.target_type,label:null,status:null};
+    var p=r.target_type==='post'?findAnyPost(r.target_id):null;
+    var c=r.target_type==='comment'?comments.filter(function(x){return x.id===r.target_id;})[0]:null;
+    if(p){t.label=p.title;t.status=p.status;}
+    if(c){t.label=String(c.body).slice(0,60);t.status=c.status;}
+    var who=profiles[r.reporter_id]||{};
+    return {id:r.id,reason:r.reason,detail:r.detail,status:r.status,created_at:r.created_at,resolved_at:r.resolved_at,handle_note:r.handle_note,reporter:{id:r.reporter_id,nickname:who.nickname||null},target:t};
+  }
+  function appealRow(a){
+    var t={id:a.target_id,type:a.target_type,label:null,status:null};
+    var p=a.target_type==='post'?findAnyPost(a.target_id):null;
+    if(p){t.label=p.title;t.status=p.status;}
+    var who=profiles[a.appellant_id]||{};
+    return {id:a.id,reason:a.reason,status:a.status,created_at:a.created_at,reviewed_at:a.reviewed_at,note:a.note,appellant:{id:a.appellant_id,nickname:who.nickname||null},target:t};
+  }
+  function adminReportList(rows,b){
+    if(b.status&&b.status!=='all')rows=rows.filter(function(r){return r.status===b.status;});
+    rows.sort(function(a,c){return a.created_at<c.created_at?1:a.created_at>c.created_at?-1:0;});
+    var off=b.offset||0,lim=b.limit||20;
+    return {rows:rows.slice(off,off+lim),has_more:rows.length>off+lim};
+  }
+  function adminReports(b){return adminReportList(reports.map(reportRow),b);}
+  function adminAppeals(b){return adminReportList(appeals.map(appealRow),b);}
   function handleFunction(name,b){
     window.__stubFunctions.push(name);
     if(name==='upload-init'){
@@ -225,6 +265,8 @@ const STUB = `(function(){
       if(b.action==='dashboard_counts')return {ok:true,data:adminCountsNow(),request_id:'r'};
       if(b.action==='account_history')return {ok:true,data:adminAccountHistory(b),request_id:'r'};
       if(b.action==='admin_content')return {ok:true,data:adminContentRows(b),request_id:'r'};
+      if(b.action==='reports')return {ok:true,data:adminReports(b),request_id:'r'};
+      if(b.action==='appeals')return {ok:true,data:adminAppeals(b),request_id:'r'};
       if(b.action==='application_detail'){
         var ap=profiles[b.target_user_id];
         if(!ap)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
@@ -254,6 +296,38 @@ const STUB = `(function(){
         pp.status='hidden';pp.is_featured=false;hid++;
       });
       return {ok:true,data:{hidden:hid,skipped:skip},request_id:'r'};
+    }
+    if(name==='report-create'){
+      var dup=reports.filter(function(r){return r.reporter_id===uid&&r.target_type===b.target_type&&r.target_id===b.target_id;}).length>0;
+      if(dup)return {error:{code:'STATE_CONFLICT',message:'x',request_id:'r'}};
+      var nr={id:nid(),reporter_id:uid,target_type:b.target_type,target_id:b.target_id,reason:b.reason,detail:(b.detail===undefined||b.detail==='')?null:b.detail,status:'pending',created_at:iso(),resolved_at:null,handle_note:null};
+      reports.push(nr);
+      return {ok:true,data:{report_id:nr.id,status:'pending'},request_id:'r'};
+    }
+    if(name==='report-review'){
+      var rr=reports.filter(function(r){return r.id===b.report_id;})[0];
+      if(!rr)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
+      if(rr.status!=='pending')return {error:{code:'STATE_CONFLICT',message:'x',request_id:'r'}};
+      var hid=false;
+      if(b.action==='uphold'){var tp=findAnyPost(rr.target_id);if(tp&&tp.status==='published'){tp.status='hidden';tp.is_featured=false;hid=true;}}
+      rr.status=b.action==='uphold'?'resolved':'rejected';rr.resolved_at=iso();rr.handle_note=b.note;
+      return {ok:true,data:{status:rr.status,hidden:hid},request_id:'r'};
+    }
+    if(name==='appeal-create'){
+      var dupA=appeals.filter(function(a){return a.target_type===b.target_type&&a.target_id===b.target_id;}).length>0;
+      if(dupA)return {error:{code:'STATE_CONFLICT',message:'x',request_id:'r'}};
+      var na={id:nid(),appellant_id:uid,target_type:b.target_type,target_id:b.target_id,reason:b.reason,status:'pending',created_at:iso(),reviewed_at:null,note:null};
+      appeals.push(na);
+      return {ok:true,data:{appeal_id:na.id,status:'pending'},request_id:'r'};
+    }
+    if(name==='appeal-review'){
+      var ar=appeals.filter(function(a){return a.id===b.appeal_id;})[0];
+      if(!ar)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
+      if(ar.status!=='pending')return {error:{code:'STATE_CONFLICT',message:'x',request_id:'r'}};
+      var res=false;
+      if(b.action==='approve'){var ap=findAnyPost(ar.target_id);if(ap&&ap.status==='hidden'){ap.status='published';res=true;}}
+      ar.status=b.action==='approve'?'approved':'rejected';ar.reviewed_at=iso();ar.note=b.note;
+      return {ok:true,data:{status:ar.status,restored:res},request_id:'r'};
     }
     return {ok:true,data:{},request_id:'r'};
   }
@@ -2220,6 +2294,120 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await sleep(200);
 
+  /* ── S100：举报 / 申诉入口（成员视角，先于管理台阶段制造待处理单） ── */
+  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
+  await waitFor(`!!document.getElementById('report-post')`, 8000);
+  const s100Entry = await ev(ws, `(() => {
+    const rows = Array.from(document.querySelectorAll('.comment'));
+    const rep = rows.map(function (c) {
+      return !!Array.from(c.querySelectorAll('button')).find(function (x) { return x.textContent.trim() === '举报'; });
+    });
+    return { btn: (document.getElementById('report-post') || {}).textContent, rows: rows.length, rep: rep };
+  })()`);
+  rec("s100_report_entry_visibility", s100Entry.btn === '举报内容' && s100Entry.rows === 2
+    && s100Entry.rep[0] === true && s100Entry.rep[1] === false, JSON.stringify(s100Entry));
+
+  await ev(ws, `document.getElementById('report-post').click()`);
+  await waitFor(`document.getElementById('dlg').open`, 4000);
+  const s100Dlg = await ev(ws, `(() => {
+    const sel = document.getElementById('report-reason');
+    const ta = document.getElementById('report-detail');
+    const dlg = document.getElementById('dlg');
+    return {
+      title: (document.getElementById('dlg-title') || {}).textContent,
+      opts: sel ? Array.from(sel.options).map(function (o) { return o.value; }) : null,
+      max: ta ? ta.getAttribute('maxlength') : null,
+      hints: dlg.querySelectorAll('.hint').length,
+      fields: dlg.querySelectorAll('.field').length
+    };
+  })()`);
+  rec("s100_report_dialog_fields", s100Dlg.title === '举报内容'
+    && JSON.stringify(s100Dlg.opts) === JSON.stringify(['spam', 'plagiarism', 'inappropriate', 'other'])
+    && s100Dlg.max === '200' && s100Dlg.hints === 0 && s100Dlg.fields === 2, JSON.stringify(s100Dlg));
+
+  await setVal("report-reason", "plagiarism");
+  await setVal("report-detail", "夹带广告");
+  await clickText("#dlg", "提交举报");
+  await sleep(700);
+  const s100Posted = await ev(ws, `(() => {
+    const rows = (window.__stubReports || []).filter(function (r) {
+      return r.target_type === 'post' && r.target_id === 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001' && r.reason === 'plagiarism';
+    });
+    return { n: rows.length, reason: rows[0] ? rows[0].reason : null, detail: rows[0] ? rows[0].detail : null,
+      open: document.getElementById('dlg').open,
+      calls: window.__stubFunctions.filter(function (n) { return n === 'report-create'; }).length };
+  })()`);
+  rec("s100_report_submit_post", s100Posted.n === 1 && s100Posted.reason === 'plagiarism'
+    && s100Posted.detail === '夹带广告' && s100Posted.open === false && s100Posted.calls === 1,
+    JSON.stringify(s100Posted));
+
+  const s100CommentClicked = await ev(ws, `(() => {
+    const row = Array.from(document.querySelectorAll('.comment')).find(function (r) { return r.textContent.indexOf('很好的板子') >= 0; });
+    if (!row) return false;
+    const b = Array.from(row.querySelectorAll('button')).find(function (x) { return x.textContent.trim() === '举报'; });
+    if (!b) return false;
+    b.click();
+    return true;
+  })()`);
+  await waitFor(`document.getElementById('dlg').open`, 4000);
+  const s100CommentTitle = await txt("#dlg-title");
+  await setVal("report-reason", "plagiarism");
+  await clickText("#dlg", "提交举报");
+  await sleep(700);
+  const s100CommentState = await ev(ws, `({ n: (window.__stubReports || []).filter(function (r) { return r.target_type === 'comment' && r.reason === 'plagiarism'; }).length,
+    open: document.getElementById('dlg').open })`);
+  rec("s100_report_submit_comment", s100CommentClicked === true && s100CommentTitle === '举报评论'
+    && s100CommentState.n === 1 && s100CommentState.open === false,
+    JSON.stringify({ s100CommentClicked, s100CommentTitle, s100CommentState }));
+
+  /* owner 申诉入口：我的主页 → 已隐藏 */
+  await nav("#/me"); await sleep(900);
+  const s100HiddenTab = await ev(ws, `(() => {
+    const b = Array.from(document.querySelectorAll('#status-seg [role=radio]')).find(function (x) { return x.getAttribute('data-status') === 'hidden'; });
+    if (!b) return false; b.click(); return true;
+  })()`);
+  await sleep(800);
+  const s100AppealEntry = await ev(ws, `(() => {
+    const rows = Array.from(document.querySelectorAll('.owner-row'));
+    const row = rows.find(function (r) { return r.getAttribute('data-id') === 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa000b'; });
+    if (!row) return { found: false, rows: rows.map(function (r) { return (r.className || '') + '#' + (r.getAttribute('data-id') || ''); }) };
+    const btns = Array.from(row.querySelectorAll('button')).map(function (b) { return b.textContent.trim() || b.getAttribute('aria-label'); });
+    return { found: true, cls: row.className, btns: btns };
+  })()`);
+  rec("s100_appeal_entry_owner_hidden", s100HiddenTab === true && s100AppealEntry.found === true
+    && s100AppealEntry.btns && s100AppealEntry.btns.indexOf('申诉') >= 0,
+    JSON.stringify({ s100HiddenTab, s100AppealEntry }));
+
+  const s100AppealClicked = await ev(ws, `(() => {
+    const row = Array.from(document.querySelectorAll('.owner-row[data-id="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa000b"]')).find(Boolean);
+    if (!row) return false;
+    const b = Array.from(row.querySelectorAll('button')).find(function (x) { return x.textContent.trim() === '申诉'; });
+    if (!b) return false;
+    b.click();
+    return true;
+  })()`);
+  const s100AppealDlgOpened = await waitFor(`document.getElementById('dlg').open`, 4000);
+  rec("s100_appeal_dialog_open", s100AppealClicked === true && s100AppealDlgOpened === true,
+    JSON.stringify({ s100AppealClicked, s100AppealDlgOpened }));
+  const s100AppealDlg = await ev(ws, `(() => {
+    const dlg = document.getElementById('dlg');
+    const ta = document.getElementById('appeal-reason');
+    return { title: (document.getElementById('dlg-title') || {}).textContent,
+      max: ta ? ta.getAttribute('maxlength') : null,
+      hints: dlg.querySelectorAll('.hint').length };
+  })()`);
+  await clickText("#dlg", "提交申诉");
+  await sleep(400);
+  const s100AppealRequired = ((await txt("#dlg")) || "").indexOf("必须填写申诉理由") >= 0;
+  await setVal("appeal-reason", "内容合规，请恢复");
+  await clickText("#dlg", "提交申诉");
+  await sleep(700);
+  const s100AppealState = await ev(ws, `({ n: (window.__stubAppeals || []).filter(function (a) { return a.target_id === 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa000b'; }).length,
+    open: document.getElementById('dlg').open })`);
+  rec("s100_appeal_submit", s100AppealDlg.title === '申诉' && s100AppealDlg.max === '500'
+    && s100AppealDlg.hints === 0 && s100AppealRequired
+    && s100AppealState.n === 1 && s100AppealState.open === false,
+    JSON.stringify({ s100AppealDlg, s100AppealRequired, s100AppealState }));
   // ── 管理员阶段（S83 管理台） ──
   await ev(ws, `localStorage.setItem('dc-stub-role','admin')`);
   currentBase = LOCAL + "?stub=" + Date.now() + "a";
@@ -2265,11 +2453,12 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
     document.querySelectorAll('.admin-stat').forEach(function(s){ o[s.dataset.key] = s.querySelector('.admin-stat-n').textContent.trim(); });
     return o;
   })())`));
-  rec("admin_counts_initial", adminStats.pending === '4' && adminStats.hidden === '4' && adminStats.featured === '3' && adminStats.total === '25', JSON.stringify(adminStats));
+  rec("admin_counts_initial", adminStats.pending === '4' && adminStats.hidden === '4' && adminStats.featured === '3' && adminStats.total === '25' && adminStats.reports_pending === '3' && adminStats.appeals_pending === '1', JSON.stringify(adminStats));
   const adminTabsInfo = JSON.parse(await ev(ws, `JSON.stringify([...document.querySelectorAll('.admin-tabs .profile-tab')].map(function(t){return {tab:t.dataset.tab,sel:t.getAttribute('aria-selected'),n:t.querySelector('.tab-n').textContent.trim()};}))`));
-  rec("admin_tabs_counts", adminTabsInfo.length === 2 && adminTabsInfo[0].tab === 'accounts' && adminTabsInfo[0].sel === 'true'
+  rec("admin_tabs_counts", adminTabsInfo.length === 3 && adminTabsInfo[0].tab === 'accounts' && adminTabsInfo[0].sel === 'true'
     && adminTabsInfo[0].n === '4'
-    && adminTabsInfo[1].tab === 'content' && adminTabsInfo[1].n === '25', JSON.stringify(adminTabsInfo));
+    && adminTabsInfo[1].tab === 'content' && adminTabsInfo[1].n === '25'
+    && adminTabsInfo[2].tab === 'reports' && adminTabsInfo[2].n === '4', JSON.stringify(adminTabsInfo));
   const adminSkel = await ev(ws, "window.__askel || []");
   rec("admin_skeleton_seen", Array.isArray(adminSkel) && adminSkel.some(function(r){ return r.rows >= 5 && r.bars > 0 && r.role === 'status' && r.busy === 'true' && r.text.indexOf('正在加载') >= 0; }), JSON.stringify(adminSkel));
   rec("admin_skeleton_accounts", Array.isArray(adminSkel) && adminSkel.some(function(r){ return r.rows >= 5 && r.covers === 0; }) && !adminSkel.some(function(r){ return r.covers > 0; }), JSON.stringify(adminSkel));
@@ -2693,6 +2882,115 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   await sleep(400);
   await setVal("mod-reason", "违规评论"); await clickText("#dlg", "确认"); await sleep(700);
   rec("admin_comment_hide_local", hidCom && ((await txt("#view")) || "").indexOf("很好的板子") < 0);
+  /* ── S100：管理台举报 / 申诉（管理员视角） ── */
+  await nav("#/admin?tab=reports");
+  await waitFor(`document.querySelectorAll('.admin-report-row').length === 3`, 12000);
+  const s100TabState = await ev(ws, `(() => {
+    const tabs = Array.from(document.querySelectorAll('.admin-tabs .profile-tab')).map(function (t) {
+      return { tab: t.dataset.tab, sel: t.getAttribute('aria-selected'), n: t.querySelector('.tab-n').textContent.trim() };
+    });
+    const kind = Array.from(document.querySelectorAll('.admin-kind [data-kind]')).map(function (b) {
+      return { kind: b.getAttribute('data-kind'), active: b.classList.contains('is-active'), pressed: b.getAttribute('aria-pressed') };
+    });
+    const rows = Array.from(document.querySelectorAll('.admin-report-row')).map(function (r) {
+      const chips = r.querySelectorAll('.admin-type-chip');
+      return { id: r.getAttribute('data-report-id'), status: r.getAttribute('data-status'),
+        title: (r.querySelector('.admin-row-title') || {}).textContent,
+        badge: (r.querySelector('.badge') || {}).textContent,
+        reason: chips.length > 1 ? chips[1].textContent : null };
+    });
+    return { tabs: tabs, kind: kind, rows: rows };
+  })()`);
+  rec("s100_admin_tab_reports", s100TabState.tabs.length === 3
+    && s100TabState.tabs[2].tab === 'reports' && s100TabState.tabs[2].sel === 'true' && s100TabState.tabs[2].n === '4'
+    && s100TabState.kind.length === 2 && s100TabState.kind[0].active === true && s100TabState.kind[0].pressed === 'true',
+    JSON.stringify(s100TabState.tabs));
+  rec("s100_admin_report_rows", s100TabState.rows.length === 3
+    && s100TabState.rows.every(function (r) { return r.status === 'pending' && r.badge === '待处理'; })
+    && s100TabState.rows.some(function (r) { return r.reason === '垃圾广告' && r.title === 'ESP32 驱动'; })
+    && s100TabState.rows.some(function (r) { return r.reason === '不当内容' && r.title === 'STM32 最小系统板'; }),
+    JSON.stringify(s100TabState.rows));
+
+  const s100HandledId = await ev(ws, `(() => {
+    const r = Array.from(document.querySelectorAll('.admin-report-row')).find(function (x) {
+      return (x.querySelector('.admin-row-title') || {}).textContent === 'STM32 最小系统板';
+    });
+    if (!r) return null;
+    const b = Array.from(r.querySelectorAll('button')).find(function (x) { return x.textContent.trim() === '处理'; });
+    if (!b) return null;
+    b.click();
+    return r.getAttribute('data-report-id');
+  })()`);
+  await waitFor(`document.getElementById('dlg').open`, 4000);
+  const s100ReportDlgTitle = await txt("#dlg-title");
+  await clickText("#dlg", "确认违规并隐藏");
+  await sleep(400);
+  const s100ReportNoteErr = ((await txt("#dlg")) || "").indexOf("必须填写处理说明") >= 0;
+  await setVal("admin-report-note", "确认违规");
+  await clickText("#dlg", "确认违规并隐藏");
+  await sleep(1000);
+  const s100Uphold = await ev(ws, `(() => {
+    const row = (window.__stubReports || []).find(function (r) { return r.id === ${JSON.stringify(s100HandledId)}; });
+    const p = row ? window.__stubFindPost(row.target_id) : null;
+    const n = (document.querySelector('.admin-stat[data-key="reports_pending"] .admin-stat-n') || {}).textContent;
+    return { status: row ? row.status : null, note: row ? row.handle_note : null,
+      hidden: p ? p.status : null, pending: n,
+      rows: document.querySelectorAll('.admin-report-row').length };
+  })()`);
+  rec("s100_admin_report_handle", s100HandledId !== null && s100ReportDlgTitle === '处理举报'
+    && s100ReportNoteErr && s100Uphold.status === 'resolved' && s100Uphold.note === '确认违规'
+    && s100Uphold.hidden === 'hidden' && s100Uphold.pending === '2' && s100Uphold.rows === 2,
+    JSON.stringify(s100Uphold));
+
+  const s100KindSwitched = await ev(ws, `(() => {
+    const b = document.querySelector('.admin-kind [data-kind="appeal"]');
+    if (!b) return false;
+    b.click();
+    return true;
+  })()`);
+  rec("s100_admin_kind_switch", s100KindSwitched === true);
+  await waitFor(`document.querySelectorAll('.admin-report-row').length === 1`, 12000);
+  const s100AppealRows = await ev(ws, `(() => Array.from(document.querySelectorAll('.admin-report-row')).map(function (r) {
+    return { id: r.getAttribute('data-appeal-id'), title: (r.querySelector('.admin-row-title') || {}).textContent,
+      badge: (r.querySelector('.badge') || {}).textContent };
+  }))()`);
+  rec("s100_admin_appeal_rows", s100AppealRows.length === 1
+    && s100AppealRows.every(function (r) { return r.badge === '待处理'; })
+    && s100AppealRows.some(function (r) { return r.title === '隐藏站'; }),
+    JSON.stringify(s100AppealRows));
+
+  const s100AppealId = await ev(ws, `(() => {
+    const r = Array.from(document.querySelectorAll('.admin-report-row')).find(function (x) {
+      return (x.querySelector('.admin-row-title') || {}).textContent === '隐藏站';
+    });
+    if (!r) return null;
+    const b = Array.from(r.querySelectorAll('button')).find(function (x) { return x.textContent.trim() === '处理'; });
+    if (!b) return null;
+    b.click();
+    return r.getAttribute('data-appeal-id');
+  })()`);
+  await waitFor(`document.getElementById('dlg').open`, 4000);
+  const s100AppealDlgAdmin = await txt("#dlg-title");
+  await clickText("#dlg", "通过并恢复");
+  await sleep(400);
+  const s100AppealNoteErr = ((await txt("#dlg")) || "").indexOf("必须填写处理说明") >= 0;
+  await setVal("admin-appeal-note", "内容合规");
+  await clickText("#dlg", "通过并恢复");
+  await sleep(1000);
+  const s100Restored = await ev(ws, `(() => {
+    const row = (window.__stubAppeals || []).find(function (a) { return a.id === ${JSON.stringify(s100AppealId)}; });
+    const p = window.__stubFindPost('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0006');
+    const n = (document.querySelector('.admin-stat[data-key="appeals_pending"] .admin-stat-n') || {}).textContent;
+    return { status: row ? row.status : null, note: row ? row.note : null, post: p ? p.status : null,
+      pending: n, rows: document.querySelectorAll('.admin-report-row').length };
+  })()`);
+  rec("s100_admin_appeal_handle", s100AppealDlgAdmin === '处理申诉' && s100AppealNoteErr
+    && s100Restored.status === 'approved' && s100Restored.note === '内容合规'
+    && s100Restored.post === 'published' && s100Restored.pending === '0' && s100Restored.rows === 0,
+    JSON.stringify(s100Restored));
+
+  /* S100 用例把 UAU 的 0001 帖子隐藏了；后续 S95 作品数断言依赖它仍公开，恢复夹具状态。 */
+  await ev(ws, `(() => { const p = window.__stubFindPost('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001'); if (p) p.status = 'published'; return true; })()`);
 
   /* ── S95：加载更多不得把整个视图头再渲染一遍（探索/成员主页/资源库） ── */
   await nav("#/");
