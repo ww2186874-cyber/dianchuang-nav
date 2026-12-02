@@ -46,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v102/base.js", "assets/js/v102/upload.js", "assets/js/v102/stores.js", "assets/js/v102/core.js", "assets/js/v102/account.js", "assets/js/v102/explore.js", "assets/js/v102/wiki.js", "assets/js/v102/media.js", "assets/js/v102/detail.js", "assets/js/v102/profile.js", "assets/js/v102/publish.js", "assets/js/v102/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v103/base.js", "assets/js/v103/upload.js", "assets/js/v103/stores.js", "assets/js/v103/core.js", "assets/js/v103/account.js", "assets/js/v103/explore.js", "assets/js/v103/wiki.js", "assets/js/v103/media.js", "assets/js/v103/detail.js", "assets/js/v103/profile.js", "assets/js/v103/publish.js", "assets/js/v103/admin.js"]
 
 # S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
 #   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==

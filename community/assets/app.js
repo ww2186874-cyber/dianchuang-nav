@@ -1,15 +1,15 @@
-import { clear, el } from "./js/v102/base.js";
-import { hasActiveUploads } from "./js/v102/upload.js";
-import { Api, appEl, bannerEl, bindDialogEvents, closeAuthDialog, dlg, gate, isAdminHint, isSecureContext, navigate, onRoute, openPublishEntry, publishTopEl, renderNav, resetAuthScopedState, setHooks, setLoginNotice, setProfile, setRouteTable, setSession, state, toast } from "./js/v102/core.js";
-import { renderHome, renderLogin, renderRegister, renderStatus, resetAccountState } from "./js/v102/account.js";
-import { renderExplore } from "./js/v102/explore.js";
-import { renderWiki, renderWikiDoc } from "./js/v102/wiki.js";
-import { redirectToToolRun, renderPost } from "./js/v102/detail.js";
-import { renderMe, renderProfileEdit, renderUser } from "./js/v102/profile.js";
-import { renderMeEdit, renderMeNew } from "./js/v102/publish.js";
-import { clearAdminDetailCache, renderAdmin, resetAdminState } from "./js/v102/admin.js";
+import { clear, el } from "./js/v103/base.js";
+import { hasActiveUploads } from "./js/v103/upload.js";
+import { Api, appEl, bannerEl, bindDialogEvents, closeAuthDialog, dlg, gate, isAdminHint, isSecureContext, navigate, onRoute, openPublishEntry, publishTopEl, renderNav, resetAuthScopedState, setHooks, setLoginNotice, setProfile, setRouteTable, setSession, state, toast } from "./js/v103/core.js";
+import { renderHome, renderLogin, renderRegister, renderStatus, resetAccountState } from "./js/v103/account.js";
+import { renderExplore } from "./js/v103/explore.js";
+import { renderWiki, renderWikiDoc } from "./js/v103/wiki.js";
+import { redirectToToolRun, renderPost } from "./js/v103/detail.js";
+import { renderMe, renderProfileEdit, renderUser } from "./js/v103/profile.js";
+import { renderMeEdit, renderMeNew } from "./js/v103/publish.js";
+import { clearAdminDetailCache, renderAdmin, resetAdminState } from "./js/v103/admin.js";
 /* 电创导航 · 成员社区 前端入口 main（app.js 拆分 R14 收尾：只保留启动、路由表与钩子装配、鉴权事件）
- * 模块：assets/js/v102/ 下 base/upload/stores/core/account/explore/wiki/media/detail/profile/publish/admin；
+ * 模块：assets/js/v103/ 下 base/upload/stores/core/account/explore/wiki/media/detail/profile/publish/admin；
  *      import 边白名单与 state 归属见 docs/contracts（app-modules 契约由终验收尾轮建立）。
  * 依据：docs/contracts/member-community.md §3、§4.6、§9.1、§10、§12、§13
  *
