@@ -45,7 +45,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v96/base.js", "assets/js/v96/upload.js", "assets/js/v96/stores.js", "assets/js/v96/core.js", "assets/js/v96/account.js", "assets/js/v96/explore.js", "assets/js/v96/wiki.js", "assets/js/v96/media.js", "assets/js/v96/detail.js", "assets/js/v96/profile.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v97/base.js", "assets/js/v97/upload.js", "assets/js/v97/stores.js", "assets/js/v97/core.js", "assets/js/v97/account.js", "assets/js/v97/explore.js", "assets/js/v97/wiki.js", "assets/js/v97/media.js", "assets/js/v97/detail.js", "assets/js/v97/profile.js", "assets/js/v97/publish.js"]
 
 def read_app_js():
     parts = []

@@ -27,6 +27,9 @@
 
 
 
+
+
+
 // 电创导航 · 成员社区 前端模块：stores（拆分 R4）
 // 由 assets/app.js 逐字迁出（仅去掉原 IIFE 的两空格缩进，语句与注释文本不变）。
 // 依赖方向见 docs/contracts/app-modules.md（由终验收尾轮建立）。

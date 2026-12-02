@@ -27,6 +27,9 @@
 
 
 
+
+
+
 // 电创导航 · 成员社区 前端基础模块（拆分 R2）
 // 只放「常量 + 纯 DOM/格式化工具」，不持有状态、不向上引用视图/网络层（静态检查 S96 约束）。
 // 版本目录：assets/js/<vN>/ 与 index.html 的 ?v=N 同值；升版整目录 git mv + 入口引用改名。
@@ -251,7 +254,7 @@ export function fmtRelativeDate(iso) {
 
 /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
 export function toolRunUrl(postId) {
-  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=96";
+  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=97";
 }
 
 export function fmtBytes(n) {
@@ -455,4 +458,77 @@ export function hostNote(url) {
   if (m) return m[1];
   if (/^tools\//.test(s)) return "站内工具";
   return "";
+}
+
+/* ══════════ 内容共享助手 ══════════ */
+export function typeBadge(type) {
+  return el("span", { class: "badge badge-type" }, TYPE_LABEL[type] || type);
+}
+export function parseTags(s) {
+  return String(s || "").split(/[,，、;；\s]+/).map(function (t) { return t.trim(); }).filter(Boolean);
+}
+export function parseLines(s) {
+  return String(s || "").split(/\r?\n/).map(function (t) { return t.trim(); }).filter(Boolean);
+}
+export function postRow(row) {
+  var author = row.author || {};
+  return el("li", { class: "post-row" }, [
+    el("div", { class: "post-row-main" }, [
+      el("a", { class: "post-title", href: "#/p/" + row.id }, row.title),
+      el("div", { class: "post-meta" }, [
+        typeBadge(row.type),
+        row.is_featured ? el("span", { class: "badge badge-approved" }, "精选") : null,
+        el("span", { class: "muted small" }, fmtDate(row.published_at)),
+        author.id ? el("a", { class: "post-author", href: "#/u/" + author.id }, author.nickname || "成员") : null
+      ])
+    ]),
+    row.summary ? el("p", { class: "post-summary" }, row.summary) : null
+  ]);
+}
+export function tagChips(tags) {
+  if (!Array.isArray(tags) || !tags.length) return null;
+  return el("div", { class: "tag-chips" }, tags.map(function (t) { return el("span", { class: "tag" }, String(t)); }));
+}
+export function lineList(items) {
+  if (!Array.isArray(items) || !items.length) return null;
+  return el("ul", { class: "detail-list" }, items.map(function (t) { return el("li", null, String(t)); }));
+}
+export function linkList(urls) {
+  if (!Array.isArray(urls) || !urls.length) return null;
+  return el("ul", { class: "detail-list" }, urls.map(function (u) { return el("li", null, safeLink(u)); }));
+}
+// 按类型渲染 details（全部 textContent / 安全 DOM；链接仅 https）
+export function renderDetailsBlock(type, d) {
+  d = d || {};
+  var pairs = [];
+  function add(label, node) { if (node != null) pairs.push([label, node]); }
+  function txt(v) { return (v == null || v === "") ? null : el("span", null, String(v)); }
+  if (type === "board") {
+    add("功能描述", txt(d.function_desc));
+    add("主控芯片", txt(d.main_chip));
+    add("板卡尺寸", txt(d.board_size));
+    add("设计说明", txt(d.design_notes));
+    add("仓库链接", d.repo_url ? safeLink(d.repo_url) : null);
+  } else if (type === "driver") {
+    add("平台 / 芯片", txt(d.platform));
+    add("特性", lineList(d.features));
+    add("语言", txt(d.language));
+    add("环境 / 构建说明", txt(d.build_note));
+    add("仓库链接", d.repo_url ? safeLink(d.repo_url) : null);
+  } else if (type === "route") {
+    add("难度", txt(DIFF_LABEL[d.difficulty] || d.difficulty));
+    add("阶段", lineList(d.stages));
+    add("预计周数", txt(d.weeks));
+    add("前置要求", txt(d.prereq));
+    add("参考链接", linkList(d.resource_urls));
+  } else if (type === "site") {
+    add("网站名称", txt(d.site_name));
+    add("网站地址", d.site_url ? safeLink(d.site_url) : null);
+    add("推荐理由", txt(d.why));
+  }
+  add("标签", tagChips(d.tags));
+  if (!pairs.length) return el("p", { class: "muted small" }, "（无类型详情）");
+  var dl = el("dl", { class: "detail-fields" });
+  pairs.forEach(function (p) { dl.appendChild(el("dt", null, p[0])); dl.appendChild(el("dd", null, p[1])); });
+  return dl;
 }
