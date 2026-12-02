@@ -1,0 +1,323 @@
+/* >>> 段 14/17 · publish · 原 community.css L2472–L2792（321 行，未重排） >>> */
+/* 选择器族：.publish-group、.publish-type；卡片对比 .card:hover 组；.feed-title 断点；.form-minimal（字段、更多选项、上传区、按钮、图片入口） */
+/* 发布类型选择弹窗（最小版：两组四类按钮） */
+.publish-group { margin-top: 18px; }
+.publish-group:first-of-type { margin-top: 12px; }
+.publish-group h3 { margin: 0 0 2px; font-size: 15px; font-weight: 650; }
+.publish-group > p { margin: 0 0 8px; }
+.publish-type-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.publish-type {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  text-align: left; padding: 12px 14px; border: 1px solid var(--rule-2);
+  border-radius: 12px; background: var(--card); color: var(--ink);
+  font: inherit; cursor: pointer;
+}
+.publish-type:hover { border-color: rgba(27, 24, 19, .3); background: rgba(27, 24, 19, .03); }
+.publish-type:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.publish-type-label { font-size: 14.5px; font-weight: 650; }
+.publish-type-desc { font-size: 13px; line-height: 1.6; color: var(--muted); }
+/* 成员作品组类型卡：左边 3px 类型色竖条 + 类型色 label + 22px glyph；hover 用同族淡晕。
+   资源分享组不加 .is-colored，样式保持原样。 */
+.publish-type.is-colored { border-left: 3px solid var(--rule-2); padding-left: 12px; }
+.publish-type-head { display: inline-flex; align-items: center; gap: 8px; }
+.publish-type-glyph { flex: none; }
+.publish-type.is-colored .publish-type-label { font-weight: 600; }
+.publish-type.is-board.is-colored { border-left-color: var(--red-deep); }
+.publish-type.is-board.is-colored .publish-type-label,
+.publish-type.is-board.is-colored .publish-type-glyph { color: var(--red-deep); }
+.publish-type.is-board.is-colored:hover { background: var(--red-wash); border-color: rgba(140, 31, 25, .28); }
+.publish-type.is-driver.is-colored { border-left-color: var(--olive-deep); }
+.publish-type.is-driver.is-colored .publish-type-label,
+.publish-type.is-driver.is-colored .publish-type-glyph { color: var(--olive-deep); }
+.publish-type.is-driver.is-colored:hover { background: var(--olive-wash); border-color: rgba(69, 84, 54, .28); }
+.publish-type.is-model.is-colored { border-left-color: var(--steel); }
+.publish-type.is-model.is-colored .publish-type-label,
+.publish-type.is-model.is-colored .publish-type-glyph { color: var(--steel); }
+.publish-type.is-model.is-colored:hover { background: var(--steel-wash); border-color: rgba(47, 86, 102, .28); }
+.publish-type.is-tool.is-colored { border-left-color: var(--amber); }
+.publish-type.is-tool.is-colored .publish-type-label,
+.publish-type.is-tool.is-colored .publish-type-glyph { color: var(--amber); }
+.publish-type.is-tool.is-colored:hover { background: #f6ede0; border-color: rgba(176, 106, 31, .28); }
+.publish-type.is-other.is-colored { border-left-color: var(--graphite); }
+.publish-type.is-other.is-colored .publish-type-label,
+.publish-type.is-other.is-colored .publish-type-glyph { color: var(--graphite); }
+.publish-type.is-other.is-colored:hover { background: #eceef0; border-color: rgba(90, 95, 102, .28); }
+@media (max-width: 520px) { .publish-type-grid { grid-template-columns: 1fr; } }
+
+
+/* 探索网格按版心宽度 auto-fill（不设视口列数断点）；.feed-title 字号仍按视口分档 */
+@media (min-width: 1024px) {
+  .feed-title { font-size: 15px; }
+}
+@media (min-width: 1280px) {
+  .feed-title { font-size: 16px; }
+}
+/* 全站单一版心：不再有页面私有 container/wrap 宽度（顶栏与所有视图共用 --page-max/--page-pad） */
+
+
+/* 提高背景/卡片对比：统一极细描边与极浅投影；hover 略增强 */
+.card,
+.page-card,
+.section-card,
+.profile-card,
+.feed-item,
+.rail-card,
+.status-card,
+.work-card,
+.gate-card {
+  border-color: var(--card-edge);
+  box-shadow: var(--card-shadow);
+}
+.card:hover,
+.page-card:hover,
+.section-card:hover,
+.profile-card:hover,
+.rail-card:hover,
+.status-card:hover,
+.gate-card:hover {
+  border-color: rgba(27, 24, 19, .16);
+  box-shadow: var(--card-shadow-hover);
+}
+
+/* ══════════ 成员作品发布表单（S75：站点 token 对齐 + 去嵌套 + affordance） ══════════
+   三层：页面 --bg(#f2ebdf) → 表单卡 #fff(--card + --card-shadow) → 字段 --paper-3(#f6f1e7)
+   字号阶 16/14/13/12.5，圆角阶 18(卡)/12(输入)/999(胶囊)，间距阶 16(字段)/6(label→控件)/24(卡内边距)。 */
+.form-minimal {
+  /* 单层容器：外层 .card 是唯一可见边界，表单本身不画底、不画边、不投影、不圆角 */
+  max-width: 680px;
+  margin: 0 auto;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+  --field-accent: var(--red);
+  --field-wash: var(--red-wash, #f6ede0);
+  --field-accent-weak: rgba(176, 42, 34, .4);
+}
+.form-minimal.field-accent-driver { --field-accent: var(--olive-deep); --field-wash: var(--olive-wash, #eef0e6); --field-accent-weak: rgba(69, 84, 54, .4); }
+.form-minimal.field-accent-model { --field-accent: var(--steel); --field-wash: var(--steel-wash, #e8eef0); --field-accent-weak: rgba(47, 86, 102, .4); }
+.form-minimal.field-accent-tool { --field-accent: var(--amber); --field-wash: #f6ede0; --field-accent-weak: rgba(139, 109, 59, .4); }
+.form-minimal.field-accent-other { --field-accent: var(--graphite); --field-wash: #eceef0; --field-accent-weak: rgba(90, 95, 102, .4); }
+
+.form-minimal .field { display: flex; flex-direction: column; gap: 6px; margin: 0 0 16px; }
+.form-minimal .field:last-child { margin-bottom: 0; }
+.form-minimal .field > label {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--ink-2);
+  margin: 0;
+}
+.form-minimal .field > label .req { color: var(--red); margin-left: 2px; }
+.form-minimal .field.is-title > label { font-size: 16px; }
+.form-minimal .field.is-title input { font-size: 20px; font-weight: 600; padding: 14px 16px; }
+
+/* 字段层：浅填充 + 透明边框，避免白卡里再出现一圈明显描边（无框中框） */
+.form-minimal .field input,
+.form-minimal .field textarea,
+.form-minimal .field select {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  padding: 11px 14px;
+  color: var(--ink);
+  background: var(--paper-3);
+  border: 1px solid var(--rule-2);
+  border-radius: 12px;
+  outline: none;
+  transition: background .15s ease, box-shadow .15s ease, border-color .15s ease;
+}
+.form-minimal .field textarea { resize: vertical; min-height: 120px; }
+.form-minimal .field input::placeholder,
+.form-minimal .field textarea::placeholder { color: var(--faint); }
+.form-minimal .field input:focus-visible,
+.form-minimal .field textarea:focus-visible,
+.form-minimal .field select:focus-visible {
+  outline: none;
+  background: var(--card);
+  border-color: var(--field-accent);
+  box-shadow: 0 0 0 3px var(--field-wash);
+}
+.form-minimal .field input[aria-invalid="true"],
+.form-minimal .field textarea[aria-invalid="true"] { border-color: var(--red); background: #fff8f6; }
+.form-minimal .field .field-error { font-size: 12.5px; color: var(--red-deep); margin: 0; min-height: 0; }
+.form-minimal .field .field-error:empty { display: none; }
+.form-minimal .hint,
+.form-minimal .hint-private { display: none; }
+
+/* 更多选项：描边胶囊 + 箭头旋转 */
+.form-minimal .cf-more { margin: 0 0 16px; }
+.form-minimal .cf-more > summary {
+  list-style: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--field-accent);
+  background: var(--field-wash);
+  border: 1px solid var(--field-accent-weak);
+  border-radius: 999px;
+  padding: 8px 16px;
+  width: fit-content;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.form-minimal .cf-more > summary::-webkit-details-marker { display: none; }
+/* 箭头：内联 SVG chevron（12×12，图形在 viewBox 内居中），两态都垂直居中 */
+.form-minimal .cf-more-chevron {
+  display: block;
+  flex: none;
+  color: var(--field-accent);
+  transform-origin: center;
+  transition: transform .18s ease;
+}
+.form-minimal .cf-more[open] > summary { border-color: var(--field-accent); }
+.form-minimal .cf-more[open] > .cf-more-summary .cf-more-chevron { transform: rotate(180deg); }
+.form-minimal .cf-more > summary:hover { border-color: var(--field-accent); filter: brightness(.97); }
+/* 展开区：左侧 3px 类型色竖条 + 16px 缩进 + 「补充信息」标签（无独立底/边/圆角，避免再次嵌套） */
+.form-minimal .cf-more-body {
+  margin-top: 12px;
+  padding: 14px 0 2px 16px;
+  border-left: 3px solid var(--field-accent);
+}
+.form-minimal .cf-more-label {
+  margin: 0 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--field-accent);
+}
+.form-minimal .cf-more-body .field { margin-bottom: 16px; }
+
+/* 上传区：浅填充面（无粗虚线），dragover 转类型色淡晕 */
+.form-minimal .attach-block { display: flex; flex-direction: column; gap: 10px; }
+.form-minimal .attach-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 28px;
+  border-radius: 12px;
+  border: 1.5px dashed var(--rule-2);
+  background: var(--paper-3);
+  cursor: pointer;
+  text-align: center;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.form-minimal .attach-drop:focus-visible { outline: 2px solid var(--field-accent); outline-offset: 2px; }
+.form-minimal .attach-drop-icon { display: inline-flex; color: var(--faint); }
+.form-minimal .attach-drop-title { font-size: 14px; font-weight: 600; color: var(--ink); }
+.form-minimal .attach-drop-sub { font-size: 13px; color: var(--muted); }
+.form-minimal .attach-drop.is-over,
+.form-minimal .attach-drop:hover { border-color: var(--field-accent); background: var(--field-wash); }
+.form-minimal .attach-drop.is-over .attach-drop-icon,
+.form-minimal .attach-drop:hover .attach-drop-icon { color: var(--field-accent); }
+.form-minimal .attach-drop.is-disabled { opacity: .6; cursor: default; }
+.form-minimal .attach-hint { margin: 0; font-size: 12.5px; color: var(--muted); }
+.form-minimal .attach-empty { margin: 0; font-size: 13px; color: var(--faint); }
+.form-minimal .attach-list { display: flex; flex-direction: column; }
+.form-minimal .attach-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: none;
+}
+.form-minimal .attach-row:last-child { border-bottom: 0; }
+.form-minimal .attach-ico { flex: none; min-width: 30px; font-size: 11px; font-weight: 600; color: var(--field-accent); text-align: left; }
+.form-minimal .attach-main { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1 1 auto; }
+.form-minimal .attach-name { font-size: 14px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.form-minimal .attach-meta { flex: none; font-size: 12.5px; color: var(--muted); }
+.form-minimal .attach-actions { flex: none; display: flex; align-items: center; gap: 8px; }
+.form-minimal .attach-remove {
+  border: 0; background: none; cursor: pointer;
+  font-size: 18px; line-height: 1;
+  color: var(--faint);
+  padding: 2px 6px;
+}
+.form-minimal .attach-remove:hover { color: var(--red); }
+.form-minimal .attach-retry { border: 0; background: none; cursor: pointer; font-size: 13px; color: var(--muted); }
+.form-minimal .attach-progress { display: none; }
+.form-minimal .attach-error { margin: 0; font-size: 12.5px; color: var(--red-deep); }
+
+/* 按钮：主按钮红实心胶囊，次按钮描边胶囊，更多选项见上 */
+.form-minimal .form-actions { display: flex; align-items: center; gap: 12px; margin-top: 20px; flex-wrap: wrap; }
+.form-minimal .form-actions .btn-primary,
+.form-minimal .btn-primary {
+  border-radius: 999px;
+  background: var(--red);
+  color: #fff;
+  font-weight: 600;
+  padding: 12px 28px;
+  border: 1px solid var(--red);
+}
+.form-minimal .form-actions .btn-primary:hover { background: var(--red-deep); border-color: var(--red-deep); }
+.form-minimal .form-actions .btn-ghost,
+.form-minimal .btn-quiet {
+  background: var(--card);
+  border: 1px solid var(--rule-2);
+  border-radius: 999px;
+  color: var(--ink-2);
+  padding: 11px 22px;
+  font-size: 14px;
+}
+.form-minimal .form-actions .btn-ghost:hover,
+.form-minimal .btn-quiet:hover { border-color: var(--rule-strong); }
+
+/* 图片入口：置顶锚点 */
+.form-minimal .image-block { display: flex; flex-direction: column; gap: 10px; margin: 0 0 24px; }
+.form-minimal .image-field { margin: 0; }
+.form-minimal .image-field-label { font-weight: 600; font-size: 14px; color: var(--ink-2); }
+.form-minimal .image-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+}
+.form-minimal .image-cell {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--paper-3);
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.form-minimal .image-thumb { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 10px; }
+.form-minimal .image-thumb-pending { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: var(--faint); font-size: 13px; }
+.form-minimal .image-cover-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: #fff;
+  background: var(--field-accent);
+}
+.form-minimal .image-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .92);
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.form-minimal .image-remove:hover { color: var(--red); }
+
+@media (max-width: 700px) {
+  .form-minimal { padding: 0; border-radius: 0; }
+}
+

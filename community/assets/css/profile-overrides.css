@@ -1,0 +1,85 @@
+/* >>> 段 13/17 · profile-overrides · 原 community.css L2389–L2471（83 行，未重排） >>> */
+/* 选择器族：我的主页重排（E-23/24/25）.me-、.content-preview、.public-preview；.page-card、.section-card；成员主页·资源库·详情的白卡底座；@media ≤900 */
+/* 合并后的「我的主页」：资料操作与内容类型分组（E-23） */
+.profile-card .profile-actions { margin-top: 14px; }
+
+.me-group-head:first-child { margin-top: 0; }
+.me-group-head .sec-n { font-size: 12px; font-weight: 400; color: var(--faint); }
+
+
+/* E-24 我的主页单页内联：就地预览 / 公开主页预览 / 未获批内容区 */
+.me-gate-inline { padding: 18px 4px 8px; }
+.me-gate-inline h2 { font-size: 18px; font-weight: 650; margin-bottom: 8px; }
+.content-preview {
+  grid-column: 1 / -1;
+  margin-top: 10px;
+  padding: 14px 0 2px;
+  border-top: 1px solid var(--rule);
+}
+.content-preview-meta { font-size: 12.5px; color: var(--faint); margin: 0 0 8px; }
+.content-preview-title { font-size: 16px; font-weight: 650; margin: 0 0 8px; overflow-wrap: anywhere; }
+.content-preview-summary { font-size: 14.5px; color: var(--ink-2); line-height: 1.7; margin: 0 0 10px; }
+.content-preview-detail .detail-fields { margin-top: 4px; }
+.public-preview .member-head { margin-top: 0; padding-bottom: 0; border-bottom: 0; }
+.public-preview-list { margin-top: 14px; border-top: 1px solid var(--rule); }
+.public-preview-item { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.public-preview-title { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+
+
+/* E-25 我的主页重排：资料卡操作靠右、内容工具行；不再有账号说明块 */
+.profile-card .profile-actions { margin: 0 0 0 auto; align-self: flex-start; flex: none; }
+@media (max-width: 900px) {
+  .profile-card .profile-actions { margin-left: 0; width: 100%; }
+}
+
+/* ════════════════════════════════════════════════════════
+   E-22 统一页面卡片底座（最小版：只加结构类，不新增颜色/字体）
+   ════════════════════════════════════════════════════════ */
+.page-card,
+.section-card {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 18px;
+  padding: 24px;
+  box-shadow: 0 1px 2px rgba(27, 24, 19, .03);
+}
+.page-card + .page-card,
+.page-card + .section-card,
+.section-card + .page-card,
+.section-card + .section-card { margin-top: 18px; }
+
+/* 公开成员主页：页头卡（返回/头像/昵称/说明）+ 内容卡（tabs + 列表/空态） */
+.profile-header-card { margin-top: 0; }
+.profile-header-card .member-head { border-bottom: 0; padding-bottom: 0; margin-top: 0; }
+.profile-content-card { margin-top: 18px; }
+.profile-content-card .profile-tabs { margin-top: 0; }
+.profile-content-card .profile-panel { padding: 24px 0 8px; }
+
+/* 成员中心：资料卡保持原样；内容区/空态进分区卡；匿名与未获批 gate 也进卡 */
+.me-gate.page-card { padding: 64px 24px; }
+/* 顶边对齐：主卡不再被 .me-section.section-card 的 margin-top 下压（同 wiki 口径）；两卡内边距统一 22 */
+.me-section.section-card { padding: 22px; margin-top: 0; }
+.me-section.section-card .me-toolbar { margin-top: 0; }
+
+/* 资源库：左目录卡 + 右侧内容卡（搜索/列表/空态都在卡内） */
+.wiki-dir.page-card { padding: 20px 22px; border-radius: 16px; }
+.wiki-main.page-card { padding: 20px 22px; }
+.wiki-main.page-card .wiki-panel { padding: 12px 0 8px; }
+.wiki-main.page-card .search-box { margin-top: 0; }
+
+/* 内容详情：正文/附件/评论统一进白卡；右侧 rail 已是 .rail-card */
+.detail-article.page-card { padding: 28px; }
+
+@media (max-width: 900px) {
+  .page-card, .section-card { padding: 18px; border-radius: 16px; }
+  .profile-header-card { margin-top: 24px; }
+  .profile-header-card .member-head { margin-top: 14px; }
+  .profile-content-card { margin-top: 14px; }
+  .profile-content-card .profile-panel { padding: 18px 0 4px; }
+  .me-gate.page-card { padding: 44px 18px; }
+  .me-section.section-card { padding: 18px; margin-top: 0; }
+  .wiki-dir.page-card { padding: 14px; }
+  .wiki-main.page-card { padding: 16px; }
+  .detail-article.page-card { padding: 18px; }
+}
+

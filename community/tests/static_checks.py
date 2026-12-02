@@ -46,7 +46,124 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v100/base.js", "assets/js/v100/upload.js", "assets/js/v100/stores.js", "assets/js/v100/core.js", "assets/js/v100/account.js", "assets/js/v100/explore.js", "assets/js/v100/wiki.js", "assets/js/v100/media.js", "assets/js/v100/detail.js", "assets/js/v100/profile.js", "assets/js/v100/publish.js", "assets/js/v100/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v101/base.js", "assets/js/v101/upload.js", "assets/js/v101/stores.js", "assets/js/v101/core.js", "assets/js/v101/account.js", "assets/js/v101/explore.js", "assets/js/v101/wiki.js", "assets/js/v101/media.js", "assets/js/v101/detail.js", "assets/js/v101/profile.js", "assets/js/v101/publish.js", "assets/js/v101/admin.js"]
+
+# S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
+#   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==
+#   community/index.html 里 <link> 的顺序 == 级联顺序，因此拆分不改变任何两条
+#   规则的相对顺序（这是级联等价的构造性保证，S97-1…6 校验结构与行守恒）。
+CSS_SEGMENTS = [
+    "base", "home", "explore", "detail",
+    "wiki", "profile-base", "base-components", "upload-avatar",
+    "status-apply", "admin-base", "dialog-toast", "responsive",
+    "profile-overrides", "publish", "media-viewer", "member",
+    "admin",
+]
+CSS_SEG_DIR = "assets/css"
+CSS_SEG_TOTAL = 17
+
+
+def css_path(name):
+    return CSS_SEG_DIR + "/" + name + ".css"
+
+
+def read_css_segment(name):
+    """单段源码（含 2 行段头注释）。"""
+    rel = css_path(name)
+    return read(rel) if exists(rel) else ""
+
+
+def css_segment_body(name):
+    """单段正文（剥掉段头 2 行，恢复成拆分前的原始文本）。"""
+    src = read_css_segment(name)
+    if not src:
+        return ""
+    lines = src.split("\n")
+    return "\n".join(lines[2:]) if len(lines) > 2 else ""
+
+
+def read_css():
+    """按 link 顺序拼接全部段 = 拆分前的 community.css 文本（段头注释已剥离）。"""
+    return "".join(css_segment_body(n) for n in CSS_SEGMENTS)
+
+
+def css_top_level_selectors(text):
+    """轻量解析：返回顶层规则块的选择器（跳过注释/字符串/@规则），空白规范化。"""
+    sels = []
+    buf = []
+    depth = 0
+    i = 0
+    n = len(text)
+    while i < n:
+        c = text[i]
+        if c == "/" and text[i + 1:i + 2] == "*":
+            j = text.find("*/", i + 2)
+            i = n if j == -1 else j + 2
+            continue
+        if c in "\"'":
+            q = c
+            j = i + 1
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == q:
+                    break
+                j += 1
+            i = j + 1
+            continue
+        if c == "{":
+            if depth == 0:
+                sel = " ".join("".join(buf).split())
+                if sel and not sel.startswith("@"):
+                    sels.append(sel)
+            depth += 1
+            buf = []
+            i += 1
+            continue
+        if c == "}":
+            depth = max(0, depth - 1)
+            buf = []
+            i += 1
+            continue
+        if depth == 0:
+            buf.append(c)
+        i += 1
+    return sels
+
+
+def css_braces_balanced(text):
+    """顶层块是否配平（@media/@supports/@keyframes 不得被段边界拆断）。"""
+    depth = 0
+    i = 0
+    n = len(text)
+    while i < n:
+        c = text[i]
+        if c == "/" and text[i + 1:i + 2] == "*":
+            j = text.find("*/", i + 2)
+            i = n if j == -1 else j + 2
+            continue
+        if c in "\"'":
+            q = c
+            j = i + 1
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == q:
+                    break
+                j += 1
+            i = j + 1
+            continue
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth < 0:
+                return False
+        i += 1
+    return depth == 0
+
 
 def read_app_js():
     parts = []
@@ -64,7 +181,7 @@ def read_module(name):
 
 def asset_version(html_src):
     # 资源版本唯一权威在 index.html 里；检查只解析、不硬编码具体数字
-    m = re.search(r"assets/community\.css\?v=(\d+)", html_src)
+    m = re.search(r"assets/css/[a-z0-9-]+\.css\?v=(\d+)", html_src)
     return m.group(1) if m else ""
 
 
@@ -97,7 +214,7 @@ def main():
     # A. 必需文件
     required = [
         "index.html", "config.js", "config.example.js", "README.md",
-        "assets/community.css", "assets/api.js", "assets/app.js",
+        "assets/api.js", "assets/app.js",
         "vendor/supabase-js-2.119.2.min.js", "vendor/LICENSE.supabase-js.txt",
         "vendor/README.md", "vendor/SHA256SUMS.txt",
     ]
@@ -145,7 +262,7 @@ def main():
     inline_nonempty = [s for s in inline_scripts if s.strip()]
     check("B6 无 inline script", not inline_nonempty)
     check("B7 无 inline style 属性", not re.search(r'\sstyle="', html))
-    for needle in ["vendor/supabase-js-2.119.2.min.js?v=", "config.js?v=", "../data/links.js?v=", "assets/api.js?v=", "assets/app.js?v=", "assets/community.css?v="]:
+    for needle in ["vendor/supabase-js-2.119.2.min.js?v=", "config.js?v=", "../data/links.js?v=", "assets/api.js?v=", "assets/app.js?v=", "assets/css/base.css?v="]:
         check(f"B8 引用 {needle}", needle in html)
     check("B9 含静态 file:// 闸门 env-gate", 'id="env-gate"' in html)
     check("B10 应用外壳默认 hidden", 'id="app"' in html and re.search(r'id="app"[^>]*\bhidden\b', html))
@@ -259,7 +376,7 @@ def main():
           "errorBox(r.error, function () { loadAdminAccounts(); })" in admin_block
           and "errorBox(r.error, function () { loadAdminContent(); })" in admin_block
           and "maybeHandleAuthError" in admin_block)
-    admin_css = read("assets/community.css") if exists("assets/community.css") else ""
+    admin_css = read_css()
     check("S84-1 管理行内缩 + 明显 hover/选中 + 左侧红条",
           ".admin-rows > .admin-row { padding: 14px 12px; }" in admin_css
           and "margin: 0 8px; padding: 14px 12px;" in admin_css
@@ -381,9 +498,9 @@ def main():
           and "card-cover" not in app_js
           and "成员分享" not in app_js.split("function exploreCard")[1].split("function exploreEmptyIcon")[0])
     check("K15a 探索卡片四边描边、非单边常驻",
-          ".feed-item.is-viewed" not in read("assets/community.css")
-          and "outline: 1px solid var(--red)" in read("assets/community.css")
-          and "outline: 2px solid var(--red)" in read("assets/community.css"))
+          ".feed-item.is-viewed" not in read_css()
+          and "outline: 1px solid var(--red)" in read_css()
+          and "outline: 2px solid var(--red)" in read_css())
 
     check("K13 官方工具链接归一化 + 闸门无回环",
           "function resolveOfficialUrl" in app_js
@@ -442,12 +559,12 @@ def main():
           "function invalidateWiki" in app_js and "wikiCache.routes = null" in app_js
           and app_js.count("invalidateWiki();") >= 4)
     check("K24 页面白卡底座：主页/成员中心/知识库/详情 + 空态在卡内",
-          ".page-card" in read("assets/community.css") and ".section-card" in read("assets/community.css")
+          ".page-card" in read_css() and ".section-card" in read_css()
           and all(x in app_js for x in ["page-card profile-header-card",
               "page-card profile-content-card", "owner-row",
               "me-gate page-card", "wiki-dir page-card", "wiki-main page-card",
               "detail-article page-card"])
-          and "profile-content-card .profile-panel" in read("assets/community.css"))
+          and "profile-content-card .profile-panel" in read_css())
     check("K25 主页：主行 6 类型（all/boards/drivers/models/tools/others）、本人 #/u 不重定向、管理台独立",
           'state.routeParams.redirect = "#/me"' not in app_js
           and '"管理台"' in app_js
@@ -520,7 +637,7 @@ def main():
           "function exploreCover" not in app_js and "card-cover" not in app_js
           and '"feed-media is-"' in app_js
           and 'createElement("img")' not in app_js
-          and "aspect-ratio: 16 / 9" in read("assets/community.css")
+          and "aspect-ratio: 16 / 9" in read_css()
           and "条评论" not in app_js.split("function exploreCard")[1].split("function exploreEmptyIcon")[0])
 
     # P. 与 previews/06/07/08 最终原型的一致性（DOM/CSS 基线，不是「灵感参考」）
@@ -556,14 +673,14 @@ def main():
           and "--card-shadow:" in c
           and "repeat(auto-fill, minmax(min(300px, 100%), 1fr))" in c
           and "grid-template-columns: 210px minmax(0, 1fr)" in c
-          and "position: sticky" in c)(read("assets/community.css") if exists("assets/community.css") else ""))
+          and "position: sticky" in c)(read_css()))
     check("P8 06-08 响应式断点 1600/2200 与字体继承",
           (lambda c: "@media (min-width: 1600px)" in c and "@media (min-width: 2200px)" in c
-          and "clamp(44px, 4.6vw, 64px)" in c and "font-family: var(--sans)" in c)(read("assets/community.css") if exists("assets/community.css") else ""))
+          and "clamp(44px, 4.6vw, 64px)" in c and "font-family: var(--sans)" in c)(read_css()))
     check("P9 无演示身份/演示数据/旧版简化外壳残留",
           "dc-nav-demo-identity" not in app_js and "演示身份" not in strip_js_comments(app_js)
           and "member-data.js" not in app_js and "comments-data.js" not in app_js
-          and ".home-hero" not in (read("assets/community.css") if exists("assets/community.css") else "") and ".home-entry" not in app_js
+          and ".home-hero" not in (read_css()) and ".home-entry" not in app_js
           and ".xfeed" not in app_js and ".wiki-nav" not in app_js and ".wiki-row" not in app_js)
     check(f"P10 资源版本 ?v={asset_v} 且旧版 v=69 不在 community 内出现",
           bool(asset_v) and html.count(f"?v={asset_v}") >= 6 and re.search(r"\?v=(?:7|8|9|10|69)\b", html) is None)
@@ -572,13 +689,13 @@ def main():
           and "15000" in read("assets/api.js") and "abortSignal" in read("assets/api.js"))
 
     check("P10a 探索网格按版心 auto-fill，无视口列数断点",
-          "grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));" in read("assets/community.css")
-          and read("assets/community.css").count(".feed { grid-template-columns: repeat(") == 0
-          and "repeat(5, minmax(0, 1fr))" not in read("assets/community.css")
-          and "repeat(6, minmax(0, 1fr))" not in read("assets/community.css"))
+          "grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));" in read_css()
+          and read_css().count(".feed { grid-template-columns: repeat(") == 0
+          and "repeat(5, minmax(0, 1fr))" not in read_css()
+          and "repeat(6, minmax(0, 1fr))" not in read_css())
 
     # P10b–P10h：探索页版心/卡脚/徽章/控件/去重/时间（用户 6 条反馈的结构回归）
-    css_x = read("assets/community.css")
+    css_x = read_css()
     feed_foot_css = css_x.split(".feed-foot {")[1].split("}")[0] if ".feed-foot {" in css_x else ""
     foot_author_css = css_x.split(".feed-foot .foot-author {")[1].split("}")[0] if ".feed-foot .foot-author {" in css_x else ""
     check("P10b 探索页版心跟随全站单一版心（无页面私有 container 宽度，搜索框限宽不变）",
@@ -1085,8 +1202,8 @@ def main():
     check("P12 应用外壳 flex column：footer 短页钉视口底、长页随文档（不再靠 min-height 硬撑）",
           (lambda c: ".app { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }" in c
           and ".footer { border-top: 1px solid var(--rule); margin-top: auto; flex-shrink: 0; }" in c
-          and "min-height: calc(100vh - 140px)" not in c)(read("assets/community.css") if exists("assets/community.css") else ""),
-          "community.css 外壳不是 flex column 或 footer 未 margin-top:auto")
+          and "min-height: calc(100vh - 140px)" not in c)(read_css()),
+          "assets/css 拼接后外壳不是 flex column 或 footer 未 margin-top:auto")
     check("P13 主页无返回链/面包屑：无 .profile-top、.profile-crumb、#profile-back；头部卡顶边 0",
           "profile-back" not in app_js and "profile-top" not in app_js and "profile-crumb" not in app_js
           and ".profile-top {" not in css_x and ".profile-crumb {" not in css_x
@@ -1146,7 +1263,7 @@ def main():
           "tool-run.html CSP 未同步双域")
 
     # E. CSS
-    css = read("assets/community.css") if exists("assets/community.css") else ""
+    css = read_css()
     css_urls = re.findall(r"url\(([^)]+)\)", css)
     remote_css = [u for u in css_urls if re.search(r"https?:|//", u.strip().strip("'\""))]
     check("E1 CSS 无远程 url()", not remote_css, str(remote_css))
@@ -1154,7 +1271,8 @@ def main():
     check("E3 输入 16px", re.search(r"font-size:\s*16px", css))
     check("E4 可见焦点 :focus-visible", ":focus-visible" in css)
     check("E5 reduced-motion", "prefers-reduced-motion" in css)
-    check("E6 字体复用根资产相对路径", "../../assets/title-sc.ttf" in css)
+    check("E6 字体复用根资产相对路径（assets/css/ 段文件按新层级 ../../../assets/）",
+          "../../../assets/title-sc.ttf" in css and css.count("../../../assets/title-sc.ttf") == 1)
 
     # F. vendor
     umd_rel = "vendor/supabase-js-2.119.2.min.js"
@@ -1178,7 +1296,7 @@ def main():
         # 词边界排除 WEAK_PASSWORD 等错误码键；排除中文文案值，只抓 ascii 秘密
         (r"(?i)\b(password|passwd|pwd)\b\s*[:=]\s*['\"][^'\"\u4e00-\u9fff]{6,}['\"]", "硬编码密码"),
     ]
-    scan_files = ["index.html", "config.js", "config.example.js", "assets/api.js", "assets/community.css"] + APP_JS_MANIFEST
+    scan_files = ["index.html", "config.js", "config.example.js", "assets/api.js"] + [css_path(n) for n in CSS_SEGMENTS] + APP_JS_MANIFEST
     hits = []
     for rel in scan_files:
         if not exists(rel):
@@ -1864,15 +1982,97 @@ def main():
     v_index = re.findall(r"\?v=(\d+)", html)
     v_tool_run = re.findall(r"\?v=(\d+)", tool_run)
     v_app_js = re.findall(r"[?&]v=(\d+)", app_js)
-    check("V1 资源版本口径统一：index 六处 + tool-run 三处 + app.js 深链 &v 同值",
+    check("V1 资源版本口径统一：index 5 处 + css 分段 %d 处 + tool-run 三处 + app.js 深链 &v 同值"
+          % len(CSS_SEGMENTS),
           bool(asset_v)
-          and len(v_index) == 6 and set(v_index) == {asset_v}
+          and len(v_index) == 5 + len(CSS_SEGMENTS) and set(v_index) == {asset_v}
           and len(v_tool_run) == 3 and set(v_tool_run) == {asset_v}
           and len(v_app_js) >= 1 and set(v_app_js) == {asset_v},
           f"index={sorted(set(v_index))}/{len(v_index)} tool-run={sorted(set(v_tool_run))}/{len(v_tool_run)} "
           f"app.js={sorted(set(v_app_js))}/{len(v_app_js)}（应为同一值）")
     check("V2 app.js 工具深链形态稳定：tool-run.html?post=<id>&v=<版本>",
           'return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=' in app_js)
+
+    # S97. CSS 按域分段（2026-12-02：community.css 3336 行 → assets/css/ 17 段）
+    #     拆法：按原文件连续行区间切分、不重排；段序 == index.html link 序 == 级联序。
+    #     这里的断言只校验「结构与行守恒」，级联等价的观测量由 browser_stub_probe 的
+    #     frame_360/1440/2550（版心几何）与全量 DOM/style 断言承担。
+    link_order = re.findall(r"assets/css/([a-z0-9-]+)\.css\?v=\d+", html)
+    seg_exists = [n for n in CSS_SEGMENTS if exists(css_path(n))]
+    seg_nonempty = [n for n in seg_exists if len(read_css_segment(n).strip()) > 0]
+    check("S97-1 段清单齐：index.html 的 css link 顺序 == CSS_SEGMENTS，且单文件 community.css 已退场",
+          link_order == CSS_SEGMENTS
+          and len(CSS_SEGMENTS) == CSS_SEG_TOTAL
+          and len(seg_exists) == len(CSS_SEGMENTS)
+          and len(seg_nonempty) == len(CSS_SEGMENTS)
+          and not os.path.isfile(os.path.join(ROOT, "assets", "community.css")),
+          f"link={link_order} 存在={len(seg_exists)}/{len(CSS_SEGMENTS)}")
+
+    seg_meta = []
+    meta_ok = True
+    for idx, name in enumerate(CSS_SEGMENTS, 1):
+        src = read_css_segment(name)
+        m = re.match(r"/\* >>> 段 (\d+)/(\d+) · ([a-z0-9-]+) · 原 community\.css L(\d+)–L(\d+)（(\d+) 行，未重排） >>> \*/", src)
+        if not m:
+            meta_ok = False
+            seg_meta.append(None)
+            continue
+        num, total, sname, a, b, ln = (int(m.group(1)), int(m.group(2)), m.group(3),
+                                       int(m.group(4)), int(m.group(5)), int(m.group(6)))
+        body_lines = len(src.split("\n")) - 1 - 2  # 去掉段头 2 行与末尾空元素
+        seg_meta.append((num, total, sname, a, b, ln, body_lines))
+        if (num != idx or total != len(CSS_SEGMENTS) or sname != name
+                or ln != b - a + 1 or body_lines != ln):
+            meta_ok = False
+    contiguous = meta_ok
+    if meta_ok:
+        for i, me in enumerate(seg_meta):
+            if me[3] != (1 if i == 0 else seg_meta[i - 1][4] + 1):
+                contiguous = False
+                break
+        if seg_meta[-1][4] != sum(me[6] for me in seg_meta):
+            contiguous = False
+    check("S97-2 行守恒：段头区间首尾相接覆盖 1..N，声明行数 == 实际行数，Σ 行数 == N",
+          contiguous,
+          f"meta={[me[:6] if me else None for me in seg_meta]}")
+
+    sel_seg = {}
+    for idx, name in enumerate(CSS_SEGMENTS):
+        for sel in css_top_level_selectors(css_segment_body(name)):
+            sel_seg.setdefault(sel, []).append(idx)
+    dup_sels = {s: v for s, v in sel_seg.items() if len(v) > 1}
+    bad_order = {s: v for s, v in dup_sels.items() if v != sorted(v)}
+    check("S97-3 跨段重复选择器无倒序覆盖（重复定义按段序递增，等于原文件出现顺序）",
+          not bad_order,
+          f"重复选择器 {len(dup_sels)} 个，倒序 {list(bad_order)[:5]}")
+
+    unbalanced = [n for n in CSS_SEGMENTS if not css_braces_balanced(css_segment_body(n))]
+    check("S97-4 @media/@supports/@keyframes 整块落在单段内（各段括号配平，无跨段拆断）",
+          all(css_braces_balanced(css_segment_body(n)) for n in CSS_SEGMENTS),
+          f"未配平段={unbalanced}")
+
+    font_segs = [n for n in CSS_SEGMENTS if "../../../assets/title-sc.ttf" in read_css_segment(n)]
+    check("S97-5 字体资产相对路径按 assets/css/ 层级（仅 base 段，1 处）",
+          font_segs == ["base"] and read_css().count("../../../assets/title-sc.ttf") == 1,
+          f"font_segs={font_segs}")
+
+    imported = [n for n in CSS_SEGMENTS if "@import" in read_css_segment(n)]
+    check("S97-6 各段无 @import（link 顺序即入口，段间不做 css 内部串接）",
+          not imported and read("index.html").count('rel="stylesheet"') == len(CSS_SEGMENTS),
+          f"含 @import 的段={imported}")
+
+    # S97-7：段头注释必须是「每行一个行尾 */」——族描述里出现 `*` + `/` 会提前终止块注释，
+    #   让紧随其后的规则被 CSS 解析器吞掉（2026-12-02 实测：home.css 的 `.hero` 因 `.hero*/.float-tag` 丢规则）
+    header_bad = []
+    for name in CSS_SEGMENTS:
+        head = read_css_segment(name).split("\n")[:2]
+        for ln in head:
+            if ln.count("*/") != 1 or not ln.rstrip().endswith("*/"):
+                header_bad.append(f"{name}: {ln.strip()[:50]}")
+        if "*" in head[1].rstrip()[2:-2]:  # 去掉开头 `/*` 与行尾 `*/` 后再查
+            header_bad.append(f"{name}: 族描述含 `*`")
+    check("S97-7 段头注释不提前终止（族描述不含 `*`，每行只有一个行尾 */）",
+          not header_bad, str(header_bad[:3]))
 
     # S89 我的资料弹窗改版 + 头像超限自动压缩 + 消息层级
     avatar_block = read_module("media")

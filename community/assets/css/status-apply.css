@@ -1,0 +1,27 @@
+/* >>> 段 9/17 · status-apply · 原 community.css L2013–L2037（25 行，未重排） >>> */
+/* 选择器族：.status-body、.status-layout、.status-side、.status-badge-row、.status-nick、.status-loading、.status-main；@media ≤900/≤420 */
+/* 入社申请：宽屏左状态栏卡（sticky，与右表单卡同顶边）+ 右表单卡；≤900 堆叠 */
+.status-body { margin-top: 18px; }
+.status-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; align-items: start; }
+.status-layout.is-single { grid-template-columns: 320px; }
+.status-side { position: sticky; top: calc(var(--topbar-h) + 24px); }
+.status-side .kv { margin-top: 12px; }
+.status-badge-row { display: flex; align-items: center; gap: 8px; }
+.status-nick { margin: 10px 0 0; font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+.status-loading { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; color: var(--faint); }
+.status-main { min-width: 0; }
+.status-main h2 { font-size: 18px; font-weight: 650; margin-bottom: 16px; }
+.status-layout > .page-card + .page-card { margin-top: 0; }
+.status-main .field { width: 100%; }
+.status-main .field input,
+.status-main .field textarea,
+.status-main .field select { display: block; width: 100%; box-sizing: border-box; }
+.status-main .form-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.status-main .form-actions .btn { white-space: nowrap; }
+@media (max-width: 900px) {
+  .status-layout, .status-layout.is-single { grid-template-columns: minmax(0, 1fr); }
+  .status-side { position: static; top: auto; }
+}
+@media (max-width: 420px) {
+  .status-main .form-actions .btn { width: 100%; }
+}

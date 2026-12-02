@@ -20,7 +20,24 @@
         content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com https://dianchuang-nav-dev-files.oss-cn-hangzhou.aliyuncs.com; font-src 'self'; connect-src 'self' https://dlveuxllnuydzlpmzcqn.supabase.co https://wkmhpfcsgixhxoabhwns.supabase.co https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com https://dianchuang-nav-dev-files.oss-cn-hangzhou.aliyuncs.com; form-action 'self'; base-uri 'none'; object-src 'none'">
   <link rel="icon" href="../assets/favicon.ico" sizes="32x32">
   <link rel="icon" type="image/png" href="../assets/favicon.png" sizes="48x48">
-  <link rel="stylesheet" href="assets/community.css?v=100">
+  <!-- 社区样式按域分段（顺序 = 级联顺序，勿调换；段清单与归属见 docs/contracts/app-modules.md） -->
+  <link rel="stylesheet" href="assets/css/base.css?v=101">
+  <link rel="stylesheet" href="assets/css/home.css?v=101">
+  <link rel="stylesheet" href="assets/css/explore.css?v=101">
+  <link rel="stylesheet" href="assets/css/detail.css?v=101">
+  <link rel="stylesheet" href="assets/css/wiki.css?v=101">
+  <link rel="stylesheet" href="assets/css/profile-base.css?v=101">
+  <link rel="stylesheet" href="assets/css/base-components.css?v=101">
+  <link rel="stylesheet" href="assets/css/upload-avatar.css?v=101">
+  <link rel="stylesheet" href="assets/css/status-apply.css?v=101">
+  <link rel="stylesheet" href="assets/css/admin-base.css?v=101">
+  <link rel="stylesheet" href="assets/css/dialog-toast.css?v=101">
+  <link rel="stylesheet" href="assets/css/responsive.css?v=101">
+  <link rel="stylesheet" href="assets/css/profile-overrides.css?v=101">
+  <link rel="stylesheet" href="assets/css/publish.css?v=101">
+  <link rel="stylesheet" href="assets/css/media-viewer.css?v=101">
+  <link rel="stylesheet" href="assets/css/member.css?v=101">
+  <link rel="stylesheet" href="assets/css/admin.css?v=101">
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要内容</a>
@@ -186,10 +203,10 @@
     </section>
   </template>
 
-  <script src="vendor/supabase-js-2.119.2.min.js?v=100"></script>
-  <script src="config.js?v=100"></script>
-  <script src="../data/links.js?v=100"></script>
-  <script src="assets/api.js?v=100"></script>
-  <script type="module" src="assets/app.js?v=100"></script>
+  <script src="vendor/supabase-js-2.119.2.min.js?v=101"></script>
+  <script src="config.js?v=101"></script>
+  <script src="../data/links.js?v=101"></script>
+  <script src="assets/api.js?v=101"></script>
+  <script type="module" src="assets/app.js?v=101"></script>
 </body>
 </html>

@@ -53,7 +53,24 @@ community/
 ├── config.example.js          配置示例与说明
 ├── README.md                  本文件
 ├── assets/
-│   ├── community.css          社区全部样式（独立 :root，复用首页视觉语言）
+│   ├── css/                   社区样式，按域分段（**link 顺序 = 级联顺序，勿调换**；段清单权威见 static_checks 的 CSS_SEGMENTS）：
+│   │   ├── base.css           :root token / reset / 应用骨架 / 顶栏 / 页脚 / 通用按钮
+│   │   ├── home.css           首页 hero / 分区 / 四入口 / 作品卡
+│   │   ├── explore.css        探索页壳 / 搜索 / 筛选 / 卡片 / 骨架 / 空态
+│   │   ├── detail.css         详情页正文 / 侧栏 / 评论
+│   │   ├── wiki.css           资源库目录 / 索引行 / 工具卡 / 站点行 / 资料详情
+│   │   ├── profile-base.css   成员主页与我的主页基础块
+│   │   ├── base-components.css 通用页头 / 白卡 / 横幅 / 徽章 / 表单基件
+│   │   ├── upload-avatar.css  附件直传 / 头像编辑 / 错误·空·加载态
+│   │   ├── status-apply.css   入社申请页
+│   │   ├── admin-base.css     管理台列表基件 + 通用 tabs / 帖列表
+│   │   ├── dialog-toast.css   对话框 / Toast / 环境闸门
+│   │   ├── responsive.css     全站断点（≥1600 / ≥2200 / ≤1599 / ≤1100 / ≤900 + reduced-motion）
+│   │   ├── profile-overrides.css 我的主页重排 + 白卡底座覆盖
+│   │   ├── publish.css        发布类型弹窗 + 成员作品表单
+│   │   ├── media-viewer.css   图集 / Lightbox / 列表封面 / teaser
+│   │   ├── member.css         成员主页（单卡四块 / 类型 tabs / 状态 segmented / 资源分享）
+│   │   └── admin.css          管理台（看板 / 筛选 / 行 / 骨架 / ≤700 断点）
 │   ├── api.js                 supabase 客户端 + 统一 functions.invoke 封装 + 错误码映射 + 显式列/分页 RPC
 │   ├── app.js                 入口 main：启动 + 路由表装配 + 钩子注入 + 鉴权事件（不含视图函数）
 │   └── js/v<N>/               12 个前端模块（S96 拆分，目录版本必须与 index 的 ?v=N 同值）：

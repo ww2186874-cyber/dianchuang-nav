@@ -1,0 +1,231 @@
+/* >>> 段 6/17 · profile-base · 原 community.css L1621–L1849（229 行，未重排） >>> */
+/* 选择器族：.member-head、.member-（旧版）、.p-route、.p-work、.me-、.profile-card、.content-row、.status-card、.status-chip、.status-list、.me-gate */
+/* ════════════════════════════════════════════════════════
+   08 成员公开主页
+   ════════════════════════════════════════════════════════ */
+.member-head {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  margin-top: 0;
+  padding-bottom: 26px;
+  border-bottom: 1px solid var(--rule);
+}
+.member-avatar {
+  width: 72px; height: 72px;
+  border-radius: 50%;
+  background: var(--red-wash);
+  color: var(--red);
+  font-size: 28px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.member-id { display: flex; gap: 18px; align-items: flex-start; flex: 1; min-width: 0; }
+.member-main { min-width: 0; flex: 1; }
+.member-aside { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; text-align: right; }
+.member-site { margin: 0; font-size: 13px; color: var(--muted); max-width: 34ch; overflow-wrap: anywhere; }
+.member-name {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.member-name:focus { outline: none; }
+.member-direction { margin-top: 4px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.member-bio { margin-top: 10px; font-size: 14.5px; color: var(--ink-2); max-width: 62ch; line-height: 1.75; overflow-wrap: anywhere; }
+.member-owner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--amber);
+}
+/* S91：旧版主页 tab 基座（被 S82 块同选择器整体覆盖、.profile-panel 被
+   .profile-content-card .profile-panel 高优先级压死）已删除；生效口径只保留
+   S82 块里的 .profile-tabs/.profile-tab 与 .profile-content-card 下的 panel 内边距。 */
+.p-route-list { margin-top: 0; display: flex; flex-direction: column; gap: 12px; }
+.p-route {
+  display: block;
+  padding: 22px 12px;
+  margin: 0 -12px;
+  border-radius: 12px;
+  border-bottom: 0;
+  transition: background-color .18s;
+  animation: item-in .4s var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+.p-route:hover { background: rgba(27, 24, 19, .04); }
+.p-route.is-viewed { box-shadow: inset 3px 0 0 var(--red); }
+.p-row-head { display: flex; align-items: flex-start; gap: 16px; }
+.p-row-head .p-route-title, .p-row-head .p-work-title { flex: 1; min-width: 0; }
+.p-route-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 17px;
+  font-weight: 650;
+  text-decoration: none;
+  line-height: 1.45;
+}
+.p-route-title:hover { color: var(--red-deep); }
+.p-route-summary { margin-top: 6px; font-size: 14px; color: var(--muted); line-height: 1.7; max-width: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.p-route-meta { margin-top: 8px; font-size: 12.5px; color: var(--faint); display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.p-route-actions { flex: none; display: flex; gap: 8px; padding-top: 3px; margin-left: auto; }
+.p-empty { padding: 28px 4px; font-size: 14px; color: var(--faint); line-height: 1.75; margin-top: 0; }
+.p-work-list { margin-top: 0; display: flex; flex-direction: column; gap: 12px; }
+.p-work {
+  display: block;
+  padding: 18px 12px;
+  margin: 0 -12px;
+  border-radius: 12px;
+  border-bottom: 0;
+  transition: background-color .18s;
+}
+.p-work:hover { background: rgba(27, 24, 19, .04); }
+
+.p-work-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 15.5px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.p-work-title:hover { color: var(--red-deep); }
+.p-work-meta { margin-top: 6px; font-size: 12.5px; color: var(--faint); display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.p-work-why { margin-top: 6px; font-size: 13.5px; color: var(--muted); max-width: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.p-work-actions { flex: none; display: flex; gap: 8px; padding-top: 2px; margin-left: auto; }
+.about-block { margin-top: 8px; }
+.about-block h2 { font-size: 17px; font-weight: 650; margin-bottom: 12px; }
+.about-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px 24px; }
+.about-meta > div i { display: block; font-style: normal; font-size: 12.5px; color: var(--faint); }
+.about-meta > div b { display: block; font-size: 14px; font-weight: 600; color: var(--ink-2); margin-top: 2px; }
+.empty-block.compact { padding: 48px 24px 40px; }
+
+/* ════════════════════════════════════════════════════════
+   07 成员中心
+   ════════════════════════════════════════════════════════ */
+.me-head { padding-top: 56px; }
+.me-head h1 { margin-top: 16px; font-size: 34px; font-weight: 700; line-height: 1.2; }
+.me-head h1:focus { outline: none; }
+.me-sub { margin-top: 10px; font-size: 14.5px; color: var(--muted); }
+.me-panel { padding: 32px 0 96px; max-width: 860px; }
+.me-panel h2 { font-size: 18px; font-weight: 650; }
+.me-section { margin-top: 32px; }
+.me-status { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--rule-2); font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
+.me-updated { font-variant-numeric: tabular-nums; }
+.me-action { background: none; border: 0; padding: 0; font-size: 12.5px; color: var(--ink); cursor: pointer; text-decoration: none; }
+.me-action:hover { color: var(--red-deep); }
+.me-action:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; border-radius: 4px; }
+.me-action.is-primary { color: var(--red); }
+.me-action.is-danger { color: var(--muted); }
+.me-action.is-danger:hover { color: var(--red); }
+/* 本人主页头像行：我的 badge + 编辑资料（原 owner banner 已删） */
+.member-quota { margin: 6px 0 0; font-size: 12.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.member-quota .profile-quota { color: inherit; }
+.owner-row { align-items: flex-start; }
+.owner-actions { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: flex-end; align-items: center; }
+.owner-status { margin-right: 0; }
+#owner-row { margin-top: 4px; }
+#owner-row .btn { padding: 5px 12px; font-size: 12.5px; }
+/* 内容管理工具行：右侧配额文本（发布入口只留顶栏） */
+.me-empty-link { background: none; border: 0; padding: 0; font-size: 14px; color: var(--red); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.me-empty-link:hover { color: var(--red-deep); }
+.me-empty-link:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; border-radius: 4px; }
+/* 主 CTA 与顶栏「发布内容」同语言：黑实心 */
+/* 分组头节奏：pill 行与首组 10px，组间 26px（同资源页 .global-group） */
+.me-content-tools { margin-bottom: 10px; }
+.me-group-head { margin: 26px 0 0; }
+.me-group-head:first-of-type { margin-top: 0; }
+
+.me-section > h3 { font-size: 15px; font-weight: 650; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+.me-section .sec-n { font-size: 12px; font-weight: 400; color: var(--faint); }
+.profile-card {
+  display: flex;
+  gap: 18px;
+  padding: 26px;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 20px;
+}
+.profile-card .avatar {
+  width: 56px; height: 56px;
+  border-radius: 50%;
+  background: var(--red-wash);
+  color: var(--red);
+  font-size: 22px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.profile-name { font-size: 18px; font-weight: 650; display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.profile-sub { font-size: 13px; color: var(--faint); margin-top: 3px; }
+.profile-bio { margin-top: 10px; font-size: 14px; color: var(--muted); max-width: 60ch; }
+.me-note { margin-top: 14px; font-size: 12.5px; color: var(--faint); line-height: 1.7; }
+.route-line {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  background: rgba(27, 24, 19, .05);
+  padding: 3px 9px;
+  border-radius: 6px;
+  display: inline-block;
+}
+.content-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.content-row:last-child { border-bottom: 0; }
+.content-main { min-width: 0; flex: 1; }
+.content-title { font-size: 15px; font-weight: 650; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.content-title:hover { color: var(--red-deep); }
+.content-meta { font-size: 12.5px; color: var(--faint); margin-top: 3px; }
+.content-actions { display: flex; gap: 8px; flex: none; flex-wrap: wrap; }
+.me-empty { padding: 28px 0; font-size: 14px; color: var(--faint); line-height: 1.75; }
+.me-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.me-content-list { border-top: 1px solid var(--rule); }
+.me-content-list .content-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; padding: 18px 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; background: transparent; box-shadow: none; }
+.me-content-list .content-title { font-size: 17px; }
+.me-content-list .content-actions { align-self: center; }
+.status-card {
+  padding: 22px;
+  background: var(--bg-2);
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.status-chip {
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 3px 12px;
+  border-radius: 999px;
+  color: var(--olive);
+  background: var(--olive-wash);
+}
+.status-list li { padding: 7px 0; font-size: 14px; color: var(--ink-2); border-bottom: 1px solid var(--rule); }
+.status-list li:last-child { border-bottom: 0; }
+.status-list b { font-weight: 650; }
+.admin-list li { padding: 8px 0; font-size: 14.5px; color: var(--ink-2); }
+.me-gate { padding: 64px 24px; text-align: center; color: var(--muted); }
+.me-gate svg { color: var(--faint); margin: 0 auto 18px; display: block; }
+.me-gate h2 { font-size: 19px; font-weight: 650; color: var(--ink-2); }
+.me-gate p { margin-top: 8px; font-size: 14px; max-width: 52ch; margin-left: auto; margin-right: auto; }
+.me-gate .btn { margin-top: 22px; }
+.me-gate .btn + .btn { margin-left: 10px; }
+

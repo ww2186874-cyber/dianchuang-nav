@@ -1,0 +1,84 @@
+/* >>> 段 11/17 · dialog-toast · 原 community.css L2107–L2188（82 行，未重排） >>> */
+/* 选择器族：.dlg、@supports ::-webkit-scrollbar、@keyframes toast-in、.toast、.env-gate、.gate- */
+/* 对话框（原生 dialog，视觉沿用 06-08 .dialog） */
+.dlg {
+  width: min(520px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 64px);
+  overflow: auto;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 24px 64px -24px rgba(27, 24, 19, .38);
+}
+.dlg::backdrop { background: rgba(27, 24, 19, .32); backdrop-filter: blur(3px); }
+/* S89：滚动槽贴合 20px 圆角语言——细轨、透明槽、胶囊滑块（滑块内缩，不在卡片圆角处画直角）
+   标准属性给 Firefox 用；Chromium/Safari 一旦同时设标准属性会忽略 ::-webkit-scrollbar 定制，
+   所以在支持 ::-webkit-scrollbar 的引擎里把标准属性复位成 auto，只保留伪元素口径。 */
+.dlg { scrollbar-width: thin; scrollbar-color: rgba(27, 24, 19, .28) transparent; }
+@supports selector(::-webkit-scrollbar) {
+  .dlg { scrollbar-width: auto; scrollbar-color: auto; }
+  .dlg::-webkit-scrollbar { width: 12px; height: 12px; }
+  .dlg::-webkit-scrollbar-track { background: transparent; }
+  .dlg::-webkit-scrollbar-thumb {
+    border: 4px solid transparent; border-radius: 999px;
+    background-color: rgba(27, 24, 19, .28); background-clip: padding-box;
+  }
+  .dlg::-webkit-scrollbar-thumb:hover { background-color: rgba(27, 24, 19, .45); }
+}
+.dlg-foot:empty { display: none; }
+.dlg-head { padding: 26px 28px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.dlg-head h2 { margin: 0; font-size: 18px; font-weight: 650; }
+.dlg-body { padding: 14px 28px; font-size: 14.5px; color: var(--ink-2); line-height: 1.75; }
+.dlg-body p { margin: 0 0 10px; }
+.dlg-body p:last-child { margin-bottom: 0; }
+.dlg-foot { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; padding: 8px 28px 24px; }
+.dlg-close { }
+.dlg .field { margin: 12px 0; }
+/* S89：我的资料弹窗——横向紧凑头像区、统一字段节奏、主次按钮同排（保存=主红、关闭=次） */
+.dlg .form-profile { gap: 14px; padding-bottom: 10px; }
+.dlg .form-profile .field { margin: 0; }
+.dlg .form-profile .form-actions { margin-top: 2px; justify-content: flex-end; }
+.dlg .form-profile .avatar-edit { padding: 14px 16px; gap: 16px; align-items: center; }
+.dlg .form-profile .avatar-edit .avatar-lg { width: 64px; height: 64px; font-size: 24px; }
+
+/* Toast */
+.toast {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 120;
+  max-width: min(560px, calc(100vw - 48px));
+  background: var(--ink);
+  color: #fbf8f2;
+  padding: 11px 22px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  text-align: center;
+  box-shadow: 0 12px 32px -12px rgba(27, 24, 19, .45);
+  animation: toast-in .25s var(--ease-out);
+}
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+/* S89：toast 以 manual popover 进入 top layer 后，抵消 UA 的居中定位，回到站点底部居中 */
+.toast[popover] {
+  inset: auto auto 28px 50%;
+  margin: 0;
+  border: 0;
+  width: fit-content;
+  height: fit-content;
+  overflow: visible;
+}
+
+/* 环境闸门 */
+.env-gate { min-height: 100vh; display: flex; align-items: flex-start; justify-content: center; padding: 64px 24px; }
+.gate-card { width: 100%; max-width: 640px; background: var(--card); border: 1px solid var(--rule); border-radius: 20px; padding: 32px; box-shadow: 0 2px 8px rgba(27, 24, 19, .05); }
+.gate-card h1 { font-size: 26px; font-weight: 700; margin: 6px 0 14px; line-height: 1.3; }
+.gate-card p { margin: 0 0 12px; color: var(--ink-2); }
+.gate-list { margin: 0 0 18px; padding-left: 20px; color: var(--muted); }
+.gate-list li { margin: 4px 0; list-style: disc; }
+.gate-actions { margin: 0; }
+.gate-noscript { margin-top: 14px; padding: 10px 12px; background: var(--red-wash); border: 1px solid var(--red); border-radius: 8px; color: var(--red-deep); }
