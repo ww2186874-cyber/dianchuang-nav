@@ -39,6 +39,8 @@ python -m http.server 8123 --bind 127.0.0.1 --directory .
 
 ## 文档
 
+先看 [docs/README.md](docs/README.md)（文档索引：用途 / 何时读 / 权威性）。主要入口：
+
 | 文档 | 内容 |
 | --- | --- |
 | `docs/contracts/maintenance.md` | 维护约定、部署纪律、测试入口、缓存版本号、债务台账 |
