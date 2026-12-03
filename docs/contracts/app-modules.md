@@ -51,11 +51,11 @@
 | 登出/换号重置 | —— | `resetAuthScopedState()`（内部调 `hooks.onAuthReset`） | main |
 | `accountState`（3，account 私有） | `draftApply`、`loginEmail`、`registerError` | 仅 `account.js` 写 | 仅 account |
 | `adminState`（4，admin 私有） | `tab`、`counts`、`accounts`、`content` | 仅 `admin.js` 写 | 仅 admin |
-| stores 缓存（8） | `exploreCache`、`exploreSeed`、`exploreScroll`、`explorePrevHash`、`wikiCache`、`wikiCounts`、`wikiSession` | 仅 `stores.js` 通过导出函数写（`getExploreSeed`/`bumpExploreSeed`/`noteExploreRouteChange`/`setExplorePrevHash`/`takeExploreScroll`/`invalidate*`） | explore/wiki/profile |
+| stores 缓存（4） | `exploreCache`、`exploreSeed`、`exploreScroll`、`explorePrevHash` | 仅 `stores.js` 通过导出函数写（`getExploreSeed`/`bumpExploreSeed`/`noteExploreRouteChange`/`setExplorePrevHash`/`takeExploreScroll`/`invalidateExplore`/`invalidateWiki`） | explore/profile |
 | `media.galleryState`（`index`+`urls`，私有） | —— | 仅 `media.js` 写 | 仅 media |
 | `explore` 控制器（私有，S106） | `exploreLoadMore`（当前加载更多控制器实例）、`exploreMoreWaiters`（在途请求排队回调） | 仅 `explore.js` 写（`renderExplore`/`paint`/`loadMoreExplore`/`disposeExploreLoadMore`） | 仅 explore；main 只调 `disposeExploreLoadMore()` |
-| `profile` 控制器（私有，S107） | `profileWorksMore` / `profileShareMore`（两个加载更多实例）、`renderedShareIds`（资源分享已渲染 id 去重） | 仅 `profile.js` 写（`renderMain`/`renderShare`/`loadMore*`） | 仅 profile；main 只调 `disposeProfileLoadMore()` |
-| `wiki` 控制器（私有，S107） | `wikiLoadMore`（浏览态与搜索态共用的加载更多实例） | 仅 `wiki.js` 写（`paint`/`renderList`/`loadMoreWiki`） | 仅 wiki；main 只调 `disposeWikiLoadMore()` |
+| `profile` 控制器（私有，S107；S117 起仅作品） | `profileWorksMore`（作品面板加载更多实例） | 仅 `profile.js` 写（`renderMain`/`loadMoreWorks`/`disposeProfileLoadMore`） | 仅 profile；main 只调 `disposeProfileLoadMore()` |
+> S117 已移除：成员资源分享分页与 wiki 成员分页控制器；现行分页仅 explore 与 profile 作品。
 
 **硬规则**
 
@@ -123,7 +123,7 @@ main   → base, upload, core, account, explore, wiki, theme, detail, profile, p
 
 | 钩子 | 调用点 | 参数 | 用途 |
 | --- | --- | --- | --- |
-| `onRouteLeave(toRoute)` | `core.onRoute()` 第 6 步 | **目标**路由（不是来源路由；命名有歧义，按此口径理解） | 离开视图收尾：非 `/admin` 目标时 `clearAdminDetailCache()`；S106/S107 起再调 explore/profile/wiki 的 `dispose*LoadMore()`（断开加载更多 observer、移除哨兵，防泄漏） |
+| `onRouteLeave(toRoute)` | `core.onRoute()` 第 6 步 | **目标**路由（不是来源路由；命名有歧义，按此口径理解） | 离开视图收尾：非 `/admin` 目标时 `clearAdminDetailCache()`；再调 explore/profile 的 `dispose*LoadMore()`（S106/S107；S117 后 wiki 无成员分页，断开加载更多 observer、移除哨兵，防泄漏） |
 | `onAuthReset()` | `finishLogout()`、`resetAuthScopedState()` | — | 登出/换号重置：`resetAdminState()` + `resetAccountState()` |
 
 `core.onRoute()` 的执行顺序（改路由相关代码前按此顺序核对）：
@@ -178,7 +178,7 @@ R6 把 `accountState.registerError` 的清理从 app.js 挪进 `hooks.onRouteRes
 
 ### 5.1 加载更多控制器（S106，base 导出）
 
-`createLoadMoreController(o)` 是列表「加载更多」的共享骨架，**S107 起四条路径全部接入**（探索 / 成员主页作品 / 成员主页资源分享 / 资源库浏览态+搜索态分组），仍**不列入 §5 冻结清单**（签名已跨 3 个模块使用，改签名按 §5 双确认 + 全回归）。
+`createLoadMoreController(o)` 是列表「加载更多」的共享骨架，**S107 起接入；S117 后现行两条路径**（探索 / 成员主页作品；成员资源分享与 wiki 成员分页已移除），仍**不列入 §5 冻结清单**（签名已跨 2 个模块使用，改签名按 §5 双确认 + 全回归）。
 
 - 入参：`{ host（必需，容器）, rowTag/rowClass（more 行标签与类名）, label, loadingLabel, retryLabel, hasMore()（必需，末页判断）, load(done)（必需，done(ok) 按真实请求结果） }`；返回 `{ row(), sentinel(), mount(), dispose(), snapshot() }`。
 - 行为口径：
@@ -188,7 +188,7 @@ R6 把 `accountState.registerError` 的清理从 app.js 挪进 `hooks.onRouteRes
   4. **上限**：连续自动追加满 `AUTO_PAGE_CAP = 5` 页后暂停自动，只留按钮；手动点击或重新挂载（路由切换/视图重绘）清零预算。
   5. **末页**：`hasMore() === false` → 哨兵与按钮一并移除、`disconnect()`；`dispose()` 幂等（路由离开/重绘必须先调）。
   6. **降级**：无 `IntersectionObserver` 时只留按钮（键盘/读屏/点击路径不变）；`data-load-more-state` 记录 `idle / loading / failed / paused / fallback / ended` 供测试与后续样式使用。
-- 清理责任：视图重绘前由所属模块 `dispose()`；路由离开由 main 的 `onRouteLeave` 钩子调所属模块的 dispose（当前 `disposeExploreLoadMore`），不新增第三个钩子。
+- 清理责任：视图重绘前由所属模块 `dispose()`；路由离开由 main 的 `onRouteLeave` 钩子调所属模块的 dispose（当前 `disposeExploreLoadMore` 与 `disposeProfileLoadMore`），不新增第三个钩子。
 
 ---
 
