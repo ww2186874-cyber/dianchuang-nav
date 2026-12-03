@@ -177,7 +177,7 @@
 
 1. **编号不重排**：沿用原章节号（§1–§20），旧引用「member-community.md §x.y」继续有效；改编号等于破坏契约引用，必须先经 lead 同意。
 2. **改代码同轮同步契约**：动实现（前端 / Edge / 迁移）的那一轮，必须同轮更新 spec 对应章节，并在 changelog 追加一行（版本 / 日期 / 作者 / 改了什么 / 影响章节）；只改代码不改契约，视为该轮未完成。
-3. **日志只追加**：`maintenance-log.md` 与 `member-community-changelog.md` 不改历史行、不删证据；更正写新行注明「更正 S<n> / E-xx 结论」。
+3. **日志只追加**：`maintenance-log.md` 与 `member-community-changelog.md` 不改历史行、不删证据；更正写新行注明「更正 S<n> / E-xx 结论」。**历史行可原样移入 `docs/archive/`（2026-12-03 用户批准）**：移动不改内容；主文件与 archive 均只追加、不改历史行。
 4. **结论只进表**：验收结论只写在 acceptance 矩阵行内，债务结论只写在 G.1 / G.2 行内；不得在章节正文、报告或代码注释里另立一套与表冲突的结论——T23（实现已返回 `apply_note`、契约仍写「只有详情含私密字段」）与 S38 表行损坏都是这一类漂移的结果。
 5. **大表整行替换**：编辑 G.2 / §18 这类大表必须整行替换，禁止把另一行的片段混进来；每轮收尾用 `git diff` 检查行是否被拆断或重复。
 
@@ -221,7 +221,7 @@
 
 | # | 待办 | 说明 |
 | --- | --- | --- |
-| 已关闭·早期（S18–S93） | T1 上传矩阵（E-14）、T5 契约分层（S93）、T6 轻量 CI（S18）、T7 前端拆分（S96）、T8 旧 AccessKey（台账卫生）、T9 后缀-MIME（E-16）、T10 清理超时（D1）、T12 CORS 收窄（E-16）、T14 重签（E-17）、T17 文档去硬编码（S34）、T18 封面（S74）、T19 根 README（S88）、T20 竞赛页挂起不实现（提案保留） | 关闭结论/证据见 maintenance-log 对应 S 轮或 E-xx；历史原文在 git 历史；T20 决策材料见 [competition-proposal.md](competition-proposal.md) |
+| 已关闭·早期（S18–S93） | T1 上传矩阵（E-14）、T5 契约分层（S93）、T6 轻量 CI（S18）、T7 前端拆分（S96）、T8 旧 AccessKey（台账卫生）、T9 后缀-MIME（E-16）、T10 清理超时（D1）、T12 CORS 收窄（E-16）、T14 重签（E-17）、T17 文档去硬编码（S34）、T18 封面（S74）、T19 根 README（S88）、T20 竞赛页挂起不实现（提案保留） | 关闭结论/证据见 maintenance-log（S94 起）或 [archive S1–S93](../archive/maintenance-log-s1-s93.md) 与 E-xx（[changelog-early](../archive/member-community-changelog-early.md)）；历史原文在 git 历史；T20 决策材料见 [competition-proposal.md](competition-proposal.md) |
 | 已关闭·中期（S86–S100） | T23 契约补 apply_note（S93）、T26 8123 持久化（S86）、T28 previews README（S99）、T29 links 注释（S99）、T30 AGENTS 口径（S99）、T31 node_load 20 入口（S100）、T32 supabase README（S100）、T34 分页/计数（S94）、T35 publishable key（S92）、T36 vendor 行尾（S94） | 同上（结论与证据见 maintenance-log 对应 S 轮） |
 | 已关闭·近期（S97–S108） | T38 spec §10.3 裁决（S97）、T39 community README 口径（S97）、T40 配额删除兜底（S102）、T43 四路径加载更多（S107）、T44 删 Dashboard bundle 死路径（S108）、T46/T47 跨项目治理同步（2026-12-03） | 同上；与 [app-modules.md](app-modules.md) §10 等外部引用的 T38/T39 编号保持可用 |
 | T2 | 浏览器轮：E 组可访问性 + HTTPS F1/F6/F8 | 需真实浏览器 1440/360 与部署环境 |
@@ -249,7 +249,7 @@
 
 ### G.3 已解决（S1–S93）
 
-见 [maintenance-log.md](maintenance-log.md)（只追加）：执行日志按轮次记录解决了什么、证据与边界。本文件只保留已知边界（G.1）与待办债务（G.2）。
+见 [maintenance-log.md](maintenance-log.md)（S94 起；[S1–S93 已归档](../archive/maintenance-log-s1-s93.md)，只追加）：执行日志按轮次记录解决了什么、证据与边界。本文件只保留已知边界（G.1）与待办债务（G.2）。
 
 ---
 
@@ -264,7 +264,7 @@
 
 ### H.1 回滚点映射（S99 历史链重建后，2026-12-02）
 
-S99 收尾时发现提交消息里的 BEL 事故并重建历史链（详见 [maintenance-log.md](maintenance-log.md) 的 S99-勘误 行）。**S96–S99 的回滚点用「新 hash」**：S96=`ae5e7df`、S97 文档=`bd11547`、S97 T38=`1905227`、S97 CSS=`b94d293`、S98 结构=`915cbb5`、S98 规格=`366df63`、S99 代码=`362f223`、S99 台账=`1f75d8c`；旧对象仅作历史引用（`git gc` 前可回退），保命 tag `backup/s99-pre-rebuild` → `6716e88`（已按 S101 验收结论删除）。**S105–S113 回滚点见 maintenance-log 各轮**（S110=`78513fe`、S111=`7d5c632`、S112=`129e818`、S113=`859dd46`；`git log --grep=S<n>` 可查）。
+S99 收尾时发现提交消息里的 BEL 事故并重建历史链（详见 [归档 maintenance-log S99-勘误](../archive/maintenance-log-s1-s93.md)（S1–S93 已原样归档））。**S96–S99 的回滚点用「新 hash」**：S96=`ae5e7df`、S97 文档=`bd11547`、S97 T38=`1905227`、S97 CSS=`b94d293`、S98 结构=`915cbb5`、S98 规格=`366df63`、S99 代码=`362f223`、S99 台账=`1f75d8c`；旧对象仅作历史引用（`git gc` 前可回退），保命 tag `backup/s99-pre-rebuild` → `6716e88`（已按 S101 验收结论删除）。**S105–S113 回滚点见 maintenance-log 各轮**（S110=`78513fe`、S111=`7d5c632`、S112=`129e818`、S113=`859dd46`；`git log --grep=S<n>` 可查）。
 
 | 轮次 / 内容 | 旧 hash | 新 hash | 各笔 diff |
 | --- | --- | --- | --- |
@@ -276,3 +276,5 @@ S99 收尾时发现提交消息里的 BEL 事故并重建历史链（详见 [mai
 - S109（后端口径统一：`0030_wiki_search_sort.sql` + `008_search_sort_checks.sql` + `wiki-consolidation.md` 契约）：回滚点 = 本轮提交父提交 `014017b`；本轮 commit hash 已回填本表 = **`94dbf45`**（提交消息含「S109」，可 `git log --grep=S109`）。
 - 校验口径：新旧对象 `git diff` 全为空（树完全一致）；各笔 `git show --stat` 与原对象逐笔一致；`5caf151..1f75d8c` = 25 笔、全链 276 笔消息控制字符 0（截至 S99 台账笔 `1f75d8c`；含勘误文档提交 `4f46f63` 为 26 笔 / 277 笔，后续轮次另计）。
 - 中间产物（已弃用，勿引用）：`70575dd`、`aa4ba61`（首次重写的错误父链）、`85308bb`、`41bafa3`、`fe16257`（S99 首次提交尝试）。
+
+

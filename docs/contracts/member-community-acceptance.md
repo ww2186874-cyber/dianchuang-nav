@@ -4,13 +4,13 @@
 >
 > - 规格正文：[member-community-spec.md](member-community-spec.md)
 > - 索引与当前版本：[member-community.md](member-community.md)
-> - 证据与变更记录：[member-community-changelog.md](member-community-changelog.md)（§20.1 实施证据日志）
+> - 证据与变更记录：[member-community-changelog.md](member-community-changelog.md)（§20.1 实施证据日志；E-01–E-33 已归档至 [archive](../archive/member-community-changelog-early.md)）
 
 | 项目 | 内容 |
 | --- | --- |
 | 文档路径 | `docs/contracts/member-community-acceptance.md`（2026-12-02 由 `member-community.md` 拆出，正文按「只搬不改」迁移） |
 | 归属 | 成员社区契约的验收部分；编号沿用拆分前文档（本文件即 §18，18.1–18.7） |
-| 计数口径 | 矩阵项数与「通过 / 未验证 / 未实现」数量随实施推进变化；**最新一轮数字以 [changelog](member-community-changelog.md) §20.1 最后一条与 `maintenance-log.md` 对应轮次为准**，本文件表内的旧计数是当时的记录，不回填 |
+| 计数口径 | 矩阵项数与「通过 / 未验证 / 未实现」数量随实施推进变化；**最新一轮数字以 [changelog](member-community-changelog.md) §20.1 的 E 记录（E-01–E-33 已归档，见 [archive](../archive/member-community-changelog-early.md)）与 `maintenance-log.md` 对应轮次为准**，本文件表内的旧计数是当时的记录，不回填 |
 | 维护 | 新增或改写验收项必须同轮在 changelog 追加一行；验收结论只写在本表内，不得散落在文档其他位置（见 [maintenance.md](maintenance.md) §E） |
 
 **阅读方式**：每行给「用例 / 预期 / 状态 / 证据」。状态取值：通过 / 部分通过 / 未验证 / 未实现 / 已接受。未实测的行为不得写成通过。
@@ -165,7 +165,7 @@
 
 ### 18.7 2026-11-28 行为级核验（E-10）
 
-矩阵共 **99 项**（此前按 98 统计漏了 C13a/C13b 两行，本轮更正）：**通过 48 / 未验证 14 / 未实现 37**（E-11 收尾后）。逐项证据见 §20.1 E-10/E-11，明细如下：
+矩阵共 **99 项**（此前按 98 统计漏了 C13a/C13b 两行，本轮更正）：**通过 48 / 未验证 14 / 未实现 37**（E-11 收尾后）。逐项证据见 §20.1 E-10/E-11（已归档，见 [archive](../archive/member-community-changelog-early.md)），明细如下：
 
 | 结论 | 覆盖项 | 说明 |
 | --- | --- | --- |
@@ -174,4 +174,5 @@
 | 未实现（37） | A13–A15、A21、A24、A25、A34、B11、B12、B15、B16、C1–C18、H4、H5、H10、H11、E6、F7、F9 | 上传/OSS 链路未落地，标「未实现」不标「待复测」 |
 
 > 视觉美观与交互手感由用户人工验收；上述表格只覆盖可判定行为，不代替审美判断。
+
 

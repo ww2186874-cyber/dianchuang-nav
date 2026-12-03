@@ -328,10 +328,11 @@ R6 把 `accountState.registerError` 的清理从 app.js 挪进 `hooks.onRouteRes
 | --- | --- | --- |
 | spec §10.3「管理 UI 本地更新」与 S83 实现相反 | **已关闭（S97）**：spec 按实现口径改写（静默重取 + 先鉴权后取数 + 刷新不清详情缓存），探针钉住 | maintenance.md G.2 T38 |
 | `community/README.md` 多节口径陈旧 | **已关闭（S97）**：文件清单/版本目录/探针入口/双环境/管理台口径已同步（`?v` 历史值保留；「知识库」旧称已于 S99 统一改为「资源库」） | maintenance.md G.2 T39 |
-| `onRouteReset` 死钩子 | **已删除（S96）**，见 §4.3 与 `maintenance-log.md` S96 行 | 本文件 §4.2/§4.3 |
+| `onRouteReset` 死钩子 | **已删除（S96）**，见 §4.3 与归档 `maintenance-log.md` S96 行（[archive](../archive/maintenance-log-s1-s93.md)） | 本文件 §4.2/§4.3 |
 | 样式分段（S97）的本地预览噪声 | 本地 `python -m http.server` 实测为 **HTTP/1.0**（`Server: SimpleHTTP/0.6`），无 keep-alive；17 条 CSS link 在浏览器每域 6 并发下要分 3 批建连，首屏样式到达比单文件慢（本机未量化）。Pages 走 HTTP/2 多路复用不受影响；不改变渲染结果，不属缺陷 | 本文件 §7、maintenance-log S98 |
 | `base.js`/`stores.js` 顶部 36 行空行 | 拆分对齐痕迹，无功能影响 | 本文件 §7 |
 | 探针 `admin_no_refetch_probe.mjs` / `admin_parallel_cache_probe.mjs` 的**文件名**沿用历史语义（前者已改为「静默重取」、后者已改为「先鉴权后取数」） | 内容与断言已按 S83 契约重写，文件名不改以免破坏历史报告引用 | 两个探针头部注释 |
 | 历史链重建（S99 事故）后的对象引用 | 引用本文件相关轮次的提交请用**新 hash**：`ae5e7df`（S96 文档）、`b94d293`（S97 CSS 17 段）、`915cbb5`/`366df63`（S98 结构/规格）、`362f223`/`1f75d8c`（S99 代码/台账）；旧对象仅作历史引用。旧→新全表与保命 tag 见 maintenance §H.1 | maintenance.md §H.1、maintenance-log S99-勘误 |
 
 ---
+

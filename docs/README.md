@@ -7,9 +7,11 @@
 | [contracts/member-community.md](contracts/member-community.md) | 成员社区契约薄索引（版本行 + 章节→文件映射） | 接手 / 找契约入口 | 当前版本入口 |
 | [contracts/member-community-spec.md](contracts/member-community-spec.md) | 规格：数据模型、RLS、状态机、API、错误码、文件清单 | 改数据/接口/权限/验收前 | 规格权威 |
 | [contracts/member-community-acceptance.md](contracts/member-community-acceptance.md) | 验收矩阵 §18 与 E-xx 证据 | 判定「算不算通过」 | 验收权威 |
-| [contracts/member-community-changelog.md](contracts/member-community-changelog.md) | 版本变更、状态原文、§20 记录、§20.1 证据 | 追版本 / 查某轮证据 | 只追加日志 |
+| [contracts/member-community-changelog.md](contracts/member-community-changelog.md) | 版本变更、§20 记录（v1.2.37 起）；早期版本/证据见 archive | 追版本 / 查某轮证据 | 只追加日志 |
 | [contracts/maintenance.md](contracts/maintenance.md) | 维护纪律：部署、测试分层、缓存版本、环境事实、债务台账、回滚映射 | **每轮收尾必读**；执行前按需 | 维护权威 |
-| [contracts/maintenance-log.md](contracts/maintenance-log.md) | 逐轮执行日志（S1–S116…） | 收尾追加 / 追溯某轮事实 | 只追加日志 |
+| [contracts/maintenance-log.md](contracts/maintenance-log.md) | 逐轮执行日志（S94 起；S1–S93 已归档） | 收尾追加 / 追溯某轮事实 | 只追加日志 |
+| [archive/maintenance-log-s1-s93.md](archive/maintenance-log-s1-s93.md) | 维护日志历史归档（S1–S93 逐行原样，2026-12-03 用户批准） | 追溯 S1–S93 时 | 历史归档，只追加 |
+| [archive/member-community-changelog-early.md](archive/member-community-changelog-early.md) | 变更记录历史归档（v1.0–v1.2.36 + E-01–E-33 逐行原样） | 追溯早期版本/证据时 | 历史归档，只追加 |
 | [contracts/app-modules.md](contracts/app-modules.md) | 前端模块契约：DAG、state、路由、版本协议、样式归属 | 前端模块改动 | 结构契约 |
 | [contracts/rich-detail.md](contracts/rich-detail.md) | Markdown 子集 + 富文本详情/编辑器契约 | 富文本域改动 | 功能契约 |
 | [contracts/wiki-consolidation.md](contracts/wiki-consolidation.md) | 资源库（搜索/排序/计数/共享行）契约 | 资源库改动 | 功能契约 |
