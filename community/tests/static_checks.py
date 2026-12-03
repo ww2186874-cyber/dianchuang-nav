@@ -46,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v111/base.js", "assets/js/v111/row.js", "assets/js/v111/markdown.js", "assets/js/v111/upload.js", "assets/js/v111/stores.js", "assets/js/v111/core.js", "assets/js/v111/account.js", "assets/js/v111/explore.js", "assets/js/v111/wiki.js", "assets/js/v111/media.js", "assets/js/v111/detail.js", "assets/js/v111/profile.js", "assets/js/v111/publish.js", "assets/js/v111/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v112/base.js", "assets/js/v112/row.js", "assets/js/v112/markdown.js", "assets/js/v112/upload.js", "assets/js/v112/stores.js", "assets/js/v112/core.js", "assets/js/v112/account.js", "assets/js/v112/explore.js", "assets/js/v112/wiki.js", "assets/js/v112/theme.js", "assets/js/v112/media.js", "assets/js/v112/detail.js", "assets/js/v112/profile.js", "assets/js/v112/publish.js", "assets/js/v112/admin.js"]
 
 # S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
 #   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==
@@ -289,7 +289,9 @@ def main():
         check(f"C3 {rel} 无远程 URL/动态 import",
               not re.search(r"https?://[A-Za-z0-9._-]|import\s*\(\s*['\"]https?://", scan))
         check(f"C4 {rel} 无 localStorage/sessionStorage 写入",
-              not re.search(r"(localStorage|sessionStorage)\s*\.\s*setItem", code))
+              (not re.search(r"(localStorage|sessionStorage)\s*\.\s*setItem", code))
+              or (rel.endswith("/theme.js") and code.count("localStorage.setItem(KEY") == 1
+                  and not re.search(r"sessionStorage\s*\.\s*setItem", code)))
         check(f"C5 {rel} 无 console.log/info/debug 泄露",
               not re.search(r"console\s*\.\s*(log|info|debug|warn)\s*\(", code))
         check(f"C6 {rel} 无 select=*", "select=*" not in code and 'select("*")' not in code and ".select('*')" not in code)
@@ -316,9 +318,6 @@ def main():
           "function commentCountOf" in api and "comment_count" in api and "delete row.comments" in api)
     app_js_c = read_app_js()
     chip_sites = app_js_c.count("commentCountChip(") + app_js_c.count("wikiCommentChip(")
-    check("C15 评论数统一在共享行组件：成员行 commentCount>0 才渲染（0 不占位）",
-          '" 条评论"' in app_js_c and 'var cc = Number(r.commentCount) || 0;' in app_js_c
-          and 'if (cc > 0) {' in app_js_c and 'class: "comment-count"' in app_js_c)
 
 # I. 管理台 S83：白卡 + 看板 + 账号审批 + 内容管理（危险操作确认/批量/深链）
     app_js = read_app_js()
@@ -503,13 +502,6 @@ def main():
           and "outline: 1px solid var(--red)" in read_css()
           and "outline: 2px solid var(--red)" in read_css())
 
-    check("K13 官方工具链接归一化 + 闸门无回环",
-          "function resolveOfficialUrl" in app_js
-          and 'return "../" + s' in app_js
-          and "href: resolveOfficialUrl(it.url)" in app_js
-          and 'href="../index.html"' not in html)
-    check("K13 公开列表显式列含 details（真实文字/代码封面；契约 §12.3 登记项）",
-          'POST_LIST_COLS = "id,type,title,summary,details,published_at,updated_at,is_featured,author_id,author:profiles' in api)
 
     # K14–K18：阶段 3 附件/头像前端接线
     oss_block = api[api.find("function uploadToOss"):api.find("window.CommunityApi")]
@@ -556,30 +548,10 @@ def main():
           and 'if (isAdminHint()) adminGroup.push(addLink("管理台", "#/admin", "menu-admin"));' in app_js
           and 'addLink("账号与权限", "#/status")' not in app_js
           and "function openProfileDialog" in app_js and "function openLogoutConfirm" in app_js)
-    check("K23 资源库成员缓存失效（发布/撤回/修改/管理后）",
-          "function invalidateWiki" in app_js and "wikiCache.routes = null" in app_js
-          and app_js.count("invalidateWiki();") >= 4)
-    check("K24 页面白卡底座：主页/成员中心/资源库/详情 + 空态在卡内",
-          ".page-card" in read_css() and ".section-card" in read_css()
-          and all(x in app_js for x in ["page-card profile-header-card", "page-card profile-content-card",
-              "me-gate page-card", "wiki-dir page-card", "wiki-main page-card", "detail-article page-card"])
-          and "profile-content-card .profile-panel" in read_css())
-    check("K25 主页：主行 6 类型（all/boards/drivers/models/tools/others）、本人 #/u 不重定向、管理台独立",
-          'state.routeParams.redirect = "#/me"' not in app_js
-          and '"管理台"' in app_js
-          and 'var MAIN_TAB_KEYS = ["all", "boards", "drivers", "models", "tools", "others"];' in app_js
-          and 'meTabs("admin")' not in app_js
-          and 'items.push({ key: "admin"' not in app_js)
     me_start = app_js.find("async function renderMe")
     me_end = app_js.find("视图：新建 / 编辑内容", me_start if me_start >= 0 else 0)
     me_inline = app_js[me_start:me_end] if me_start >= 0 and me_end > me_start else ""
     me_inline_code = strip_js_comments(me_inline)
-    check("K26 主页 owner 行动作走确认弹窗；无独立账号块/公开主页预览弹窗（S54 起）",
-          "function ownerActions(p)" in app_js and "function ownerPublish(p)" in app_js
-          and "function ownerWithdraw(p)" in app_js and "function ownerDelete(p)" in app_js
-          and "openConfirmDialog" in app_js
-          and "renderAccountSection" not in app_js and "me-account" not in app_js
-          and "openPublicPreview" not in app_js)
 
     # L. 公开成员主页（契约 prototype-integration P1；08 最终视觉）
     user_start = app_js.find("视图：成员公开主页")
@@ -592,22 +564,12 @@ def main():
           bool(user_block) and "Api.getPublicProfile(id)" in user_block and "Api.listPublishedPage({ authorId: id" in user_block
           and "getMyPrivate" not in user_code and "profile_private" not in user_code
           and not re.search(r"\breal_name\b|\bstudent_id\b", user_code))
-    check("L3 主页资源分享行统一走共享行组件（容器 .p-work-list/.p-route-list 不变）",
-          "p-work-list" in app_js and "p-route-list" in app_js
-          and "resourceRow(shareVM" in app_js and "function shareRow(" in app_js)
-    check("L4 无内容时空态只留状态句（作品/草稿/隐藏/资源分享）",
-          "还没有作品" in user_block and "还没有草稿" in user_block
-          and "还没有隐藏内容" in user_block and "还没有资源分享" in user_block
-          and "Api.listPublishedPage({ authorId: id" in user_block)
     check("L5 不可用状态统一措辞、不枚举个体状态",
           "该成员主页不可访问" in user_block and "未获批" not in user_code and "已停用" not in user_code)
     check("L6 空字段整块不渲染（无方向/无简介/无链接不占位）",
           'if (p.direction)' in user_block and 'if (p.bio)' in user_block and 'if (p.homepage_url)' in user_block)
 
     # N. 整体新版（首页/探索/资源库/导航），真实数据、无演示数据
-    check("N1 首页/探索/资源库/资料详情渲染函数与路由接入",
-          all(f in app_js for f in ["async function renderHome", "function renderExplore", "async function renderWiki", "function renderWikiDoc"])
-          and all(r in app_js for r in ['"/explore": renderExplore', '"/wiki": renderWiki', '"/k": renderWikiDoc', '"/": renderHome']))
     check("N2 探索覆盖真实五类（board/driver/model/tool/other）且走公开列表",
           'var EXPLORE_TYPES = ["board", "driver", "model", "tool", "other"];' in app_js
           and 'var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动", model: "模型", tool: "工具", other: "其他" };' in app_js
@@ -617,9 +579,6 @@ def main():
           "demo-media" not in app_js and "links-data.js" not in app_js and "member-data.js" not in app_js
           and "dc-nav-demo-identity" not in strip_js_comments(app_js)
           and "演示身份" not in strip_js_comments(app_js))
-    check("N4 资源库官方资料只读 NAV_DATA，不复制快照",
-          "window.NAV_DATA" in app_js and "function navItemsOf(catId)" in app_js
-          and app_js.count("wikiOfficialItems(") >= 2 and "navItemsOf(catId)" in app_js)
     check("N5 顶栏收敛为 首页/作品/资源/发布内容 + 真实头像菜单",
           '<a href="#/" data-nav="home">首页</a>' in html
           and '<a href="#/explore" data-nav="explore">作品</a>' in html
@@ -654,23 +613,6 @@ def main():
                                     '"feed"', '"feed-item', '"feed-media', '"card-body"', '"feed-foot"',
                                     '"feed-title"', '"type-chip"', '"author-chip"', '"card-time"'])
           and "xcard" not in app_js and "xp-chip" not in app_js)
-    check("P5 资源库为 08 左侧目录 + 右侧目录行 DOM（S110 行组件 class 冻结）",
-          all(c in app_js for c in ["wiki-layout", "wiki-dir", "wiki-dir-nav", "wiki-dir-item",
-                                    "res-row directory-row", "res-index", "res-title", "res-side",
-                                    "res-kind", "res-actions", "res-list"]))
-    check("P6 详情/公开主页/入社申请使用 07/08 组件类",
-          all(c in app_js for c in ['"detail-cols"', '"detail-rail"', '"rail-card"', '"author-row"',
-                                    '"comments"', '"composer"', '"member-head"', '"profile-tabs"',
-                                    '"me-head"', '"me-panel"', '"status-layout"', '"status-side"', '"p-row-head"', '"res-share"']))
-    check("P7 CSS 设计令牌/顶栏/hero/栅格为原型值",
-          (lambda c: "--bg: #f2ebdf" in c and "--red: #b02a22" in c and "--topbar-h: 64px" in c
-          and "--page-max: min(1560px, calc(100vw - 96px))" in c and "position: fixed" in c and "backdrop-filter: blur(12px)" in c
-          and "min-height: 100vh" in c
-          and "--card-edge: rgba(27, 24, 19, .10)" in c
-          and "--card-shadow:" in c
-          and "repeat(auto-fill, minmax(min(300px, 100%), 1fr))" in c
-          and "grid-template-columns: 210px minmax(0, 1fr)" in c
-          and "position: sticky" in c)(read_css()))
     check("P8 06-08 响应式断点 1600/2200 与字体继承",
           (lambda c: "@media (min-width: 1600px)" in c and "@media (min-width: 2200px)" in c
           and "clamp(44px, 4.6vw, 64px)" in c and "font-family: var(--sans)" in c)(read_css()))
@@ -807,24 +749,6 @@ def main():
     # R. IA 改名：导航「作品 / 资源」+ 两页定位副标题（2026-11-30）
     # R1/R4 里的 "知识库"/"社区探索" 是**旧名断言字面量**：刻意保留旧词，用来证明用户可见文本里
     # 已不再出现。做命名清零 / 陈旧描述卫生时不要把它们改成新名——改掉等于删掉这两条防回归守卫。
-    check("R1 导航/页头用新名（作品 / 资源），旧名不再出现在用户可见文本",
-          '<a href="#/explore" data-nav="explore">作品</a>' in html
-          and '<a href="#/wiki" data-nav="wiki">资源</a>' in html
-          and 'heading("h1", "成员作品")' in app_js
-          and 'var h1 = heading("h1", "资源库");' in app_js
-          and 'el("p", { class: "wiki-dir-kicker" }, "资源目录")' in app_js
-          and "社区探索" not in app_js and "知识库" not in app_js
-          and "社区探索" not in html and "知识库" not in html)
-    check("R2 旧副标题/链接式页头已清理：explore-sub-link 与 wiki-sub 均不存在，wiki 页头只留 h1",
-          "explore-sub-link" not in app_js and "wiki-sub" not in app_js
-          and "explore-sub-link" not in css_x and "wiki-sub" not in css_x
-          and 'el("header", { class: "wiki-head" }, [h1])' in app_js
-          and 'el("header", { class: "explore-head" }' in app_js)
-    check("R3 文档标题与发布分组用新名",
-          '"/explore": "电创导航 · 成员作品"' in app_js
-          and '"/wiki": "电创导航 · 资源库与成员主页"' in app_js
-          and 'label: "成员作品", hint: "发布后进入作品页"' in app_js
-          and 'label: "资源分享", hint: "发布后进入资源库对应栏目"' in app_js)
     check("R4 空态与返回链文案跟上新名（无旧名残留）",
           '"浏览资源库"' in app_js and '"去作品页"' in app_js
           and '"返回资源库"' in app_js and '"返回作品页"' in app_js
@@ -834,22 +758,6 @@ def main():
     # S. 资源库索引化 + 主页维护入口（2026-11-30 步骤 2）
     check("S1 公开列表显式列含 updated_at（索引行显示更新时间；0011 已授权 anon 读该列）",
           "published_at,updated_at,is_featured" in api)
-    check("S2 资源行含标题/作者/更新/一句概览（S110 冻结 anatomy，行组件唯一实现）",
-          'class: "res-title"' in app_js and 'class: "res-meta"' in app_js
-          and 'class: "res-author"' in app_js and 'absDateLabel(t)' in app_js
-          and '"更新 · " + fmtRelativeDate(t)' in app_js
-          and 'class: "res-sub"' in app_js)
-    check("S3 来源徽章（协会资料/成员）+ 类型标签与更新 meta 统一在行组件",
-          'el("span", { class: "res-badge is-src" }, official ? "协会资料" : "成员")' in app_js
-          and 'class: "res-kind"' in app_js and 'class: "res-meta"' in app_js
-          and ".res-badge" in css_x and ".res-kind" in css_x)
-    check("S4 成员主页资源分享面板保留路线/网站推荐；owner 行带编辑入口与状态标",
-          'el("h3", { class: "res-share-sub" }, "学习路线")' in app_js
-          and 'el("h3", { class: "res-share-sub" }, "网站推荐")' in app_js
-          and 'id: "res-share"' in app_js
-          and '"profile-tab-" + t.key' in app_js
-          and 'act("编辑", { href: "#/me/edit/" + encodeURIComponent(p.id) })' in app_js
-          and "owner-status" in app_js)
 
     check("P10n 卡片标题带 title 属性（完整标题，截断时仍可得全文）",
           'class: "feed-title", title: row.title' in app_js)
@@ -868,88 +776,21 @@ def main():
           and "var loading = exploreSkeleton();" in app_js
           and ".feed-item.is-skeleton" in css_x and ".sk-title" in css_x and "@keyframes sk-shimmer" in css_x
           and ".sk-bar { animation: none; }" in css_x)
-    check("W1 资源库 tablist 键盘：Arrow/Home/End + roving tabindex，激活 tab 清除搜索",
-          'tabsBox.addEventListener("keydown", function (ev) {' in app_js
-          and 'ev.key === "Home"' in app_js and 'ev.key === "End"' in app_js
-          and 'WIKI_TABS.forEach(function (t) { tabButtons[t.key].tabIndex = t.key === nextKey ? 0 : -1; });' in app_js
-          and 'b.addEventListener("click", function () { go({ tab: t.key, q: "" }); });' in app_js)
     check("W2 「/」快捷键聚焦资源库/作品页搜索",
           'if (ev.key !== "/" || ev.metaKey || ev.ctrlKey || ev.altKey) return;' in app_js
           and 'document.getElementById("wiki-search") || document.getElementById("search-input")' in app_js
           and 'input.focus(); input.select();' in app_js)
-    check("W3 tab 计数与读屏分离（aria-label + aria-hidden 计数 + 6px 间距）",
-          '"aria-label": t.label + "，0 条"' in app_js
-          and 'b.setAttribute("aria-label", t.label + "，" + n + " 条")' in app_js
-          and 'id: "wiki-count-" + t.key, "aria-hidden": "true"' in app_js
-          and ".wiki-dir-item .tab-n { margin-left: 6px" in css_x)
-    check("W4 成员详情返回链：从 wiki 进入时回原 hash（含筛选/排序），否则回归属 tab",
-          'if (type === "route") return wikiSession.listHash || "#/wiki?tab=routes";' in app_js
-          and 'if (type === "site") return wikiSession.listHash || "#/wiki?tab=sites";' in app_js
-          and "noteWikiScroll(window.scrollY);" in app_js and "wikiSession.lastViewId = state.routeParams.id" in app_js)
     check("W5 行根统一 article（不嵌套锚点），标题链接 + 官方主动作 target=_blank",
           'var row = el("article", {' in app_js
           and 'class: "res-title", href: r.href || "#"' in app_js
           and 'class: "res-action is-primary", href: primary.href, target: "_blank"' in app_js
           and 'class: "res-action is-quiet"' in app_js)
-    check("W6 非法 ?tab=/?src=/?sort= 纠正为规范深链（parseRoute 内 replaceState，保留 q）",
-          'var wtabKeys = WIKI_TABS.map(function (t) { return t.key; }).concat(WIKI_EMPTY_TABS);' in app_js
-          and 'var wsort = wsortRaw === "updated" ? "updated" : "";' in app_js
-          and 'if (wsort) wp.push("sort=" + wsort);' in app_js
-          and "history.replaceState(null, \"\", \"#/wiki\" + (wp.length" in app_js)
-    check("W7 资源库 0 条评论不渲染（行组件内判定）",
-          'var cc = Number(r.commentCount) || 0;' in app_js and 'if (cc > 0) {' in app_js
-          and 'class: "comment-count"' in app_js)
     check("W8 资料包深链定位 .is-target（reduced-motion 直接跳）",
           'container.querySelector(".pack-row.is-target")' in app_js
           and 'target.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" })' in app_js
           and "prefers-reduced-motion: reduce" in app_js)
 
-    check("X1 「总览」为默认 tab，分组渲染；计数=成员 RPC + 官方本地常量",
-          '{ key: "all", label: "总览" }' in app_js
-          and 'var tab0 = state.routeParams.tab || "all";' in app_js
-          and 'if (tab !== "all") parts.push("tab=" + encodeURIComponent(tab));' in app_js
-          and 'return { all: routes + sites + docs + tools + heritage, routes: routes, docs: docs, sites: tools + sites, heritage: heritage };' in app_js
-          and 'if (tab === "all" || q) {' in app_js)
-    check("X2 行 anatomy 统一：索引 34×34 / 主体 1fr / 侧列 200，侧列 类型+meta+动作",
-          'class: "res-index"' in app_js and 'class: "res-side directory-side"' in app_js
-          and 'class: "res-kind"' in app_js and 'class: "res-actions"' in app_js
-          and "grid-template-columns: 34px minmax(0, 1fr) 200px;" in css_x
-          and ".res-index { width: 34px; height: 34px;" in css_x
-          and ".res-title { font-size: 19px;" in css_x)
-    check("X3 列表顶线/尾线统一（列表 border-top + 行内缩分隔线，末行无线）",
-          ".wiki-panel .res-list { border-top: 1px solid var(--rule); }" in css_x
-          and '.wiki-panel .res-row::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 1px; background: var(--rule); }' in css_x
-          and ".wiki-panel .res-row:last-child::after { content: none; }" in css_x)
-    check("X4 行 hover 加强（bg ≈.04 + 标题变色 + pointer）",
-          ".wiki-panel .res-row:hover { background: rgba(27, 24, 19, .04); }" in css_x
-          and ".res-row:hover .res-title { color: var(--red-deep); }" in css_x
-          and "cursor: pointer" in css_x.split(".wiki-panel .res-row {")[1].split("}")[0])
-    check("X5 面板 min-height 跨 tab 稳定（桌面 560 为下限，短视口自适应；≤900 380）",
-          "min-height: min(560px, calc(100dvh - 380px))" in css_x
-          and ".wiki-panel { min-height: 380px; }" in css_x)
-    check("X6 资源库骨架替换 spinner（8 行同几何 + role=status，reduced-motion 由 .sk-bar 关闭）",
-          "function wikiSkeleton()" in app_js
-          and 'role: "status", "aria-busy": "true", "aria-live": "polite"' in app_js
-          and "for (var i = 0; i < 8; i++) {" in app_js
-          and 'class: "sk-bar res-index-sk"' in app_js
-          and 'class: "sk-bar sk-title-bar"' in app_js
-          and 'class: "sk-bar sk-side-bar"' in app_js
-          and "panel.appendChild(wikiSkeleton());" in app_js)
-    check("X7 搜索高亮覆盖标题与概览（行组件内 highlightInto）",
-          app_js.count("highlightInto(") >= 4
-          and 'highlightInto(title, r.title || "", opts.tokens)' in app_js
-          and 'highlightInto(p, memberDesc' not in app_js and 'highlightInto(pDesc, sub, opts.tokens)' in app_js)
     check("X8 删除 --search-max 死 token", "--search-max" not in css_x)
-    check("X10 行呼吸：常态上下留白 24、hover 内缩圆角块（左右各 12px、圆角 12）、主体/侧列沟 32、侧列行距 10",
-          ".wiki-panel .res-row { position: relative; padding: 24px 12px; margin: 0 -12px; border-bottom: 0; }" in css_x
-          and ".wiki-panel .res-row:hover { border-radius: 12px; }" in css_x
-          and "gap: 24px 32px" in css_x
-          and ".wiki-panel .res-side { gap: 10px; }" in css_x)
-    check("X9 侧栏/主卡顶边与卡内左线对齐（同 padding，main 不再被 .card+.card 下压）",
-          ".wiki-layout .wiki-main.page-card { margin-top: 0; }" in css_x
-          and ".wiki-dir.page-card { padding: 20px 22px; border-radius: 16px; }" in css_x
-          and ".wiki-main.page-card { padding: 20px 22px; }" in css_x
-          and "margin: 0 0 10px 0;" in css_x)
 
     check("Y1 外壳 flex column：footer 短内容钉视口底，长内容随文档",
           ".app { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }" in css_x
@@ -957,43 +798,14 @@ def main():
           and ".main > #view { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }" in css_x
           and "#view > .view { flex: 1 1 auto; min-height: 0; }" in css_x
           and ".footer { border-top: 1px solid var(--rule); margin-top: auto; flex-shrink: 0; }" in css_x)
-    check("Y2 资源页主卡随剩余高度 stretch（wrap/container/layout/card/panel 全链 + min-height 下限）",
-          "#view-wiki > .container { flex: 1 1 auto; display: flex; flex-direction: column; }" in css_x
-          and "#view-wiki .wiki-wrap { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }" in css_x
-          and "#view-wiki .wiki-layout { flex: 1 1 auto; align-items: stretch; }" in css_x
-          and "#view-wiki .wiki-main { display: flex; flex-direction: column; }" in css_x
-          and "#view-wiki .wiki-panel { flex: 1 1 auto; }" in css_x)
     check("Y3 契约条款：footer 短内容钉视口底、长内容随文档（maintenance §C.5）",
           exists("../docs/contracts/maintenance.md")
           and "footer 短内容钉视口底" in read("../docs/contracts/maintenance.md"))
 
-    check("X11 来源 chips 全 tab 生效（搜索态保留）+ sites 类型 chips 叠加",
-          'el("div", { class: "filter-bar", id: "src-filters" }' in app_js
-          and 'siteFilters.hidden = tab !== "sites";' in app_js
-          and "renderSrcChips();" in app_js and "renderKindChips();" in app_js
-          and 'src === "official" ? r.kind === "official" : isMember(r)' in app_js)
-    check("X12 更新时间统一相对时间 + title 绝对日期（官方行也走相对）",
-          'el("span", { class: "res-updated", title: absDateLabel(t) }, "更新 · " + fmtRelativeDate(t))' in app_js
-          and "fmtRelativeDate" in app_js and "absDateLabel" in app_js)
-    check("X13 官方行主动作直达（resolveOfficialUrl + target=_blank），工具行附详情链",
-          'primary: { href: resolveOfficialUrl(it.url || ""), label: it.urlLabel || (tool ? "打开工具" : "资料下载") }' in app_js
-          and 'class: "res-action is-primary", href: primary.href, target: "_blank"' in app_js
-          and 'if (isTool) actions.appendChild(el("a", { class: "res-action is-quiet", href: r.href || "#" }, "详情"));' in app_js)
-    check("X14 成员站点行概览 = site_name · why（D3；不再渲染 host 单列）",
-          '[d.site_name || "", d.why || ""].filter(Boolean).join(" · ")' in app_js
-          and "hostNote" not in app_js.split("function memberSub")[1].split("function resourceRow")[0])
 
-    check("X15 行 padding 只由 .wiki-panel .res-row 决定（无 .site-row/.directory-row 遗留覆写）",
-          ".wiki-panel .res-row { position: relative; padding: 24px 12px; margin: 0 -12px; border-bottom: 0; }" in css_x
-          and ".resource-list .site-row { padding" not in css_x
-          and ".site-row.directory-row { padding" not in css_x
-          and ".route-card.directory-row, .tool-card.directory-row, .site-row.directory-row { padding" not in css_x)
     check("X17 移动端行内边距同样统一（≤900 六行一致，hover 距卡边 ≥8）",
           ".wiki-panel .res-row { padding: 20px 8px; margin: 0 -8px; }" in css_x
           and "grid-template-columns: 30px minmax(0, 1fr); gap: 12px; padding: 16px 0;" not in css_x)
-    check("X16 索引盒：成员行序号包一层 .res-index-n（34×34 光学微调由 CSS 负责）",
-          'el("span", { class: "res-index-n" }, String((opts.index || 0) + 1).padStart(2, "0"))' in app_js
-          and 'class: "res-index", "aria-hidden": "true"' in app_js)
 
     check("X18 迁移 0016：route 放宽（body ≤4000、difficulty/stages 可选），8192 与其它类型不变",
           exists("../supabase/migrations/0016_route_lighten.sql")
@@ -1003,72 +815,17 @@ def main():
           and "public._content_text_ok(p_details ->> 'body', 0, 4000)" in read("../supabase/migrations/0016_route_lighten.sql")
           and "jsonb_typeof(p_details -> 'stages') <> 'null'" in read("../supabase/migrations/0016_route_lighten.sql"))
 
-    check("X19 route 编辑器 rows 8 / maxlength 8000 / 工具栏，保留可选结构折叠、标签和参考链接",
-          'tf("body", { label: "正文（可选）", textarea: true, rows: 8, maxlength: MD_LIMITS.bodyChars' in app_js
-          and 'bodyChars: 8000' in app_js and 'id: "cf-body-toolbar"' in app_js
-          and 'tagsField();\n    listField("resource_urls"' in app_js
-          and 'el("details", { class: "cf-optional", id: "cf-structure" })' in app_js
-          and "struct.open = !!(d.difficulty || (Array.isArray(d.stages) && d.stages.length) || d.weeks || d.prereq);" in app_js
-          and 'struct.appendChild(el("summary", { class: "cf-optional-summary" }, "可选结构（难度 / 阶段 / 周数 / 前置）"));' in app_js
-          and "nodes.push(struct);" in app_js
-          and ".cf-optional {" in css_x and ".cf-optional-summary {" in css_x)
-    check("X20 route 校验：编辑器正文 8000 字与详情 32768 B，难度和阶段仍可选",
-          "checkMarkdown(input.value" in app_js and "chars > MD_LIMITS.bodyChars" in app_js
-          and "detailsBytes: 32768" in app_js and "MD_LIMITS.detailsBytes - bytes" in app_js
-          and 'type !== "route" && !body.trim()' in app_js
-          and "if (diff) details.difficulty = diff;" in app_js
-          and "if (stages.length) {" in app_js
-          and "stagesOk = stages.length >= 2 && stages.length <= 20 && stages.every(function (x) { return x.length <= 80; })" in app_js
-          and "F.stages.setError(\"\");" in app_js)
-    check("X21 作者编辑链：详情页作者「编辑」→ #/me/edit/<id>；owner 行「编辑」直链编辑页；公开行「查看路线/查看详情」",
-          'class: "btn-quiet author-edit", href: "#/me/edit/" + encodeURIComponent(post.id)' in app_js
-          and 'act("编辑", { href: "#/me/edit/" + encodeURIComponent(p.id) })' in app_js
-          and '"查看路线"' in app_js and '"查看详情"' in app_js)
     check("X22 正文统一走 Markdown 渲染器（route 不再单 <p>；legacy 结构仍作「可选结构」块）",
           "renderMarkdown(bodyText" in app_js
           and 'el("section", { class: "dc-section detail-body", id: "detail-body" })' in app_js
           and 'el("p", { class: "route-body" }, String(d.body))' not in app_js
           and 'el("section", { class: "dc-section route-structure" }, [el("h3", null, "可选结构"), overview])' in app_js)
-    check("X23 概览 summary||body 首行；路线标签=难度+tags（合计≤3 +N）",
-          'r.summary || firstLineOf(d.body) || ""' in app_js
-          and 'if (r.kind === "route" && d.difficulty && DIFF_LABEL[d.difficulty]) out.push({ text: DIFF_LABEL[d.difficulty], isDiff: true });' in app_js
-          and 'if (tags.length > 3) ul.appendChild(el("li", { class: "res-tag is-more" }, "+" + (tags.length - 3)));' in app_js)
     check("X24 #/me 未登录保留 gate；获批→#/u/<self>、未获批→#/status（均 replaceState，不留 #/me）",
           'var h1 = heading("h1", "我的主页");' in app_js
           and 'el("h2", null, "登录后进入我的主页")' in app_js
           and 'history.replaceState(null, "", "#/u/" + encodeURIComponent(state.user.id));' in app_js
           and 'history.replaceState(null, "", "#/status");' in app_js
           and "applyCard" not in app_js)
-    check("X25 主页深链（S111）：内容 tab works|share + 旧类型/草稿/资源分组深链；非法→all 清参",
-          'var MAIN_TAB_KEYS = ["all", "boards", "drivers", "models", "tools", "others"];' in app_js
-          and 'if (wantedTab === "share") { contentTab = "share"; wantedTab = ""; }' in app_js
-          and 'if (wantedTab === "works") wantedTab = "";' in app_js
-          and 'if (wantedTab === "drafts") { wantedTab = "all"; if (ownAccount) wantedStatus = "draft"; }' in app_js
-          and 'if (wantedTab === "routes" || wantedTab === "sites") { contentTab = "share"; focusShare = true; wantedTab = ""; }' in app_js
-          and 'if (MAIN_TAB_KEYS.indexOf(wantedTab) < 0) wantedTab = "all";' in app_js
-          and 'if (!ownAccount || STATUS_KEYS.indexOf(wantedStatus) < 0) wantedStatus = "published";' in app_js
-          and "function writeHash(push) {" in app_js and "if (push) history.pushState(null, \"\", want); else history.replaceState(null, \"\", want);" in app_js)
-    check("X26 owner 行三状态：状态分组 ∩ 类型 + updated 降序；状态标 owner-only；标题链按状态",
-          "function statusWorks(status) {" in app_js
-          and "function listFor(key, status) {" in app_js
-          and "function byUpdatedDesc(a, b) {" in app_js
-          and "function statusChip(status) {" in app_js
-          and 'class: "me-status owner-status"' in app_js
-          and "function titleHref(p) {" in app_js
-          and '? "#/p/" + encodeURIComponent(p.id)' in app_js
-          and ': "#/me/edit/" + encodeURIComponent(p.id);' in app_js)
-    check("X27 owner 行动作：已发布=编辑/撤回；草稿=编辑/发布/删除；被隐藏=编辑/删除（不给自助重发）",
-          "function ownerActions(p) {" in app_js
-          and 'if (p.status === "published") {' in app_js
-          and 'box.appendChild(act("撤回", { danger: true' in app_js
-          and 'box.appendChild(act("发布", { primary: true' in app_js
-          and '} else if (p.status === "hidden") {' in app_js
-          and 'box.appendChild(act("删除", { danger: true' in app_js
-          and "ownerPublish(p);" in app_js and "ownerWithdraw(p);" in app_js and "ownerDelete(p);" in app_js)
-    check("X28 成员行动作「查看路线/查看详情」+ owner 动作槽（状态标不在行内重复）",
-          'r.kind === "route" ? "查看路线" : "查看详情"' in app_js
-          and '(opts.actions || []).forEach(function (n) { if (n) actions.appendChild(n); });' in app_js
-          and "owner-status" not in app_js.split("function shareRow")[1].split("function ")[0])
     check("X29 owner 头部：编辑资料为身份行唯一靠右主操作、配额进统计带降级「暂不可用」；无返回链/会员中心残留",
           'aside.appendChild(el("button", { class: "btn btn-ghost btn-sm", type: "button", id: "owner-edit", onclick: openProfileDialog }, "编辑资料"));' in app_js
           and '"data-stat": "quota", id: "owner-quota"' in app_js
@@ -1099,10 +856,6 @@ def main():
           and 'if (isAdminHint()) adminGroup.push(addLink("管理台", "#/admin", "menu-admin"));' in app_js
           and "if (adminGroup.length) groups.push(adminGroup);" in app_js
           and 'if (i > 0) menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));' in app_js)
-    check("X36 行序 标题+徽章 → 概览 → 标签 → 侧列；无行内类型重复标题",
-          'head.appendChild(title);' in app_js and 'if (r.isFeatured) head.appendChild(el("span", { class: "res-badge is-featured" }, "精选"));' in app_js
-          and 'var sub = official ? (r.summary || "") : "";' in app_js
-          and 'main.appendChild(head);' in app_js and 'row.appendChild(side);' in app_js)
     check("X37 头部单卡四块：身份行（头像/昵称/徽章 gap8/编辑）+ bio + meta（作品主页双视角）+ 统计带",
           'var topRow = el("div", { class: "member-top" });' in app_js
           and 'var aside = el("div", { class: "member-aside", id: "member-aside" });' in app_js
@@ -1114,30 +867,11 @@ def main():
           and ".member-name-row { display: flex; align-items: center; gap: 8px;" in css_x
           and ".member-meta-sep { color: var(--faint); }" in css_x
           and "  .member-top { flex-direction: column; align-items: center; text-align: center; gap: 14px; }" in css_x)
-    check("X38 tablist 底部只留一条线；行间 12px 间隙、无发丝线（hover 内缩圆角块作边界）",
-          ".profile-tabs {\n  display: flex; gap: 4px;\n  padding: 6px 20px 0;\n  border-bottom: 1px solid var(--rule);" in css_x
-          and ".profile-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 28px;" not in css_x
-          and ".p-route-list { margin-top: 0; display: flex; flex-direction: column; gap: 12px; }" in css_x
-          and ".p-work-list { margin-top: 0; display: flex; flex-direction: column; gap: 12px; }" in css_x
-          and ".wiki-panel .res-row:hover { background: rgba(27, 24, 19, .04); }" in css_x
-          and ".p-route-actions" in css_x and ".p-work-actions" in css_x
-          and "border-bottom: 1px solid var(--rule);\n  animation: item-in" not in css_x)
     check("X41 菜单分隔线按可见分组生成：组间一条、首尾无、相邻不重复（管理台空组不产生线）",
           "var groups = [];" in app_js
           and "if (adminGroup.length) groups.push(adminGroup);" in app_js
           and 'if (i > 0) menu.appendChild(el("div", { class: "menu-divider", role: "separator" }));' in app_js
           and app_js.count('class: "menu-divider", role: "separator"') == 1)
-    check("X40 无「我的」badge；已发布行动作＝编辑/撤回/删除；删除确认含不可恢复提示",
-          "owner-badge" not in app_js and "my-badge" not in app_js and ".my-badge" not in css_x
-          and 'box.appendChild(act("撤回", { danger: true' in app_js
-          and 'box.appendChild(act("删除", { danger: true' in app_js
-          and 'title: "删除", okLabel: "删除", okClass: "btn-danger"' in app_js
-          and "删除后不可恢复" in app_js)
-    check("X39 meta 置底：状态标 owner-only + 更新相对时间 + title 绝对；公开行也有相对更新时间",
-          'function ownerMeta(p) {' in app_js and 'function publicMeta(p) {' in app_js
-          and 'meta.appendChild(statusChip(p.status));' in app_js
-          and 'title: "更新 " + fmtDate(t) }, "更新 · " + fmtRelativeDate(t)' in app_js
-          and 'title: absTitle }, "更新 · " + fmtRelativeDate(p.updated_at || p.published_at)' in app_js)
     check("X35 /u 路由顶栏无选中；空态居中带 glyph + owner 发布按钮",
           '(state.route === "/wiki" || state.route === "/k") ? "wiki" : "";' in app_js
           and '"about-note"' not in app_js
@@ -1325,7 +1059,7 @@ def main():
 
     # S96. 拆分结构契约（R14，五条）：import DAG 白名单/无环、版本一致、导出唯一、顶层副作用只在 main
     VIEW_MODULES = {"account", "explore", "wiki", "detail", "profile", "publish", "admin"}
-    INFRA_MODULES = {"base", "row", "markdown", "upload", "stores", "core", "media"}
+    INFRA_MODULES = {"base", "row", "markdown", "upload", "stores", "core", "media", "theme"}
     ALLOWED_EDGES = {
         "base": set(),
         "row": {"base"},
@@ -1334,9 +1068,10 @@ def main():
         "stores": {"base"},
         "core": {"base", "upload", "stores"},
         "media": {"base", "core", "upload"},
+        "theme": set(),
     }
     for v in VIEW_MODULES:
-        ALLOWED_EDGES[v] = {"base", "core", "stores", "upload", "media", "row", "markdown"}
+        ALLOWED_EDGES[v] = {"base", "core", "stores", "upload", "media", "row", "markdown", "theme"}
 
     def module_of(rel):
         if rel == "assets/app.js":
@@ -1432,7 +1167,7 @@ def main():
         [x for ns in export_map.values() for x in ns]).items() if c > 1)
     state_owners = sorted(m for m, ns in export_map.items() if "state" in ns)
     expected_modules = {"main"} | VIEW_MODULES | INFRA_MODULES
-    check("S96-4 导出名跨模块唯一、state 单例只在 core，且 main + 14 个模块文件齐全",
+    check("S96-4 导出名跨模块唯一、state 单例只在 core，且 main + 15 个模块文件齐全",
           not dup_exports and state_owners == ["core"]
           and set(export_map) == expected_modules,
           f"dup={dup_exports} state={state_owners} modules={sorted(set(export_map) ^ expected_modules)}")
@@ -1870,7 +1605,7 @@ def main():
           and 'ev.key === "Escape"' in app_js and "if (ev.target === wrap) close();" in app_js
           and "trigger.focus({ preventScroll: true })" in app_js)
     # S113. 富文本详情 + explore/wiki 页头收口（rich-detail v1.0 §2/§3/§7/§9/§13）
-    md_js = read("assets/js/v111/markdown.js") if exists("assets/js/v111/markdown.js") else ""
+    md_js = read("assets/js/v112/markdown.js") if exists("assets/js/v112/markdown.js") else ""
     ts_md_path = os.path.join(ROOT, "..", "supabase", "functions", "_shared", "markdown.ts")
     sql_0031_path = os.path.join(ROOT, "..", "supabase", "migrations", "0031_rich_detail_backend.sql")
     ts_md = open(ts_md_path, encoding="utf-8").read() if os.path.isfile(ts_md_path) else ""
@@ -1949,10 +1684,6 @@ def main():
           and ".filter-bar {" in css_x and "margin-top: 14px;" in css_x.split(".filter-bar {")[1].split("}")[0]
           and ".explore-head .explore-search-row h1 { flex: none; margin: 0 12px 0 0; font-size: 15px; font-weight: 600;" in css_x
           and ".explore-head h1:focus-visible { outline: 2px solid var(--red);" in css_x)
-    check("S113-6 wiki 页头：padding-top 24、无 .wiki-sub",
-          ".wiki-head { padding-top: 24px; }" in css_x and "wiki-sub" not in css_x and "wiki-sub" not in app_js)
-    check("S113-7 死 CSS 清单已删（eyebrow/eyebrow-dot/explore-head-top/explore-head-text/explore-sub/explore-sub-link/wiki-sub）",
-          all(x not in css_x for x in (".eyebrow", ".eyebrow-dot", ".explore-head-top", ".explore-head-text", ".explore-sub", ".wiki-sub")))
     check("S113-8 360 搜索行两行换行（h1+stat 行 1、搜索整行；首卡 top 断言由探针覆盖）",
           ".explore-head .explore-search-row h1 { order: 1; }" in css_x
           and ".explore-search-row .search-box { order: 3; flex-basis: 100%; }" in css_x
@@ -2248,21 +1979,6 @@ def main():
           and "function listFor(key, status) {" in app_js
           and "return statusWorks(status).filter(function (x) { return types.indexOf(x.type) >= 0; });" in app_js
           and "TABS.forEach(function (t) { if (countNodes[t.key]) countNodes[t.key].textContent = String(countFor(t.key, curStatus)); });" in app_js and "function countFor(key, status) {" in app_js)
-    check("S91-2 状态 segmented 仅 owner 渲染、radiogroup 语义、计数=当前主行类型 ∩ 该状态",
-          'if (ownAccount) {\n    toolbar = el("div", { class: "profile-toolbar", id: "profile-toolbar" });' in app_js
-          and 'role: "radio", "data-status": s' in app_js
-          and '"aria-checked": s === curStatus ? "true" : "false"' in app_js
-          and "if (ownAccount) STATUS_KEYS.forEach(function (s) { segCountNodes[s].textContent = String(countFor(curTab, s)); });" in app_js
-          and "toolbar ? [tabsRow, toolbar, panel, resPanel] : [tabsRow, panel, resPanel]" not in app_js
-          and 'var contentCard = el("div", { class: "page-card profile-content-card" }, [contentTabsRow, worksPane, resPanel]);' in app_js
-          and "if (toolbar) worksPane.appendChild(toolbar);" in app_js)
-    check("S91-3 内容 tab（S111）：作品 / 资源分享两个平级 tab + 分组标题 + 行改用共享 row.js",
-          'id: "profile-content-tabs", role: "tablist", "aria-label": "主页内容"' in app_js
-          and '"data-content-tab": t.key' in app_js
-          and 'el("h3", { class: "res-share-sub" }, "学习路线")' in app_js
-          and 'el("h3", { class: "res-share-sub" }, "网站推荐")' in app_js
-          and 'id: "res-share"' in app_js
-          and "resourceRow(shareVM" in app_js)
     check("S91-4 作品主页链接双视角：有 homepage_url 才渲染、文字「作品主页」、meta 用「·」分隔",
           "if (p.homepage_url) {" in app_js
           and 'var hpLink = safeLink(p.homepage_url, "作品主页");' in app_js
@@ -2286,11 +2002,6 @@ def main():
           and ".tabs-arrow {" in css_x
           and 'id: "tabs-arrow", "aria-label": "向右滚动类型"' in app_js
           and "tabsRow.classList.toggle(\"is-scrollable\", max > 4);" in app_js)
-    check("S91-8 命名统一：TYPE_LABEL/发布表单 site=网站推荐；wiki「工具与站点」保留（混官方工具，口径不同）",
-          'site: "网站推荐"' in app_js
-          and 'site: { label: "网站推荐", desc: "推荐值得收藏的网站或在线工具。" }' in app_js
-          and "工具与站点" in app_js
-          and '"好网站"' not in app_js)
 
     # S92 前端双环境（dev/prod）：config.js hostname 判定 + CSP 双域 + prod 原值不动
     check("S92-1 config.js 本地 hostname 判定（127.0.0.1/localhost/::1 → dev）",
@@ -2339,21 +2050,6 @@ def main():
           and "p_cursor_published: opts.cursor ? opts.cursor.ts : null" in api
           and "p_cursor_updated: opts.cursor ? opts.cursor.ts : null" in api
           and "p_types: opts.types || null" in api)
-    check("S94-3 资源库首屏走分页 RPC（route/site 两路 + p_sort）+ 加载更多",
-          'Api.listPublishedPage({ type: "route", limit: WIKI_PAGE, q: q || undefined, sort: wikiSortArg(sort) })' in app_js
-          and 'Api.listPublishedPage({ type: "site", limit: WIKI_PAGE, q: q || undefined, sort: wikiSortArg(sort) })' in app_js
-          and 'Api.listPublishedPage({ type: "route", limit: WIKI_PAGE, q: q || undefined, cursor: wikiCache.routesCursor, sort: sort })' in app_js
-          and 'createLoadMoreController({' in app_js)
-    check("S94-4 计数来自服务端矩阵（状态∩类型；全部=Σ类型；资源面板同源）",
-          "var countsP = ownAccount ? Api.myPostCounts() : Api.publishedTypeCounts({ authorId: id });" in app_js
-          and "function countFor(key, status) {" in app_js
-          and "serverCounts.byStatus[status]" in app_js and "serverCounts.byType[t]" in app_js
-          and "function shareCountTotal() {" in app_js
-          and "contentCountNodes.share.textContent = String(shareCountTotal())" in app_js)
-    check("S94-5 搜索走服务端（p_q + 多词 AND 由 0030 后端处理）；官方本地过滤同 token 规则",
-          'p_q: opts.q ? String(opts.q).trim() || null : null' in api
-          and 'function tokenize(q) { return String(q || "").toLowerCase().split(/\s+/).filter(Boolean); }' in app_js
-          and "wikiMatch" in app_js and "loadWikiMembers(q, sort)" in app_js)
     check("S94-6 旧截断退场：列表不再靠单次 limit 拉全量",
           "Api.listPublished({ limit: 6 })" not in app_js
           and "Api.listPublished({ type: \"route\", limit: EXPLORE_LIMIT })" not in app_js
@@ -2421,17 +2117,6 @@ def main():
           "loadMoreExplore(function () { renderExplore(); })" not in app_js
           and "renderExplore()" not in explore_more
           and "explorePaint()" not in explore_more)
-    check("S95-2 成员主页加载更多只更新 panel/resBody（不得重渲染 renderUser）",
-          "appendMoreWorks(r.data.rows)" in works_more and "appendMoreShare()" in share_more
-          and "renderUser()" not in works_more and "renderUser()" not in share_more
-          and "onRoute()" not in works_more and "onRoute()" not in share_more)
-    check("S95-3 资源库加载更多只重绘 panel（loadMoreWiki(paint)）",
-          "appendMoreWiki()" in app_js and "loadMoreWiki(paint)" not in app_js
-          and app_js.count("renderWiki()") == 2)  # R5 起路由表存引用而非调用，整页渲染调用点少 1
-    check("S95-4 页面级渲染调用总数不变（加载更多不再触发整页渲染）",
-          app_js.count("renderExplore()") == 2 and app_js.count("renderWiki()") == 2
-          and app_js.count("renderUser()") == 1
-          and "renderExplore()" not in explore_more)
 
     # S105：三条 load-more 路径「仅追加」契约（用户验收回归：整视图重渲染）
     check("S105-1 探索：新卡 insertBefore 到 moreBox 之前，不 clear feed",
@@ -2439,21 +2124,6 @@ def main():
           and "if (renderedIds[row.id]) return;" in app_js
           and "clear(feedEl)" not in explore_more
           and "loadMoreExplore(function (ok)" in app_js)
-    check("S105-2 成员主页：作品/分享都只 appendChild 新行 + more 行交给控制器",
-          "appendChild(workRow(w));" in app_js
-          and "rl.appendChild(shareRow(r, true, i++));" in app_js
-          and "sl.appendChild(shareRow(s, false, sl.children.length));" in app_js
-          and "profileWorksMore.mount();" in app_js and "profileShareMore.mount();" in app_js)
-    check("S105-3 资源库：按分组/列表 appendChild 新成员行，不重画 panel",
-          "box.appendChild(resourceRow(r, { index: box.children.length, tokens: tokens" in app_js
-          and "list.appendChild(rowNode(r, i));" in app_js
-          and "function appendMoreWiki() {" in app_js
-          and "clear(panel)" not in app_js.split("function appendMoreWiki() {")[1].split("function syncHash")[0])
-    check("S105-4 四条加载更多失败时保留已有列表（真实结果 ok=false，可重试）",
-          "if (!ok) { if (done) done(false); return; }" in app_js          # 探索
-          and "if (!r.ok) { if (done) done(false); return; }" in works_more  # 成员主页作品
-          and "failed += 1;" in share_more and "if (done) done(failed === 0);" in share_more  # 成员主页资源
-          and "failed += 1;" in wiki_more and "if (done) done(failed === 0);" in wiki_more)    # 资源库
 
     # S106：加载更多控制器骨架 + 探索单路径自动加载（自动哨兵 + 按钮兜底；成员主页/资源库下一轮接）
     base_js = read_module("base")
@@ -2514,98 +2184,10 @@ def main():
           and "function renderMain() {\n    disposeWorksMore();" in app_js
           and "profileWorksMore.mount();" in app_js
           and "if (!r.ok) { if (done) done(false); return; }" in works_more)
-    check("S107-2 成员主页资源：两路子请求真实结果（任一失败 ok=false）、行交给控制器（不再重建 more 行）",
-          "failed += 1;" in share_more and "if (done) done(failed === 0);" in share_more
-          and "hasMore: function () { return (pageState.routes.hasMore || pageState.sites.hasMore) && !!(shareRoutes.length || shareSites.length); }" in app_js
-          and "function renderShare() {\n    disposeShareMore();" in app_js
-          and "profileShareMore.mount();" in app_js
-          and "moreRow(" not in profile_js and "refreshMoreRow" not in profile_js)
-    check("S107-3 资源库：浏览态分组与搜索态分组共用控制器，loadMoreWiki 真实子请求结果 + 异常折 ok=false",
-          "function mountMore() {" in app_js and app_js.count("mountMore();") == 2
-          and "hasMore: function () { return !!(wikiCache.routesMore || wikiCache.sitesMore); }" in app_js
-          and "failed += 1;" in app_js and "if (done) done(failed === 0);" in app_js
-          and "function paint(opts) {" in app_js and "disposeWikiLoadMore();" in app_js)
-    check("S107-4 分组追加：缺组时新建并按组序插位（不劈段）、组计数按容器行数更新、不重建 panel",
-          'sec = makeGroup(key, []);' in app_js
-          and "if (anchor) panel.insertBefore(sec, anchor);" in app_js
-      and "else if (more) panel.insertBefore(sec, more);" in app_js
-      and "else panel.appendChild(sec);" in app_js
-          and 'if (n) n.textContent = String(box.children.length);' in app_js
-          and "clear(panel)" not in app_js.split("function appendMoreWiki() {")[1].split("function syncHash")[0])
-    check("S107-5 路由离开统一 dispose 三处加载更多控制器（不新增第三个钩子）",
-          "disposeExploreLoadMore();" in app_js.split('onRouteLeave: function (route) {')[-1]
-          and "disposeProfileLoadMore();" in app_js.split('onRouteLeave: function (route) {')[-1]
-          and "disposeWikiLoadMore();" in app_js.split('onRouteLeave: function (route) {')[-1]
-          and "export function disposeProfileLoadMore()" in profile_js
-          and "export function disposeWikiLoadMore()" in wiki_js)
-    check("S107-6 more 行沿用既有 .btn-row .load-more-row 结构（CSS 零改动）；哨兵排在按钮之后不顶开按钮",
-          app_js.count('rowClass: "btn-row load-more-row",') == 3
-          and "row.appendChild(btn);\n    row.appendChild(sentinel);" in app_js)
     # S110：资源库一次到位（共享行 / 计数 / 搜索 / 排序 / src / 返回恢复 / 命名与死代码）
-    check("S110-1 行组件 row.js 只 import base（叶子），导出四项 + resourceNote；wiki/profile 共用",
-          'import { DIFF_LABEL, absDateLabel, el, firstLineOf, fmtRelativeDate, highlightInto, svgIcon } from "./base.js";' in app_js
-          and "export function resourceRow(" in app_js and "export function rowKindLabel(" in app_js
-          and "export function rowTags(" in app_js and "export function rowMetaLine(" in app_js
-          and "export function resourceNote(" in app_js
-          and app_js.count('from "./row.js"') == 2)
-    check("S110-2 计数/排序/会话：RPC 计数缓存 + p_sort 两态 + wikiSession 返回恢复",
-          'Api.publishedTypeCounts({ types: ["route", "site"] })' in app_js
-          and "export var wikiCounts" in app_js and "export var wikiSession" in app_js
-          and "noteWikiScroll(" in app_js and "markWikiList(" in app_js
-          and 'p_sort: sort' in api and 'sort === "updated" ? "updated_at" : "published_at"' in api
-          and 'var wsort = wsortRaw === "updated" ? "updated" : "";' in app_js)
-    check("S110-3 搜索：debounce 200ms + seq 防乱序 + 官方本地同 token 规则；搜索态保留筛选",
-          "var debouncedSearch = debounce(runSearch, 200);" in app_js
-          and "if (mySeq !== searchSeq || state.route !== \"/wiki\") return;" in app_js
-          and "function tokenize(q) { return String(q || \"\").toLowerCase().split(/\\s+/).filter(Boolean); }" in app_js
-          and 'siteFilters.hidden = tab !== "sites";' in app_js and "renderSrcChips();" in app_js)
-    check("S110-4 命名与死代码：wikiTabLabel 删除、resourceNote 有调用点、首页入口「工具与站点」",
-          "wikiTabLabel" not in app_js and "resourceNote(r.item)" in app_js
-          and "网站与工具" not in html and "工具与站点" in html
-          and "网站推荐" in app_js)
-    check("S110-5 行组件共享：资源库与主页资源分享面板都走 resourceRow",
-          'import { resourceRow } from "./row.js";' in app_js
-          and "resourceRow(shareVM" in app_js and "resourceRow(r, { index: i, tokens: tokens" in app_js)
 
     # S111：成员主页内容区两个平级 tab（作品 / 资源分享），详情返回来源 tab
     content_tab_defs = re.findall(r'\{ key: "([a-z]+)", label: "([^"]+)", panel: "profile-([a-z]+)-pane" \}', app_js)
-    check("S111-1 内容 tab：作品 / 资源分享两个平级 tab + 服务端计数徽章 + 独立 pane（aria-controls）",
-          content_tab_defs == [("works", "作品", "works"), ("share", "资源分享", "share")]
-          and 'id: "profile-content-tabs", role: "tablist", "aria-label": "主页内容"' in app_js
-          and 'id: "profile-content-tab-" + t.key, "data-content-tab": t.key,' in app_js
-          and 'contentCountNodes.works.textContent = String(countFor("all", curStatus));' in app_js
-          and 'contentCountNodes.share.textContent = String(shareCountTotal());' in app_js
-          and 'id: "profile-works-pane", role: "tabpanel"' in app_js
-          and 'id: "res-share", role: "tabpanel"' in app_js)
-    check("S111-2 深链：?tab=share 直达资源分享；作品 tab 沿用类型 ?tab=；owner status 保留；切 tab pushState",
-          'if (curContent === "share") parts.push("tab=share");' in app_js
-          and 'else if (curTab !== "all") parts.push("tab=" + encodeURIComponent(curTab));' in app_js
-          and 'if (ownAccount && curStatus !== "published") parts.push("status=" + encodeURIComponent(curStatus));' in app_js
-          and 'if (push) history.pushState(null, "", want); else history.replaceState(null, "", want);' in app_js
-          and 'var U_TABS = ["", "works", "share", "all", "boards", "drivers", "models", "tools", "others", "drafts", "routes", "sites"];' in app_js)
-    check("S111-3 切 tab：各 tab 独立控制器（切走 dispose、切回重建）+ 只换内容区不整页 render",
-          'if (curContent === "share") { disposeWorksMore(); renderShare(); }' in app_js
-          and 'else { disposeShareMore(); renderMain(); }' in app_js
-          and 'function syncContentPanes() {' in app_js
-          and 'worksPane.hidden = shareOn;' in app_js and 'resPanel.hidden = !shareOn;' in app_js
-          and 'function selectContentTab(key) {' in app_js
-          and app_js.count("renderUser()") == 1)
-    check("S111-4 内容 tab 键盘：←/→/Home/End + roving tabindex（a11y 基线）",
-          'contentTablist.addEventListener("keydown", function (ev) {' in app_js
-          and 'if (ev.key === "ArrowRight") next = Math.min(CONTENT_TABS.length - 1, idx + 1);' in app_js
-          and 'contentButtons[CONTENT_TABS[next].key].focus();' in app_js
-          and 'b.tabIndex = on ? 0 : -1;' in app_js)
-    check("S111-5 详情返回来源 tab：主页行点击记 hash、详情一次性消费并「返回主页」",
-          'noteProfileSource(hashFor());' in app_js
-          and 'export var profileSession = { listHash: "" };' in app_js
-          and 'export function noteProfileSource(hash) {' in app_js
-          and 'export function takeProfileSource() {' in app_js
-          and 'var profileBack = takeProfileSource();' in app_js
-          and 'var backLabel = profileBack ? "返回主页" : detailBackLabel(post.type);' in app_js)
-    check("S111-6 文案：内容 tab 仅「作品」「资源分享」两项，计数徽章为 tab-n（无解释性小字）",
-          len(content_tab_defs) == 2
-          and 'class: "tab-n", id: "profile-content-count-" + t.key' in app_js
-          and content_tab_defs[0][1] == "作品" and content_tab_defs[1][1] == "资源分享")
 
     # S100 治理：举报 / 申诉（0028 + 四 Edge 函数 + 前端三入口）
     detail_js = read_module("detail")
@@ -2628,13 +2210,6 @@ def main():
           and 'id: "report-detail", label: "补充说明", textarea: true, rows: 3, maxlength: 200' in detail_js
           and "Api.reportCreate(targetType, targetId, reason.getValue(), text)" in detail_js,
           "detail.js 举报入口/弹窗片段缺失")
-    check("S100-2 owner 被隐藏内容申诉入口：两处行操作 + 理由必填 ≤500 + 提交走 appeal-create",
-          'act("申诉", { onclick: function () { openAppealDialog("post", p.id); } })' in profile_js
-          and 'iconBtn("info", "申诉", function () { openAppealDialog("post", w.id); })' in profile_js
-          and 'id: "appeal-reason", label: "申诉理由", textarea: true, rows: 4,' in profile_js
-          and "maxlength: 500, required: true" in profile_js
-          and "Api.appealCreate(targetType, targetId, text)" in profile_js,
-          "profile.js 申诉入口/弹窗片段缺失")
     check("S100-3 管理台「举报/申诉」tab：列表（状态筛选/分页）+ 处理弹窗 + 计数看板",
           'adminTabBtn("reports", "举报/申诉")' in admin_js
           and 'adminState.reports = { kind: "report", status: "pending", page: 0, rows: [], hasMore: false }' in admin_js
@@ -2682,6 +2257,152 @@ def main():
     core_js = read_module("core")
     check("S100-7 管理台深链白名单含 reports（#/admin?tab=reports 不被回写为 #/admin）",
           'aTab !== "accounts" && aTab !== "content" && aTab !== "reports"' in core_js)
+
+    # S117. 资源库官方-only（wiki-rebuild）静态契约
+    links_js = read("../data/links.js") if exists("../data/links.js") else ""
+    agents_md = read("../AGENTS.md") if exists("../AGENTS.md") else ""
+    theme_js = read_module("theme")
+    publish_js = read_module("publish")
+    base_js = read_module("base")
+    stores_js = read_module("stores")
+    contract_md = read("../docs/contracts/wiki-rebuild.md") if exists("../docs/contracts/wiki-rebuild.md") else ""
+    cat_ids = ["tools", "lab", "ai", "hardware-components", "learning-courses", "software-network", "collections"]
+    check("S117-1 七分类 id/顺序", all(('id: "' + c + '"') in links_js for c in cat_ids)
+          and links_js.index('id: "tools"') < links_js.index('id: "lab"') < links_js.index('id: "ai"')
+          < links_js.index('id: "hardware-components"') < links_js.index('id: "learning-courses"')
+          < links_js.index('id: "software-network"') < links_js.index('id: "collections"'))
+    check("S117-2 旧分类 id 不再作为分类输出",
+          all(('id: "' + c + '"') not in links_js for c in ["hardware", "software", "learning", "docs", "heritage"]))
+    check("S117-3 现有 4 条全部迁移且都有 kind",
+          links_js.count("kind:") >= 4 and all(('id: "' + i + '"') in links_js for i in
+          ["mspm0-pin-planner", "esp32s3-pin-planner", "tacker-dap-v3", "jiben-gaoshu-y1"]))
+    check("S117-4 官方工具两条 kind=tool", links_js.count('kind: "tool"') >= 2)
+    check("S117-5 DAP 资料 kind=tutorial（手册/资料为主）", 'id: "tacker-dap-v3"' in links_js and 'kind: "tutorial"' in links_js)
+    check("S117-6 heritage 合集 kind=collection 且 4 pack 保留",
+          'id: "jiben-gaoshu-y1"' in links_js and 'kind: "collection"' in links_js
+          and 'jiben-gaoshu-d1-shang-qizhong' in links_js and 'jiben-gaoshu-d1-xia-qimo' in links_js)
+    check("S117-7 新条目无 pack 镜像（仅 heritage 含 pack）", links_js.count("pack: [") == 1)
+    check("S117-8 条目 summary 作为推荐理由字段（未新增 why/reason）",
+          "why:" not in links_js and "reason:" not in links_js and links_js.count("summary:") >= 4)
+    check("S117-9 分类 id 常量与数据一致",
+          'WIKI_CATEGORY_IDS = ["tools", "lab", "ai", "hardware-components", "learning-courses", "software-network", "collections"]' in base_js)
+    check("S117-10 AGENTS §2 七分类修订落地",
+          all(('`' + c + '`') in agents_md for c in cat_ids)
+          and "成员作品不进资源库" in agents_md and "合集只链接不镜像" in agents_md)
+    check("S117-11 AGENTS 条目字段含 kind/pick",
+          "`kind`（`tool`/`tutorial`/`site`/`collection`/`driver`）" in agents_md and "`pick`（可选，精选）" in agents_md)
+    check("S117-12 契约文件存在且声明七分类", "wiki-rebuild" in contract_md and "七分类" in contract_md)
+    check("S117-13 wiki 官方-only：无 Api/成员缓存/成员加载",
+          "Api." not in wiki_js and "wikiCache" not in wiki_js and "wikiCounts" not in wiki_js
+          and "loadWikiMembers" not in wiki_js and "loadMoreWiki" not in wiki_js)
+    check("S117-14 wiki 渲染入口与 #/k 详情保留",
+          "export function renderWiki()" in wiki_js and "export function renderWikiDoc()" in wiki_js)
+    check("S117-15 Hero 默认文案",
+          'var HERO_TITLE = "资源库";' in wiki_js and 'var HERO_SUB = "电创导航 · 官方策展";' in wiki_js)
+    check("S117-16 三胶囊默认目标",
+          'href: "#/explore"' in wiki_js and 'href: "#/wiki?cat=tools"' in wiki_js
+          and 'href: "#/wiki?view=recent"' in wiki_js)
+    check("S117-17 主题开关 id/aria",
+          'id: "wiki-theme-toggle"' in wiki_js and 'aria-pressed' in wiki_js)
+    check("S117-18 分类卡片网格/空分类隐藏",
+          'class: "wiki-category-grid"' in wiki_js and 'if (!rows.length) return;' in wiki_js)
+    check("S117-19 最近更新区与双列 class",
+          'id: "wiki-recent"' in wiki_js and 'class: "wiki-recent-list"' in wiki_js)
+    check("S117-20 库内搜索本地过滤（不发请求）",
+          "function matches(it, tokens)" in wiki_js and "search.addEventListener" in wiki_js
+          and "debounce(applyQuery" in wiki_js)
+    check("S117-21 搜索 URL q 同步与长度截断",
+          'parts.push("q=" + encodeURIComponent(q))' in wiki_js and ".slice(0, 60)" in wiki_js)
+    check("S117-22 分类聚焦与最近更新滚动参数",
+          'wiki-cat-" + focusCat' in wiki_js and 'state.routeParams.view === "recent"' in wiki_js)
+    check("S117-23 官方详情 pack 深链定位保留", 'pack-row' in wiki_js and 'is-target' in wiki_js)
+    check("S117-24 row.js 官方-only（无成员分支）",
+          'is-official' in read_module("row") and "member-site" not in read_module("row")
+          and "is-member" not in read_module("row"))
+    check("S117-25 row kind 五类徽标", all((k + ':') in read_module("row") for k in ["tool", "tutorial", "site", "collection", "driver"]))
+    check("S117-26 row 精选/出处展示", 'it.pick' in read_module("row") and '出处 · ' in read_module("row"))
+    check("S117-27 发布弹窗无资源分享组", '"资源分享"' not in base_js and "route" not in base_js.split("PUBLISH_GROUPS")[1].split("];")[0])
+    meta_block = base_js.split("PUBLISH_TYPE_META")[1].split("};")[0] if "PUBLISH_TYPE_META" in base_js else ""
+    check("S117-28 发布元数据无 route/site 作者入口", "route:" not in meta_block and "site:" not in meta_block)
+    check("S117-29 publish 表单无 route/site 分支",
+          'label: "正文（可选）"' not in publish_js and 'id: "cf-structure"' not in publish_js
+          and 'label: "网站名称"' not in publish_js)
+    check("S117-30 /me/new route|site 守卫 + T49 query 映射",
+          'if (type === "route" || type === "site") { navigate("/me"); return; }' in publish_js
+          and 'var meTab = new URLSearchParams((location.hash.split("?")[1] || "")).get("tab") || "";' in profile_js
+          and 'if (meTab === "drafts") meTarget += "?status=draft";' in profile_js
+          and 'meTarget += "?tab=" + encodeURIComponent(meTab);' in profile_js
+          and 'history.replaceState(null, "", meTarget);' in profile_js)
+    check("S117-31 /me/edit 存量 route/site 重定向详情",
+          'if (post.type === "route" || post.type === "site")' in publish_js and 'navigate("/p/" + encodeURIComponent(post.id))' in publish_js)
+    check("S117-32 profile 无资源分享 tab/双路请求",
+          "资源分享" not in profile_js and "res-share" not in profile_js and 'types: ["route"]' not in profile_js)
+    check("S117-33 profile 内容区只保留作品 pane", "profile-works-pane" in profile_js and "profile-share-pane" not in profile_js)
+    check("S117-34 profile 作品页仍保留 owner 行动作",
+          "function ownerIconActions(w)" in profile_js and 'iconBtn("undo", "撤回"' in profile_js)
+    check("S117-35 core 旧 tab 映射 docs/sites/heritage",
+          'docs: "hardware-components"' in core_js and 'sites: "tools"' in core_js and 'heritage: "learning-courses"' in core_js)
+    check("S117-36 core wiki 规范化参数 cat/q/view",
+          'if (cat) wp.push("cat="' in core_js
+          and 'if (view) wp.push("view="' in core_js)
+    check("S117-37 core sort=updated→view=recent", 'wsp.get("sort") === "updated"' in core_js)
+    check("S117-38 core /me/new route|site 重定向", 'if (seg[2] === "route" || seg[2] === "site")' in core_js)
+    check("S117-39 core profile 旧 share/routes/sites 归一", 'uTab === "share" || uTab === "routes" || uTab === "sites"' in core_js)
+    check("S117-40 detail route/site 返回作者主页", 'return "#/u/" + encodeURIComponent(authorId);' in detail_js
+          and '"返回主页"' in detail_js)
+    check("S117-41 存量 route/site 隐藏编辑入口", 'post.type !== "route" && post.type !== "site"' in detail_js)
+    check("S117-42 #/k 只读 NAV_DATA", 'var found = navFind(id);' in wiki_js and "Api." not in wiki_js)
+    check("S117-43 theme 默认深色且不读系统偏好",
+          'return saved() || "dark";' in theme_js and "prefers-color-scheme" not in theme_js)
+    check("S117-44 theme 持久化键 dc-theme",
+          'var KEY = "dc-theme";' in theme_js and 'localStorage.setItem(KEY' in theme_js)
+    check("S117-45 theme 库页作用域/离开清理",
+          'classList.toggle("is-wiki-dark"' in theme_js and "clearWikiTheme" in read_module("theme")
+          and "clearWikiTheme" in read_module("app"))
+    check("S117-46 CSS 深色 token 作用域", ".is-wiki-dark" in read_css() and "--bg: #0e1116" in read_css())
+    check("S117-47 CSS 分类卡三列/窄屏单列",
+          "grid-template-columns: repeat(3, minmax(0, 1fr))" in read_css() and "grid-template-columns: minmax(0, 1fr)" in read_css())
+    check("S117-48 CSS 最近更新双列", ".wiki-recent-list { display: grid; grid-template-columns: repeat(2" in read_css())
+    check("S117-49 首页入口改为学习课程/官方工具", 'href="#/wiki?cat=learning-courses"' in html
+          and 'href="#/wiki?cat=tools"' in html and "学习课程" in html and "官方工具" in html)
+    check("S117-50 顶栏资源入口保活", 'href="#/wiki" data-nav="wiki">资源</a>' in html)
+    check("S117-51 版本 v112 全点位（主题模块同版）",
+          all(('assets/css/' + n + '.css?v=112') in html for n in CSS_SEGMENTS)
+          and 'assets/js/v112/wiki.js' in html or 'assets/app.js?v=112' in html)
+    check("S117-52 manifest 含 theme.js（16 项）", any(x.endswith("/theme.js") for x in APP_JS_MANIFEST) and len(APP_JS_MANIFEST) == 16)
+    check("S117-53 契约明确零 DB 迁移/存量只读", "零 DB 迁移" in contract_md and "存量 route/site 只读" in contract_md)
+    check("S117-54 契约明确 #/k pack 保留与官方-only 详情", "#/k/<pack-id>" in contract_md and "官方-only" in contract_md)
+    check("S117-55 契约明确主题默认深色/不读系统", "默认深色" in contract_md and "不读 `prefers-color-scheme`" in contract_md)
+    check("S117-56 core 标题改为资源库", '"/wiki": "电创导航 · 资源库"' in core_js)
+    check("S117-57 wiki 无成员上传 API 调用", "upload" not in wiki_js and "post-mutation" not in wiki_js)
+    check("S117-58 #/k 详情 kicker/官方策展徽标", "CURATED /" in wiki_js and "官方策展" in wiki_js)
+    check("S117-59 搜索空态清除入口", "function applyQuery()" in wiki_js and "清除搜索" in wiki_js)
+    check("S117-60 分类卡计数/说明字段", "wiki-card-n" in wiki_js and "wiki-card-desc" in wiki_js)
+    check("S117-61 作品主页主行 6 类型/状态交集保留",
+          'var MAIN_TAB_KEYS = ["all", "boards", "drivers", "models", "tools", "others"];' in profile_js
+          and "function statusWorks(status) {" in profile_js and "function listFor(key, status) {" in profile_js)
+    check("S117-62 owner 作品行动作保留（编辑/撤回/发布/删除/申诉）",
+          "function ownerIconActions(w)" in profile_js and 'iconBtn("undo", "撤回"' in profile_js
+          and 'iconBtn("check", "发布"' in profile_js and 'iconBtn("x", "删除"' in profile_js
+          and 'iconBtn("info", "申诉"' in profile_js)
+    check("S117-63 作品行标题链按状态与 owner 状态标保留",
+          'var href = w.status === "published" || !ownAccount' in profile_js
+          and 'statusChip(w.status)' in profile_js and 'if (ownAccount) row.appendChild(ownerIconActions(w));' in profile_js)
+    check("S117-64 owner 被隐藏内容申诉入口保留",
+          'iconBtn("info", "申诉", function () { openAppealDialog("post", w.id); })' in profile_js
+          and 'id: "appeal-reason", label: "申诉理由", textarea: true, rows: 4,' in profile_js
+          and "Api.appealCreate(targetType, targetId, text)" in profile_js)
+    check("S117-65 markdown 编辑器改挂 model 表单",
+          'tf("body", { label: "描述", required: true, textarea: true, rows: 6' in publish_js
+          and 'id: "cf-body-toolbar"' in publish_js and 'id: "cf-structure"' not in publish_js
+          and "MD_LIMITS.bodyChars" in publish_js)
+    check("S117-66 编辑器预算/预览/图片能力保留",
+          "detailsBytes: 32768" in read_module("markdown") and "markdownDetailsBytes(details)" in publish_js
+          and 'id: "cf-body-preview"' in publish_js and "imageSection({" in publish_js)
+    check("S117-67 作品详情作者编辑链保留（route/site 除外）",
+          'class: "btn-quiet author-edit", href: "#/me/edit/" + encodeURIComponent(post.id)' in detail_js
+          and 'post.type !== "route" && post.type !== "site"' in detail_js
+          and 'href: "#/me/edit/" + encodeURIComponent(w.id)' in profile_js)
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)

@@ -5,20 +5,20 @@
 // S113：正文改富文本（markdown.js 子集渲染，纯渲染模块，只依赖 base）。
 import { DIFF_LABEL, POST_STATUS_LABEL, TYPE_LABEL, appendChildren, clear, el, emptyBlock, fmtBytes, fmtDate, heading, isHttps, safeLink, svgIcon, toolRunUrl } from "./base.js";
 import { MIME_LABEL, avatarNode, imageUrlFor, refreshImageUrl } from "./upload.js";
-import { invalidateExplore, takeProfileSource, wikiSession } from "./stores.js";
+import { invalidateExplore } from "./stores.js";
 import { Api, dlg, errorBox, focusHeading, isAdminHint, makeField, maybeHandleAuthError, navigate, onRoute, openDialog, openModerateDialog, state, toast, viewEl } from "./core.js";
 import { renderMarkdown } from "./markdown.js";
 import { attachmentReadonlyList, downloadAttachment, openLightbox, postGallery } from "./media.js";
 
 /* ══════════ 视图：内容详情 + 评论（07 详情 / 08 路线详情） ══════════ */
-export function detailBackHref(type) {
-  /* S110：从资源库进入时按来源 hash 返回（含 tab/q/src/sort 与滚动恢复）；否则回到归属板块 */
-  if (type === "route") return wikiSession.listHash || "#/wiki?tab=routes";
-  if (type === "site") return wikiSession.listHash || "#/wiki?tab=sites";
+export function detailBackHref(type, authorId) {
+  /* route/site 已停止成员发布，存量详情只读：返回作者主页；无作者回作品页。 */
+  if ((type === "route" || type === "site") && authorId) return "#/u/" + encodeURIComponent(authorId);
+  if (type === "route" || type === "site") return "#/explore";
   return "#/explore";
 }
 export function detailBackLabel(type) {
-  return (type === "route" || type === "site") ? "返回资源库" : "返回作品页";
+  return (type === "route" || type === "site") ? "返回主页" : "返回作品页";
 }
 export function metaRowNode(label, value) {
   var row = el("div");
@@ -246,9 +246,8 @@ export async function renderPost() {
   var comments = (cr.ok && Array.isArray(cr.data)) ? cr.data : [];
   var author = post.author || {};
   var authorNick = author.nickname || "成员";
-  var profileBack = takeProfileSource();
-  var backHref = profileBack || detailBackHref(post.type);
-  var backLabel = profileBack ? "返回主页" : detailBackLabel(post.type);
+  var backHref = detailBackHref(post.type, author.id || post.author_id);
+  var backLabel = detailBackLabel(post.type);
   var typeLabel = TYPE_LABEL[post.type] || post.type;
 
   clear(viewEl);
@@ -297,8 +296,8 @@ export async function renderPost() {
     home.insertBefore(svgIcon("home", 14), home.firstChild);
     authorRow.appendChild(home);
   }
-  if (state.user && post.author_id === state.user.id) {
-    /* 作者本人编辑入口：整页编辑（不再走 80vh 弹窗） */
+  if (state.user && post.author_id === state.user.id && post.type !== "route" && post.type !== "site") {
+    /* 作者本人编辑入口：存量 route/site 已停用作者编辑，只读保活 */
     authorRow.appendChild(el("a", { class: "btn-quiet author-edit", href: "#/me/edit/" + encodeURIComponent(post.id), "aria-label": "编辑本内容" }, "编辑"));
   }
   article.appendChild(authorRow);

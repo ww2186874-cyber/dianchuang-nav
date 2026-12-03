@@ -56,14 +56,11 @@ export var EXPLORE_TYPES = ["board", "driver", "model", "tool", "other"];
 export var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动", model: "模型", tool: "工具", other: "其他" };
 /* 发布类型选择：只按“成员作品 / 资源分享”分组，保持最小版，不做记忆/预选。 */
 export var PUBLISH_GROUPS = [
-  { key: "community", label: "成员作品", hint: "发布后进入作品页", types: ["board", "driver", "model", "tool", "other"] },
-  { key: "wiki", label: "资源分享", hint: "发布后进入资源库对应栏目", types: ["route", "site"] }
+  { key: "community", label: "成员作品", hint: "发布后进入作品页", types: ["board", "driver", "model", "tool", "other"] }
 ];
 export var PUBLISH_TYPE_META = {
   board: { label: "板卡 / 硬件", desc: "分享自己设计的板子、模块或硬件项目。" },
   driver: { label: "驱动 / 固件", desc: "分享驱动、固件或开发记录。" },
-  route: { label: "学习路线", desc: "分享从入门到进阶的阶段式学习路线。" },
-  site: { label: "网站推荐", desc: "推荐值得收藏的网站或在线工具。" },
   model: { label: "模型 / 3D 打印", desc: "分享可打印模型、工程文件与打印参数。" },
   other: { label: "其他", desc: "分享教程、经验、求助、资料与社团事务等。" },
   tool: { label: "工具", desc: "分享自己写的小工具，上传一个 HTML 文件，大家即可在线使用。" }
@@ -148,7 +145,12 @@ export var ICON_PATHS = {
   download: "M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2",
   ext: "M7 17 17 7M9 7h8v8",
   chip: "M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2",
-  code: "m16 18 6-6-6-6M8 6l-6 6 6 6"
+  code: "m16 18 6-6-6-6M8 6l-6 6 6 6",
+  lab: "M9 3h6M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 22h11.6a2 2 0 0 0 1.7-3.5L14 9V3M7 15h10",
+  spark: "M12 3v4M12 17v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M3 12h4M17 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8",
+  stack: "m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5",
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4",
+  moon: "M21 12.8A8.5 8.5 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"
 };
 export function svgIcon(name, size) {
   var s = size || 16;
@@ -271,7 +273,7 @@ export function fmtRelativeDate(iso) {
 
 /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
 export function toolRunUrl(postId) {
-  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=111";
+  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=112";
 }
 
 export function fmtBytes(n) {
@@ -290,16 +292,7 @@ export function exploreHash(p) {
   if (p.q) parts.push("q=" + encodeURIComponent(p.q));
   return "#/explore" + (parts.length ? "?" + parts.join("&") : "");
 }
-export var WIKI_TABS = [
-  { key: "all", label: "总览" },
-  { key: "routes", label: "学习路线" },
-  { key: "docs", label: "器件与手册" },
-  { key: "sites", label: "工具与站点" },
-  { key: "heritage", label: "课业传承" }
-];
-
-/* S110：links.js 的三个空分类（hardware/software/learning）作为可选深链页，渲染 description/empty（契约 D6）。 */
-export var WIKI_EMPTY_TABS = ["hardware", "software", "learning"];
+export var WIKI_CATEGORY_IDS = ["tools", "lab", "ai", "hardware-components", "learning-courses", "software-network", "collections"];
 
 /* 模型 glyph：等轴测立方体 + 两条层线（62px 盒、stroke 2、层线 60% 同色） */
 export function toolGlyphNode(size) {

@@ -75,57 +75,8 @@ export function invalidateExplore() {
   exploreCache.loadingMore = false;
 }
 
-export var wikiCache = { routes: null, sites: null, error: null, inflight: null };
-
-/* S110：资源库计数（posts_counts_published 首次进入取一次，与已加载行数解耦；invalidateWiki 失效） */
-export var wikiCounts = { routes: null, sites: null, inflight: null };
-
-/* S110：资源库会话辅助状态（URL 仍是筛选/搜索/排序唯一真相；这里只存返回恢复与「上次查看」） */
-export var wikiSession = { lastViewId: "", listScrollY: 0, listHash: "", listRows: 0 };
-
-/* S110 会话辅助（URL 仍是筛选/搜索/排序唯一真相）：
-   wiki.js 每次绘制后 markWikiList(location.hash, 行数)；core 离开 wiki 进详情时 noteWikiScroll(scrollY)，
-   并把被查看条目的 id 写进 wikiSession.lastViewId；回 wiki 时读 listHash/listScrollY 恢复。 */
-export function markWikiList(hash, rows) {
-  wikiSession.listHash = hash || "";
-  wikiSession.listRows = Math.max(0, Math.round(rows || 0));
-}
-export function noteWikiScroll(y) {
-  wikiSession.listScrollY = Math.max(0, Math.round(y || 0));
-}
-export function clearWikiLeave() {
-  wikiSession.listHash = "";
-  wikiSession.listScrollY = 0;
-}
-/* S111：成员主页来源辅助（「作品 / 资源分享」tab 的行进详情时记下来源 hash；详情页返回链一次性消费，
-   只做 URL 记忆，不合并 #/p 与 #/u 的 canonical，也不改导航基建口径） */
-export var profileSession = { listHash: "" };
-export function noteProfileSource(hash) {
-  profileSession.listHash = hash || "";
-}
-export function takeProfileSource() {
-  var h = profileSession.listHash;
-  profileSession.listHash = "";
-  return h;
-}
-export function invalidateWiki() {
-  wikiCache.routes = null;
-  wikiCache.sites = null;
-  wikiCache.error = null;
-  wikiCache.inflight = null;
-  wikiCache.q = null;
-  wikiCache.routesCursor = null;
-  wikiCache.sitesCursor = null;
-  wikiCache.routesMore = false;
-  wikiCache.sitesMore = false;
-  wikiCache.loadingMore = false;
-  wikiCounts.routes = null;
-  wikiCounts.sites = null;
-  wikiCounts.inflight = null;
-  wikiSession.lastViewId = "";
-  wikiSession.listScrollY = 0;
-  wikiSession.listHash = "";
-}
+/* 资源库改为官方-only 后不再需要成员缓存/计数/返回会话；保留 no-op 供写操作调用点兼容。 */
+export function invalidateWiki() { /* 官方数据只读 data/links.js，无需失效 */ }
 
 export function navData() {
   return (window.NAV_DATA && Array.isArray(window.NAV_DATA.categories)) ? window.NAV_DATA : { categories: [] };
@@ -136,7 +87,7 @@ export function navCat(id) {
   return null;
 }
 export function navHasContent(it) {
-  return !!(it && it.title && (it.url || (Array.isArray(it.pack) && it.pack.length)));
+  return !!(it && it.title && (it.url || it.allUrl || (Array.isArray(it.pack) && it.pack.length)));
 }
 export function navItemsOf(catId) {
   var cat = navCat(catId);

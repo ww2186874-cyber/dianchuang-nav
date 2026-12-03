@@ -1,6 +1,6 @@
 # 电创导航 · 富文本详情契约（S112 定稿，S114 编辑器与校验收口）
 
-> 版本：**v1.2（2026-12-03，S114，nina）**　适用代码：`community/`（当前 `assets/js/v111/`；`?v=111`；13→14 个模块，新增 `markdown.js`）
+> 版本：**v1.2（2026-12-03，S114，nina；S117 注：模块目录升 v112，route/site 作者入口停用，编辑器覆盖改挂 model）**　适用代码：`community/`（当前 `assets/js/v112/`；`?v=112`；模块 15 个，`markdown.js` 保留）
 > 路线（lead 拍板，不另选）：**Markdown 子集字符串路线** —— `details.body` 仍是 string；不走块模型、不走 HTML 白名单、
 > **不动 CSP**、**不放宽 `<>` 禁令**、标题/摘要/评论保持纯文本。
 > 后端口径已由迁移 [0031_rich_detail_backend.sql](../../supabase/migrations/0031_rich_detail_backend.sql) 落地；
@@ -90,7 +90,7 @@
 
 ## 3. 渲染器规格（S113 JS）
 
-- **位置**：新模块 `assets/js/v111/markdown.js`（渲染、解析与校验，无 I/O；只依赖 `base.js` 的 `el`/`svgIcon` 等）。
+- **位置**：新模块 `assets/js/v112/markdown.js`（渲染、解析与校验，无 I/O；只依赖 `base.js` 的 `el`/`svgIcon` 等）。
   导出：`renderMarkdown(body)` → `DocumentFragment`；`plainSummary(body, max)`（客户端兜底，服务端已摘要）；`MD_LIMITS` 常量。
 - **算法**：`split('\n')` → 块扫描（状态机：普通段落 / 列表 / 引用 / 围栏）→ 每块内做行内扫描（单一正则 token 化：`**`、`*`、`` ` ``、`![..](..)`、`[..](..)`、`{token}`）→ 生成 DOM 节点。
 - **DOM 纪律**：

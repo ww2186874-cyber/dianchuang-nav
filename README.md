@@ -5,7 +5,7 @@
 ## 站点结构
 
 - `/`：极简跳转页。`index.html` 用 meta refresh 加 `location.replace("./community/")` 跳到社区，不承载任何功能，也没有 `?v`。
-- `/community/`：主站，即成员社区。作品页（板卡、驱动、模型、工具、其他）、资源库（官方资料、成员学习路线与站点索引）、内容详情、成员主页。前端是原生静态 HTML / CSS / JS，无构建、无包管理、无 CDN；成员内容后端为 Supabase（`supabase/` 下的 Edge Functions 与 migrations）。
+- `/community/`：主站，即成员社区。作品页（板卡、驱动、模型、工具、其他）、官方策展资源库（工具、课程与外部资源索引）、内容详情、成员主页。前端是原生静态 HTML / CSS / JS，无构建、无包管理、无 CDN；成员内容后端为 Supabase（`supabase/` 下的 Edge Functions 与 migrations）。
 
 ## 目录职责
 

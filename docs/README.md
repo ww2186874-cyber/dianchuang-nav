@@ -14,6 +14,7 @@
 | [archive/member-community-changelog-early.md](archive/member-community-changelog-early.md) | 变更记录历史归档（v1.0–v1.2.36 + E-01–E-33 逐行原样） | 追溯早期版本/证据时 | 历史归档，只追加 |
 | [contracts/app-modules.md](contracts/app-modules.md) | 前端模块契约：DAG、state、路由、版本协议、样式归属 | 前端模块改动 | 结构契约 |
 | [contracts/rich-detail.md](contracts/rich-detail.md) | Markdown 子集 + 富文本详情/编辑器契约 | 富文本域改动 | 功能契约 |
-| [contracts/wiki-consolidation.md](contracts/wiki-consolidation.md) | 资源库（搜索/排序/计数/共享行）契约 | 资源库改动 | 功能契约 |
+| [contracts/wiki-rebuild.md](contracts/wiki-rebuild.md) | 资源库重做（S117 阶段 1：七分类官方策展、成员上传全砍、深链/主题） | 资源库改动 | 现行功能契约（阶段 1） |
+| [contracts/wiki-consolidation.md](contracts/wiki-consolidation.md) | 资源库旧口径（S109/S110；**已被 wiki-rebuild.md 取代**） | 仅历史追溯 | 历史契约 |
 | [contracts/prototype-integration.md](contracts/prototype-integration.md) | 06–08 原型接入的历史归档摘要（全文见 git） | 仅历史追溯 | 历史归档 |
 | [contracts/competition-proposal.md](contracts/competition-proposal.md) | 竞赛页数据模型提案（T20 待决策） | T20 决策时 | 提案，未实现 |

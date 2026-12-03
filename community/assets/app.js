@@ -1,15 +1,16 @@
-import { clear, el } from "./js/v111/base.js";
-import { hasActiveUploads } from "./js/v111/upload.js";
-import { Api, appEl, bannerEl, bindDialogEvents, closeAuthDialog, dlg, gate, isAdminHint, isSecureContext, navigate, onRoute, openPublishEntry, publishTopEl, renderNav, resetAuthScopedState, setHooks, setLoginNotice, setProfile, setRouteTable, setSession, state, toast } from "./js/v111/core.js";
-import { renderHome, renderLogin, renderRegister, renderStatus, resetAccountState } from "./js/v111/account.js";
-import { disposeExploreLoadMore, renderExplore } from "./js/v111/explore.js";
-import { disposeWikiLoadMore, renderWiki, renderWikiDoc } from "./js/v111/wiki.js";
-import { redirectToToolRun, renderPost } from "./js/v111/detail.js";
-import { disposeProfileLoadMore, renderMe, renderProfileEdit, renderUser } from "./js/v111/profile.js";
-import { renderMeEdit, renderMeNew } from "./js/v111/publish.js";
-import { clearAdminDetailCache, renderAdmin, resetAdminState } from "./js/v111/admin.js";
+import { clear, el } from "./js/v112/base.js";
+import { hasActiveUploads } from "./js/v112/upload.js";
+import { Api, appEl, bannerEl, bindDialogEvents, closeAuthDialog, dlg, gate, isAdminHint, isSecureContext, navigate, onRoute, openPublishEntry, publishTopEl, renderNav, resetAuthScopedState, setHooks, setLoginNotice, setProfile, setRouteTable, setSession, state, toast } from "./js/v112/core.js";
+import { renderHome, renderLogin, renderRegister, renderStatus, resetAccountState } from "./js/v112/account.js";
+import { disposeExploreLoadMore, renderExplore } from "./js/v112/explore.js";
+import { renderWiki, renderWikiDoc } from "./js/v112/wiki.js";
+import { clearWikiTheme } from "./js/v112/theme.js";
+import { redirectToToolRun, renderPost } from "./js/v112/detail.js";
+import { disposeProfileLoadMore, renderMe, renderProfileEdit, renderUser } from "./js/v112/profile.js";
+import { renderMeEdit, renderMeNew } from "./js/v112/publish.js";
+import { clearAdminDetailCache, renderAdmin, resetAdminState } from "./js/v112/admin.js";
 /* 电创导航 · 成员社区 前端入口 main（app.js 拆分 R14 收尾：只保留启动、路由表与钩子装配、鉴权事件）
- * 模块：assets/js/v111/ 下 base/row/markdown/upload/stores/core/account/explore/wiki/media/detail/profile/publish/admin；
+ * 模块：assets/js/v112/ 下 base/row/markdown/upload/stores/core/account/explore/wiki/media/detail/profile/publish/admin；
  *      import 边白名单与 state 归属见 docs/contracts（app-modules 契约由终验收尾轮建立）。
  * 依据：docs/contracts/member-community.md §3、§4.6、§9.1、§10、§12、§13
  *
@@ -156,12 +157,12 @@ setRouteTable({
 });
 setHooks({
   onAuthReset: function () { resetAdminState(); resetAccountState(); },
-  /* 离开视图收尾：管理台详情缓存 + 三处「加载更多」控制器（断开 observer、移除哨兵，防泄漏）。 */
+  /* 离开视图收尾：管理台详情缓存 + 两处「加载更多」控制器；资源库主题只作用于库页。 */
   onRouteLeave: function (route) {
     if (route !== "/admin") clearAdminDetailCache();
     disposeExploreLoadMore();
     disposeProfileLoadMore();
-    disposeWikiLoadMore();
+    if (route !== "/wiki") clearWikiTheme();
   }
 });
 

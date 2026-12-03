@@ -2,9 +2,9 @@
 // 由 assets/app.js 逐字迁出（仅去掉原 IIFE 的两空格缩进，语句与注释文本不变）。
 // 依赖方向见 docs/contracts/app-modules.md（由终验收尾轮建立）。
 // 相对 import 一律带 .js；除 main 外不发起监听/启动等顶层副作用。
-import { CONTENT_TYPES, EXPLORE_TYPES, PUBLISH_GROUPS, PUBLISH_TYPE_META, STATUS_LABEL, WIKI_EMPTY_TABS, WIKI_TABS, appendChildren, card, clear, el, exploreHash, modelGlyphNode, otherGlyphNode, pageShell, svgIcon, toolGlyphNode } from "./base.js";
+import { CONTENT_TYPES, EXPLORE_TYPES, PUBLISH_GROUPS, PUBLISH_TYPE_META, STATUS_LABEL, WIKI_CATEGORY_IDS, appendChildren, card, clear, el, exploreHash, modelGlyphNode, otherGlyphNode, pageShell, svgIcon, toolGlyphNode } from "./base.js";
 import { abortActiveUploads, resolveAvatarUrl } from "./upload.js";
-import { clearWikiLeave, invalidateExplore, invalidateWiki, noteExploreRouteChange, noteWikiScroll, setExplorePrevHash, wikiSession } from "./stores.js";
+import { invalidateExplore, noteExploreRouteChange, setExplorePrevHash } from "./stores.js";
 
 export var Api = window.CommunityApi;
 export var gate = document.getElementById("env-gate");
@@ -413,39 +413,37 @@ export function parseRoute() {
   }
   if (seg[0] === "wiki") {
     var wsp = new URLSearchParams(qs);
-    var wtabRaw = wsp.get("tab") || "all";
-    var wtabKeys = WIKI_TABS.map(function (t) { return t.key; }).concat(WIKI_EMPTY_TABS);
-    var wtab = wtabKeys.indexOf(wtabRaw) < 0 ? "all" : wtabRaw;
-    var wsrcRaw = wsp.get("src") || "";
-    var wsrc = (wsrcRaw === "official" || wsrcRaw === "member") ? wsrcRaw : "";
-    /* S110：排序两态；默认 published 不写参，其余值归一为空（契约 §2.3/§2.4） */
-    var wsortRaw = wsp.get("sort") || "";
-    var wsort = wsortRaw === "updated" ? "updated" : "";
-    if ((wsp.has("tab") && wtabRaw !== wtab) || (wsp.has("src") && wsrcRaw !== wsrc) || (wsp.has("sort") && wsortRaw !== wsort)) {
-      /* 非法 ?tab= / ?src= / ?sort= 值：纠正为规范深链（保留 q / 合法参数），不留下坏地址 */
-      var wq = wsp.get("q") || "";
-      var wp = [];
-      if (wtab !== "all") wp.push("tab=" + encodeURIComponent(wtab));
-      if (wq) wp.push("q=" + encodeURIComponent(wq));
-      if (wsrc) wp.push("src=" + wsrc);
-      if (wsort) wp.push("sort=" + wsort);
-      try { history.replaceState(null, "", "#/wiki" + (wp.length ? "?" + wp.join("&") : "")); } catch (_) {}
-    }
-    state.routeParams.tab = wtab;
-    state.routeParams.q = wsp.get("q") || "";
-    state.routeParams.src = wsrc;
-    state.routeParams.sort = wsort;
+    var rawCat = wsp.get("cat") || "";
+    var cat = WIKI_CATEGORY_IDS.indexOf(rawCat) >= 0 ? rawCat : "";
+    var rawTab = wsp.get("tab") || "";
+    /* 旧 tab 深链 → 新分类；routes/空分类/全部回默认。 */
+    var TAB_CAT = { docs: "hardware-components", sites: "tools", heritage: "learning-courses" };
+    if (!cat && TAB_CAT[rawTab]) cat = TAB_CAT[rawTab];
+    var q = (wsp.get("q") || "").slice(0, 60);
+    var view = wsp.get("view") === "recent" ? "recent" : "";
+    if (!view && wsp.get("sort") === "updated") view = "recent";
+    var canonical = "#/wiki";
+    var wp = [];
+    if (cat) wp.push("cat=" + encodeURIComponent(cat));
+    if (q) wp.push("q=" + encodeURIComponent(q));
+    if (view) wp.push("view=" + encodeURIComponent(view));
+    if (wp.length) canonical += "?" + wp.join("&");
+    if (location.hash !== canonical) { try { history.replaceState(null, "", canonical); } catch (_) { /* ignore */ } }
+    state.routeParams.cat = cat;
+    state.routeParams.q = q;
+    state.routeParams.view = view;
     return "/wiki";
   }
   if (seg[0] === "u" && seg[1]) {
     state.routeParams.id = seg[1];
     var uParams = new URLSearchParams(qs);
-    /* S111：?tab= 白名单 = 两个内容 tab（works/share）+ 旧类型/草稿/资源分组深链；非法值纠正为规范 hash。
+    /* S111：?tab= 白名单 = 作品类型/草稿；资源分享 tab 已停用，旧 share/routes/sites 深链收敛到默认。
        ?public=1 是旧链接遗留参数，语义已废弃：保持旧链可达，但清掉以维持 hash 干净。 */
-    var U_TABS = ["", "works", "share", "all", "boards", "drivers", "models", "tools", "others", "drafts", "routes", "sites"];
+    var U_TABS = ["", "works", "all", "boards", "drivers", "models", "tools", "others", "drafts"];
     var uTab = uParams.get("tab") || "";
     var uDirty = false;
-    if (U_TABS.indexOf(uTab) < 0) { uParams.delete("tab"); uTab = ""; uDirty = true; }
+    if (uTab === "share" || uTab === "routes" || uTab === "sites") { uParams.delete("tab"); uTab = ""; uDirty = true; }
+    else if (U_TABS.indexOf(uTab) < 0) { uParams.delete("tab"); uTab = ""; uDirty = true; }
     if (uParams.has("public")) { uParams.delete("public"); uDirty = true; }
     if (uDirty) {
       var uQs = uParams.toString();
@@ -456,9 +454,24 @@ export function parseRoute() {
     return "/u";
   }
   if (seg[0] === "me") {
-    if (seg[1] === "new" && CONTENT_TYPES.indexOf(seg[2]) >= 0) { state.routeParams.type = seg[2]; return "/me/new"; }
+    if (seg[1] === "new" && CONTENT_TYPES.indexOf(seg[2]) >= 0) {
+      if (seg[2] === "route" || seg[2] === "site") {
+        state.routeParams.redirect = "#/me";
+        try { history.replaceState(null, "", "#/me"); } catch (_) { /* ignore */ }
+        return "/me";
+      }
+      state.routeParams.type = seg[2]; return "/me/new";
+    }
     if (seg[1] === "edit" && seg[2]) { state.routeParams.id = seg[2]; return "/me/edit"; }
     if (seg[1] === "profile") return "/me/profile";
+    /* ?tab=share|routes|sites 旧深链收敛到作品默认 */
+    var mParams = new URLSearchParams(qs);
+    var mTab = mParams.get("tab") || "";
+    if (mTab === "share" || mTab === "routes" || mTab === "sites") {
+      try { history.replaceState(null, "", "#/me"); } catch (_) { /* ignore */ }
+      state.routeParams.tab = "";
+      return "/me";
+    }
     return "/me";
   }
   if (seg[0] === "admin") {
@@ -485,7 +498,7 @@ export function navigate(route) {
 export var ROUTE_TITLE = {
   "/": "电创导航 · 大学生电子创新协会", "/login": "电创导航 · 登录", "/register": "电创导航 · 注册并申请",
   "/status": "电创导航 · 账号与权限", "/admin": "电创导航 · 管理",
-  "/explore": "电创导航 · 成员作品", "/wiki": "电创导航 · 资源库与成员主页", "/k": "电创导航 · 资料详情",
+  "/explore": "电创导航 · 成员作品", "/wiki": "电创导航 · 资源库", "/k": "电创导航 · 资料详情",
   "/p": "电创导航 · 内容详情", "/u": "电创导航 · 成员主页", "/tool": "电创导航 · 工具运行",
   "/me": "电创导航 · 我的主页", "/me/new": "电创导航 · 新建内容", "/me/edit": "电创导航 · 编辑内容", "/me/profile": "电创导航 · 我的资料"
 };
@@ -508,15 +521,6 @@ export function onRoute() {
     history.replaceState(null, "", state.routeParams.legacy);
     setExplorePrevHash(location.hash);
     state.routeParams.legacy = "";
-  }
-  /* S110：wiki 详情往返的来源记录（URL 是唯一真相，这里只记会话辅助）：
-     wiki → #/k|#/p 记滚动与「上次查看」条目；离开 wiki 到其他页或从非 wiki 进详情则清空，避免返回链串页。 */
-  if (prevRoute === "/wiki" && (state.route === "/k" || state.route === "/p")) {
-    noteWikiScroll(window.scrollY);
-    wikiSession.lastViewId = state.routeParams.id || "";
-  } else if (state.route !== "/wiki") {
-    clearWikiLeave();
-    wikiSession.lastViewId = "";
   }
   /* 离开视图的收尾由 main 注入（如管理台详情缓存），core 不 import 任何视图。 */
   if (hooks.onRouteLeave) hooks.onRouteLeave(state.route);
@@ -730,7 +734,7 @@ export function openModerateDialog(targetType, targetId, action, title, onDone) 
     reason.setError("");
     ok.disabled = true; cancel.disabled = true; ok.textContent = "处理中…";
     var r = await Api.adminModerate(targetType, targetId, action, text);
-    if (r.ok) { lastFocused = null; try { dlg.close(); } catch (_) { /* ignore */ } toast("操作成功"); invalidateExplore(); invalidateWiki(); if (onDone) onDone(r.data); return; }
+    if (r.ok) { lastFocused = null; try { dlg.close(); } catch (_) { /* ignore */ } toast("操作成功"); invalidateExplore(); if (onDone) onDone(r.data); return; }
     ok.disabled = false; cancel.disabled = false; ok.textContent = "确认";
     if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
     clear(errSlot); errSlot.appendChild(errorBox(r.error));

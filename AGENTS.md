@@ -20,10 +20,10 @@
 - 沿用现有结构，不擅自改名/改型：
   - 顶层 `site`（`title`/`org`/`subtitle`/`notice`）与 `categories[]`；
   - 分类：`id`、`icon`（数据元信息；社区当前按分类映射图标）、`name`、`description`、`empty`、`items[]`；
-  - 条目：`id`（必填、稳定、不重复）、`title`（必填）、`summary`、`url`、`urlLabel`（默认「资料下载」）、`pack[]`、`allUrl`、`size`、`format`、`source`、`extractCode`、`expiry`、`tags[]`、`updated`（YYYY-MM-DD）、`links[]`；
-  - `pack` 每项：`id`、`title`、`summary`、`url`、`size`、`format`。
+  - 条目：`id`（必填、稳定、不重复）、`title`（必填）、`summary`（一句推荐理由）、`url`、`kind`（`tool`/`tutorial`/`site`/`collection`/`driver`）、`pick`（可选，精选）、`urlLabel`（默认「资料下载」）、`pack[]`、`allUrl`、`size`、`format`、`source`、`extractCode`、`expiry`、`tags[]`、`updated`（YYYY-MM-DD）、`links[]`；
+  - `pack` 每项：`id`、`title`、`summary`、`url`、`size`、`format`；存量官方 pack 保留，只在 `#/k/<id>` 详情展开，新增外部条目不使用 `pack` 镜像文件。
 - `size` 按 1024 进制（MB 一位小数、KB 取整），`format` 缺省时按链接后缀识别。
-- 分类归属不能串：自己画的板子进 `hardware`，外购工具/厂家手册进 `docs`，学长学姐传下来的课业资料进 `heritage`，实验室可网页直开的工具进 `tools`。
+- 分类归属不能串：资源库分类 id 固定为 `tools`（官方工具）、`lab`（设备实验室）、`ai`（AI）、`hardware-components`（硬件元器件）、`learning-courses`（学习课程）、`software-network`（软件网络）、`collections`（合集）。实验室自研/官方工具进 `tools`；设备、仪器、实验室耗材进 `lab`；AI 工具/模型/课程/实践进 `ai`；元器件、开发板、模块、厂家手册、调试器资料进 `hardware-components`；课程、课业传承、竞赛资料、策展学习路线进 `learning-courses`；软件、开发工具、网络/运维、网站进 `software-network`；外部资源库/导航/合集索引进 `collections`。`hardware/software/learning/docs/heritage` 为历史 id，不再新增条目；旧 `docs/heritage/tools` 已按 `hardware-components/learning-courses/tools` 迁移。成员作品不进资源库；资源库只由官方策展维护，成员不再上传。合集只链接不镜像；精选单条用 `pick:true` 且必须写 `source` 注明出处。
 - `tools/` 在数据中按站点根相对路径书写（如 `url: "tools/xxx.html"`）；社区渲染时由 `resolveOfficialUrl` 归一化到 `../tools/`，不要在数据里改成绝对路径或依赖当前 hash 层级。
 - 大文件走 GitHub Releases 资产地址，不把大文件提交进网页仓库；不收录盗版/破解。
 - `previews/*/` 里的 `links-data.js`、`links.js` 等只是原型用的数据快照副本，**不是正式数据源**，只在对应原型内有效；改正式数据只改 `data/links.js`。

@@ -1,6 +1,6 @@
 # 电创导航 · 成员社区（新版界面 + 真实数据）
 
-本目录是成员社区的独立前端：产品式首页 + 卡片探索 + 目录式资源库 + 公开主页 + 详情 + 成员中心；数据全部来自真实 Supabase（RLS 过滤后的 published 内容）与根 `data/links.js`（只读）。附件上传/OSS 已上线（私有桶直传 + 签名下载；图片/PDF/ZIP/STL·SCAD·3MF/HTML 工具按类型白名单校验，头像另有压缩链路）。演示数据、演示身份、原型 SVG 一律不进入本目录。
+本目录是成员社区的独立前端：产品式首页 + 卡片探索 + 官方策展资源库 + 公开主页 + 详情 + 成员中心；数据全部来自真实 Supabase（RLS 过滤后的 published 内容）与根 `data/links.js`（只读）。附件上传/OSS 已上线（私有桶直传 + 签名下载；图片/PDF/ZIP/STL·SCAD·3MF/HTML 工具按类型白名单校验，头像另有压缩链路）。演示数据、演示身份、原型 SVG 一律不进入本目录。
 
 依据：[member-community.md](../docs/contracts/member-community.md)（契约版本随该索引版本行，不在此硬编码）；前端模块结构、依赖方向、state 归属与版本协议见 [app-modules.md](../docs/contracts/app-modules.md)。本目录前端 owner 为 `community-ui`；契约与共享集成 owner 为 DeepSeek `community-integration`。
 
@@ -12,7 +12,7 @@
 - **公开配置已填**：`config.js` 已填真实 Supabase Project URL 与 publishable key（仅公开信息）；页面可进入真实 Auth 流程。未配置时显示横幅并禁用按钮，不伪造成功。
 - **dev 联调已完成**：0013/003、0014/004 已在 dev 真实执行（契约 E-04/E-07）；Edge 函数 **20 个**（S100 起含 4 个举报/申诉函数），清单与最近部署记录见 [maintenance §B/§F](../docs/contracts/maintenance.md)。
 - **无构建 / 无 npm / 无运行时 CDN**：只引用本地 `vendor/` 固定版 supabase-js 与本地 CSS/JS；字体/logo 复用根 `assets/` 的相对路径（只读，不改根资产）。
-- **官方资料只读复用**：资源库的器件手册、在线工具、课业传承直接读取根 `data/links.js` 的 `window.NAV_DATA`（`community/index.html` 中以 `../data/links.js?v=N` 引入），不复制快照、不回写；成员路线/站点才是社区 posts。
+- **官方资料只读复用**：资源库的官方工具、课程与外部资源直接读取根 `data/links.js` 的 `window.NAV_DATA`（`community/index.html` 中以 `../data/links.js?v=N` 引入），不复制快照、不回写；成员不再上传资源库。
 - **安全边界在后端**：前端路由 guard、管理员判断只是引导；真正权限由 Edge 函数与数据库 RLS/事务实时完成，前端无提权入口。
 
 ## 2. 页面与路由（hash SPA）
@@ -21,7 +21,7 @@
 | --- | --- | --- |
 | `#/` | 首页（06 产品式） | 真实成员作品卡（服务端分页 RPC，首屏 3 张）+ 四入口 |
 | `#/explore` | 社区探索（07 卡片流） | 真实 published 五类作品（板卡/驱动/模型/工具/其他）；分类、服务端搜索、推荐/最新、换一批、加载更多；详情返回保留筛选与滚动 |
-| `#/wiki` | 资源库（08 目录式） | 总览 / 学习路线（成员）/ 器件与手册 / 工具与站点 / 课业传承；官方资料读 `NAV_DATA`，成员条目走 posts |
+| `#/wiki` | 资源库（官方策展） | 七分类卡片：官方工具 / 设备实验室 / AI / 硬件元器件 / 学习课程 / 软件网络 / 合集；官方资料读 `NAV_DATA`，空分类隐藏 |
 | `#/k/<id>` | 官方资料详情 | 来自 `data/links.js` 的标题/摘要/标签/真实下载链接与资料包 |
 | `#/p/<post_id>` | 内容详情 | 类型详情 + 平铺评论；获批可评论；管理员可隐藏/精选 |
 | `#/u/<user_id>` | 成员公开主页 | 头像 + 昵称 + 已获批 + 方向 + 简介 + 作品主页 + 公开作品；**绝不显示真名/学号/邮箱** |
@@ -50,8 +50,8 @@ community/
 │   ├── css/                17 段样式（link 顺序 = 级联顺序，勿调换；段清单/主属模块见 app-modules §7.1）
 │   ├── api.js              supabase 客户端 + 统一 functions.invoke 封装 + 错误码映射 + 显式列/分页 RPC
 │   ├── app.js              入口 main：启动 + 路由表装配 + 钩子注入 + 鉴权事件（不含视图函数）
-│   └── js/v<N>/            14 个模块：base / row / markdown / upload / stores / core / account / explore /
-│                           wiki / media / detail / profile / publish / admin（清单与依赖见 app-modules §1/§3）
+│   └── js/v<N>/            15 个模块：base / row / markdown / upload / stores / core / account / explore /
+│                           wiki / theme / media / detail / profile / publish / admin（清单与依赖见 app-modules §1/§3）
 ├── vendor/                 固定版 supabase-js-2.119.2.min.js + LICENSE + README + SHA256SUMS
 └── tests/                  static_checks.py / browser_stub_probe.mjs / browser_probe.mjs / edge_harness.mjs
                             + 6 个专用探针（清单与分工见 app-modules §8）
@@ -74,8 +74,8 @@ python -m http.server 8123 --bind 127.0.0.1 --directory .
 
 ## 5. 自测（频次按 [maintenance §C](../docs/contracts/maintenance.md) 验证分层）
 
-- **L0 每轮**：`python "community\tests\static_checks.py"`（510 项，项数以脚本输出为准；含 14 模块 `node --check`、CSP/本地资源/无 innerHTML/敏感模式、显式列与分页口径、S96-1…5 结构断言等）。
-- **L1 按需 / L2 完整回归**：`node "community\tests\browser_stub_probe.mjs"`（canonical stub，443 断言，S115 提速后约 186s；不连接真实云，console/exception 为空）；`node "community\tests\browser_probe.mjs"`（真页面匿名 1440/360/file:// 闸门）+ 6 个专用探针。L2 触发条件见 maintenance §C（共享/核心模块改动、每 3 轮检查点、push/上线前强制）。
+- **L0 每轮**：`python "community\tests\static_checks.py"`（500 项，项数以脚本输出为准；含 15 模块 `node --check`、CSP/本地资源/无 innerHTML/敏感模式、显式列与分页口径、S96-1…5 结构断言等）。
+- **L1 按需 / L2 完整回归**：`node "community\tests\browser_stub_probe.mjs"`（canonical stub，**423 断言**，S117 改写后约 175–189s；不连接真实云，console/exception 为空）；`node "community\tests\browser_probe.mjs"`（真页面匿名 1440/360/file:// 闸门）+ 6 个专用探针。L2 触发条件见 maintenance §C（共享/核心模块改动、每 3 轮检查点、push/上线前强制）。
 - 探针统一支持 `DC_DEBUG_URL`（复用已开浏览器）与 `DC_LOCAL_ORIGIN`（默认 `http://127.0.0.1:8123`）；stub 探针阻断真实 `api.js` 并注入 `window.CommunityApi`，未覆盖的 `Api` 成员记入 `window.__missingApi` 并判失败（防 stub 面漂移）。禁止手工固定共享 profile/调试端口；启停一律走 `edge_harness.mjs`（mkdtemp 唯一 profile + 随机端口 + 精确 PID 清理）。
 - 探针截图写入 `%TEMP%\dc-community-shots`（**不入库**）。逐轮结果见 [maintenance-log.md](../docs/contracts/maintenance-log.md) 与 [changelog](../docs/contracts/member-community-changelog.md)；断言条数以脚本输出为准，不在本文件写死。
 
@@ -93,7 +93,7 @@ python -m http.server 8123 --bind 127.0.0.1 --directory .
 - 输入框 16px（防 iOS 缩放）、`autocomplete`、可见焦点（`:focus-visible` 红色描边）、原生 `<dialog>` 的 Esc 关闭与焦点归还、`prefers-reduced-motion` 降级、360/1440 无横向溢出。
 - 私密字段（真名/学号/备注/联系方式）只经 `account-apply`；本人资料读取用显式列（`profiles`: `id,status,nickname,created_at`；`profile_private`: `user_id,real_name,student_id,apply_note,contact`），**无 `select=*`**；管理端不展示邮箱。
 - 公开主页只走 `getPublicProfile` + 服务端分页 `listPublishedPage({authorId})` 与计数矩阵：不请求 `profile_private`、不读管理员数据；缺省字段整块不渲染；不可访问统一措辞。
-- 资源库官方资料只读 `window.NAV_DATA` 并原样输出真实链接；成员路线/站点才走 `posts` 与 `#/p`。探索/资源库无演示图片或占位假数据。
+- 资源库官方资料只读 `window.NAV_DATA` 并原样输出真实链接；成员作品才走 `posts` 与 `#/p`。探索/资源库无演示图片或占位假数据。
 - 统一错误处理：16 个错误码友好文案 + `request_id` 透出；会话过期（401）自动登出并跳登录；网络异常给重试提示；不暴露内部栈。
 
 ## 8. 已知限制
@@ -104,4 +104,4 @@ python -m http.server 8123 --bind 127.0.0.1 --directory .
 - 列表分页（S94 起）：`#/explore`、`#/wiki` 成员条目、成员主页三处均为「首屏一页 + 加载更多」，每页由 RPC 内夹紧（公开 ≤50、本人 ≤100）；万级数据下的延迟未实测。
 - 列表评论数由服务端计数矩阵给出（状态∩类型），不靠嵌入 `comments(id)` 行数（项目未开启 PostgREST `db-aggregates`）。
 - 探针 stub 只证明调用次数、渲染时序与状态保持，不是真实网络耗时；用户实测首次加载「有所改善」但约一秒多且未精确计时，仍受单次跨境 RTT 影响。
-- `data/links.js` 的 `learning` 分类当前条目为空，资源库未单独呈现。
+- `data/links.js` 的 `lab` / `ai` / `software-network` / `collections` 分类当前为空，按契约隐藏，内容阶段 3 分批补。

@@ -2,7 +2,7 @@
 // 由 assets/app.js 逐字迁出（仅去掉原 IIFE 的两空格缩进，语句与注释文本不变）。
 // 依赖方向见 docs/contracts/app-modules.md（由终验收尾轮建立）。
 // 相对 import 一律带 .js；除 main 外不发起监听/启动等顶层副作用。
-import { DIFF_LABEL, POST_STATUS_LABEL, SVG_NS, TYPE_LABEL, appendChildren, card, clear, el, fmtBytes, isHttps, pageShell, parseLines, parseTags, svgIcon, typeBadge } from "./base.js";
+import { POST_STATUS_LABEL, SVG_NS, TYPE_LABEL, appendChildren, card, clear, el, fmtBytes, isHttps, pageShell, parseLines, parseTags, svgIcon, typeBadge } from "./base.js";
 import { IMAGE_MIME, MAX_UPLOAD_BYTES, MIME_LABEL, imageUrlFor, mimeSuffixOk, normalizeUploadMime, trackUploadAbort, uploadErrorText, uploadOneFile, validateUploadFile } from "./upload.js";
 import { invalidateExplore, invalidateWiki } from "./stores.js";
 import { Api, dlg, errorBox, focusHeading, guardApprovedForContent, makeField, maybeHandleAuthError, navigate, onRoute, openConfirmDialog, openDialog, setLastFocused, state, toast, viewEl } from "./core.js";
@@ -710,7 +710,7 @@ export function contentForm(type, prefill, disabled) {
   var d = prefill.details || {};
   var title = makeField({ id: "cf-title", label: "标题", required: true, maxlength: 80, placeholder: "作品名称", value: prefill.title || "", disabled: disabled });
   title.root.classList.add("is-title");
-  /* 五个成员作品类型不再有独立「摘要」字段（摘要并入主描述）；route/site 保持原样 */
+  /* 五个成员作品类型不再有独立「摘要」字段（摘要并入主描述）。 */
   var MEMBER_NO_SUMMARY = ["board", "driver", "model", "tool", "other"];
   var summary = MEMBER_NO_SUMMARY.indexOf(type) >= 0 ? null : makeField({ id: "cf-summary", label: "摘要", textarea: true, rows: 2, maxlength: 300, placeholder: "一句话介绍", value: prefill.summary || "", disabled: disabled });
   var F = {};
@@ -720,7 +720,7 @@ export function contentForm(type, prefill, disabled) {
   function tagsField() { F.tags = makeField({ id: "cf-tags", label: "标签", maxlength: 200, placeholder: "用逗号分隔", value: Array.isArray(d.tags) ? d.tags.join(", ") : "", disabled: disabled }); nodes.push(F.tags.root); }
 
   /* 成员作品五类：核心字段可见，其余收进「更多选项」折叠区（默认收起）。
-     route / site 保持原结构不动。 */
+     route / site 存量只读；编辑器只服务存活作品类型。 */
   var more = null;
   function moreArea() {
     if (more) return more;
@@ -781,34 +781,6 @@ export function contentForm(type, prefill, disabled) {
     intoMore(F.language.root);
     intoMore(F.build_note.root);
     intoMore(F.tags.root);
-  } else if (type === "route") {
-    /* 主字段：正文 + 标签 + 参考链接；结构字段收进「可选结构」折叠区（有值时默认展开） */
-    tf("body", { label: "正文（可选）", textarea: true, rows: 8, maxlength: MD_LIMITS.bodyChars });
-    tagsField();
-    listField("resource_urls", { label: "参考链接（可选）", placeholder: "每行一个 https 链接，≤10 个" });
-    var struct = el("details", { class: "cf-optional", id: "cf-structure" });
-    struct.open = !!(d.difficulty || (Array.isArray(d.stages) && d.stages.length) || d.weeks || d.prereq);
-    struct.appendChild(el("summary", { class: "cf-optional-summary" }, "可选结构（难度 / 阶段 / 周数 / 前置）"));
-    var structBody = el("div", { class: "cf-optional-body" });
-    F.difficulty = makeField({
-      id: "cf-difficulty", label: "难度（可选）", disabled: disabled,
-      value: d.difficulty || "",
-      options: [
-        { value: "", label: "（不填）" },
-        { value: "beginner", label: DIFF_LABEL.beginner },
-        { value: "intermediate", label: DIFF_LABEL.intermediate },
-        { value: "advanced", label: DIFF_LABEL.advanced }
-      ]
-    });
-    structBody.appendChild(F.difficulty.root);
-    F.stages = makeField({ id: "cf-stages", label: "学习阶段（可选）", textarea: true, rows: 4, placeholder: "每行一个阶段；留空表示不写，写了需 2–20 个、每个 ≤80 字", value: Array.isArray(d.stages) ? d.stages.join("\n") : "", disabled: disabled });
-    structBody.appendChild(F.stages.root);
-    F.weeks = makeField({ id: "cf-weeks", label: "预计周数（可选）", type: "number", min: 1, max: 52, placeholder: "1–52", value: d.weeks != null ? d.weeks : "", disabled: disabled });
-    structBody.appendChild(F.weeks.root);
-    F.prereq = makeField({ id: "cf-prereq", label: "前置要求（可选）", textarea: true, rows: 2, maxlength: 200, value: d.prereq != null ? d.prereq : "", disabled: disabled });
-    structBody.appendChild(F.prereq.root);
-    struct.appendChild(structBody);
-    nodes.push(struct);
   } else if (type === "tool") {
     tf("body", { label: "描述", required: true, textarea: true, rows: 6, maxlength: MD_LIMITS.bodyChars, placeholder: "这个工具做什么、怎么用" });
     tagsField();
@@ -823,11 +795,6 @@ export function contentForm(type, prefill, disabled) {
     listField("resource_urls", { label: "参考链接", placeholder: "https://" });
     tagsField();
     intoMore(F.tags.root);
-  } else if (type === "site") {
-    tf("site_name", { label: "网站名称", required: true, maxlength: 60 });
-    tf("site_url", { label: "网站地址", required: true, type: "url", placeholder: "https://…" });
-    tf("why", { label: "推荐理由", required: true, textarea: true, rows: 3, maxlength: 300 });
-    tagsField();
   }
 
   var MEMBER_TYPES = ["board", "driver", "model", "tool", "other"];
@@ -895,32 +862,12 @@ export function contentForm(type, prefill, disabled) {
       reqText("function_desc", 1, 300); optText("main_chip", 40); optText("board_size", 40); optText("design_notes", 300); optUrl("repo_url", false); tags();
     } else if (type === "driver") {
       optText("platform", 40); reqList("features", 1, 10, 60); optText("language", 20); optText("build_note", 300); optUrl("repo_url", false); tags();
-    } else if (type === "route") {
-      var diff = F.difficulty.getValue();
-      if (diff) details.difficulty = diff;
-      var stages = parseLines(F.stages.getValue());
-      if (stages.length) {
-        var stagesOk = stages.length >= 2 && stages.length <= 20 && stages.every(function (x) { return x.length <= 80; });
-        ok = check(F.stages, stagesOk, "阶段需 2–20 个，每个 ≤80 字；留空表示不写。") && ok;
-        if (stagesOk) details.stages = stages;
-      } else if (submit) {
-        F.stages.setError("");
-      }
-      var w = F.weeks.getValue().trim();
-      if (w !== "") {
-        var wn = Number(w);
-        ok = check(F.weeks, Number.isInteger(wn) && wn >= 1 && wn <= 52, "周数需 1–52 整数。") && ok;
-        if (Number.isInteger(wn) && wn >= 1 && wn <= 52) details.weeks = wn;
-      }
-      optText("prereq", 200); optUrlList("resource_urls", 10); tags();
     } else if (type === "tool") {
       tags();
     } else if (type === "other") {
       optUrlList("resource_urls", 10); tags();
     } else if (type === "model") {
       optUrlList("resource_urls", 10); tags();
-    } else if (type === "site") {
-      reqText("site_name", 1, 60); optUrl("site_url", true); reqText("why", 1, 300); tags();
     }
     var media = getMedia();
     if (media.imageIds.length) details.image_ids = media.imageIds;
@@ -928,7 +875,7 @@ export function contentForm(type, prefill, disabled) {
       var body = F.body.getValue();
       if (body.trim()) details.body = body;
       var markdown = editor.update(details, media);
-      var message = markdown.error || (type !== "route" && !body.trim() ? "请填写正文。" : "");
+      var message = markdown.error || (!body.trim() ? "请填写正文。" : "");
       if (!submit) F.body.setError(markdown.error);
       ok = check(F.body, !message, message) && ok;
       if (submit && firstBad === F.body.input) editor.selectLine(markdown.line);
@@ -968,6 +915,7 @@ export function contentForm(type, prefill, disabled) {
 /* ══════════ 视图：新建 / 编辑内容 ══════════ */
 export async function renderMeNew() {
   var type = state.routeParams.type || "board";
+  if (type === "route" || type === "site") { navigate("/me"); return; }
   await guardApprovedForContent(function () {
     var form = contentForm(type, {}, !Api.configState.configured);
     var errSlot = el("div", null);
@@ -1109,6 +1057,11 @@ export async function renderMeEdit() {
     if (!pr.ok) { clear(loadSlot); if (maybeHandleAuthError(pr.error)) return; loadSlot.appendChild(errorBox(pr.error, function () { onRoute(); })); return; }
     var post = pr.data;
     if (!post) { clear(loadSlot); loadSlot.appendChild(card(el("p", { class: "lead" }, "内容不存在或不属于你。"))); return; }
+    if (post.type === "route" || post.type === "site") {
+      /* 资源分享作者入口已停用：存量 route/site 只读，跳到详情页。 */
+      navigate("/p/" + encodeURIComponent(post.id));
+      return;
+    }
     if (post.status === "hidden") {
       clear(loadSlot);
       loadSlot.appendChild(card([

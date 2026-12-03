@@ -5,6 +5,7 @@
 > - 索引与当前版本：[member-community.md](member-community.md)（薄索引；旧引用路径 `member-community.md §x.y` 仍然有效）
 > - 验收矩阵：§18 → [member-community-acceptance.md](member-community-acceptance.md)
 > - 变更记录与实施证据日志：§20 → [member-community-changelog.md](member-community-changelog.md)
+> - **S117 资源库重做提示**：成员资源分享（发布资源组 / `/me/new/route|site` / 主页资源 tab / wiki 成员数据源）已停用；`#/wiki` 改为官方-only 策展。本文件 §4.3 / §7.7 / §12.3 中涉及成员 route/site 的资源库展示行为以 [wiki-rebuild.md](wiki-rebuild.md) 为准，旧描述保留作历史。
 
 | 项目 | 内容 |
 | --- | --- |

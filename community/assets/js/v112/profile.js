@@ -4,29 +4,20 @@
 // 相对 import 一律带 .js；除 main 外不发起监听/启动等顶层副作用。
 import { DIFF_LABEL, POST_STATUS_LABEL, appendChildren, card, clear, commentCountChip, createLoadMoreController, el, emptyBlock, feedTypeBadge, firstLineOf, fmtBytes, fmtDate, fmtRelativeDate, heading, hostNote, isHttps, modelGlyphNode, otherGlyphNode, safeLink, svgIcon, teaserOf, toolGlyphNode } from "./base.js";
 import { avatarNode, imageUrlFor } from "./upload.js";
-import { resourceRow } from "./row.js";
-import { invalidateExplore, invalidateWiki, noteProfileSource } from "./stores.js";
+import { invalidateExplore, invalidateWiki } from "./stores.js";
 import { Api, dlg, errorBox, focusHeading, guardApprovedForContent, makeField, maybeHandleAuthError, navigate, onRoute, openConfirmDialog, openDialog, openPublishEntry, renderNav, setLoginNotice, setPendingRoute, setProfile, setProfileStatusHint, state, toast, viewEl } from "./core.js";
 import { avatarEditor } from "./media.js";
 
 /* 申请表单卡（未获批用户从 #/me 进入） */
-/* S107：成员主页两处「加载更多」控制器（作品面板 / 资源分享面板）。模块私有，重绘前 dispose、
-   路由离开由 main 的 onRouteLeave 调 disposeProfileLoadMore()。 */
+/* S107：成员主页作品面板的「加载更多」控制器；模块私有，重绘前 dispose、路由离开由 main 调用。 */
 var profileWorksMore = null;
-var profileShareMore = null;
 function disposeWorksMore() {
   if (!profileWorksMore) return;
   profileWorksMore.dispose();
   profileWorksMore = null;
 }
-function disposeShareMore() {
-  if (!profileShareMore) return;
-  profileShareMore.dispose();
-  profileShareMore = null;
-}
 export function disposeProfileLoadMore() {
   disposeWorksMore();
-  disposeShareMore();
 }
 
 /* ══════════ S100 申诉入口（owner 被隐藏内容） ══════════ */
@@ -141,23 +132,13 @@ export async function renderUser() {
   var worksP = ownAccount
     ? Api.listMyPostsPage({ limit: 30, types: workTypes })
     : Api.listPublishedPage({ authorId: id, limit: 20, types: workTypes });
-  var routesP = ownAccount
-    ? Api.listMyPostsPage({ limit: 10, types: ["route"] })
-    : Api.listPublishedPage({ authorId: id, limit: 10, types: ["route"] });
-  var sitesP = ownAccount
-    ? Api.listMyPostsPage({ limit: 10, types: ["site"] })
-    : Api.listPublishedPage({ authorId: id, limit: 10, types: ["site"] });
   var countsP = ownAccount ? Api.myPostCounts() : Api.publishedTypeCounts({ authorId: id });
-  var fetched = await Promise.all([worksP, routesP, sitesP, countsP]);
+  var fetched = await Promise.all([worksP, countsP]);
   if (state.route !== "/u" || state.routeParams.id !== id) return;
-  var worksR = fetched[0], routesR = fetched[1], sitesR = fetched[2], countsR = fetched[3];
+  var worksR = fetched[0], countsR = fetched[1];
   var workRows = worksR.ok ? worksR.data.rows : [];
-  var routeRows = routesR.ok ? routesR.data.rows : [];
-  var siteRows = sitesR.ok ? sitesR.data.rows : [];
   var pageState = {
-    works: { cursor: worksR.ok ? worksR.data.cursor : null, hasMore: worksR.ok ? worksR.data.has_more : false, loading: false },
-    routes: { cursor: routesR.ok ? routesR.data.cursor : null, hasMore: routesR.ok ? routesR.data.has_more : false, loading: false },
-    sites: { cursor: sitesR.ok ? sitesR.data.cursor : null, hasMore: sitesR.ok ? sitesR.data.has_more : false, loading: false }
+    works: { cursor: worksR.ok ? worksR.data.cursor : null, hasMore: worksR.ok ? worksR.data.has_more : false, loading: false }
   };
   /* 服务端计数：owner 为 [status][type] 矩阵；公开为 {type: n}（S91 口径：状态∩类型，全部=Σ类型） */
   var serverCounts = { owner: ownAccount, byStatus: {}, byType: {} };
@@ -173,7 +154,7 @@ export async function renderUser() {
     }
   }
   var nick = (p.nickname && String(p.nickname).trim()) || "成员";
-  /* ── 数据模型（S91）：主行 6 类型只统计「作品」5 类；路线/站点进资源分享面板 ── */
+  /* ── 数据模型（S91）：主行 6 类型只统计「作品」5 类。 ── */
   var WORK_TYPES = ["board", "driver", "model", "tool", "other"];
   var TAB_TYPES = {
     boards: ["board"], drivers: ["driver"], models: ["model"], tools: ["tool"], others: ["other"]
@@ -193,7 +174,7 @@ export async function renderUser() {
     return String(b.updated_at || b.published_at || "").localeCompare(String(a.updated_at || a.published_at || ""));
   }
   /* 公开视角 = 公开列表（已发布）；owner = 本人全量，按状态分组（行来自服务端分页） */
-  var publishedWorks = [], draftWorks = [], hiddenWorks = [], shareRoutes = [], shareSites = [];
+  var publishedWorks = [], draftWorks = [], hiddenWorks = [];
   function rebuildLists() {
     publishedWorks = (ownAccount
       ? workRows.filter(function (x) { return x.status === "published"; })
@@ -203,8 +184,6 @@ export async function renderUser() {
       ? workRows.filter(function (x) { return x.status === "draft" && isWorkType(x.type); }).slice().sort(byUpdatedDesc) : [];
     hiddenWorks = ownAccount
       ? workRows.filter(function (x) { return x.status === "hidden" && isWorkType(x.type); }).slice().sort(byUpdatedDesc) : [];
-    shareRoutes = routeRows.slice().sort(byUpdatedDesc);
-    shareSites = siteRows.slice().sort(byUpdatedDesc);
   }
   rebuildLists();
   function statusWorks(status) {
@@ -228,22 +207,15 @@ export async function renderUser() {
     var types = tabTypes(key);
     return statusWorks(status).filter(function (x) { return types.indexOf(x.type) >= 0; });
   }
-  /* 旧深链（S111 起）：?tab=works|share 为内容区两个平级 tab（默认 works）；
-     ?tab=all|boards|drivers|models|tools|others 仍表示「作品」tab 内的类型；
-     ?tab=drafts → 作品 tab + 草稿状态（owner）；?tab=routes|sites → 资源分享 tab 并定位面板。 */
+  /* 旧深链由 core.parseRoute 归一；这里只处理作品类型/草稿。 */
   var wantedTab = state.routeParams.tab || "";
   var wantedStatus = state.routeParams.status || "";
-  var contentTab = "works";
-  var focusShare = false;
-  if (wantedTab === "share") { contentTab = "share"; wantedTab = ""; }
-  else if (wantedTab === "routes" || wantedTab === "sites") { contentTab = "share"; focusShare = true; wantedTab = ""; }
-  else if (wantedTab === "works") wantedTab = "";
+  if (wantedTab === "works") wantedTab = "";
   else if (wantedTab === "drafts") { wantedTab = "all"; if (ownAccount) wantedStatus = "draft"; }
   if (MAIN_TAB_KEYS.indexOf(wantedTab) < 0) wantedTab = "all";
   if (!ownAccount || STATUS_KEYS.indexOf(wantedStatus) < 0) wantedStatus = "published";
   var curTab = wantedTab;
   var curStatus = wantedStatus;
-  var curContent = contentTab;
 
   clear(viewEl);
   var container = el("div", { class: "container" });
@@ -332,50 +304,14 @@ export async function renderUser() {
   headerCard.appendChild(head);
   wrap.appendChild(headerCard);
 
-  /* ── S111：内容区两个平级 tab「作品 / 资源分享」；各自独立加载更多控制器（切走 dispose 旧、切回重建） ── */
-  var CONTENT_TABS = [
-    { key: "works", label: "作品", panel: "profile-works-pane" },
-    { key: "share", label: "资源分享", panel: "profile-share-pane" }
-  ];
-  var contentTabsRow = el("div", { class: "profile-tabs-row", id: "profile-content-tabs-row" });
-  var contentTablist = el("div", { class: "profile-tabs", id: "profile-content-tabs", role: "tablist", "aria-label": "主页内容" });
-  var contentButtons = {}, contentCountNodes = {};
-  CONTENT_TABS.forEach(function (t) {
-    var b = el("button", {
-      class: "profile-tab", type: "button", role: "tab",
-      id: "profile-content-tab-" + t.key, "data-content-tab": t.key,
-      "aria-controls": t.panel
-    }, t.label);
-    var n = el("span", { class: "tab-n", id: "profile-content-count-" + t.key }, "0");
-    b.appendChild(n);
-    contentCountNodes[t.key] = n;
-    b.addEventListener("click", function () { selectContentTab(t.key); });
-    contentButtons[t.key] = b;
-    contentTablist.appendChild(b);
-  });
-  contentTabsRow.appendChild(contentTablist);
-  contentTablist.addEventListener("keydown", function (ev) {
-    var idx = -1;
-    CONTENT_TABS.forEach(function (t, i) { if (t.key === curContent) idx = i; });
-    var next = -1;
-    if (ev.key === "ArrowRight") next = Math.min(CONTENT_TABS.length - 1, idx + 1);
-    else if (ev.key === "ArrowLeft") next = Math.max(0, idx - 1);
-    else if (ev.key === "Home") next = 0;
-    else if (ev.key === "End") next = CONTENT_TABS.length - 1;
-    if (next < 0 || next === idx) return;
-    ev.preventDefault();
-    selectContentTab(CONTENT_TABS[next].key);
-    contentButtons[CONTENT_TABS[next].key].focus();
-  });
-
-  /* ── 主行 6 类型（溢出 >8 时收进「更多」）+ owner 专属状态 segmented ── */
+  /* 主行 6 类型（溢出 >8 时收进「更多」）+ owner 专属状态 segmented */
   var MAX_VISIBLE_TABS = 8;
   var visibleTabs = TABS.length > MAX_VISIBLE_TABS ? TABS.slice(0, MAX_VISIBLE_TABS - 1) : TABS;
   var overflowTabs = TABS.length > MAX_VISIBLE_TABS ? TABS.slice(MAX_VISIBLE_TABS - 1) : [];
   var tabsRow = el("div", { class: "profile-tabs-row", id: "profile-tabs-row" });
   var tablist = el("div", { class: "profile-tabs", id: "profile-tabs", role: "tablist", "aria-label": "成员作品类型" });
   var panel = el("div", { class: "profile-panel", id: "profile-panel", role: "tabpanel" });
-  var worksPane = el("div", { id: "profile-works-pane", role: "tabpanel", "aria-labelledby": "profile-content-tab-works" });
+  var worksPane = el("div", { id: "profile-works-pane" });
   var buttons = {};
   var countNodes = {};
   function tabButton(t, inMenu) {
@@ -457,27 +393,11 @@ export async function renderUser() {
     toolbar.appendChild(seg);
   }
 
-  /* 资源分享面板（S111：作为内容 tab 的一页；路线 / 站点两组保持原分组与追加口径） */
-  var resPanel = el("section", { class: "res-share", id: "res-share", role: "tabpanel", "aria-labelledby": "profile-content-tab-share" });
-  var resBody = el("div", { class: "res-share-body", id: "res-share-body" });
-  resPanel.appendChild(resBody);
-
   worksPane.appendChild(tabsRow);
   if (toolbar) worksPane.appendChild(toolbar);
   worksPane.appendChild(panel);
-  var contentCard = el("div", { class: "page-card profile-content-card" }, [contentTabsRow, worksPane, resPanel]);
+  var contentCard = el("div", { class: "page-card profile-content-card" }, [worksPane]);
   wrap.appendChild(contentCard);
-  /* S111：从内容行进入详情时记下来源 tab 的 hash（详情页返回链一次性消费；不改导航基建） */
-  contentCard.addEventListener("click", function (ev) {
-    var n = ev.target;
-    while (n && n !== contentCard) {
-      if (n.tagName === "A" && String(n.getAttribute("href") || "").indexOf("#/p/") === 0) {
-        noteProfileSource(hashFor());
-        return;
-      }
-      n = n.parentNode;
-    }
-  });
   container.appendChild(wrap);
   viewEl.appendChild(el("section", { class: "view view-in", id: "view-profile" }, container));
 
@@ -506,47 +426,8 @@ export async function renderUser() {
     /* S94/S110：计数来自服务端矩阵（状态∩类型；全部=Σ类型），与已加载页数无关 */
     TABS.forEach(function (t) { if (countNodes[t.key]) countNodes[t.key].textContent = String(countFor(t.key, curStatus)); });
     if (ownAccount) STATUS_KEYS.forEach(function (s) { segCountNodes[s].textContent = String(countFor(curTab, s)); });
-    /* S111：内容 tab 徽章 —— 作品 = 当前状态的五类合计；资源分享 = route+site 合计（都取服务端矩阵） */
-    if (contentCountNodes.works) contentCountNodes.works.textContent = String(countFor("all", curStatus));
-    if (contentCountNodes.share) contentCountNodes.share.textContent = String(shareCountTotal());
   }
-  function syncContentAria() {
-    CONTENT_TABS.forEach(function (t) {
-      var on = t.key === curContent;
-      var b = contentButtons[t.key];
-      b.setAttribute("aria-selected", on ? "true" : "false");
-      b.tabIndex = on ? 0 : -1;
-    });
-  }
-  function syncContentPanes() {
-    var shareOn = curContent === "share";
-    worksPane.hidden = shareOn;
-    resPanel.hidden = !shareOn;
-  }
-  /* 切内容 tab 把内容区拉回顶部：仅当页面已滚过内容卡顶边时回滚，避免在页首点击时把资料头挤出视口 */
-  function scrollContentTop() {
-    var top = Math.max(0, Math.round(contentCard.getBoundingClientRect().top + (window.scrollY || 0)));
-    if ((window.scrollY || 0) <= top) return;
-    try { window.scrollTo({ top: top, behavior: "instant" }); } catch (_) { try { window.scrollTo(0, top); } catch (__) { /* ignore */ } }
-  }
-  function selectContentTab(key) {
-    if (key === curContent) return;
-    curContent = key;
-    syncContentAria();
-    syncContentPanes();
-    /* 各 tab 独立控制器：切走 dispose 旧、切回重建（S107 口径）；不触发整页 render（S105 红线） */
-    if (curContent === "share") { disposeWorksMore(); renderShare(); }
-    else { disposeShareMore(); renderMain(); }
-    syncCounts();
-    writeHash(true);
-    /* 等这一帧布局落定再回顶（内容区换页后高度变化，立刻滚会被旧的滚动上限夹住） */
-    var scrolled = false;
-    function doScroll() { if (scrolled) return; scrolled = true; scrollContentTop(); }
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(doScroll);
-    setTimeout(doScroll, 40);
-  }
-  /* 分页推进：作品面板与资源分享面板各自「加载更多」。
-     行/零高哨兵/按钮/失败重试由 base.createLoadMoreController 统一管理（S107 接入）。 */
+  /* 分页推进：作品面板「加载更多」。行/零高哨兵/按钮/失败重试由 base.createLoadMoreController 统一管理。 */
   /* S105：加载更多只追加新行，不重建面板 */
   var renderedWorkIds = {};
   function appendMoreWorks(newRows) {
@@ -580,87 +461,10 @@ export async function renderUser() {
       if (done) done(true);
     });
   }
-  function loadMoreShare(done) {
-    var jobs = [], started = 0, failed = 0;
-    function track(p) {
-      started += 1;
-      return p.catch(function () { return { ok: false }; }).then(function (r) {
-        if (!r.ok) failed += 1;
-        return r;
-      });
-    }
-    if (pageState.routes.hasMore && !pageState.routes.loading) {
-      pageState.routes.loading = true;
-      var rq = ownAccount
-        ? Api.listMyPostsPage({ limit: 10, types: ["route"], cursor: pageState.routes.cursor })
-        : Api.listPublishedPage({ authorId: id, limit: 10, types: ["route"], cursor: pageState.routes.cursor });
-      jobs.push(track(rq).then(function (r) {
-        pageState.routes.loading = false;
-        if (!r.ok) return;
-        routeRows = routeRows.concat(r.data.rows);
-        pageState.routes.cursor = r.data.cursor;
-        pageState.routes.hasMore = r.data.has_more;
-      }));
-    }
-    if (pageState.sites.hasMore && !pageState.sites.loading) {
-      pageState.sites.loading = true;
-      var sq = ownAccount
-        ? Api.listMyPostsPage({ limit: 10, types: ["site"], cursor: pageState.sites.cursor })
-        : Api.listPublishedPage({ authorId: id, limit: 10, types: ["site"], cursor: pageState.sites.cursor });
-      jobs.push(track(sq).then(function (r) {
-        pageState.sites.loading = false;
-        if (!r.ok) return;
-        siteRows = siteRows.concat(r.data.rows);
-        pageState.sites.cursor = r.data.cursor;
-        pageState.sites.hasMore = r.data.has_more;
-      }));
-    }
-    /* 两侧都已在途/已无更多：不误报失败，交给控制器按 hasMore 收口 */
-    if (!started) { if (done) done(true); return; }
-    /* 真实结果：任一子请求失败即 ok=false（成功侧已推进游标，重试只补失败侧/下一页） */
-    Promise.all(jobs).then(function () {
-      rebuildLists();
-      appendMoreShare();
-      if (done) done(failed === 0);
-    });
-  }
-  /* S105：资源分享面板同样只追加新行（more 行由控制器维护）。
-     S107：去重改用视图内 id 集合 —— 公开主页的行没有 data-id（公开路线用 data-route、站点无 id 属性），
-     原实现按 [data-id] 取 seen 对公开主页恒为空，会把已渲染的累计行重复追加。 */
-  var renderedShareIds = {};
-  function markShareIds() {
-    shareRoutes.forEach(function (r) { renderedShareIds[r.id] = true; });
-    shareSites.forEach(function (s) { renderedShareIds[s.id] = true; });
-  }
-  function appendMoreShare() {
-    if (shareRoutes.length) {
-      var rl = resBody.querySelector(".p-route-list");
-      if (rl) {
-        var i = rl.children.length;
-        shareRoutes.forEach(function (r) {
-          if (renderedShareIds[r.id]) return;
-          renderedShareIds[r.id] = true;
-          rl.appendChild(shareRow(r, true, i++));
-        });
-      }
-    }
-    if (shareSites.length) {
-      var sl = resBody.querySelector(".p-work-list");
-      if (sl) {
-        shareSites.forEach(function (s) {
-          if (renderedShareIds[s.id]) return;
-          renderedShareIds[s.id] = true;
-          sl.appendChild(shareRow(s, false, sl.children.length));
-        });
-      }
-    }
-  }
-  /* S111：规范 hash —— 资源分享 tab 写 ?tab=share；作品 tab 沿用 ?tab=<类型> 旧形状（默认不写）。
-     owner 的 status 参数两侧都保留，切回作品 tab 不丢筛选；内容 tab 切换用 pushState（可分享、可后退）。 */
+  /* 规范 hash：作品 tab 沿用 ?tab=<类型> 旧形状（默认不写）；owner 的 status 参数保留。 */
   function hashFor() {
     var parts = [];
-    if (curContent === "share") parts.push("tab=share");
-    else if (curTab !== "all") parts.push("tab=" + encodeURIComponent(curTab));
+    if (curTab !== "all") parts.push("tab=" + encodeURIComponent(curTab));
     if (ownAccount && curStatus !== "published") parts.push("status=" + encodeURIComponent(curStatus));
     return "#/u/" + encodeURIComponent(id) + (parts.length ? "?" + parts.join("&") : "");
   }
@@ -759,26 +563,6 @@ export async function renderUser() {
   function updatedNode(p) {
     var absTitle = "更新 " + fmtDate(p.updated_at) + (p.published_at ? " · 发布 " + fmtDate(p.published_at) : "");
     return el("span", { class: "me-updated", title: absTitle }, "更新 · " + fmtRelativeDate(p.updated_at || p.published_at));
-  }
-  function titleHref(p) {
-    return p.status === "published"
-      ? "#/p/" + encodeURIComponent(p.id)
-      : "#/me/edit/" + encodeURIComponent(p.id);
-  }
-  function ownerActions(p) {
-    var box = el("div", { class: "p-route-actions owner-actions" });
-    box.appendChild(act("编辑", { href: "#/me/edit/" + encodeURIComponent(p.id) }));
-    if (p.status === "published") {
-      box.appendChild(act("撤回", { danger: true, onclick: function () { ownerWithdraw(p); } }));
-      box.appendChild(act("删除", { danger: true, onclick: function () { ownerDelete(p); } }));
-    } else if (p.status === "draft") {
-      box.appendChild(act("发布", { primary: true, onclick: function () { ownerPublish(p); } }));
-      box.appendChild(act("删除", { danger: true, onclick: function () { ownerDelete(p); } }));
-    } else if (p.status === "hidden") {
-      box.appendChild(act("申诉", { onclick: function () { openAppealDialog("post", p.id); } }));
-      box.appendChild(act("删除", { danger: true, onclick: function () { ownerDelete(p); } }));
-    }
-    return box;
   }
 
   /* ── 统一作品行（owner / 公开共用） ── */
@@ -890,111 +674,16 @@ export async function renderUser() {
     if (actionsNode) head.appendChild(actionsNode);
     return head;
   }
-  function publicMeta(p) {
-    var meta = el("div", { class: "p-route-meta" });
-    var d = p.details || {};
-    if (p.type === "route") {
-      var tags = Array.isArray(d.tags) ? d.tags : [];
-      if (tags.length) tags.slice(0, 3).forEach(function (t) { meta.appendChild(el("span", null, String(t))); });
-      else if (d.difficulty) meta.appendChild(el("span", null, "难度 · " + (DIFF_LABEL[d.difficulty] || d.difficulty)));
-      if (Array.isArray(d.stages) && d.stages.length) meta.appendChild(el("span", null, d.stages.length + " 个阶段"));
-      if (d.weeks) meta.appendChild(el("span", null, d.weeks + " 周"));
-    }
-    if (p.type === "site") {
-      [d.site_name || "", hostNote(d.site_url)].filter(Boolean).forEach(function (x) { meta.appendChild(el("span", null, x)); });
-    }
-    var t = p.updated_at || p.published_at;
-    if (t) meta.appendChild(el("span", { class: "me-updated", title: "更新 " + fmtDate(t) }, "更新 · " + fmtRelativeDate(t)));
-    meta.appendChild(commentCountChip(p));
-    return meta;
-  }
-  function ownerMeta(p) {
-    var meta = el("div", { class: "p-route-meta" });
-    meta.appendChild(statusChip(p.status));
-    if (p.updated_at || p.published_at) meta.appendChild(updatedNode(p));
-    return meta;
-  }
-
-  /* S110：资源分享行改用共享 row.js（契约 §3.5；行 DOM 统一 .res-row，容器仍 .p-route-list/.p-work-list） */
-  function shareVM(r, isRoute) {
-    return {
-      kind: isRoute ? "route" : "member-site",
-      id: r.id, title: r.title, summary: r.summary,
-      href: titleHref(r),
-      author: r.author || { id: "", nickname: nick },
-      publishedAt: r.published_at, updatedAt: r.updated_at,
-      details: r.details || {},
-      isFeatured: !!r.is_featured, commentCount: r.comment_count
-    };
-  }
-  function shareRow(r, isRoute, i) {
-    return resourceRow(shareVM(r, isRoute), (ownAccount ? { index: i, actions: [ownerActions(r)] } : { index: i }));
-  }
-  /* ── 资源分享面板（路线 + 站点）：独立于类型 tab，不随切换隐藏 ── */
-  function renderShare() {
-    disposeShareMore();
-    clear(resBody);
-    renderedShareIds = {};
-    var shown = 0;
-    if (shareRoutes.length) {
-      resBody.appendChild(el("h3", { class: "res-share-sub" }, "学习路线"));
-      var rl = el("div", { class: "p-route-list" });
-      shareRoutes.forEach(function (r, i) { rl.appendChild(shareRow(r, true, i)); });
-      resBody.appendChild(rl);
-      shown += shareRoutes.length;
-    }
-    if (shareSites.length) {
-      resBody.appendChild(el("h3", { class: "res-share-sub" }, "网站推荐"));
-      var sl = el("div", { class: "p-work-list" });
-      shareSites.forEach(function (s) { sl.appendChild(shareRow(s, false, sl.children.length)); });
-      resBody.appendChild(sl);
-      shown += shareSites.length;
-    }
-    if (!shown) resBody.appendChild(el("p", { class: "p-empty" }, "还没有资源分享"));
-    markShareIds();
-    /* S107：资源分享「加载更多」同控制器；两路子请求任一失败即 ok=false（控制器停自动 + 重试） */
-    profileShareMore = createLoadMoreController({
-      host: resBody,
-      rowClass: "btn-row load-more-row",
-      label: "加载更多资源",
-      hasMore: function () { return (pageState.routes.hasMore || pageState.sites.hasMore) && !!(shareRoutes.length || shareSites.length); },
-      load: function (done) { loadMoreShare(done); }
-    });
-    profileShareMore.mount();
-  }
-  /* 资源分享计数：owner 为三状态之和；公开为已发布（服务端矩阵，与已加载行数无关） */
-  function shareCountTotal() {
-    if (!ownAccount) return (serverCounts.byType["route"] || 0) + (serverCounts.byType["site"] || 0);
-    var total = 0;
-    STATUS_KEYS.forEach(function (s) {
-      ["route", "site"].forEach(function (ty) { total += ((serverCounts.byStatus[s] || {})[ty] || 0); });
-    });
-    return total;
-  }
   if (!worksR.ok) {
     disposeProfileLoadMore();
     clear(panel);
     panel.appendChild(errorBox(worksR.error, function () { onRoute(); }));
-    clear(resBody);
   } else {
     syncTabAria();
-    syncContentAria();
-    syncContentPanes();
     syncCounts();
-    /* 只绘制当前内容 tab 并只挂它的控制器（另一侧切过去时再建） */
-    if (curContent === "share") renderShare(); else renderMain();
+    renderMain();
     syncTabsArrow();
     writeHash();
-    if (focusShare) {
-      /* ?tab=routes|sites 旧深链：定位到资源分享面板（reduced-motion 下直接跳） */
-      setTimeout(function () {
-        var node = document.getElementById("res-share");
-        if (!node) return;
-        var reduce = false;
-        try { reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (_) { /* ignore */ }
-        try { node.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }); } catch (_) { node.scrollIntoView(); }
-      }, 0);
-    }
   }
   var profileTitle = document.getElementById("profile-title");
   if (profileTitle) { profileTitle.tabIndex = -1; profileTitle.focus({ preventScroll: true }); }
@@ -1033,8 +722,15 @@ export async function renderMe() {
   setProfile(pr.data);
   setProfileStatusHint(pr.data ? pr.data.status : null);
   if (pr.data && pr.data.status === "approved") {
-    /* 获批后「我的主页」就是公开主页 + 内容管理 tab（replaceState，不留 #/me 历史项） */
-    history.replaceState(null, "", "#/u/" + encodeURIComponent(state.user.id));
+    /* 获批后「我的主页」就是公开主页 + 内容管理 tab（replaceState，不留 #/me 历史项）；
+       S117/T49：保留作品深链意图（drafts→status=draft，类型→tab，works/未知回默认）。 */
+    var meTab = new URLSearchParams((location.hash.split("?")[1] || "")).get("tab") || "";
+    var meTarget = "#/u/" + encodeURIComponent(state.user.id);
+    if (meTab === "drafts") meTarget += "?status=draft";
+    else if (["boards", "drivers", "models", "tools", "others"].indexOf(meTab) >= 0) {
+      meTarget += "?tab=" + encodeURIComponent(meTab);
+    }
+    history.replaceState(null, "", meTarget);
     onRoute();
     return;
   }
