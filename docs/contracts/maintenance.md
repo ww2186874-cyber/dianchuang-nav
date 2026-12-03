@@ -64,7 +64,7 @@
 
 8. **Dashboard 单文件 bundle 仅作历史留档，不得作为部署输入（S108 起）**：`supabase/manual/edge/*.index.ts` 已删除；从 git 历史取出旧 bundle 去 Dashboard 覆盖部署，会把函数打回 2026-11-26 基线——`admin-read` 将缺 S83 的 `dashboard_counts`/`account_history`/`admin_content` 与 S100 的 `reports`/`appeals`，管理台三个 tab 直接坏掉。唯一部署通道是本条第 4 点的 `supabase functions deploy`。
 
-9. **S114 部署记录（2026-12-03 05:23–05:24 +08）**：0032 落地时改了 `_shared/markdown.ts`（颜色开闭须同一 token、围栏开头计入 120 块预算），按第 1/2 条对 dev **20/20** 函数全量重部署——全部 `ACTIVE`（版本：16 个为 5、4 个治理函数为 3）；部署产物与工作区**逐字一致**（`_shared/markdown.ts` sha256 `C51C07B1D86AA7503BC51FE9EA09AA1A0CA9BB371EBB2FBB70CAA10FFF764F7E`），CORS 预检 **20/20 → 204**。客户端 / Edge / DB 三处规则对齐见 [rich-detail.md](rich-detail.md) §2 与 [maintenance-log.md](maintenance-log.md) S114 行。
+9. **S114 部署记录（历史）**：见 [maintenance-log.md](maintenance-log.md) S114 行（20/20 全量重部署、版本与产物比对、CORS 预检）；客户端/Edge/DB 三处规则对齐见 [rich-detail.md](rich-detail.md) §2；§B 第 1/2 条纪律不变。
 
 ---
 
@@ -118,31 +118,15 @@
 
 ## C.3 上线记录（2026-11-29）
 
-- 仓库：`ww2186874-cyber/dianchuang-nav`，`main` 推送至 `52a3008`（92 个提交，含社区与正式站换版）。
-- GitHub Pages：
-  - 根正式站 `https://ww2186874-cyber.github.io/dianchuang-nav/` → **200**，HTML 资源 **?v=28**（**根站废除前记录**；现根页无 ?v，见 §C.4）；
-  - 社区 `https://ww2186874-cyber.github.io/dianchuang-nav/community/` → **200**，资源 **?v=19**（首次上线，之前为 404）；
-  - `tools/esp32s3-pin-planner.html` → **200**；`assets/style.css?v=28`、`community/assets/app.js?v=19` → **200**。
-  - Pages run `46247865814` success（28s）。
-- Supabase Auth（dev `dlveuxllnuydzlpmzcqn`）配置调整：
-  - before：`site_url=http://localhost:3000`，`uri_allow_list` 为空；
-  - after：`site_url=https://ww2186874-cyber.github.io/dianchuang-nav/`，`uri_allow_list=http://localhost:3000,https://ww2186874-cyber.github.io/dianchuang-nav/,https://ww2186874-cyber.github.io/dianchuang-nav/community/`；`mailer_autoconfirm=true`、`disable_signup=false` 保持。
-  - 未改 OSS 桶 CORS（community CSP 已允许 `'self'`、Supabase 与 OSS 域）。
-- CI：首次 `static-checks` run `46247867041` success（11s）。
-- 安全：未把 Auth access token、key、签名 URL 写入仓库或报告；测试账号已清理。
+- 仓库 `ww2186874-cyber/dianchuang-nav`；GitHub Pages 根站、`community/`、`tools/esp32s3-pin-planner.html` 均 200（`main` 推送至 `52a3008`，92 提交；社区首次上线资源 `?v=19`；Pages run `46247865814` success）。
+- Supabase Auth（dev `dlveuxllnuydzlpmzcqn`）：`site_url` / `uri_allow_list` 已改为 Pages 域名 + 本地；`mailer_autoconfirm=true`、`disable_signup=false` 保持；未改 OSS 桶 CORS。
+- CI 首次 `static-checks` run `46247867041` success；未把 token/key/签名 URL 写入仓库或报告，测试账号已清理。当轮资源版本是历史值，当前 `?v` 权威见 §D。
 
 ## C.4 站点结构变更：根站废除（2026-11-29）
 
-- 当前结构：
-  - `/` = 极简跳转页（meta refresh + `location.replace('./community/')`），无三栏工作台、无根 CSS/JS；
-  - `/community/` = **主站**（成员社区 + 资源库 + 详情 + 成员中心）；
-  - `/tools/` = 独立工具页；
-  - `/data/links.js` = 社区官方资料共享数据源；
-  - `/previews/` = 原型参考，不是正式入口。
-- 删除：根专用 `assets/style.css`、`assets/app.js`。
-- 必须保留：`data/links.js`、`tools/**`、品牌资产（logo/favicon/字体/og-image/许可文件）、`previews/`、`community/`、`supabase/`、`.nojekyll`。理由：社区页通过 `../data/links.js`、`../assets/logo.png`、`../assets/favicon*`、`../../assets/title-sc.ttf` 复用；`tools/` 是共享工具入口。
-- 社区修复：`community/assets/app.js` 新增 `resolveOfficialUrl()`，把 `data/links.js` 中的 `tools/...` 归一化为 `../tools/...`，修复 `/community/` 下官方工具详情 404；`community/index.html` 删除指向 `../index.html` 的回环闸门链接；社区 `?v=20`。
-- 验证：社区静态 **129/129**；根跳转断言纳入 `community/tests/static_checks.py`（CI 会跑）。本记录为本地完成状态，Pages 上线核实另见上线报告。
+- 当前结构：`/` 极简跳转页（meta refresh + `location.replace('./community/')`，无根 CSS/JS）；`/community/` 主站；`/tools/` 独立工具页；`/data/links.js` 官方资料数据源；`/previews/` 原型参考，不是正式入口。
+- 必须保留：`data/links.js`、`tools/**`、品牌资产（logo/favicon/字体/og-image/许可）、`previews/`、`community/`、`supabase/`、`.nojekyll`（社区页复用；`tools/` 是共享入口）；规则同 AGENTS §1/§9。
+- 实现：`resolveOfficialUrl()` 把 `data/links.js` 的 `tools/...` 归一化为 `../tools/...`；根页无回环闸门；根跳转断言在 `community/tests/static_checks.py`。
 
 ## C.5 全站单一版心（框架条款，2026-11-30，锁定）
 
@@ -231,60 +215,33 @@
 | K4 | `admin-password-reset` 的 `expires_at` 按 3600s 展示 | 真实有效期由 Auth OTP 控制 | `supabase/functions/admin-password-reset/` |
 | K5 | cleanup 孤儿扫描为有界扫描 | 每轮最多 1,000 个 key / 50 次删除；首轮 100 + 后续 1000/页，整轮 20s 预算，超时放弃本轮并写 `cleanup_run.error`，由下一小时重试；不保证单轮扫完 >1,000 key 的桶 | `supabase/functions/cleanup-uploads/index.ts` |
 | K6 | 上传后置校验在网络抖动时降级 | `upload-complete` 先用 5s 短超时 HEAD；HEAD/Range 超时或网络错误时不再判失败，而是把已真实 201 上传的对象标记为 `ready`，`declared_sha256` 写 64 个 0 作为未二次校验标记，响应 `verified:false`。PostPolicy 仍锁定 key、`content-length-range=[size,size]` 与 `Content-Type`；HEAD 404/大小不符/magic 非法仍失败。残余风险：客户端可把任意字节伪装成声明的 ZIP/PDF/图片类型，服务端未读对象校验 magic；下载仍以附件形式，不内联渲染。恢复跨国读取后应移除降级或改为异步校验。实测 Edge→OSS 探测 10/10 成功（5 HEAD+5 Range，70–428ms），但 `upload-complete` 内 HEAD 仍超时并走降级；4.5MB ZIP/5MB PDF/50KB ZIP/2MB PNG 均 complete 200、ready、verified=false。`declared_sha256=64×0` 是临时标记，正式方案应新增 verified 列（见 T16）。 | `supabase/functions/upload-complete/index.ts` |
-| K7 | ~~测试种子数据~~ **已清理（S87，2026-12-02，用户授权）**：原为 `【示例】` 系列 21 条（S65 10 条模型帖含 3 条 STL/SCAD/3MF 附件、S68 10 条其他帖含 1 条 PDF、S69 1 条工具帖 HTML），作者均为 `联调测试M-9c58e3`，连同该账号一起删除；执行脚本 `supabase/manual/seed_cleanup_s65_s68.sql`（S87 已按现有 DB 守卫修正顺序）。**历史口径存档**：这批数据用户曾故意保留（不是待办债务，不删除、不沉底、不改动），清理后不再计入任何验收口径 | 已关闭，记录保留 | Supabase dev `posts` / `profiles` / `auth.users` |
+| K7 | ~~测试种子数据~~ **已清理（S87，2026-12-02，用户授权）**：原为 `【示例】` 系列 21 条（S65 10 条模型帖含 3 条 STL/SCAD/3MF 附件、S68 10 条其他帖含 1 条 PDF、S69 1 条工具帖 HTML），作者均为 `联调测试M-9c58e3`，连同该账号一起删除；执行脚本 `supabase/manual/seed_cleanup_s65_s68.sql`（S87 已按现有 DB 守卫修正顺序；**脚本已删，git `4959fc3` 可取回**）。**历史口径存档**：这批数据用户曾故意保留（不是待办债务，不删除、不沉底、不改动），清理后不再计入任何验收口径 | 已关闭，记录保留 | Supabase dev `posts` / `profiles` / `auth.users` |
 
 ### G.2 待办（按优先级）
 
 | # | 待办 | 说明 |
 | --- | --- | --- |
-| T1 | ~~上传相关 37 项矩阵系统逐项验收~~ | **已完成（E-14，2026-11-28）**：31 通过 / 4 失败 / 2 未实现 / 0 未验证；失败与未实现子项已转出到 T9–T15 |
+| 已关闭·早期（S18–S93） | T1 上传矩阵（E-14）、T5 契约分层（S93）、T6 轻量 CI（S18）、T7 前端拆分（S96）、T8 旧 AccessKey（台账卫生）、T9 后缀-MIME（E-16）、T10 清理超时（D1）、T12 CORS 收窄（E-16）、T14 重签（E-17）、T17 文档去硬编码（S34）、T18 封面（S74）、T19 根 README（S88）、T20 竞赛页挂起不实现（提案保留） | 关闭结论/证据见 maintenance-log 对应 S 轮或 E-xx；历史原文在 git 历史；T20 决策材料见 [competition-proposal.md](competition-proposal.md) |
+| 已关闭·中期（S86–S100） | T23 契约补 apply_note（S93）、T26 8123 持久化（S86）、T28 previews README（S99）、T29 links 注释（S99）、T30 AGENTS 口径（S99）、T31 node_load 20 入口（S100）、T32 supabase README（S100）、T34 分页/计数（S94）、T35 publishable key（S92）、T36 vendor 行尾（S94） | 同上（结论与证据见 maintenance-log 对应 S 轮） |
+| 已关闭·近期（S97–S108） | T38 spec §10.3 裁决（S97）、T39 community README 口径（S97）、T40 配额删除兜底（S102）、T43 四路径加载更多（S107）、T44 删 Dashboard bundle 死路径（S108）、T46/T47 跨项目治理同步（2026-12-03） | 同上；与 [app-modules.md](app-modules.md) §10 等外部引用的 T38/T39 编号保持可用 |
 | T2 | 浏览器轮：E 组可访问性 + HTTPS F1/F6/F8 | 需真实浏览器 1440/360 与部署环境 |
 | T3 | 移动端 ≤900px 设计验收 | 当前仅桌面设计口径 |
 | T4 | P6 正式首页换版 | 需用户先确认风格，单独立项 |
-| T5 | ~~契约文档分层~~ | **已关闭（S93，2026-12-02）**：`member-community.md` 拆为 spec / acceptance / changelog + 薄索引，执行日志迁入 `maintenance-log.md`；纪律见 §E |
-| T6 | ~~轻量 CI~~ | **已关闭（S18，2026-11-29）**：`.github/workflows/ci.yml` 已落地（push / pull_request、`permissions: contents: read`），首次 run `46247867041` success；见 §C.2 |
-| T7 | ~~`assets/app.js` 约 304KB 单文件膨胀风险评估~~ | **已关闭（S96，2026-12-02）**：评估结论 = 拆分，而非仅评估。R1–R14 把 311,131 B 的单文件拆成 `assets/app.js`（main，162 行）+ `assets/js/v100/` 12 个模块（最大 `admin.js` 45,030 B，base 23,138 B），依赖方向与 state 归属见 [app-modules.md](app-modules.md)；结构由静态 S96-1…5 与 8 个浏览器探针锁定，`?v=100`。原「若超阈值再讨论拆分」的待办描述作废 |
-| T8 | ~~旧 AccessKey 善后~~ | **已关闭（台账卫生）**：旧 AccessKey 已由用户在 RAM 控制台删除，结论见 G.3 S1；如再发现遗留副本需立即作废 |
-| T9 | ~~C5 扩展名与 MIME 一致性校验~~ | **已完成（E-16，2026-11-28）**：`899c7d6` 在 `supabase/functions/_shared/attachment_policy.ts` 的 `validateUploadInitInput()` 增加后缀-MIME 比对；stage3-impl 真实重验 mismatch → 400 `VALIDATION_FAILED`、reservations=0，一致 → 200；纯逻辑用例已补 |
-| T10 | F9 定时清理 5s 超时 | **已关闭（D1，2026-11-29）**：dev cron 仍为 `cleanup-uploads-expired`（`:05`）/`cleanup-uploads-orphans`（`:35`），`timeout_milliseconds := 30000` 不变。`cleanup-uploads` 冷启动加固：首轮只列 100 个 key、之后 1000/页，单页 8s，整轮 20s 总预算 + 一次 500ms 退避重试；仅改 cleanup-uploads 未改 `_shared`，已单独重部署。dev 部署后首调（冷态）orphans 三次均 **200**：3.15s / 3.61s / 5.56s，均 `scanned=0` 且写 `cleanup_run`；热态 1.76–2.54s。失败审计新增 `metadata.error`（AppError code），保留每小时重试兜底。边界见 G.1 K5（单轮最多 1000 key/50 删除，超 20s 放弃本轮） |
 | T11 | C13a 非允许源仍可写入 OSS | **已接受（残余风险，用户同意；E-15，2026-11-28）**：预期已按直传架构实际修正（非允许源不回 CORS 头、对象可能已写入；签名门槛限制写入者身份），残余风险见 §18 C13a |
-| T12 | ~~C13b 预检回显任意允许头~~ | **已完成（E-16，2026-11-28）**：用户已在阿里云控制台把桶 `dianchuang-nav-files` 的 CORS `AllowedHeader` 由 `*` 收窄为 `content-type`；复验：允许源 `content-type` 预检 200+`ACAO`，`x-probe-not-allowed` 预检 403 且不回显，非允许源 403；当前直传流程只用 `Content-Type`，不发送自定义头 |
 | T13 | C15 缺 ZIP64 样本 | 补一份带 ZIP64 的合法样本与一份尾部截断样本再验 |
-| T14 | ~~上传 policy 重签未实测~~ | **已完成（E-17，2026-11-28）**：真实浏览器注入首次 OSS 签名失败（403）→ 前端带同一 `attachment_id` 重签（第 2 次 `upload-init`）→ 重传并 `ready`；见 member-community §20.1 E-17 |
 | T15 | C12 管理员删附件 / E6 前端上传 UI | **部分完成，仅余 C12 管理员删附件**：E6 前端上传 UI 已完成（E-17）；C12 属本阶段范围外，需扩展 admin-moderate（未做） |
 | T16 | 上传 verified 标记用 `declared_sha256=64×0` | 当前无迁移条件下用 `declared_sha256` 固定 64 个 0 表示未二次校验；语义不直观，后续应新增正式 `verified`/`verification_method` 列并迁移，再移除哨兵值 |
-| T17 | ~~`community/README.md` 数字陈旧~~ | **已关闭（S34，2026-11-30）**：目录树、静态检查说明、stub 断言说明三处硬编码（`?v=10`、「113/113」、「122 项」）改为「以脚本输出为准 + 见本文件 §D/§G」，不再硬编码具体数字；历史轮次记录里的 `?v=7/8/9/10` 与旧断言数作为记录保留、不回填 |
-| T18 | ~~探索卡暂无真实封面图~~ | **已关闭（S74，2026-12-01；提交 `d32f2db` / `0c547d2`）**：`details.image_ids` 1–9 有序、首位即封面；列表卡有图渲染 `feed-cover`（object-fit cover + lazy），无图保持类型色占位；详情页图集 + lightbox 已落地（S74 验收 258/258、stub 341）。 |
-| T19 | ~~根 `README.md` 架构描述陈旧~~ | **已关闭（S88，2026-12-02）**：根 `README.md` 已按当前架构重写为 52 行（根 `/` 只是跳转页 + `community/` 主站 + 目录职责表 + 本地开发 / 测试与纪律 / 文档 / 线上），不再写已废除的根站工作台 `assets/style.css`、`.bg-grid`、`#/c/<id>`、`#/i/<id>` 路由与 1180/1000/720px 断点；站点结构的权威仍是 §C.4 与 AGENTS.md §1 |
-| T20 | ~~竞赛页立项（挂起）~~ **立项挂起，不实现** | 用户已批准 IA 预留：导航/页面位置与信息架构待定；赛程、日期等结构化字段需要新表或新数据文件，**碰数据结构必须先经用户批准**；内容就绪前**不挂导航、不写代码**。方案文档已落地（commit `6072b1a` → [competition-proposal.md](competition-proposal.md)），**待用户决策，未写代码** |
 | T21 | 管理台删除为软删除，未处理附件/OSS | 0026 的 `admin_content_delete` 只把 `posts.status` 改为 `deleted`（保留行与审计），不删附件行、不删 OSS 对象；作者仍可经 RLS `posts_select_own` 读到自己的 deleted 行（前端成员列表已过滤）。硬删除 + 附件/对象清理需按 §11.6 另立项 | `supabase/migrations/0026_admin_console.sql`、`community/assets/api.js` |
 | T22 | ~~管理台暂不做：举报/申诉队列~~ / 成员角色管理、附件/存储管理、审计日志 UI、分级权限 | **部分关闭（S100）**：举报/申诉队列已落地（0028 两表 + 6 策略 + 4 RPC；管理台第三 tab「举报申诉」+ 看板 `reports_pending`/`appeals_pending`；成员端举报入口与 owner 申诉入口）；**余缺**：成员角色管理、附件/存储管理、审计日志 UI、分级权限仍未立项，用户确认后才做 | `supabase/migrations/0028_reports_appeals.sql`、`community/assets/js/v104/admin.js` |
-| T23 | ~~管理台契约与实现未同步：`member-community.md §12.2.1` 仍写「只有 application_detail 含私密字段」~~ | **已关闭（S93，2026-12-02）**：`account_history` 行新增 `apply_note` 摘要（截断展示在列表），真名/学号仍只在 application_detail；契约已同步——`member-community-spec.md` §12.2.1 新增 `account_history` / `dashboard_counts` / `admin_content` 三行并写明私密字段口径 | `supabase/functions/admin-read/index.ts`、`docs/contracts/member-community-spec.md` §12.2.1 |
 | T24 | 批量批准部分失败只给聚合 toast | 前端逐条串行调用 `admin-review`，失败数聚合提示「已批准 N 个」；不展示具体失败账号与原因，重试需重新勾选。若后续需要逐条结果，改为批量 RPC 或结果明细 | `community/assets/app.js` |
 | T25 | 看板「已隐藏」只计帖子 | `admin_dashboard_counts` 的 hidden 仅统计 `posts.status='hidden'`，不含隐藏评论；隐藏评论仍可在详情页处理，管理台无入口 | `supabase/migrations/0026_admin_console.sql` |
-| T26 | ~~本地 8123 静态服务空闲被系统回收/重启后缺失~~ | **已关闭（S86，2026-12-01，用户授权持久化）**：Windows 计划任务 `DianchuangNavLocalServer`（当前用户 `12187`、登录触发 + 每 10 分钟重复，InteractiveToken / LeastPrivilege）调用仓库外 watchdog `C:\Users\12187\.dsh\scripts\serve-community-watchdog.ps1`；watchdog 用 `curl` 检查 `/community/` 200 + 标题，异常仅终止命令行含 `http.server` 与本仓库路径的进程后重启。实测：任务创建成功、手动 `/Run` Last Result 0、杀 PID 26308 后 21:28:41 定时拉起新 PID 20884，HTTP 200、标题「电创导航 · 大学生电子创新协会」。脚本/日志均在仓库外，不污染仓库。 | 计划任务 + 仓库外脚本 |
 | T27 | OSS 孤儿收敛受阻：5 个测试对象待删（S87 遗留） | S87 删掉种子账号 5 条附件行后，对应 OSS 对象成为孤儿。`cleanup-uploads` 的 orphans 轮次在 2026-12-01 UTC **全天 17 次 scheduled + 4 次手动触发全部 `UPSTREAM_ERROR`（`scanned=0`）**——失败发生在 Edge→OSS `ListObjects` 这一段（同小时 `mode=expired` 全部成功，说明函数本体与令牌/审计链路正常），属跨域列举的网络抖动，不是权限或代码缺陷。历史证据：2026-11-30 有 16 次 orphans 成功并累计删 6 个对象，2026-11-27 成功扫 381 key / 删 12 个，故 cron 具备收敛能力。**处置**：cron `cleanup-uploads-orphans`（`:35` 每小时）继续重试，待某轮列举成功即自动删除这 5 个对象；无需改代码。**残余**：对象在私有桶 `u/73e52077…/` 前缀下、无 DB 行引用，不泄露任何内容，仅占存储配额。下次排查可用 `admin_actions` 里 `action='cleanup_run' and metadata->>'mode'='orphans'` 的 `error` / `deleted` 字段判定是否已收敛。 | `supabase/functions/cleanup-uploads/index.ts` |
-| T28 | ~~`previews/README.md` 仍写根站三栏工作台~~ | **已关闭（S99，2026-12-02）**：L20 改为「根 `/` 只是跳转页（meta refresh + JS 跳到 `./community/`）；主站是 `community/`（成员社区 + 资源库，需 HTTPS）」。其余 L9/L13 的「知识库」是**原型 08 自身的页面/顶栏命名**（原型内保留，禁改区），不改 | `previews/README.md` |
-| T29 | ~~`data/links.js` 头注释仍指向根站 SVG sprite~~ | **已关闭（S99，2026-12-02）**：头注释改为「分类 icon（数据元信息，仅作图标名标记；当前前端不读取该字段）… 社区资源库按分类 id 映射图标（`wiki.js` 的 `wikiTabIcon`）…」；同时把两处旧深链注释 `#/i/<id>` / `#/i/<资料包id>` 改为 `#/k/<id>` / `#/k/<资料包id>`（社区资源库官方资料详情）。**仅注释行**，数据条目零改动：改前后 `window.NAV_DATA` 的 JSON 逐字相等（3026 字符，6 分类 / 4 条目 / 4 资料包） | `data/links.js` |
-| T30 | ~~`AGENTS.md` 口径漂移两处~~ | **已关闭（S99，2026-12-02）**：① §6 改为「**`assets/resources/` 是 `.gitignore` 忽略的用户私有目录**：不读取、不修改、不删除、不 `git add`、不提交。它不进版本库，`git status` 默认也不显示（只有 `git status --ignored` 才会列出），核验时不把它当作「未跟踪产物」」（`git check-ignore -v` 实测命中 `.gitignore:1:assets/resources/`）；② 命名统一为「资源库」：§1 主站定位、§3 路由句、§4 原型 08 说明、§8 验证要求共 4 处「知识库」全部改为「资源库」（路由键 `#/wiki`、目录名 `08-knowledge-profiles` 等**代码键不动**）。同轮把 `community/README.md`、`community/tests/static_checks.py` 检查标题的旧名一并清零（静态检查里 `"知识库" not in …` 是**旧名断言字面量**，刻意保留并加注说明） | `AGENTS.md`、`community/README.md`、`community/tests/static_checks.py` |
-| T31 | ~~`supabase/manual/edge/node_load_check.mjs` 只加载 15 个函数~~ | **已关闭（S100，2026-12-02）**：已补 `admin-content-write`（T31）与 S100 的 4 个治理函数，`node_load_check` 现覆盖 **20/20** 个 Edge 函数，`node_load_check.mjs` 运行输出 20 个函数可加载 + CORS 预检通过 | `supabase/manual/edge/node_load_check.mjs` |
-| T32 | ~~`supabase/README.md` 目录描述滞后~~ | **已关闭（S100，2026-12-02）**：已同步为 `migrations/0001–0028`（含 0023 缺号说明）、**20 个** Edge 函数清单、`tests/001–006`；`?v` 当前值仍只在 maintenance §D 维护 | `supabase/README.md` |
 | T33 | `community/assets/api.js` 仍导出已废弃的 `toolServeUrl` | S70 起工具走独立运行页 `tool-run.html`，`toolServeUrl`（api.js L432 定义、L667 导出）全仓无调用点（static `S69-5` 只断言 app.js 不含它）。删除属代码清理、需单独一轮回归，本轮只登记 | `community/assets/api.js` |
-| T34 | ~~成员主页计数被取数上限截断~~ | **已关闭（S94，2026-12-02）**：迁移 0027 提供键集分页 RPC + 计数矩阵（`posts_list_published` / `posts_counts_published` / `posts_count_published` / `posts_list_mine` / `posts_counts_mine` / `posts_count_mine`）；首屏只取一页、计数来自服务端矩阵（状态∩类型，全部=Σ五类），与已加载行数无关；探索 / 资源库成员条目 / 成员主页三列表均为「首屏一页 + 加载更多」。 | `supabase/migrations/0027_list_pagination.sql`、`community/assets/app.js`、`community/assets/api.js` |
-| T35 | ~~前端 key 体系统一为 publishable（legacy anon key 退出 config）~~ | **已关闭（S92，2026-12-02）**：`community/config.js` 双环境的 `supabaseAnonKey` 均为 `sb_publishable_`，不再出现 `eyJ` JWT anon key；prod 的 URL/key 逐字保留未改；由 D2/S92-4 断言与 G1 敏感模式扫描兜底（D2 的 legacy `eyJ` 豁免已移除）。 | `community/config.js`、`community/tests/static_checks.py` |
-| T36 | ~~新建 checkout / 新 worktree 下 vendor 的 UMD SHA256 校验失败（行尾被 autocrlf 转换）~~ | **已关闭（S94，2026-12-02）**：根因是 Windows `core.autocrlf=true` 时新检出把 `community/vendor/*.js` 转成 CRLF，与 `vendor/SHA256SUMS.txt` 的 LF 哈希不符（主工作树因历史检出保持 LF 才一直绿）。修复：新增仓库根 `.gitattributes` 一行 `community/vendor/*.js -text`；在临时 git worktree 的新检出上复验 F1 绿（vendor 保持 LF），验毕清理 worktree。 | `.gitattributes` |
 | T37 | 中文 1–2 字关键词的搜索召回与性能 | 0027 的服务端搜索用 `ILIKE '%q%'` + pg_trgm GIN；trgm 对 1–2 字中文词基本不产生可用索引项，实际退化为全表扫描（召回正确、成本随行数增长）。万级行下的延迟未测，也未引入分词 / `tsvector`。属搜索能力边界，另立项（task 队列），本轮只登记。 | `supabase/migrations/0027_list_pagination.sql` |
 | T37-注 | 搜索字段扩展后的索引与 10k 行性能（S109 追加，并入 T37 跟踪） | 0030 把 `p_q` 扩到 title/summary/body/site_name/why/tags/作者昵称，并为 `profiles.nickname`、`details.site_name`、`details.why` 建 trgm GIN、为 `published×(updated_at,id)` 建键集索引；**tags 的 token 子串无索引路径**（多词且命中 tags 时退化为对命中集的行扫描）；10k 行下的计划与延迟**仍未压测**（dev 300 帖实测：多词搜索 8.3ms/20 行，属小数据量口径，不能外推）。结论与 T37 一致，不改变「召回正确、成本随行数增长」。**S112 追加**：列表 RPC 每行新增两个 scalar count 子查询（`attachment_count`/`image_count`）与 `_content_markdown_plain` 摘要计算，10k 行下的成本同样未压测。 | 0030_wiki_search_sort.sql；wiki-consolidation.md §1.4；0031_rich_detail_backend.sql |
-| T38 | ~~spec 管理台「本地更新」行与 S83 实现相反~~ | **已关闭（S97，2026-12-02）**：按 S83 实现口径裁决——spec §10.3 改为「审批成功后静默重取列表（不清列表、不闪骨架）+ 看板计数，由服务端结果收敛；**不做**本地移除 + 本地改计数」，并同步把相邻的「管理首载并行」更正为「先 `getMyProfile` 鉴权、通过后列表与看板同拍发起」、「详情缓存」补「手动刷新不清缓存」、「手动刷新」补「非静默取数 + 失败落错误块 + 重试」。理由：本地更新会与状态筛选、分页偏移、`has_more` 与服务端计数漂移；S96 探针已按实现口径钉住（`admin_no_refetch_probe` 3 次 `admin-read`、骨架 0 次；`admin_parallel_cache_probe` 先鉴权后取数）。 | `docs/contracts/member-community-spec.md` §10.3、`community/assets/js/v<N>/admin.js` |
-| T39 | ~~`community/README.md` 多节口径陈旧（拆分前 + 旧管理台行为）~~ | **已关闭（S97，2026-12-02）**：已同步 ① 文件清单 → main + `assets/js/v<N>/` 12 模块 + 8 个探针 + harness；② 版本目录治理与 `?v` 一律指向 §D（文首声明历史 `?v` 为当轮记录，不再硬编码当前值）；③ 探针入口 → canonical 347 + 真页面 + 6 专用 + `DC_DEBUG_URL`/`DC_LOCAL_ORIGIN`/`__missingApi` 纪律；④ 双环境 CSP 与 16 个 Edge 函数；⑤ 管理台/状态页现口径（静默重取、先鉴权后取数、刷新失败落错误块 + 重试、approved 跳本人主页）及 T6/T8 用例；⑥ 顺带修正两处失真陈述（附件上传已上线、列表分页已落地）。**保留**：历史轮次的 `?v=7/8/9/10`（文首已声明为历史值）；「知识库」旧称已于 **S99（T30）** 统一改为「资源库」。 | `community/README.md` |
-| T40 | ~~`profiles.quota_bytes_used` 无删除兜底：绕过 Edge 的直接删行会留下「无附件却占配额」~~ | **已关闭（S102，2026-12-02）**：迁移 `0029_quota_delete_fallback.sql` 在 `attachments` 加 `AFTER DELETE` 触发器 `attachments_refund_quota_on_delete`（`security definer` + 固定 `search_path`，不授任何角色 EXECUTE，仅触发器调用）：仅当 `OLD.quota_settled = true` 时回退 `profiles.quota_bytes_used`（`greatest(0, used - size)` 防漂移；写 profiles 失败不阻断删除）。**双扣防护**经代码核实 + dev 实测：`release_upload` 的 `deleting → deleted` 分支在**同一个 UPDATE** 里既扣 `used` 又置 `quota_settled=false`，正常释放路径处理过的行再被物理删除时触发器为空操作；`attachments_settled_flag` 约束保证 `settled=true` 只出现在 `ready/deleting`（即已计入 used）。dev 证据（事务内实测后 rollback）：seed 1400 → `release_upload(deleting)` 1400 → `release_upload(deleted)` 1000 → 物理删行 **1000（不双扣）** → 直删一条 `settled=true/size=1000` 行 **0（回退一次）**；反证：临时 disable trigger 后直删 used 保持不动。dev 历史残留已在 S100 对账（1204 → 0）。行为断言见 `supabase/tests/007_quota_fallback_checks.sql`（单事务 begin/rollback，零残留）。 | `supabase/migrations/0029_quota_delete_fallback.sql`、`supabase/tests/007_quota_fallback_checks.sql` |
 | T41 | dev 上无 `Authorization` 的请求仍进入函数体 | 本轮核验发现：对 dev 不带 JWT 调用治理函数会返回业务错误码（而非网关 401），与既有函数同款行为；`verify_jwt` 在当前 dev 的网关口径未能据此区分。需单独核查「网关签名/JWT 校验配置 vs 函数内 `requireUser/requireAdmin` 兜底」两层边界，本轮不改，登记待专项（不得据此宣称「无鉴权可写」——函数内仍实时校验）。 | `supabase/config.toml`、`supabase/functions/_shared/auth.ts` |
 | T42 | owner 被隐藏评论缺 UI 申诉入口 | 0028 的 `appeals` 只对 `post` 目标开放（`appeal-create` 校验），但产品上「我的评论被隐藏」同样需要申诉路径；数据库/Edge 已有 comment 目标判定的基础，缺「我的评论」列表与入口。是否加「我的评论」tab 属产品决策，登记待定。 | `community/assets/js/v104/profile.js`、`supabase/migrations/0028_reports_appeals.sql` |
-| T43 | ~~加载更多「自动加载」只接了探索页（成员主页/资源库仍是按钮追加）~~ | **已关闭（S107，2026-12-02）**：`base.createLoadMoreController` 已接入**四条路径**——探索（S106）、成员主页作品、成员主页资源分享（两路子请求任一失败即 ok=false）、资源库（浏览态列表 + 搜索态分组，共用同一实例）；公开主页资源分享原先按 `[data-id]` 去重的缺陷（公开行无 `data-id`，会重复追加）同轮改为视图内 `renderedShareIds` 去重。哨兵位置沿用零高哨兵、`.btn-row .load-more-row` 结构不变（CSS 零改动）。 | `community/assets/js/v107/profile.js`、`community/assets/js/v107/wiki.js` |
-| T44 | ~~`supabase/manual/edge/` 的 Dashboard 单文件 bundle 自 2026-11-26 起未再生成，`manual/edge/static_checks.py` 长期红~~ | **已关闭（S108，2026-12-02，b 方案：删死路径）**：7 个 `*.index.ts` bundle + `generate_edge_bundles.py` + `manual/edge/static_checks.py` 全部 `git rm`；`node_load_check.mjs` 改为 **20 个入口全部加载生产源**（实测 `PASS: 20 Edge functions load from production sources …`、exit 0）；§B 增第 8 条硬禁止；spec 文件清单与 `supabase/README.md` 同步；CI 原本未引用该比对器（`ci.yml` 4 项不含它），无需移除。**T44-A 证据**：bundle 内联块逐行等于 `8cf3dff`（2026-11-26）源，漂移自 S83（`1e90870`：validate 289→387、admin-read 242→460）起、S100（`d46edcc`：387→499 / 460→674）扩大；红点不是 S100；dev 20/20 函数 `UPDATED_AT=2026-12-02 03:42–03:51Z`、VERSION 3/1，线上已最新，**无需重部署**。历史留档靠 git（`8cf3dff`），不另存 zip。 | `supabase/manual/edge/`、`supabase/README.md`、`docs/contracts/member-community-spec.md`、`docs/contracts/maintenance.md` |
 | T45 | 资源库搜索结果渲染多一跳：`q` 生效后 `afterLoad()` 先等计数 RPC 再 `paint()` | S110 收尾诊断（headless stub + CDP，临时脚本不入库）：输入 `电源` → hash 写入 ~0.9–1.1s（debounce 200ms + 列表两路 RPC），清除按钮可见 **0.60s（同页二次搜索）–1.12s（首搜）/最大 1.99s（切 tab 后探针实跑）**——`paint()` 被 `posts_count_published` 再推迟一跳。终态（hash/input/按钮/共 N 条）全部正确，**非正确性缺陷**；慢网/低配下搜索首帧与「清除」入口会多等一个 RTT。建议后续把 `paint()` 提前到列表数据到达即绘（`共 … 条` 异步回填，`paint({total})` 已支持该形态），并补一条时序探针断言。本轮不改实现（保持 leo 已验证行为，避免扩大范围）。 | `community/assets/js/v109/wiki.js`（`afterLoad` / `computeTotal` / `paint`） |
-| T46 | ~~旧派工规则：必须显式传 `provider`/`model`/`reasoning_effort`、按工种指定模型~~ | **已关闭（跨项目治理同步，agent-team，2026-12-03；commit `5ee9e2f`）**：agent-team bundle 已把子代理路由下沉为运行配置硬默认（`tool-subagent` 的 `agentOptions`），**三字段全省略即得正确路由与最高思考档**；源码取证（`dsh-tool-subagent` / `dsh-subagent`）确认「只给 `provider`+`model` 而漏 `reasoning_effort`」会让思考被静默关闭，因此「每次必须显式传参」反而提高踩坑率，且不再按工种分配模型。`AGENTS.md` §5 删除该两条，改写为「派工默认省略路由三字段，由当前运行配置承载；确需覆盖时三者一起传」+「不按工种分配模型」，标题「分工与模型」→「分工与派工」；§6 Git 纪律与其他章节逐字节未改（+3/−4，1 处 hunk）。 | `AGENTS.md` |
-| T47 | ~~`AGENTS.md` §6 集成人条款点名模型（`qianwen` / `deepseek-v4.1-flash-1017`）~~ | **已关闭（跨项目治理同步，agent-team，2026-12-03，续；本笔提交，见 [maintenance-log.md](maintenance-log.md) 末行）**：按用户当轮明确指令，§6 三处（提交执行动作、「小步提交」的唯一集成子代理、push 执行）统一改为角色口径「主协调指定的唯一集成子代理」，不再点名任何模型或 provider；「只有用户明确要求才 push」与「主会话不亲自执行 add/commit/push」等纪律语义未变。**接 T46**：T46 所写「§6 未改」仅指 T46 当轮，本行为同一治理同步的后续修订；改后 `AGENTS.md` 全文不再出现模型字面值。 | `AGENTS.md` |
 | T48 | 项目无迁移跟踪表：迁移应用状态不可查表（维护事实，非缺陷） | **S114 核验**：dev 不存在 `supabase_migrations.schema_migrations`（历史迁移经 SQL Editor / `db query` 手工执行，未建立 CLI 迁移历史）。因此「某迁移是否已应用」不能查表判定，只能以 `pg_proc.prosrc`（函数定义逐字比对）、`supabase/tests/0NN` 的目录/行为断言核验；S114 的 0032 即以 prosrc + 010 的 7 条行为断言实证。新增迁移仍按编号手工执行并补对应 `tests/0NN`，执行事实记 [maintenance-log.md](maintenance-log.md)。 | 见 §F「dev 现状更新（S114）」 |
 | T49 | `#/me` → `#/u/<self>` 重定向丢 query（低优先） | **S111 既有行为，S114 不修**：获批用户进入 `#/me`（含 `?tab=drafts` 等 query）时 `profile.js` L1035–1039 用 `history.replaceState` 跳到 `#/u/<self>`，不携带原 query，深链 tab 意图丢失（落回默认作品 tab）；保存/发布主路径不受影响。S114 的 stub 探针已按实际落点接受 `#/u/<self>`。修法：重定向时白名单拼接原 query（`tab`/`status`）并补深链断言。 | `community/assets/js/v111/profile.js` |
 | T50 | `md_image_resign` 静默循环无显式上限（测试探针健壮性，低优先） | **S115 登记**：该用例在测量窗前等自然重签静默（最多 600ms 无新调用即继续，每次新调用会重置静默计时），再按 `targetId` 过滤断言 `calls <= 1`（阈值与 400×2 窗未动）。若产品持续重签或夹具持续产生下载调用，静默循环会一直等，最终由探针全局 20s CDP 超时兜底（`PROBE_ERROR`）——不会挂死、也不会静默放行，但不是干净的断言失败。建议后续给静默循环加显式 3s cap，超限时在 detail 附 calls/ids/时间窗证据。 | `community/tests/browser_stub_probe.mjs`（`md_image_resign`） |
@@ -307,26 +264,10 @@
 
 ### H.1 回滚点映射（S99 历史链重建后，2026-12-02）
 
-S99 收尾时发现提交消息里的 BEL 事故并重建历史链（详见 [maintenance-log.md](maintenance-log.md) 的 S99-勘误 行）。**S96–S99 的回滚点一律用下表「新 hash」**；旧对象仅作历史引用保留（`git gc` 前可回退），保命 tag `backup/s99-pre-rebuild` → `6716e88`（旧 S99 文档笔；已按 S101 验收结论删除）。
+S99 收尾时发现提交消息里的 BEL 事故并重建历史链（详见 [maintenance-log.md](maintenance-log.md) 的 S99-勘误 行）。**S96–S99 的回滚点用「新 hash」**：S96=`ae5e7df`、S97 文档=`bd11547`、S97 T38=`1905227`、S97 CSS=`b94d293`、S98 结构=`915cbb5`、S98 规格=`366df63`、S99 代码=`362f223`、S99 台账=`1f75d8c`；旧对象仅作历史引用（`git gc` 前可回退），保命 tag `backup/s99-pre-rebuild` → `6716e88`（已按 S101 验收结论删除）。**S105–S113 回滚点见 maintenance-log 各轮**（S110=`78513fe`、S111=`7d5c632`、S112=`129e818`、S113=`859dd46`；`git log --grep=S<n>` 可查）。
 
 | 轮次 / 内容 | 旧 hash | 新 hash | 各笔 diff |
 | --- | --- | --- | --- |
-| S96 文档收尾 | `c421bcf` | `ae5e7df` | 7 files, +20/−5 |
-| S97 README 口径同步 | `becbca5` | `bd11547` | 1 file, +89/−70 |
-| S97 T38 裁决（spec §10.3） | `c589518` | `1905227` | 5 files, +10/−8 |
-| S97 CSS 按域拆 17 段（iris） | `550ee74` | `b94d293` | 35 files, +3652/−3384 |
-| S98 结构契约（§D/§7/§7.1） | `6e16644` | `915cbb5` | 2 files, +65/−30 |
-| S98 规格与台账 | `bb1f523` | `366df63` | 4 files, +15/−4 |
-| S99 命名专项 + 陈旧描述 | `d557488` | `362f223` | 20 files, +71/−68 |
-| S99 命名与陈旧描述台账 | `6716e88` | `1f75d8c` | 6 files, +25/−22 |
-| S105 加载更多仅追加（探索/主页/资源库三路径） | — | `b8fe005` | 12 模块 + main + tests + docs，详见该行 |
-| S106 加载更多控制器（base）+ 探索单路径自动加载（含 S105 S106 交接诊断与拆小决策） | — | `8059cd9` | 12 模块目录 v105→v106 + main + index/tool-run 版本点位 + tests + docs，详见该行 |
-| S107 四路径加载更多接入（成员主页作品/资源、资源库浏览态+搜索态分组；T43 关闭） | — | `87a71a7` | 12 模块目录 v106→v107 + main + index/tool-run 版本点位 + tests + docs，详见该行 |
-| S109 资源库后端口径统一（搜索多词 AND + 昵称/tags/site_name/why、p_sort 两态）+ S110 契约定稿 | — | `94dbf45` | 0030 迁移 + 008 测试 + wiki-consolidation v1.0 + spec/app-modules/maintenance/log，community/ 零改动 |
-| S110 资源库一次到位（row.js 共享行 / 计数 / 搜索 / 排序 / src 全 tab / 返回恢复 / 命名与死代码；收尾 `wiki_search_clear` 断言等待口径修复） | — | `78513fe` | 模块目录 v107→v108（12→13，新增 row.js）+ main + index/tool-run 版本点位 + CSS 段（iris）+ tests + docs，详见 maintenance-log「S110」行 |
-| S111 成员主页内容 tab（作品 / 资源分享平级 tab + 服务端计数 + 深链/来源返回 + 各 tab 独立加载更多） | — | `7d5c632` | 模块目录 v108→v109（仍 13）+ main + index/tool-run 版本点位 + tests + docs，详见 maintenance-log「S111」行 |
-| S112 富文本详情后端（details 32768B / Markdown 子集校验 / 列表摘要 + attachment_count·image_count / 插图引用校验 / rich-detail 契约 v1.0） | — | `129e818` | 0031 迁移 + 009 测试 + Edge `_shared/markdown.ts` + 20 函数重部署 + 契约/spec/tests/docs；`community/` 零改动、`?v` 仍 109，详见 maintenance-log「S112」行 |
-| S113 富文本详情前端 + explore/wiki 页头收口（markdown.js / 图集置顶 / rail 附件 / 重签 / 页头两行 / clamp1 / 角标） | — | 本笔提交（见 maintenance-log「S113」行） | 模块目录 v109→v110（13→14，新增 markdown.js）+ main + index/tool-run 版本点位 + CSS 段（iris）+ tests + docs，详见该行 |
 | S114 富文本编辑体验与校验对齐（Markdown 工具栏 / 实时预览 / 结构校验 / 预算提示；三条裁决客户端/Edge/DB 对齐；本轮修复 3 项 + 探针假设修正 4 处；T48/T49 登记） | — | 本笔提交（见 maintenance-log「S114」行） | 模块目录 v110→v111（仍 14）+ main + index/tool-run 版本点位 + 0032 迁移 + 010 测试 + Edge `_shared/markdown.ts` + 20 函数重部署 + tests/docs，详见该行 |
 | S115 浏览器 stub 探针提速（事件驱动等待 + frame 段单次导航 + bringToFront + md_image_resign 夹具精确化；443×2 两连绿、断言零弱化；T50 登记；验证分层入册） | — | 本笔提交（见 maintenance-log「S115」行） | 仅 `community/tests/browser_stub_probe.mjs`（测试-only，+336/−287；不升 `?v`、产品/DB/Edge 零改动）+ 文档/AGENTS；详见该行；**回退 = 撤销本提交，无产品/DB 影响** |
 
