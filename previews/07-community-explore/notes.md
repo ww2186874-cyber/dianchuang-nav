@@ -343,3 +343,5 @@
 
 
 > **筛选栏布局（2026-11-26）**：删除“分类”label；左为分类 chips，右为“换一批 → 推荐/最新”动作组，垂直居中对齐；1366/1440/1536/1920/2550 无重叠/溢出。verify 191/191。
+
+> **截图清理（2026-12-03）**：删除 `card-code-1440.png`、`card-code-2550.png`、`card-image-1440.png`、`card-image-2550.png`、`card-text-1440.png`、`card-text-2550.png` 共 6 张（notes/README/verify 均未按文件名引用）；`verify.py --shots` 可再生成。归档前可从 git `git show 7b6b173:previews/07-community-explore/<name>` 取回。

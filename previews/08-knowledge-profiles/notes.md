@@ -287,3 +287,5 @@
 
 > **成员入口收敛（2026-11-26）**：顶栏删除个人工作台，只留发布内容+头像；菜单主项=我的主页/成员中心/退出。verify 198/198。
 
+> **截图清理（2026-12-03）**：删除 `wiki-1920x1080.png`（原「十三个 png」中的 1920 档交付截图，notes/README/verify 均未按文件名引用）；线上交付截图现为 12 张，`verify.py --shots` 可再生成。归档前可从 git `git show 7b6b173:previews/08-knowledge-profiles/wiki-1920x1080.png` 取回。
+
