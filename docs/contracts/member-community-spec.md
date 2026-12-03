@@ -279,7 +279,7 @@
 | `supabase/tests/004_content_workflow_checks.sql` | 0014 目录检查（签名/权限/关键实现标记；不写业务数据） |
 | `supabase/manual/004_content_workflows.sql` | 已安装 0001–0013 的 dev 单事务追加 0014+004；预检函数不存在 |
 | `supabase/migrations/0015_cleanup_cron.sql` | `pg_cron` + `pg_net` 定时任务与 `purge_rate_counters()`：按计划调用 `cleanup-uploads`，令牌存 Vault（见 12.2 #16、14.3）；**阶段 3 已创建模板，未执行** |
-| `supabase/manual/001_initial_install.sql` | **生成物（勿手改）**：由 0001–0012 + `tests/001_schema_contract_checks.sql` 合并的单次 SQL Editor 安装脚本；空库预检、显式事务、失败不提交 |
+| `supabase/manual/001_initial_install.sql` | **生成物（勿手改）**：由 0001–0012 + `tests/001_schema_contract_checks.sql` 合并的单次 SQL Editor 安装脚本；空库预检、显式事务、失败不提交；**历史安装包，已从工作区删除，git `8cf3dff` 可取回** |
 | `supabase/manual/002_bootstrap_first_admin.sql` | 首个管理员一次性种子模板（4 个占位符；单事务；只允许无 approved 管理员时执行；不创建 function、不写密码/session token；见 7.9） |
 | `supabase/manual/003_account_workflows.sql` | 已安装 0001–0012 的 dev 后续安装 0013 的单事务脚本：只含 0013 + tests/003 目录检查；预检函数不存在，成功才 COMMIT；不并入/重跑初始安装器 |
 | `supabase/manual/edge/node_load_check.mjs` | **20 个生产源**的 Node type-stripping 可加载性与 CORS 预检（不执行 handler 业务）；S108 起不再维护 Dashboard 单文件 bundle——旧 bundle/生成器/比对器已删除，历史留档见 git `8cf3dff` |
