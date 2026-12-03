@@ -10,7 +10,7 @@ import { disposeProfileLoadMore, renderMe, renderProfileEdit, renderUser } from 
 import { renderMeEdit, renderMeNew } from "./js/v112/publish.js";
 import { clearAdminDetailCache, renderAdmin, resetAdminState } from "./js/v112/admin.js";
 /* 电创导航 · 成员社区 前端入口 main（app.js 拆分 R14 收尾：只保留启动、路由表与钩子装配、鉴权事件）
- * 模块：assets/js/v112/ 下 base/row/markdown/upload/stores/core/account/explore/wiki/media/detail/profile/publish/admin；
+ * 模块：assets/js/v112/ 下 base/row/markdown/upload/stores/core/account/explore/wiki/theme/media/detail/profile/publish/admin；
  *      import 边白名单与 state 归属见 docs/contracts（app-modules 契约由终验收尾轮建立）。
  * 依据：docs/contracts/member-community.md §3、§4.6、§9.1、§10、§12、§13
  *

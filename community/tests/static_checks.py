@@ -2403,6 +2403,30 @@ def main():
           'class: "btn-quiet author-edit", href: "#/me/edit/" + encodeURIComponent(post.id)' in detail_js
           and 'post.type !== "route" && post.type !== "site"' in detail_js
           and 'href: "#/me/edit/" + encodeURIComponent(w.id)' in profile_js)
+    check("K13a 官方工具链接归一化 + 闸门无回环",
+          "function resolveOfficialUrl" in app_js
+          and 'return "../" + s;' in app_js
+          and 'var href = it.url ? resolveOfficialUrl(it.url) : (it.allUrl ? resolveOfficialUrl(it.allUrl) : "");' in app_js
+          and 'href="../index.html"' not in html)
+    check("K13b 公开列表显式列含 details（真实文字/代码封面；契约 §12.3 登记项）",
+          'POST_LIST_COLS = "id,type,title,summary,details,published_at,updated_at,is_featured,author_id,author:profiles' in api)
+    check("P7 全局设计令牌/顶栏/栅格为原型值（210px 旧栅格已删）",
+          (lambda c: "--bg: #f2ebdf" in c and "--red: #b02a22" in c and "--topbar-h: 64px" in c
+          and "--page-max: min(1560px, calc(100vw - 96px))" in c and "position: fixed" in c and "backdrop-filter: blur(12px)" in c
+          and "min-height: 100vh" in c
+          and "--card-edge: rgba(27, 24, 19, .10)" in c
+          and "--card-shadow:" in c
+          and "repeat(auto-fill, minmax(min(300px, 100%), 1fr))" in c
+          and "position: sticky" in c
+          and "grid-template-columns: 210px minmax(0, 1fr)" not in c)(read_css()))
+    check("R1 导航/页头新名（作品 / 资源）+ raw 旧名负向（wiki hero 新形态）",
+          '<a href="#/explore" data-nav="explore">作品</a>' in html
+          and '<a href="#/wiki" data-nav="wiki">资源</a>' in html
+          and 'heading("h1", "成员作品")' in app_js
+          and 'var HERO_TITLE = "资源库";' in app_js
+          and 'el("h1", { id: "wiki-title", class: "wiki-title" }, HERO_TITLE)' in app_js
+          and "社区探索" not in app_js and "知识库" not in app_js
+          and "社区探索" not in html and "知识库" not in html)
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)

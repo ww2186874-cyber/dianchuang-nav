@@ -92,7 +92,7 @@
 
 **验证分层（2026-12-03，用户决定）**：不再每轮跑完整浏览器回归，按改动范围分层取证；L0/L1 每轮，L2 按触发条件，L3 仅在触碰 dev 链路时执行：
 
-- **L0 每轮必做**：`python community/tests/static_checks.py`（**500 项**，约 1.3s）+ 改动模块 `node --check` + `git diff` 审查。
+- **L0 每轮必做**：`python community/tests/static_checks.py`（**504 项**，约 1.3s）+ 改动模块 `node --check` + `git diff` 审查。
 - **L1 每轮按需**：改动区域专项探针 / `browser_probe`（约 43s）。
 - **L2 完整浏览器回归**（canonical `browser_stub_probe` **423 断言** + 辅助探针，约 3min；S117 终验两连 170.8s / 170.7s，实施期另测 175.1s / 189.2s）：触发条件任一即跑——① 共享/核心模块改动（`base`/`app`/`markdown`/`publish`/路由/auth 等，按 [app-modules.md](app-modules.md) §3 DAG 上游判断）；② 每 3 轮至少一次检查点；③ **push / 上线前强制，无豁免**。
 - **L3 dev 后端验证**（`supabase/tests` SQL 套件 / Edge 部署 / 端到端发布）：仅当改动 `supabase/` 或发布/校验链路时执行；纯前端轮不碰 dev。
@@ -156,7 +156,7 @@
 
 **S112（富文本后端轮）**：未改 `community/`（S113 前端实现），`?v` 仍 **109**；后端已落地 0031（details 预算 8192→32768、Markdown 子集校验、列表摘要 + `attachment_count`/`image_count`、插图引用校验），Edge `_shared/markdown.ts` 新增后按 §B 全量重部署 dev 20/20 ACTIVE；契约见 [rich-detail.md](rich-detail.md)。
 
-**S109（后端口径轮）**：未改 `community/`，`?v` 仍 **107**、模块仍 **12**（`assets/js/v107/`）。**S110（资源库一次到位）**：升 `?v=108`、模块 **12→13**（新增 `row.js`，见 [wiki-consolidation.md](wiki-consolidation.md) §3/§9.1），26 处点位与 `APP_JS_MANIFEST` 已同轮改，`assets/js/v107` 残留 0。**S111（主页内容 tab）**：升 `?v=109`、模块仍 **13**（`assets/js/v109/`），26 处点位与 `APP_JS_MANIFEST` 同轮改，`assets/js/v108` 残留 0。**S112（富文本后端）**：未改 `community/`，`?v` 仍 **109**、模块仍 **13**。**S113（富文本详情 + 页头收口）**：升 `?v=110`、模块 **13→14**（新增 `markdown.js`，DAG：detail→markdown→base），26 处点位与 `APP_JS_MANIFEST` 15 项同轮改，`assets/js/v109` 残留 0。**S114（富文本编辑体验）**：升 `?v=111`、模块仍 **14**（`assets/js/v111/`），26 处点位（index 22 + tool-run 3 + 深链 1）与 `APP_JS_MANIFEST` 15 项同轮改，`assets/js/v110` 残留 0；后端随 0032 改 `_shared/markdown.ts` 并 20/20 重部署（见 §B 第 9 条）。**S117（资源库官方-only 阶段 1）**：升 `?v=112`、模块 **14→15**（新增 `theme.js`，`assets/js/v112/`），26 处点位与 `APP_JS_MANIFEST` 16 项同轮改，`assets/js/v111` 残留 0；资源库成员上传/分享 tab/route-site 作者入口全砍，`#/wiki` 官方-only、`#/k`/pack 与存量 `#/p` 只读保活；静态 500 项（删除旧 wiki/share/route 断言、新增 S117-1…67）；**stub 探针 443→423 改写完成**，S117 两连绿（423/423 ×2）。
+**S109（后端口径轮）**：未改 `community/`，`?v` 仍 **107**、模块仍 **12**（`assets/js/v107/`）。**S110（资源库一次到位）**：升 `?v=108`、模块 **12→13**（新增 `row.js`，见 [wiki-consolidation.md](wiki-consolidation.md) §3/§9.1），26 处点位与 `APP_JS_MANIFEST` 已同轮改，`assets/js/v107` 残留 0。**S111（主页内容 tab）**：升 `?v=109`、模块仍 **13**（`assets/js/v109/`），26 处点位与 `APP_JS_MANIFEST` 同轮改，`assets/js/v108` 残留 0。**S112（富文本后端）**：未改 `community/`，`?v` 仍 **109**、模块仍 **13**。**S113（富文本详情 + 页头收口）**：升 `?v=110`、模块 **13→14**（新增 `markdown.js`，DAG：detail→markdown→base），26 处点位与 `APP_JS_MANIFEST` 15 项同轮改，`assets/js/v109` 残留 0。**S114（富文本编辑体验）**：升 `?v=111`、模块仍 **14**（`assets/js/v111/`），26 处点位（index 22 + tool-run 3 + 深链 1）与 `APP_JS_MANIFEST` 15 项同轮改，`assets/js/v110` 残留 0；后端随 0032 改 `_shared/markdown.ts` 并 20/20 重部署（见 §B 第 9 条）。**S117（资源库官方-only 阶段 1）**：升 `?v=112`、模块 **14→15**（新增 `theme.js`，`assets/js/v112/`），26 处点位与 `APP_JS_MANIFEST` 16 项同轮改，`assets/js/v111` 残留 0；资源库成员上传/分享 tab/route-site 作者入口全砍，`#/wiki` 官方-only、`#/k`/pack 与存量 `#/p` 只读保活；静态 504 项（删除旧 wiki/share/route 断言、新增 S117-1…67；S117-补挂 K13a/K13b/P7/R1 四条全局守卫后 500→504）；**stub 探针 443→423 改写完成**，S117 两连绿（423/423 ×2）。
 
 ---
 
@@ -271,7 +271,7 @@ S99 收尾时发现提交消息里的 BEL 事故并重建历史链（详见 [归
 | --- | --- | --- | --- |
 | S114 富文本编辑体验与校验对齐（Markdown 工具栏 / 实时预览 / 结构校验 / 预算提示；三条裁决客户端/Edge/DB 对齐；本轮修复 3 项 + 探针假设修正 4 处；T48/T49 登记） | — | 本笔提交（见 maintenance-log「S114」行） | 模块目录 v110→v111（仍 14）+ main + index/tool-run 版本点位 + 0032 迁移 + 010 测试 + Edge `_shared/markdown.ts` + 20 函数重部署 + tests/docs，详见该行 |
 | S115 浏览器 stub 探针提速（事件驱动等待 + frame 段单次导航 + bringToFront + md_image_resign 夹具精确化；443×2 两连绿、断言零弱化；T50 登记；验证分层入册） | — | 本笔提交（见 maintenance-log「S115」行） | 仅 `community/tests/browser_stub_probe.mjs`（测试-only，+336/−287；不升 `?v`、产品/DB/Edge 零改动）+ 文档/AGENTS；详见该行；**回退 = 撤销本提交，无产品/DB 影响** |
-| S117 资源库官方-only 阶段1（A：七分类/官方-only/主题/深链/route-site 只读；B：stub 443→423 成组改写、423×2 两连绿、静态 500；新增存量 route/site #/p 只读与 /me/edit 重定向覆盖；修 T49 #/me query 保活） | — | 本笔提交（见 maintenance-log「S117」行） | A：`community/` + `data/links.js` + `AGENTS.md` + 26 点位 v112 + `theme.js`；B：`community/tests/browser_stub_probe.mjs`（测试-only）+ docs；**回退 = 撤销对应提交；无 DB/Edge 改动** |
+| S117 资源库官方-only 阶段1（A：七分类/官方-only/主题/深链/route-site 只读；B：stub 443→423 成组改写、423×2 两连绿、静态 500→504；新增存量 route/site #/p 只读与 /me/edit 重定向覆盖；修 T49 #/me query 保活） | — | 本笔提交（见 maintenance-log「S117」行） | A：`community/` + `data/links.js` + `AGENTS.md` + 26 点位 v112 + `theme.js`；B：`community/tests/browser_stub_probe.mjs`（测试-only）+ docs；**回退 = 撤销对应提交；无 DB/Edge 改动**；S117-补挂见 maintenance-log「S117-补挂」行 |
 
 - S112（富文本后端：`0031_rich_detail_backend.sql` + `009_rich_detail_checks.sql` + `rich-detail.md` 契约 + Edge `_shared/markdown.ts` 与 20 函数重部署）：回滚点 = 本轮提交父提交 `7d5c632`；DB 侧回滚前必须先处理 >8192B 的 details 行，再按 0031 头部 down 路径重建（迁移头已写明）。
 - S114（富文本编辑体验：`markdown.js` 客户端校验/编辑器 + 0032 + 010 + Edge 对齐 + 20/20 重部署）：回滚点 = 本轮提交父提交 `76768fc`；**前端回退 = 撤销本提交**（`community/` 与 26 处版本点位一并回到 v110）。注意 0032 已改 dev DB 校验行为（颜色开闭同 token、围栏计入块预算）：仅回退代码而不处理 DB，会让 Edge/DB 与前端提示口径不一致——需评估是否在同一事务内恢复 0031 的 `_content_markdown_ok` 定义（0032 头部 down 路径已写明）。
