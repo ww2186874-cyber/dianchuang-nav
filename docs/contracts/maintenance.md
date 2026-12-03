@@ -80,13 +80,22 @@
 | `supabase/functions/tests/run_pure_cases.ts` | 纯逻辑（校验/映射/CORS/状态机镜像；S114 新增 4 条 Markdown 颜色/围栏对齐断言） | `node --experimental-strip-types supabase/functions/tests/run_pure_cases.ts` |
 | `supabase/manual/edge/node_load_check.mjs` | **20 个生产源**的 Node 可加载性 + CORS 预检（S108 起不再有单文件 bundle；不执行 handler 业务） | `node --experimental-strip-types supabase/manual/edge/node_load_check.mjs` |
 | `community/tests/static_checks.py` | 前端静态契约（CSP/无 inline/敏感模式/vendor/根跳转/探索版心卡脚等；项数以脚本输出为准） | `python community/tests/static_checks.py` |
-| `community/tests/*_probe.mjs`（+ `edge_harness.mjs`） | 浏览器探针：canonical `browser_stub_probe`（443 条断言，fetch stub + 假会话，不连云端；S106 起含加载更多控制器 10 条；S114 起含编辑器/校验收口用例）、`browser_probe` 真页面匿名、6 个专用探针（管理台审批/取数时序/鉴权事件/状态页/注册错误生命周期）；默认经 harness 启停（`DC_DEBUG_URL` 可复用已有浏览器），分工见 [app-modules.md](app-modules.md) §8 | `node community/tests/browser_stub_probe.mjs`（其余同名；需本地 8123） |
+| `community/tests/*_probe.mjs`（+ `edge_harness.mjs`） | 浏览器探针：canonical `browser_stub_probe`（443 条断言，fetch stub + 假会话，不连云端；S106 起含加载更多控制器 10 条；S114 起含编辑器/校验收口用例；S115 提速后预期耗时 **约 186s**，基线约 497s）、`browser_probe` 真页面匿名、6 个专用探针（管理台审批/取数时序/鉴权事件/状态页/注册错误生命周期）；默认经 harness 启停（`DC_DEBUG_URL` 可复用已有浏览器），分工见 [app-modules.md](app-modules.md) §8 | `node community/tests/browser_stub_probe.mjs`（其余同名；需本地 8123） |
 | `supabase/tests/001–010` | 数据库目录级断言与事务内行为断言（需连 dev；005 为 S83 管理台 RPC/状态目录断言；006 为 S100 举报/申诉 RLS/RPC 状态机断言；007 为 S102 配额删除回退断言；008 为 S109 搜索排序断言；009 为 S112 富文本详情断言；010 为 S114 Markdown 校验对齐断言（7 用例、只读事务）；006–009 为单事务 begin/rollback、自造 dc-test-* 夹具、跑完零残留，010 为 begin read only / rollback 且无夹具；S114 实测 10 套在 dev 全部 exit 0） | `supabase db query --remote=<ref> --yes -f <file>` |
 
 补充：
 
 - 真实浏览器/真实云验证另算，不能用静态检查替代（见 AGENTS §8）。
 - 轻量 CI 已就位（见 §C.2）。
+- `browser_stub_probe` S115 起固定等待改为事件驱动：预期耗时 **约 186s**（原约 497s）；分段计时用 `DC_PROBE_SEG=1 node community/tests/browser_stub_probe.mjs`（默认关闭，未设时零输出、零行为差异）；`raf2()` 在 headless 页面被 rAF 节流时命中 160ms 兜底，布局断言存在低概率抖动（liu 建议 CI 观察，非阻塞）。
+
+**验证分层（2026-12-03，用户决定）**：不再每轮跑完整浏览器回归，按改动范围分层取证；L0/L1 每轮，L2 按触发条件，L3 仅在触碰 dev 链路时执行：
+
+- **L0 每轮必做**：`python community/tests/static_checks.py`（510 项，约 1.3s）+ 改动模块 `node --check` + `git diff` 审查。
+- **L1 每轮按需**：改动区域专项探针 / `browser_probe`（约 43s）。
+- **L2 完整浏览器回归**（canonical `browser_stub_probe` 443 断言 + 辅助探针，约 4min；S115 实测 stub 单跑约 186s）：触发条件任一即跑——① 共享/核心模块改动（`base`/`app`/`markdown`/`publish`/路由/auth 等，按 [app-modules.md](app-modules.md) §3 DAG 上游判断）；② 每 3 轮至少一次检查点；③ **push / 上线前强制，无豁免**。
+- **L3 dev 后端验证**（`supabase/tests` SQL 套件 / Edge 部署 / 端到端发布）：仅当改动 `supabase/` 或发布/校验链路时执行；纯前端轮不碰 dev。
+- 检查点发现红：二分归因到具体轮次再修；小轮次（文案 / 局部样式 / 单文件）可单执行者模式，不必全员组队。
 
 ---
 
@@ -278,6 +287,7 @@
 | T47 | ~~`AGENTS.md` §6 集成人条款点名模型（`qianwen` / `deepseek-v4.1-flash-1017`）~~ | **已关闭（跨项目治理同步，agent-team，2026-12-03，续；本笔提交，见 [maintenance-log.md](maintenance-log.md) 末行）**：按用户当轮明确指令，§6 三处（提交执行动作、「小步提交」的唯一集成子代理、push 执行）统一改为角色口径「主协调指定的唯一集成子代理」，不再点名任何模型或 provider；「只有用户明确要求才 push」与「主会话不亲自执行 add/commit/push」等纪律语义未变。**接 T46**：T46 所写「§6 未改」仅指 T46 当轮，本行为同一治理同步的后续修订；改后 `AGENTS.md` 全文不再出现模型字面值。 | `AGENTS.md` |
 | T48 | 项目无迁移跟踪表：迁移应用状态不可查表（维护事实，非缺陷） | **S114 核验**：dev 不存在 `supabase_migrations.schema_migrations`（历史迁移经 SQL Editor / `db query` 手工执行，未建立 CLI 迁移历史）。因此「某迁移是否已应用」不能查表判定，只能以 `pg_proc.prosrc`（函数定义逐字比对）、`supabase/tests/0NN` 的目录/行为断言核验；S114 的 0032 即以 prosrc + 010 的 7 条行为断言实证。新增迁移仍按编号手工执行并补对应 `tests/0NN`，执行事实记 [maintenance-log.md](maintenance-log.md)。 | 见 §F「dev 现状更新（S114）」 |
 | T49 | `#/me` → `#/u/<self>` 重定向丢 query（低优先） | **S111 既有行为，S114 不修**：获批用户进入 `#/me`（含 `?tab=drafts` 等 query）时 `profile.js` L1035–1039 用 `history.replaceState` 跳到 `#/u/<self>`，不携带原 query，深链 tab 意图丢失（落回默认作品 tab）；保存/发布主路径不受影响。S114 的 stub 探针已按实际落点接受 `#/u/<self>`。修法：重定向时白名单拼接原 query（`tab`/`status`）并补深链断言。 | `community/assets/js/v111/profile.js` |
+| T50 | `md_image_resign` 静默循环无显式上限（测试探针健壮性，低优先） | **S115 登记**：该用例在测量窗前等自然重签静默（最多 600ms 无新调用即继续，每次新调用会重置静默计时），再按 `targetId` 过滤断言 `calls <= 1`（阈值与 400×2 窗未动）。若产品持续重签或夹具持续产生下载调用，静默循环会一直等，最终由探针全局 20s CDP 超时兜底（`PROBE_ERROR`）——不会挂死、也不会静默放行，但不是干净的断言失败。建议后续给静默循环加显式 3s cap，超限时在 detail 附 calls/ids/时间窗证据。 | `community/tests/browser_stub_probe.mjs`（`md_image_resign`） |
 | T40-注 | dev 配额对账（S100） | dev 上 `profiles.quota_bytes_used` 与实际附件不一致的历史残留已对账（1204 → 0，业务数据 0 附件）。**根因已于 S102 由 0029 触发器根治**（见 T40 行）；本行仅保留 S100 的对账事实。 | `supabase/migrations/0026_admin_console.sql` |
 
 ### G.3 已解决（S1–S93）
@@ -318,6 +328,7 @@ S99 收尾时发现提交消息里的 BEL 事故并重建历史链（详见 [mai
 | S112 富文本详情后端（details 32768B / Markdown 子集校验 / 列表摘要 + attachment_count·image_count / 插图引用校验 / rich-detail 契约 v1.0） | — | `129e818` | 0031 迁移 + 009 测试 + Edge `_shared/markdown.ts` + 20 函数重部署 + 契约/spec/tests/docs；`community/` 零改动、`?v` 仍 109，详见 maintenance-log「S112」行 |
 | S113 富文本详情前端 + explore/wiki 页头收口（markdown.js / 图集置顶 / rail 附件 / 重签 / 页头两行 / clamp1 / 角标） | — | 本笔提交（见 maintenance-log「S113」行） | 模块目录 v109→v110（13→14，新增 markdown.js）+ main + index/tool-run 版本点位 + CSS 段（iris）+ tests + docs，详见该行 |
 | S114 富文本编辑体验与校验对齐（Markdown 工具栏 / 实时预览 / 结构校验 / 预算提示；三条裁决客户端/Edge/DB 对齐；本轮修复 3 项 + 探针假设修正 4 处；T48/T49 登记） | — | 本笔提交（见 maintenance-log「S114」行） | 模块目录 v110→v111（仍 14）+ main + index/tool-run 版本点位 + 0032 迁移 + 010 测试 + Edge `_shared/markdown.ts` + 20 函数重部署 + tests/docs，详见该行 |
+| S115 浏览器 stub 探针提速（事件驱动等待 + frame 段单次导航 + bringToFront + md_image_resign 夹具精确化；443×2 两连绿、断言零弱化；T50 登记；验证分层入册） | — | 本笔提交（见 maintenance-log「S115」行） | 仅 `community/tests/browser_stub_probe.mjs`（测试-only，+336/−287；不升 `?v`、产品/DB/Edge 零改动）+ 文档/AGENTS；详见该行；**回退 = 撤销本提交，无产品/DB 影响** |
 
 - S112（富文本后端：`0031_rich_detail_backend.sql` + `009_rich_detail_checks.sql` + `rich-detail.md` 契约 + Edge `_shared/markdown.ts` 与 20 函数重部署）：回滚点 = 本轮提交父提交 `7d5c632`；DB 侧回滚前必须先处理 >8192B 的 details 行，再按 0031 头部 down 路径重建（迁移头已写明）。
 - S114（富文本编辑体验：`markdown.js` 客户端校验/编辑器 + 0032 + 010 + Edge 对齐 + 20/20 重部署）：回滚点 = 本轮提交父提交 `76768fc`；**前端回退 = 撤销本提交**（`community/` 与 26 处版本点位一并回到 v110）。注意 0032 已改 dev DB 校验行为（颜色开闭同 token、围栏计入块预算）：仅回退代码而不处理 DB，会让 Edge/DB 与前端提示口径不一致——需评估是否在同一事务内恢复 0031 的 `_content_markdown_ok` 定义（0032 头部 down 路径已写明）。
