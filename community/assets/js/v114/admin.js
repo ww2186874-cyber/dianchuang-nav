@@ -413,8 +413,7 @@ export async function renderAdmin() {
   h1.id = "admin-title";
   adminStatsEl = el("div", { class: "admin-stats", "aria-label": "管理看板" });
   var head = el("header", { class: "admin-head" }, [h1, adminStatsEl]);
-  var note = el("p", { class: "admin-note" }, "后端实时校验管理员身份；私密资料仅用于审批。");
-  appendChildren(card, [head, note]);
+  appendChildren(card, [head]);
   page.appendChild(card);
   container.appendChild(page);
   viewEl.appendChild(container);

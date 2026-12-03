@@ -20,7 +20,7 @@ export function applyTheme() {
   root.setAttribute("data-theme", t);
   root.style.colorScheme = t;
   var meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", t === "dark" ? "#0e1116" : "#f2ebdf");
+  if (meta) meta.setAttribute("content", t === "dark" ? "#0d1117" : "#f6f8fa");
   return t;
 }
 

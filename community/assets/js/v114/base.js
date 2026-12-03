@@ -126,6 +126,7 @@ export var ICON_PATHS = {
   "arrow-right": "M5 12h14m-6-6 6 6-6 6",
   "arrow-left": "M19 12H5m6 6-6-6 6-6",
   search: "m20 20-3.5-3.5",
+  tool: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.3 2.3-3-3z",
   x: "M18 6 6 18M6 6l12 12",
   user: "M12 8m-3.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M5 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5",
   home: "M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5",
@@ -273,7 +274,7 @@ export function fmtRelativeDate(iso) {
 
 /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
 export function toolRunUrl(postId) {
-  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=113";
+  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=114";
 }
 
 export function fmtBytes(n) {

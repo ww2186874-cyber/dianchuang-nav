@@ -232,7 +232,7 @@ export function renderWikiDoc() {
   if (!found) {
     container.appendChild(emptyBlock({
       icon: "inbox", title: "没有找到这份资料",
-      text: "链接可能已失效，或该条目不在根站 data/links.js 中。",
+      text: "链接可能已失效，或该条目已下架。",
       actions: [el("a", { class: "btn btn-ghost btn-sm", href: "#/wiki" }, "返回资源库")]
     }));
     viewEl.appendChild(container);
@@ -313,7 +313,7 @@ export function renderWikiDoc() {
     a.appendChild(svgIcon("ext", 14));
     railCard.appendChild(a);
   }
-  railCard.appendChild(el("p", { class: "rail-note" }, "条目来自根站 data/links.js，由协会官方策展维护。"));
+  railCard.appendChild(el("p", { class: "rail-note" }, (it.source ? "资料出处：" + it.source : "协会官方策展维护。")));
   var copy = el("button", { class: "copy-link", type: "button", id: "resource-copy-link" }, "复制本页链接");
   copy.insertBefore(svgIcon("copy", 14), copy.firstChild);
   copy.addEventListener("click", function () {

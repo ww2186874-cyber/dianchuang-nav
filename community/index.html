@@ -21,23 +21,23 @@
   <link rel="icon" href="../assets/favicon.ico" sizes="32x32">
   <link rel="icon" type="image/png" href="../assets/favicon.png" sizes="48x48">
   <!-- 社区样式按域分段（顺序 = 级联顺序，勿调换；段清单与归属见 docs/contracts/app-modules.md） -->
-  <link rel="stylesheet" href="assets/css/base.css?v=113">
-  <link rel="stylesheet" href="assets/css/home.css?v=113">
-  <link rel="stylesheet" href="assets/css/explore.css?v=113">
-  <link rel="stylesheet" href="assets/css/detail.css?v=113">
-  <link rel="stylesheet" href="assets/css/wiki.css?v=113">
-  <link rel="stylesheet" href="assets/css/profile-base.css?v=113">
-  <link rel="stylesheet" href="assets/css/base-components.css?v=113">
-  <link rel="stylesheet" href="assets/css/upload-avatar.css?v=113">
-  <link rel="stylesheet" href="assets/css/status-apply.css?v=113">
-  <link rel="stylesheet" href="assets/css/admin-base.css?v=113">
-  <link rel="stylesheet" href="assets/css/dialog-toast.css?v=113">
-  <link rel="stylesheet" href="assets/css/responsive.css?v=113">
-  <link rel="stylesheet" href="assets/css/profile-overrides.css?v=113">
-  <link rel="stylesheet" href="assets/css/publish.css?v=113">
-  <link rel="stylesheet" href="assets/css/media-viewer.css?v=113">
-  <link rel="stylesheet" href="assets/css/member.css?v=113">
-  <link rel="stylesheet" href="assets/css/admin.css?v=113">
+  <link rel="stylesheet" href="assets/css/base.css?v=114">
+  <link rel="stylesheet" href="assets/css/home.css?v=114">
+  <link rel="stylesheet" href="assets/css/explore.css?v=114">
+  <link rel="stylesheet" href="assets/css/detail.css?v=114">
+  <link rel="stylesheet" href="assets/css/wiki.css?v=114">
+  <link rel="stylesheet" href="assets/css/profile-base.css?v=114">
+  <link rel="stylesheet" href="assets/css/base-components.css?v=114">
+  <link rel="stylesheet" href="assets/css/upload-avatar.css?v=114">
+  <link rel="stylesheet" href="assets/css/status-apply.css?v=114">
+  <link rel="stylesheet" href="assets/css/admin-base.css?v=114">
+  <link rel="stylesheet" href="assets/css/dialog-toast.css?v=114">
+  <link rel="stylesheet" href="assets/css/responsive.css?v=114">
+  <link rel="stylesheet" href="assets/css/profile-overrides.css?v=114">
+  <link rel="stylesheet" href="assets/css/publish.css?v=114">
+  <link rel="stylesheet" href="assets/css/media-viewer.css?v=114">
+  <link rel="stylesheet" href="assets/css/member.css?v=114">
+  <link rel="stylesheet" href="assets/css/admin.css?v=114">
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要内容</a>
@@ -71,7 +71,7 @@
                 aria-label="全站搜索">
           <span class="shell-search-icon" aria-hidden="true"></span>
           <span class="shell-search-label">搜索资料、作品…</span>
-          <kbd class="shell-search-kbd" aria-hidden="true">Ctrl K</kbd>
+          <span class="shell-search-kbd" aria-hidden="true"><kbd>Ctrl</kbd><kbd>K</kbd></span>
         </button>
         <div class="top-actions">
           <nav class="shell-nav" id="shell-nav" aria-label="全局导航"></nav>
@@ -125,7 +125,7 @@
             </linearGradient>
             <mask id="trace-mask"><rect width="960" height="300" fill="url(#edge-fade)"/></mask>
           </defs>
-          <g mask="url(#trace-mask)" fill="none" stroke="#1b1813" stroke-opacity="0.14" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <g class="hero-trace" mask="url(#trace-mask)" fill="none" stroke="currentColor" stroke-opacity="0.14" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
             <path d="M430 125 H368 L338 95 H218"/>
             <path d="M430 150 H158"/>
             <path d="M430 175 H378 L348 205 H248"/>
@@ -141,17 +141,17 @@
               <circle cx="712" cy="205" r="4.5"/><circle cx="642" cy="34" r="4.5"/>
             </g>
           </g>
-          <g fill="#b02a22" fill-opacity="0.5">
+          <g class="hero-dot-accent" fill="currentColor" fill-opacity="0.72">
             <circle cx="158" cy="150" r="4"/><circle cx="742" cy="95" r="4"/><circle cx="628" cy="262" r="4"/>
           </g>
-          <g fill="#1b1813" fill-opacity="0.12">
+          <g class="hero-dot-faint" fill="currentColor" fill-opacity="0.12">
             <circle cx="300" cy="130" r="2"/><circle cx="390" cy="230" r="2"/><circle cx="560" cy="240" r="2"/>
             <circle cx="660" cy="120" r="2"/><circle cx="270" cy="60" r="2"/><circle cx="700" cy="60" r="2"/>
             <circle cx="400" cy="60" r="2"/><circle cx="580" cy="210" r="2"/>
           </g>
-          <rect x="430" y="105" width="100" height="90" rx="12" fill="#fffdf9" stroke="#1b1813" stroke-opacity="0.18" stroke-width="1.5"/>
-          <rect x="446" y="121" width="68" height="58" rx="6" fill="none" stroke="#1b1813" stroke-opacity="0.12" stroke-width="1.2"/>
-          <text x="480" y="154" text-anchor="middle" font-family="ui-monospace, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#1b1813" fill-opacity="0.5">DC·01</text>
+          <rect class="hero-node" x="430" y="105" width="100" height="90" rx="12" fill="currentColor" stroke="currentColor" stroke-opacity="0.18" stroke-width="1.5"/>
+          <rect class="hero-node-inner" x="446" y="121" width="68" height="58" rx="6" fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="1.2"/>
+          <text class="hero-node-text" x="480" y="154" text-anchor="middle" font-family="ui-monospace, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="currentColor" fill-opacity="0.55">DC·01</text>
         </svg>
         <span class="float-tag pos-1"><span class="tag-dot" aria-hidden="true"></span>板子</span>
         <span class="float-tag pos-2"><span class="tag-dot" aria-hidden="true"></span>驱动</span>
@@ -207,10 +207,10 @@
     </section>
   </template>
 
-  <script src="vendor/supabase-js-2.119.2.min.js?v=113"></script>
-  <script src="config.js?v=113"></script>
-  <script src="../data/links.js?v=113"></script>
-  <script src="assets/api.js?v=113"></script>
-  <script type="module" src="assets/app.js?v=113"></script>
+  <script src="vendor/supabase-js-2.119.2.min.js?v=114"></script>
+  <script src="config.js?v=114"></script>
+  <script src="../data/links.js?v=114"></script>
+  <script src="assets/api.js?v=114"></script>
+  <script type="module" src="assets/app.js?v=114"></script>
 </body>
 </html>

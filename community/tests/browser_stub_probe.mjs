@@ -847,7 +847,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   rec("anchor_colors_distinct", await ev(ws, "(function(){var b=document.querySelector('.media-anchor.is-board');var d=document.querySelector('.media-anchor.is-driver');var m=document.querySelector('.media-anchor.is-model');if(!b||!d||!m)return false;b=getComputedStyle(b).color;d=getComputedStyle(d).color;m=getComputedStyle(m).color;return b!==d&&d!==m&&b!==m;})()"), anchorSig.slice(0, 200));
   rec("anchor_model_color_steel", !!sigObj.byType.model && sigObj.byType.model.color === "rgb(47, 86, 102)");
   rec("anchor_board_driver_colors", !!sigObj.byType.board && !!sigObj.byType.driver
-    && sigObj.byType.board.color === "rgb(140, 31, 25)" && sigObj.byType.driver.color === "rgb(69, 84, 54)");
+    && sigObj.byType.board.color === "rgb(164, 14, 38)" && sigObj.byType.driver.color === "rgb(69, 84, 54)");
   rec("anchor_motifs_distinct", !!sigObj.byType.board && !!sigObj.byType.driver && !!sigObj.byType.model
     && sigObj.byType.board.motif !== sigObj.byType.driver.motif
     && sigObj.byType.driver.motif !== sigObj.byType.model.motif
@@ -1353,7 +1353,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
     const active = document.querySelector('#view-mode .chip[aria-pressed="true"]');
     return radii.size === 1 && radii.has('999px') && fonts.size === 1
       && getComputedStyle(sh).backgroundColor === getComputedStyle(idle).backgroundColor
-      && getComputedStyle(active).backgroundColor === 'rgb(27, 24, 19)'
+      && getComputedStyle(active).backgroundColor === 'rgb(37, 99, 235)'
       && document.querySelectorAll('.view-toggle').length === 0;
   })()`));
   /* 时间：30 天内相对时间、更早回落 MM-DD；不再出现分钟 */
@@ -1369,7 +1369,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
     if (!f || !t) return false;
     const fs = parseFloat(getComputedStyle(f).fontSize);
     const ts = parseFloat(getComputedStyle(t).fontSize);
-    return fs >= 12 && ts >= 12 && getComputedStyle(t).color === 'rgb(107, 97, 84)';
+    return fs >= 12 && ts >= 12 && getComputedStyle(t).color === 'rgb(101, 109, 118)';
   })()`));
   rec("explore_style_1440", await ev(ws, `(() => {
     const feed = getComputedStyle(document.querySelector('.feed'));
@@ -1377,7 +1377,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
     const box = item.getBoundingClientRect();
     const title = getComputedStyle(item.querySelector('.feed-title'));
     const n = feed.gridTemplateColumns.split(' ').length;
-    return n === 4 && getComputedStyle(item).borderRadius === '12px' && title.fontSize === '16px' && box.width > box.height && box.height > 220 && box.height < 420;
+    return n === 4 && getComputedStyle(item).borderRadius === '10px' && title.fontSize === '16px' && box.width > box.height && box.height > 220 && box.height < 420;
   })()`));
   const exCompact = await ev(ws, `(() => {
     const feed = getComputedStyle(document.querySelector('.feed'));
@@ -1532,7 +1532,8 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   const t5 = JSON.parse(dlgTypes);
   rec("publish_dialog_colored_cards", t5.length === 5
     && t5.every(function (c) { return c.leftBorder === "3px" && c.weight === "600" && c.glyphSize === "22"; })
-    && new Set(t5.map(function (c) { return c.labelColor; })).size === 5, dlgTypes.slice(0, 240));
+    && new Set(t5.map(function (c) { return c.labelColor; })).size === 1
+    && t5.every(function (c) { return c.labelColor === 'rgb(37, 99, 235)'; }), dlgTypes.slice(0, 240));
   const lockState = await ev(ws, "(function(){return {overflow:document.body.style.overflow, padRight:document.body.style.paddingRight};})()");
   rec("publish_dialog_scroll_locked", lockState.overflow === "hidden", JSON.stringify(lockState));
   /* 点面板内部不关闭 */
@@ -1619,8 +1620,9 @@ mark("S120-main-start");
     return root.getAttribute('data-theme') === 'dark'
       && !document.body.classList.contains('is-wiki-dark')
       && document.getElementById('theme-toggle').getAttribute('aria-pressed') === 'true'
-      && getComputedStyle(document.body).backgroundColor === 'rgb(14, 17, 22)';
+      && getComputedStyle(document.body).backgroundColor === 'rgb(13, 17, 23)';
   })()`));
+  const kbdDesktopDisplay = await ev(ws, `getComputedStyle(document.querySelector('.shell-search-kbd')).display`);
 
   // Ctrl/Cmd+K 打开；资料组即时；作品组走 stub RPC
   await ev(ws, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))`);
@@ -1739,16 +1741,18 @@ mark("S120-main-start");
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
   await hashNav("#/");
   const mobileShell = await ev(ws, `(() => ({ overflow: document.documentElement.scrollWidth > innerWidth + 1, topbar: getComputedStyle(document.querySelector('.topbar')).height }))()`);
+  const kbdMobileDisplay = await ev(ws, `getComputedStyle(document.querySelector('.shell-search-kbd')).display`);
   const mobileOpen = await ev(ws, `(() => { const b = document.querySelector('.shell-nav-trigger'); b.click(); const m = b.parentNode.querySelector('.shell-menu'); return { expanded: b.getAttribute('aria-expanded'), hidden: m.hidden }; })()`);
   const mobileOutside = await ev(ws, `(() => { document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); const b = document.querySelector('.shell-nav-trigger'); return b.getAttribute('aria-expanded'); })()`);
   rec("shell_dropdown_360", mobileShell.overflow === false && mobileShell.topbar === '96px'
     && mobileOpen.expanded === 'true' && mobileOpen.hidden === false && mobileOutside === 'false', JSON.stringify({ mobileShell, mobileOpen, mobileOutside }));
+  rec("shell_search_kbd_responsive", ['inline-flex','flex'].includes(kbdDesktopDisplay) && kbdMobileDisplay === 'none', JSON.stringify({ desktop: kbdDesktopDisplay, mobile: kbdMobileDisplay }));
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 
   // 全站主题：#/k 纳入、light 持久化、无 is-wiki-dark
   await hashNav("#/k/tacker-dap-v3");
   rec("theme_k_global", await ev(ws, `document.documentElement.getAttribute('data-theme') === 'dark'
-    && !document.body.classList.contains('is-wiki-dark') && getComputedStyle(document.body).backgroundColor === 'rgb(14, 17, 22)'`));
+    && !document.body.classList.contains('is-wiki-dark') && getComputedStyle(document.body).backgroundColor === 'rgb(13, 17, 23)'`));
   await hashNav("#/wiki");
   const themeLight = await (async () => {
     await ev(ws, `document.getElementById('theme-toggle').click()`);
@@ -2647,7 +2651,7 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   })())`));
   rec("admin_shell_card", !shellInfo.missing && Math.abs(shellInfo.w - shellInfo.frameW) <= 2 && shellInfo.w > 1100
     && Math.abs(shellInfo.cx - shellInfo.frameCx) <= 2
-    && shellInfo.radius === '18px' && shellInfo.shadow !== 'none'
+    && shellInfo.radius === '10px' && shellInfo.shadow !== 'none'
     && shellInfo.title === '管理台', JSON.stringify(shellInfo));
   const adminStats = JSON.parse(await ev(ws, `JSON.stringify((function(){
     var o = {};
@@ -2714,7 +2718,7 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   rec("admin_dropdown_open", adminDd.role === 'listbox' && adminDd.options === 3 && adminDd.expanded === 'true' && !!adminDd.active
     && adminDd.selected === '待审批' && adminDd.radius === '10px' && adminDd.chevronRight >= 10
     && adminDd.menuRadius === '12px' && adminDd.menuShadow !== 'none' && adminDd.gap === 6
-    && adminDd.itemPad === '10px 14px' && adminDd.selBg === 'rgb(246, 231, 226)' && adminDd.selColor === 'rgb(140, 31, 25)', JSON.stringify(adminDd));
+    && adminDd.itemPad === '10px 14px' && adminDd.selBg === 'rgb(239, 246, 255)' && adminDd.selColor === 'rgb(29, 78, 216)', JSON.stringify(adminDd));
   await ev(ws, `document.getElementById('admin-account-status-trigger').focus()`);
   await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
@@ -2781,9 +2785,9 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
     && dlg1.vals[0] === '赵六' && dlg1.vals[1] === '20230004'
     && dlg1.vals[2].indexOf('想学嵌入式') >= 0 && dlg1.vals[3] === 'wechat:zhaoliu', JSON.stringify(dlg1));
   rec("admin_detail_semantic_colors", !!dlg1 && !!dlg1.approve && dlg1.approve.cls.indexOf('btn-approve') >= 0
-    && dlg1.approve.bg === 'rgb(27, 24, 19)'
+    && dlg1.approve.bg === 'rgb(31, 35, 40)'
     && !!dlg1.reject && dlg1.reject.cls.indexOf('btn-danger') >= 0
-    && dlg1.reject.bg === 'rgb(255, 255, 255)' && dlg1.reject.border.indexOf('176, 42, 34') >= 0,
+    && dlg1.reject.bg === 'rgb(255, 255, 255)' && dlg1.reject.border.indexOf('207, 34, 46') >= 0,
     JSON.stringify(dlg1 && { approve: dlg1.approve, reject: dlg1.reject }));
   await shot(ws, "stub-admin-detail-1440.png");
   await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
@@ -2895,7 +2899,7 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
       var m=c.className.match(/is-([a-z]+)/); if(m&&!out[m[1]]) out[m[1]]=getComputedStyle(c).color;
     }); return out;
   })())`));
-  rec("admin_type_chip_colors", adminChipColors.board === 'rgb(140, 31, 25)' && adminChipColors.driver === 'rgb(69, 84, 54)'
+  rec("admin_type_chip_colors", adminChipColors.board === 'rgb(164, 14, 38)' && adminChipColors.driver === 'rgb(69, 84, 54)'
     && adminChipColors.model === 'rgb(47, 86, 102)' && adminChipColors.other === 'rgb(90, 95, 102)'
     && !!adminChipColors.tool && adminChipColors.tool !== 'rgb(55, 49, 42)', JSON.stringify(adminChipColors));
   const cRefreshBefore = await ev(ws, "window.__stubFunctions.filter(function(n){return n==='admin-read';}).length");
@@ -2912,24 +2916,24 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   })())`));
   const adminRowPt = JSON.parse(await ev(ws, `JSON.stringify((function(){var r=document.querySelector('.admin-content-row').getBoundingClientRect();return {x:Math.round(r.x+120),y:Math.round(r.y+r.height/2)};})())`));
   await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: adminRowPt.x, y: adminRowPt.y });
-  await waitFor(`getComputedStyle(document.querySelector('.admin-content-row')).backgroundColor === 'rgb(246, 241, 231)' && getComputedStyle(document.querySelector('.admin-content-row'),'::before').opacity === '1'`, 3000);
+  await waitFor(`getComputedStyle(document.querySelector('.admin-content-row')).backgroundColor === 'rgb(238, 241, 244)' && getComputedStyle(document.querySelector('.admin-content-row'),'::before').opacity === '1'`, 3000);
   const adminHoverBg = await ev(ws, `getComputedStyle(document.querySelector('.admin-content-row')).backgroundColor`);
   const hoverBar = await ev(ws, `getComputedStyle(document.querySelector('.admin-content-row'),'::before').opacity`);
   await ev(ws, `document.querySelector('.admin-content-row .admin-check').click()`);
-  await waitFor(`getComputedStyle(document.querySelector('.admin-content-row')).backgroundColor === 'rgb(246, 231, 226)'`, 3000);
+  await waitFor(`getComputedStyle(document.querySelector('.admin-content-row')).backgroundColor === 'rgb(239, 246, 255)'`, 3000);
   const selRect = JSON.parse(await ev(ws, `JSON.stringify((function(){var r=document.querySelector('.admin-content-row').getBoundingClientRect();return {x:Math.round(r.x+140),y:Math.round(r.y+r.height/2)};})())`));
   await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: selRect.x, y: selRect.y });
-  await waitFor(`getComputedStyle(document.querySelector('.admin-content-row')).backgroundColor === 'rgb(246, 231, 226)'`, 3000);
+  await waitFor(`getComputedStyle(document.querySelector('.admin-content-row')).backgroundColor === 'rgb(239, 246, 255)'`, 3000);
   const selHoverBg = await ev(ws, `getComputedStyle(document.querySelector('.admin-content-row')).backgroundColor`);
   await send(ws, "Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
-  await waitFor(`getComputedStyle(document.querySelector('.admin-content-row')).backgroundColor === 'rgb(246, 231, 226)'`, 3000);
+  await waitFor(`getComputedStyle(document.querySelector('.admin-content-row')).backgroundColor === 'rgb(239, 246, 255)'`, 3000);
   const adminSelBg = await ev(ws, `getComputedStyle(document.querySelector('.admin-content-row')).backgroundColor`);
   const selBar = await ev(ws, `getComputedStyle(document.querySelector('.admin-content-row'),'::before').opacity`);
   const selNow = await ev(ws, `JSON.stringify((function(){var r=document.querySelector('.admin-content-row');var c=r.querySelector('.admin-check');return {cls:r.className, checked:c?c.checked:null, bg:getComputedStyle(r).backgroundColor};})())`);
   await ev(ws, `document.querySelector('.admin-content-row .admin-check').click()`);
   rec("admin_row_inset_states", adminRowGeo.marginLeft === '8px' && adminRowGeo.paddingTop === '14px' && adminRowGeo.paddingLeft === '12px'
-    && adminRowGeo.radius === '10px' && adminHoverBg === 'rgb(246, 241, 231)' && hoverBar === '1'
-    && adminSelBg === 'rgb(246, 231, 226)' && selHoverBg === 'rgb(246, 231, 226)' && selBar === '1',
+    && adminRowGeo.radius === '8px' && adminHoverBg === 'rgb(238, 241, 244)' && hoverBar === '1'
+    && adminSelBg === 'rgb(239, 246, 255)' && selHoverBg === 'rgb(239, 246, 255)' && selBar === '1',
     JSON.stringify({ geo: adminRowGeo, hoverBg: adminHoverBg, hoverBar: hoverBar, selBg: adminSelBg, selHoverBg: selHoverBg, selBar: selBar, state: selNow }));
 
   /* 自定义下拉：内容类型（点击选项） */
@@ -3053,7 +3057,7 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
       actsBelow: acts.top > main.bottom - 2
     };
   })()`);
-  rec("admin_360_layout", !m360.over && m360.wrap === 'nowrap' && m360.overflowX === 'auto' && m360.actsBelow, JSON.stringify(m360));
+  rec("admin_360_layout", !m360.over && m360.wrap === 'wrap' && m360.overflowX === 'auto' && m360.actsBelow, JSON.stringify(m360));
   await shot(ws, "stub-admin-content-360.png");
   await nav("#/admin?tab=accounts");
   await waitFor(`!!document.querySelector('.admin-empty, .admin-account-row')`, 12000);

@@ -339,7 +339,13 @@ function bindSearch() {
   var icon = searchTrigger.querySelector(".shell-search-icon");
   if (icon) { clear(icon); icon.appendChild(svgIcon("search", 18)); }
   var kbd = searchTrigger.querySelector(".shell-search-kbd");
-  if (kbd) kbd.textContent = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘K" : "Ctrl K";
+  if (kbd) {
+    var keys = kbd.querySelectorAll("kbd");
+    if (keys.length >= 2) {
+      keys[0].textContent = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘" : "Ctrl";
+      keys[1].textContent = "K";
+    }
+  }
   searchTrigger.addEventListener("click", function () { openPanel(searchTrigger); });
   document.addEventListener("keydown", function (ev) {
     if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && (ev.key === "k" || ev.key === "K")) {
@@ -359,13 +365,29 @@ function updateThemeButton() {
   btn.setAttribute("aria-label", dark ? "切换为浅色" : "切换为深色");
 }
 
+function syncTopbarPaint() {
+  var bar = document.querySelector(".topbar");
+  if (!bar) return;
+  if (currentTheme() === "light") {
+    bar.style.background = "#fff";
+    bar.style.webkitBackdropFilter = "none";
+    bar.style.backdropFilter = "none";
+  } else {
+    bar.style.background = "";
+    bar.style.webkitBackdropFilter = "";
+    bar.style.backdropFilter = "";
+  }
+}
+
 function bindTheme() {
   var btn = document.getElementById("theme-toggle");
   if (!btn) return;
   updateThemeButton();
+  syncTopbarPaint();
   btn.addEventListener("click", function () {
     toggleTheme();
     updateThemeButton();
+    syncTopbarPaint();
   });
 }
 
