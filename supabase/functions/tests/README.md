@@ -4,7 +4,7 @@
 
 ## 部署前顺序
 
-1. 阶段 2 的数据库迁移（0001–0014）已按契约安装；0015 清理迁移**只写不执行**，需在确认 `pg_cron`/`pg_net` 可用、Vault 与 Edge secrets 就绪后另行执行。
+1. 阶段 2 的数据库迁移（0001–0014）已按契约安装；0015 清理迁移**已在 dev 执行并核实**（扩展/cron/Vault/purge 函数齐全；见 maintenance-log S3 与 maintenance §F）。
 2. `account-apply` / `admin-review` 等函数依赖对应事务 RPC；先安装 SQL，再部署函数。
 3. 阶段 3 的 8 个函数（upload-init / upload-complete / upload-cancel / attachment-download-url / post-delete / account-delete / cleanup-uploads / admin-password-reset）需要真实 OSS、Auth Admin API 与 Edge secrets 才能做端到端验收；本目录测试不覆盖这些云端调用。
 4. 不要运行或重跑初始安装器；不要提交真实密钥、令牌、恢复链接或带签名的 URL。
