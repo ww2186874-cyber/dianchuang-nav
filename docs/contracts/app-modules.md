@@ -10,7 +10,9 @@
 
 
 **S100 增补**：`report-post`（详情页 `railCard` 内「举报内容」按钮，`detail.js` 创建并绑定 `openReportDialog('post', …)`）；管理台举报/申诉列表的 `admin-report-row` / `data-report-id` / `data-status` / `data-kind` 为 S100 新增的结构类（非 id）。
-## 1. 模块清单（15 项）
+## 1. 模块清单
+
+当前 **15 个模块**（`assets/js/v112/`）；`APP_JS_MANIFEST` 含 main 共 **16 项**。模块清单以本表为准，计数不写进标题（避免锚点随数量变化）。
 
 | 模块 | 文件 | 定位 | 主要导出（节选） |
 | --- | --- | --- | --- |
@@ -282,7 +284,9 @@ R6 把 `accountState.registerError` 的清理从 app.js 挪进 `hooks.onRouteRes
 
 ## 8. 测试归属（模块改动要跑什么）
 
-**静态入口**：`python community/tests/static_checks.py`（项数以脚本输出为准；S97 轮 442 项）。
+> 本节出现的测试计数若带时点（S96/S97 等）均为**历史口径**；**现行计数以 [maintenance.md](maintenance.md) §C 为准（静态 504 / stub 423 / 15 模块）**。
+
+**静态入口**：`python community/tests/static_checks.py`（项数以脚本输出为准；S97 轮 442 项为历史时点口径，现行计数见 [maintenance.md](maintenance.md) §C——静态 504 项）。
 
 | 检查族 | 覆盖 | 与模块拆分的关系 |
 | --- | --- | --- |
@@ -291,7 +295,7 @@ R6 把 `accountState.registerError` 的清理从 app.js 挪进 `hooks.onRouteRes
 | H 族 | `node --check`：`assets/api.js`/`config.js`/`config.example.js` 走路径检查；15 项走 `node --check --input-type=module`（stdin） | ESM 语法门 |
 | C 族（安全） | 无 `innerHTML` 拼接、CSP、本地资源引用 | 扫描范围 = `assets/api.js` + 17 段 CSS + 全 manifest |
 | G 族（敏感） | 密钥/token/`eyJ` 模式、敏感注释 | 同上（CSS 段也在扫描面内） |
-| S96-1..5 | import DAG 无环 + base 叶子；允许边白名单；版本目录与 `?v` 同值 + 同目录相对 import；导出名跨模块唯一 + `state` 单例只在 core + main/13 模块齐全；顶层副作用只在 main | 拆分的结构契约本体 |
+| S96-1..5 | import DAG 无环 + base 叶子；允许边白名单；版本目录与 `?v` 同值 + 同目录相对 import；导出名跨模块唯一 + `state` 单例只在 core + main/13 模块齐全（S96 时点口径；现行 15 模块见 §1）；顶层副作用只在 main | 拆分的结构契约本体 |
 | S97-1…7 | 段清单齐（link 序 == `CSS_SEGMENTS`，单文件已退场）；行守恒（段头区间首尾相接、声明行数 == 实际行数、Σ == 原行数）；跨段重复选择器无倒序覆盖；`@media/@supports/@keyframes` 整块落单段（括号配平）；字体路径只在 base 段且按 `assets/css/` 层级；无 `@import`；段头注释不提前终止（族描述无 `*`） | 样式分段的**构造性等价**：段序 == 级联序，拆分不改任何两条规则的相对顺序 |
 | A/B/D/E/F/K/L/N/P/X 等 | 功能/文案/布局/CSP/资源版本/字段口径 | 拼接口径不变，见脚本输出与各检查名 |
 
@@ -299,7 +303,7 @@ R6 把 `accountState.registerError` 的清理从 app.js 挪进 `hooks.onRouteRes
 
 | 探针 | 作用 |
 | --- | --- |
-| `browser_stub_probe.mjs` | canonical 全链路（fetch stub + 假会话）：386 条断言，覆盖七路由/管理台/发布/评论/布局/reduced-motion；S106 含控制器 10 条（哨兵/自动追加/单飞锁/失败停自动+重试/cap=5/手动与路由重置/末页移除/IO 不可用降级/路由 disconnect），S107 再补 13 条（三路径自动追加/搜索态分组追加/各路径失败重试/末页与路由 dispose） |
+| `browser_stub_probe.mjs` | canonical 全链路（fetch stub + 假会话）：**386 条断言（S97 时点口径；现行 stub 423 条，见 [maintenance.md](maintenance.md) §C）**，覆盖七路由/管理台/发布/评论/布局/reduced-motion；S106 含控制器 10 条（哨兵/自动追加/单飞锁/失败停自动+重试/cap=5/手动与路由重置/末页移除/IO 不可用降级/路由 disconnect），S107 再补 13 条（三路径自动追加/搜索态分组追加/各路径失败重试/末页与路由 dispose） |
 | `browser_probe.mjs` | 真页面匿名视角（1440/360/file:// 闸门/console 干净） |
 | `admin_no_refetch_probe.mjs` | 管理台审批成功：静默重取（不闪骨架）、列表与看板收敛 |
 | `admin_parallel_cache_probe.mjs` | 管理台取数时序（先鉴权后取数、列表与看板同拍）、详情缓存、刷新失败、guard |

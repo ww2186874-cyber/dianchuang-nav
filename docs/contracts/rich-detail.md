@@ -254,7 +254,7 @@ node --experimental-strip-types supabase/functions/tests/run_pure_cases.ts
 ## 13. explore/wiki 页头与卡片（S60/S61 冻结；S113 集成写入）
 
 > 冻结于 2026-12-03（lead 核 leo 提案 + iris 交付后）。本节是 explore/wiki 页头的**唯一几何与选择器口径**；
-> 实现：[explore.js](app-modules.md#1-模块清单15-项)、[wiki.js](app-modules.md#1-模块清单15-项)（当前 `v112/` 路径见 app-modules §1 模块清单），
+> 实现：[explore.js](app-modules.md#1-模块清单)、[wiki.js](app-modules.md#1-模块清单)（当前 `v112/` 路径见 app-modules §1 模块清单），
 > 样式：[explore.css](../../community/assets/css/explore.css)、[wiki.css](../../community/assets/css/wiki.css)。
 
 ### 13.1 explore 页头（两行可见）
