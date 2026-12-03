@@ -46,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v112/base.js", "assets/js/v112/row.js", "assets/js/v112/markdown.js", "assets/js/v112/upload.js", "assets/js/v112/stores.js", "assets/js/v112/core.js", "assets/js/v112/account.js", "assets/js/v112/explore.js", "assets/js/v112/wiki.js", "assets/js/v112/theme.js", "assets/js/v112/media.js", "assets/js/v112/detail.js", "assets/js/v112/profile.js", "assets/js/v112/publish.js", "assets/js/v112/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v113/base.js", "assets/js/v113/row.js", "assets/js/v113/markdown.js", "assets/js/v113/upload.js", "assets/js/v113/stores.js", "assets/js/v113/core.js", "assets/js/v113/account.js", "assets/js/v113/explore.js", "assets/js/v113/wiki.js", "assets/js/v113/theme.js", "assets/js/v113/search.js", "assets/js/v113/media.js", "assets/js/v113/detail.js", "assets/js/v113/profile.js", "assets/js/v113/publish.js", "assets/js/v113/admin.js"]
 
 # S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
 #   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==
@@ -579,10 +579,8 @@ def main():
           "demo-media" not in app_js and "links-data.js" not in app_js and "member-data.js" not in app_js
           and "dc-nav-demo-identity" not in strip_js_comments(app_js)
           and "演示身份" not in strip_js_comments(app_js))
-    check("N5 顶栏收敛为 首页/作品/资源/发布内容 + 真实头像菜单",
-          '<a href="#/" data-nav="home">首页</a>' in html
-          and '<a href="#/explore" data-nav="explore">作品</a>' in html
-          and '<a href="#/wiki" data-nav="wiki">资源</a>' in html
+    check("N5 顶栏收敛为搜索/壳导航/发布内容 + 真实头像菜单",
+          'id="shell-search-trigger"' in html and 'id="shell-nav"' in html
           and 'class="btn-console" id="publish-top"' in html
           and 'class: "avatar-btn"' in app_js and 'class: "account-menu"' in app_js
           and '"/featured", label' not in app_js and 'label: "浏览"' not in app_js and 'label: "入口"' not in app_js)
@@ -597,9 +595,9 @@ def main():
           and "条评论" not in app_js.split("function exploreCard")[1].split("function exploreEmptyIcon")[0])
 
     # P. 与 previews/06/07/08 最终原型的一致性（DOM/CSS 基线，不是「灵感参考」）
-    check("P1 品牌与顶栏为 06-08 同版（无「成员社区」后缀）",
+    check("P1 品牌与顶栏为统一壳层（无「成员社区」后缀）",
           '<span class="brand-name">电创导航</span>' in html and "· 成员社区" not in html
-          and html.count('data-nav="') == 3)
+          and 'id="shell-nav"' in html and 'id="theme-toggle"' in html)
     check("P2 首页复用 06 的 hero/四入口/作品区/页脚 DOM 基线",
           'id="tpl-home-hero"' in html and "电创导航<span class=\"hero-sep\"" in html
           and "让动手更快开始" in html and 'class="hero-visual hero-in d420"' in html
@@ -1058,7 +1056,7 @@ def main():
         print("[SKIP] H node --check（未找到 node，跳过语法检查）")
 
     # S96. 拆分结构契约（R14，五条）：import DAG 白名单/无环、版本一致、导出唯一、顶层副作用只在 main
-    VIEW_MODULES = {"account", "explore", "wiki", "detail", "profile", "publish", "admin"}
+    VIEW_MODULES = {"account", "explore", "wiki", "detail", "profile", "publish", "admin", "search"}
     INFRA_MODULES = {"base", "row", "markdown", "upload", "stores", "core", "media", "theme"}
     ALLOWED_EDGES = {
         "base": set(),
@@ -1167,7 +1165,7 @@ def main():
         [x for ns in export_map.values() for x in ns]).items() if c > 1)
     state_owners = sorted(m for m, ns in export_map.items() if "state" in ns)
     expected_modules = {"main"} | VIEW_MODULES | INFRA_MODULES
-    check("S96-4 导出名跨模块唯一、state 单例只在 core，且 main + 15 个模块文件齐全",
+    check("S96-4 导出名跨模块唯一、state 单例只在 core，且 main + 16 个模块文件齐全",
           not dup_exports and state_owners == ["core"]
           and set(export_map) == expected_modules,
           f"dup={dup_exports} state={state_owners} modules={sorted(set(export_map) ^ expected_modules)}")
@@ -1605,7 +1603,7 @@ def main():
           and 'ev.key === "Escape"' in app_js and "if (ev.target === wrap) close();" in app_js
           and "trigger.focus({ preventScroll: true })" in app_js)
     # S113. 富文本详情 + explore/wiki 页头收口（rich-detail v1.0 §2/§3/§7/§9/§13）
-    md_js = read("assets/js/v112/markdown.js") if exists("assets/js/v112/markdown.js") else ""
+    md_js = read("assets/js/v113/markdown.js") if exists("assets/js/v113/markdown.js") else ""
     ts_md_path = os.path.join(ROOT, "..", "supabase", "functions", "_shared", "markdown.ts")
     sql_0031_path = os.path.join(ROOT, "..", "supabase", "migrations", "0031_rich_detail_backend.sql")
     ts_md = open(ts_md_path, encoding="utf-8").read() if os.path.isfile(ts_md_path) else ""
@@ -2302,8 +2300,9 @@ def main():
     check("S117-16 三胶囊默认目标",
           'href: "#/explore"' in wiki_js and 'href: "#/wiki?cat=tools"' in wiki_js
           and 'href: "#/wiki?view=recent"' in wiki_js)
-    check("S117-17 主题开关 id/aria",
-          'id: "wiki-theme-toggle"' in wiki_js and 'aria-pressed' in wiki_js)
+    check("S117-17 主题开关 id/aria（顶栏全站开关）",
+          'id="theme-toggle"' in html and 'aria-pressed' in read_module("search")
+          and "function toggleTheme" in read_module("theme"))
     check("S117-18 分类卡片网格/空分类隐藏",
           'class: "wiki-category-grid"' in wiki_js and 'if (!rows.length) return;' in wiki_js)
     check("S117-19 最近更新区与双列 class",
@@ -2356,20 +2355,22 @@ def main():
           'return saved() || "dark";' in theme_js and "prefers-color-scheme" not in theme_js)
     check("S117-44 theme 持久化键 dc-theme",
           'var KEY = "dc-theme";' in theme_js and 'localStorage.setItem(KEY' in theme_js)
-    check("S117-45 theme 库页作用域/离开清理",
-          'classList.toggle("is-wiki-dark"' in theme_js and "clearWikiTheme" in read_module("theme")
-          and "clearWikiTheme" in read_module("app"))
-    check("S117-46 CSS 深色 token 作用域", ".is-wiki-dark" in read_css() and "--bg: #0e1116" in read_css())
+    check("S117-45 theme 全站作用域/无离开清理",
+          "function applyTheme" in read_module("theme") and "function initTheme" in read_module("theme")
+          and "initTheme" in read_module("app") and "clearWikiTheme" not in read_module("app")
+          and "is-wiki-dark" not in read_module("theme"))
+    check("S117-46 CSS 深色 token 全站作用域", 'html[data-theme="dark"]' in read_css()
+          and "--bg: #0e1116" in read_css() and ".is-wiki-dark" not in read_css())
     check("S117-47 CSS 分类卡三列/窄屏单列",
           "grid-template-columns: repeat(3, minmax(0, 1fr))" in read_css() and "grid-template-columns: minmax(0, 1fr)" in read_css())
     check("S117-48 CSS 最近更新双列", ".wiki-recent-list { display: grid; grid-template-columns: repeat(2" in read_css())
     check("S117-49 首页入口改为学习课程/官方工具", 'href="#/wiki?cat=learning-courses"' in html
           and 'href="#/wiki?cat=tools"' in html and "学习课程" in html and "官方工具" in html)
-    check("S117-50 顶栏资源入口保活", 'href="#/wiki" data-nav="wiki">资源</a>' in html)
-    check("S117-51 版本 v112 全点位（主题模块同版）",
-          all(('assets/css/' + n + '.css?v=112') in html for n in CSS_SEGMENTS)
-          and 'assets/js/v112/wiki.js' in html or 'assets/app.js?v=112' in html)
-    check("S117-52 manifest 含 theme.js（16 项）", any(x.endswith("/theme.js") for x in APP_JS_MANIFEST) and len(APP_JS_MANIFEST) == 16)
+    check("S117-50 顶栏资源入口保活（阶段 2 搜索触发 + shell-nav 容器）", 'id="shell-search-trigger"' in html and 'id="shell-nav"' in html)
+    check("S117-51 版本 v113 全点位（主题/搜索模块同版）",
+          all(('assets/css/' + n + '.css?v=113') in html for n in CSS_SEGMENTS)
+          and 'assets/app.js?v=113' in html and any(x.endswith("/search.js") for x in APP_JS_MANIFEST))
+    check("S117-52 manifest 含 theme/search（17 项）", any(x.endswith("/theme.js") for x in APP_JS_MANIFEST) and any(x.endswith("/search.js") for x in APP_JS_MANIFEST) and len(APP_JS_MANIFEST) == 17)
     check("S117-53 契约明确零 DB 迁移/存量只读", "零 DB 迁移" in contract_md and "存量 route/site 只读" in contract_md)
     check("S117-54 契约明确 #/k pack 保留与官方-only 详情", "#/k/<pack-id>" in contract_md and "官方-only" in contract_md)
     check("S117-55 契约明确主题默认深色/不读系统", "默认深色" in contract_md and "不读 `prefers-color-scheme`" in contract_md)
@@ -2420,13 +2421,97 @@ def main():
           and "position: sticky" in c
           and "grid-template-columns: 210px minmax(0, 1fr)" not in c)(read_css()))
     check("R1 导航/页头新名（作品 / 资源）+ raw 旧名负向（wiki hero 新形态）",
-          '<a href="#/explore" data-nav="explore">作品</a>' in html
-          and '<a href="#/wiki" data-nav="wiki">资源</a>' in html
+          'id="shell-search-trigger"' in html and 'id="shell-nav"' in html
           and 'heading("h1", "成员作品")' in app_js
           and 'var HERO_TITLE = "资源库";' in app_js
           and 'el("h1", { id: "wiki-title", class: "wiki-title" }, HERO_TITLE)' in app_js
           and "社区探索" not in app_js and "知识库" not in app_js
           and "社区探索" not in html and "知识库" not in html)
+
+    # S120. 阶段 2 全站壳层/搜索/主题（shell-search）
+    search_js = read_module("search")
+    search_code = strip_js_comments(search_js)
+    check("S120-1 顶栏壳层：搜索触发/主题开关/壳导航存在，旧 topnav 退场",
+          'id="shell-search-trigger"' in html and 'id="theme-toggle"' in html
+          and 'id="shell-nav"' in html and 'class="topnav"' not in html)
+    check("S120-2 搜索触发与 Ctrl K 提示",
+          'aria-haspopup="dialog"' in html and 'aria-controls="shell-search-overlay"' in html
+          and 'Ctrl K' in html and 'shell-search-kbd' in html)
+    check("S120-3 全站主题开关 aria 与 icon 语义",
+          'aria-pressed="false"' in html and 'function toggleTheme' in theme_js
+          and 'function currentTheme' in theme_js)
+    check("S120-4 搜索模块入 manifest 且导出壳/页接口",
+          "initShell" in search_js and "renderSearch" in search_js
+          and "disposeSearchLoadMore" in search_js
+          and any(x.endswith("/search.js") for x in APP_JS_MANIFEST))
+    check("S120-5 资源库菜单来自 NAV_DATA 七分类（不硬编码名称）",
+          "navData().categories" in search_js and "c.name || c.id" in search_js
+          and "全部资源库" in search_js and "cat=" in search_js)
+    check("S120-6 社区菜单使用真实路由",
+          'href: "#/explore"' in search_js and 'href: "#/me"' in search_js
+          and 'href: "#/status"' in search_js)
+    check("S120-7 竞赛/联系不渲染触发（无假入口）",
+          "竞赛资料" not in search_js and "联系我们" not in search_js)
+    check("S120-8 悬浮菜单 aria-expanded/role=menu/menuitem",
+          'aria-expanded' in search_js and 'role: "menu"' in search_js
+          and 'role: "menuitem"' in search_js and 'aria-haspopup' in search_js)
+    check("S120-9 菜单 hover/键盘/外点关闭路径",
+          'mouseenter' in search_js and 'ArrowDown' in search_js
+          and 'Escape' in search_js and 'pointerdown' in search_js)
+    check("S120-10 360 顶栏点按与断点规则",
+          '--topbar-h: 96px' in read_css() and '@media (max-width: 640px)' in read_css()
+          and 'shell-nav-trigger' in read_css())
+    check("S120-11 搜索 dialog role/aria-modal/焦点归还",
+          'role: "dialog"' in search_js and 'aria-modal' in search_js
+          and "closePanel(true)" in search_js and "lastFocus" in search_js)
+    check("S120-12 搜索输入 16px / 60 字 / 键盘提示",
+          'font-size: 16px' in read_css() and 'maxlength: "60"' in search_js
+          and "aria-activedescendant" in search_js)
+    check("S120-13 Ctrl/Cmd K 全局打开",
+          'ev.ctrlKey' in search_js and 'ev.metaKey' in search_js
+          and 'ev.key === "k"' in search_js)
+    check("S120-14 资料组本地索引，不依赖登录/请求",
+          "function buildOfficialIndex" in search_js and "window.NAV_DATA" not in search_code
+          and "navData()" in search_code and "officialScore" in search_js)
+    check("S120-15 作品组复用现有 list/count RPC 与作品类型",
+          "Api.listPublishedPage" in search_js and "Api.countPublished" in search_js
+          and "types: EXPLORE_TYPES" in search_js)
+    check("S120-16 不新建后端/成员组",
+          "posts_search_match" not in search_code and "profiles" not in search_code
+          and "成员组" not in search_code)
+    check("S120-17 组序固定 资料→作品 + 计数节点",
+          'groupHead("资料"' in search_js and 'groupHead("作品"' in search_js
+          and "aria-live" in search_js)
+    check("S120-18 查看全部落 /search 深链",
+          "查看全部" in search_js and "#/search?q=" in search_js
+          and "group=" in search_js)
+    check("S120-19 /search 路由与视图接入",
+          '"/search": renderSearch' in app_js and '"/search": "电创导航 · 搜索"' in core_js
+          and "export async function renderSearch" in search_js)
+    check("S120-20 /search q/group 规范化",
+          'seg[0] === "search"' in core_js and "sGroup" in core_js
+          and "slice(0, 60)" in core_js and "replaceState" in core_js)
+    check("S120-21 搜索页作品懒加载/空态",
+          "renderPageWorksGroup" in search_js and "加载更多作品" in search_js
+          and "输入关键词开始搜索" in search_js)
+    check("S120-22 主题全站 token（html[data-theme]）",
+          'html[data-theme="dark"]' in read_css() and "--bg: #0e1116" in read_css()
+          and "--topbar-bg" in read_css() and "--focus-ring" in read_css())
+    check("S120-23 移除 wiki 局部 scoping/路由清理",
+          "is-wiki-dark" not in read_css() and "clearWikiTheme" not in theme_js
+          and "clearWikiTheme" not in app_js)
+    check("S120-24 主题 boot 先于应用显示 + dc-theme 持久化",
+          "initTheme();" in app_js and "appEl.hidden = false" in app_js
+          and "dc-theme" in theme_js and 'saved() || "dark"' in theme_js)
+    check("S120-25 主题覆盖 #/k 与所有视图（无路由条件）",
+          '"/k"' in app_js and "clearWikiTheme" not in app_js
+          and "onRouteLeave" in app_js)
+    check("S120-26 CSS 无废弃 210px 栅格、壳层样式入段",
+          "210px minmax" not in read_css() and ".shell-search-trigger" in read_css()
+          and ".search-dialog" in read_css())
+    check("S120-27 v113 26 点位 + manifest 17",
+          html.count("?v=113") == 22 and read("tool-run.html").count("?v=113") == 3
+          and "&v=113" in read_module("base") and len(APP_JS_MANIFEST) == 17)
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)

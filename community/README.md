@@ -50,8 +50,8 @@ community/
 │   ├── css/                17 段样式（link 顺序 = 级联顺序，勿调换；段清单/主属模块见 app-modules §7.1）
 │   ├── api.js              supabase 客户端 + 统一 functions.invoke 封装 + 错误码映射 + 显式列/分页 RPC
 │   ├── app.js              入口 main：启动 + 路由表装配 + 钩子注入 + 鉴权事件（不含视图函数）
-│   └── js/v<N>/            15 个模块：base / row / markdown / upload / stores / core / account / explore /
-│                           wiki / theme / media / detail / profile / publish / admin（清单与依赖见 app-modules §1/§3）
+│   └── js/v<N>/            16 个模块：base / row / markdown / upload / stores / core / account / explore /
+│                           wiki / theme / search / media / detail / profile / publish / admin（清单与依赖见 app-modules §1/§3）
 ├── vendor/                 固定版 supabase-js-2.119.2.min.js + LICENSE + README + SHA256SUMS
 └── tests/                  static_checks.py / browser_stub_probe.mjs / browser_probe.mjs / edge_harness.mjs
                             + 6 个专用探针（清单与分工见 app-modules §8）
@@ -74,8 +74,8 @@ python -m http.server 8123 --bind 127.0.0.1 --directory .
 
 ## 5. 自测（频次按 [maintenance §C](../docs/contracts/maintenance.md) 验证分层）
 
-- **L0 每轮**：`python "community\tests\static_checks.py"`（504 项，项数以脚本输出为准；含 15 模块 `node --check`、CSP/本地资源/无 innerHTML/敏感模式、显式列与分页口径、S96-1…5 结构断言等）。
-- **L1 按需 / L2 完整回归**：`node "community\tests\browser_stub_probe.mjs"`（canonical stub，**423 断言**，S117 改写后约 175–189s；不连接真实云，console/exception 为空）；`node "community\tests\browser_probe.mjs"`（真页面匿名 1440/360/file:// 闸门）+ 6 个专用探针。L2 触发条件见 maintenance §C（共享/核心模块改动、每 3 轮检查点、push/上线前强制）。
+- **L0 每轮**：`python "community\tests\static_checks.py"`（538 项，项数以脚本输出为准；含 16 模块 `node --check`、CSP/本地资源/无 innerHTML/敏感模式、显式列与分页口径、S96-1…5 结构断言等）。
+- **L1 按需 / L2 完整回归**：`node "community\tests\browser_stub_probe.mjs"`（canonical stub，**465 断言**，task-20 曾测 194.2s；目标区间 194–223s（冷启动离群除外），不作每轮硬门；不连接真实云，console/exception 为空）；`node "community\tests\browser_probe.mjs"`（真页面匿名 1440/360/file:// 闸门）+ 6 个专用探针。L2 触发条件见 maintenance §C（共享/核心模块改动、每 3 轮检查点、push/上线前强制）。
 - 探针统一支持 `DC_DEBUG_URL`（复用已开浏览器）与 `DC_LOCAL_ORIGIN`（默认 `http://127.0.0.1:8123`）；stub 探针阻断真实 `api.js` 并注入 `window.CommunityApi`，未覆盖的 `Api` 成员记入 `window.__missingApi` 并判失败（防 stub 面漂移）。禁止手工固定共享 profile/调试端口；启停一律走 `edge_harness.mjs`（mkdtemp 唯一 profile + 随机端口 + 精确 PID 清理）。
 - 探针截图写入 `%TEMP%\dc-community-shots`（**不入库**）。逐轮结果见 [maintenance-log.md](../docs/contracts/maintenance-log.md) 与 [changelog](../docs/contracts/member-community-changelog.md)；断言条数以脚本输出为准，不在本文件写死。
 

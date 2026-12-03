@@ -4,7 +4,6 @@ import { clear, debounce, el, emptyBlock, heading, svgIcon } from "./base.js";
 import { navData, navFind, navItemsOf, resolveOfficialUrl } from "./stores.js";
 import { focusHeading, state, viewEl } from "./core.js";
 import { resourceRow, kindLabel } from "./row.js";
-import { applyWikiTheme, toggleWikiTheme, currentWikiTheme } from "./theme.js";
 
 var HERO_TITLE = "资源库";
 var HERO_SUB = "电创导航 · 官方策展";
@@ -74,7 +73,6 @@ export function renderWiki() {
   var focusCat = state.routeParams.cat || "";
   var viewRecent = state.routeParams.view === "recent";
   var tokens = tokensOf(q0);
-  var theme = applyWikiTheme();
 
   var grid = el("div", { class: "wiki-category-grid", id: "wiki-categories" });
   var recent = el("div", { class: "wiki-recent-list", id: "wiki-recent-list" });
@@ -91,27 +89,12 @@ export function renderWiki() {
     el("kbd", { class: "wiki-search-kbd", "aria-hidden": "true", hidden: !!q0 }, "/")
   ]);
 
-  function setThemeButton(btn) {
-    var dark = currentWikiTheme() === "dark";
-    clear(btn);
-    btn.appendChild(svgIcon(dark ? "sun" : "moon", 16));
-    btn.setAttribute("aria-pressed", dark ? "true" : "false");
-    btn.setAttribute("aria-label", dark ? "切换浅色" : "切换深色");
-  }
-
-  var themeBtn = el("button", { class: "wiki-theme-toggle", id: "wiki-theme-toggle", type: "button" });
-  setThemeButton(themeBtn);
-  themeBtn.addEventListener("click", function () {
-    toggleWikiTheme();
-    setThemeButton(themeBtn);
-  });
 
   var hero = el("section", { class: "wiki-hero", "aria-labelledby": "wiki-title" }, [
     el("div", { class: "wiki-hero-glow", "aria-hidden": "true" }),
     el("div", { class: "wiki-hero-inner" }, [
       el("div", { class: "wiki-hero-top" }, [
-        el("p", { class: "wiki-kicker" }, "CURATED / OFFICIAL"),
-        themeBtn
+        el("p", { class: "wiki-kicker" }, "CURATED / OFFICIAL")
       ]),
       el("h1", { id: "wiki-title", class: "wiki-title" }, HERO_TITLE),
       el("p", { class: "wiki-subtitle" }, HERO_SUB),

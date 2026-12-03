@@ -1,6 +1,5 @@
-/* >>> 段 12/17 · responsive · 原 community.css L2250–L2437（188 行，未重排） >>> */
+/* >>> 段 12/17 · responsive · 原 community.css L2361–L2580（220 行，未重排） >>> */
 /* 选择器族：全站断点 @media ≥1600、≥2200、≤1599、≤1100、≤900 + prefers-reduced-motion（跨域，整块保留原位） */
-
 /* ════════════════════════════════════════════════════════
    响应式：1600 / 2200 沿用原型；≤900 为社区可用的单列回退
    ════════════════════════════════════════════════════════ */
@@ -188,3 +187,36 @@
 
 
 
+
+/* 阶段 2：顶栏搜索/导航断点 */
+@media (max-width: 1100px) {
+  .topbar-inner { grid-template-columns: auto minmax(180px, 280px) auto; gap: 16px; }
+  .shell-search-trigger { font-size: 12.5px; }
+}
+@media (max-width: 900px) {
+  .topbar-inner { grid-template-columns: auto minmax(38px, 1fr) auto; gap: 12px; }
+  .shell-search-trigger { width: 38px; justify-content: center; padding: 0; }
+  .shell-search-label, .shell-search-kbd { display: none; }
+  .shell-nav { gap: 0; }
+  .shell-nav-trigger { padding: 6px 8px; }
+}
+@media (max-width: 640px) {
+  :root { --topbar-h: 96px; }
+  .topbar { height: var(--topbar-h); }
+  .topbar-inner {
+    display: flex; flex-wrap: wrap; align-items: center; align-content: center;
+    height: auto; min-height: var(--topbar-h); padding: 8px 18px; gap: 6px 8px;
+  }
+  .brand { order: 1; }
+  .brand-name { display: none; }
+  .top-actions { order: 2; margin-left: auto; gap: 6px; }
+  .shell-nav-trigger { font-size: 12px; padding: 5px 6px; }
+  .shell-search-trigger { order: 3; flex: 1 0 100%; width: 100%; height: 34px; justify-content: flex-start; padding: 0 10px; }
+  .shell-search-label { display: inline; }
+  .shell-search-kbd { display: none; }
+  .btn-console { font-size: 12px; padding: 6px 10px; }
+  .theme-toggle { width: 30px; height: 30px; }
+  .search-overlay { padding: 8vh 10px 16px; }
+  .search-page-head { gap: 10px; }
+  .search-page-head .search-input { width: 100%; }
+}

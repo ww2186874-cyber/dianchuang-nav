@@ -288,11 +288,11 @@ export function avatarMenu() {
 }
 
 export function renderNav() {
-  if (!navEl || !accountWrap) return;
+  if (!accountWrap) return;
   var active = state.route === "/" ? "home"
     : (state.route === "/explore" || state.route === "/p") ? "explore"
       : (state.route === "/wiki" || state.route === "/k") ? "wiki" : "";
-  Array.prototype.forEach.call(navEl.querySelectorAll("a[data-nav]"), function (a) {
+  Array.prototype.forEach.call(document.querySelectorAll("#shell-nav [data-nav], #nav a[data-nav]"), function (a) {
     var on = a.dataset.nav === active;
     a.classList.toggle("is-active", on);
     if (on) a.setAttribute("aria-current", "page");
@@ -434,6 +434,22 @@ export function parseRoute() {
     state.routeParams.view = view;
     return "/wiki";
   }
+  if (seg[0] === "search") {
+    var sParams = new URLSearchParams(qs);
+    var sq = (sParams.get("q") || "").trim().slice(0, 60);
+    var sGroup = sParams.get("group") || "";
+    if (["official", "works"].indexOf(sGroup) < 0) sGroup = "";
+    if (!sq) sGroup = "";
+    var sCanon = "#/search";
+    var sBits = [];
+    if (sq) sBits.push("q=" + encodeURIComponent(sq));
+    if (sGroup) sBits.push("group=" + encodeURIComponent(sGroup));
+    if (sBits.length) sCanon += "?" + sBits.join("&");
+    if (location.hash !== sCanon) { try { history.replaceState(null, "", sCanon); } catch (_) { /* ignore */ } }
+    state.routeParams.q = sq;
+    state.routeParams.group = sGroup;
+    return "/search";
+  }
   if (seg[0] === "u" && seg[1]) {
     state.routeParams.id = seg[1];
     var uParams = new URLSearchParams(qs);
@@ -499,6 +515,7 @@ export var ROUTE_TITLE = {
   "/": "电创导航 · 大学生电子创新协会", "/login": "电创导航 · 登录", "/register": "电创导航 · 注册并申请",
   "/status": "电创导航 · 账号与权限", "/admin": "电创导航 · 管理",
   "/explore": "电创导航 · 成员作品", "/wiki": "电创导航 · 资源库", "/k": "电创导航 · 资料详情",
+  "/search": "电创导航 · 搜索",
   "/p": "电创导航 · 内容详情", "/u": "电创导航 · 成员主页", "/tool": "电创导航 · 工具运行",
   "/me": "电创导航 · 我的主页", "/me/new": "电创导航 · 新建内容", "/me/edit": "电创导航 · 编辑内容", "/me/profile": "电创导航 · 我的资料"
 };

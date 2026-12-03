@@ -2,7 +2,7 @@
 
 > 本文件是成员社区契约的**索引**。2026-12-02 按 task-18 把原来的四合一文档拆成三份，正文「只搬不改」；旧引用路径 `docs/contracts/member-community.md §x.y` 仍然有效，按下方「章节 → 文件」表定位即可。
 >
-> 当前版本：**v1.2.59（2026-12-04：S117 资源库官方-only 阶段 1、测试覆盖补挂、文档校正与收尾（task-15/16）；`?v=112`）**。完整版本历史、状态说明原文与实施证据见 [changelog](member-community-changelog.md)。资源库成员分享/route-site 作者入口已停用，`#/wiki` 以 [wiki-rebuild.md](wiki-rebuild.md) 为准。
+> 当前版本：**v1.2.60（2026-12-04：S120 阶段 2 全站壳层/搜索、测试覆盖补挂、文档校正与收尾（task-15/16/20）；`?v=113`）**。完整版本历史、状态说明原文与实施证据见 [changelog](member-community-changelog.md)。资源库成员分享/route-site 作者入口已停用，`#/wiki` 以 [wiki-rebuild.md](wiki-rebuild.md) 为准；全站壳层/搜索以 [shell-search.md](shell-search.md) 为准。
 
 | 文档 | 收什么 | 什么时候看 |
 | --- | --- | --- |

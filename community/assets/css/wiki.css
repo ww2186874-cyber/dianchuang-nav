@@ -1,6 +1,5 @@
-/* >>> 段 5/17 · wiki · 原 community.css L1423–L1729（307 行，未重排） >>> */
+/* >>> 段 5/17 · wiki · 原 community.css L1527–L1783（257 行，未重排） >>> */
 /* 选择器族：.wiki-、.directory-、.res-、.route-card、.rc-、.tool-card、.tool-、.site-、.global-group、.resource-list、.cf-optional；资料详情 .dc-meta-line、.stage-、.pack-、.resource-note */
-/* 共享资源行（官方-only；.res-* 唯一样式权威） */
 .directory-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 200px; gap: 14px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--rule); }
 .directory-side { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; font-size: 12.5px; color: var(--faint); text-align: right; }
 .res-row { position: relative; }
@@ -55,9 +54,6 @@
 .rail-note { margin: 0; font-size: 12px; color: var(--faint); line-height: 1.65; }
 .copy-link { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--card); color: var(--ink-2); font: inherit; font-size: 12px; padding: 7px 10px; cursor: pointer; }
 .copy-link.is-done { color: var(--red); border-color: var(--red); }
-body:not(.is-wiki-dark) .wiki-hero { background: radial-gradient(120% 140% at 92% -10%, rgba(176,42,34,.12), transparent 52%), radial-gradient(90% 120% at 0% 110%, rgba(47,86,102,.10), transparent 55%), linear-gradient(135deg, #f7f1e7 0%, #eee4d4 100%); color: var(--ink); border-color: var(--rule); box-shadow: var(--card-shadow); }
-body:not(.is-wiki-dark) .wiki-title, body:not(.is-wiki-dark) .wiki-subtitle, body:not(.is-wiki-dark) .wiki-kicker { color: var(--ink); } body:not(.is-wiki-dark) .wiki-pill { color: var(--ink); border-color: var(--rule-2); background: rgba(27,24,19,.03); } body:not(.is-wiki-dark) .wiki-pill.is-primary { background: var(--ink); color: var(--on-dark); border-color: var(--ink); }
-body:not(.is-wiki-dark) .wiki-theme-toggle { color: var(--ink); border-color: var(--rule-2); background: var(--card); }
 /* */
 /* */
 /* */
@@ -111,91 +107,45 @@ body:not(.is-wiki-dark) .wiki-theme-toggle { color: var(--ink); border-color: va
 /* */
 /* */
 /* */
-/* ══════════ S117 资源库官方-only（阶段 1） ══════════ */
-body.is-wiki-dark {
-  --bg: #0e1116;
-  --bg-2: #12161d;
-  --card: #161b23;
-  --ink: #e8edf4;
-  --ink-2: #c3ccd8;
-  --muted: #8f9aaa;
-  --faint: #75808f;
-  --rule: rgba(255,255,255,.08);
-  --rule-2: rgba(255,255,255,.16);
-  --card-edge: rgba(255,255,255,.10);
-  --red: #e05a4f;
-  --red-deep: #f07a70;
-  --red-wash: rgba(224,90,79,.14);
-  --amber: #d99a4e;
-  --steel: #6f9fb3;
-  --olive: #8fa77a;
-  --paper: var(--bg);
-  --paper-2: var(--card);
-  --paper-3: #10151c;
-  --surface-sunken: #10151c;
-  --dark: #e8edf4;
-  --on-dark: #0e1116;
-  background: var(--bg);
-  color: var(--ink);
-}
-body.is-wiki-dark .topbar,
-body.is-wiki-dark .footer { background: var(--bg); border-color: var(--rule); }
-body.is-wiki-dark .topnav a:hover,
-body.is-wiki-dark .topnav a.is-active { background: rgba(255,255,255,.07); color: var(--ink); }
-body.is-wiki-dark .account-btn,
-body.is-wiki-dark .avatar-btn { color: var(--ink); border-color: var(--rule-2); }
-body.is-wiki-dark .btn-console { background: var(--ink); color: #10151c; }
-body.is-wiki-dark .footer { color: var(--faint); }
-body.is-wiki-dark .footer-brand { color: var(--ink-2); }
 
 .wiki-wrap { margin: 0; }
 .wiki-hero {
   position: relative;
   overflow: hidden;
-  border: 1px solid rgba(255,255,255,.08);
+  border: 1px solid var(--hero-border);
   border-radius: 24px;
   padding: clamp(34px, 5vw, 72px);
-  color: #f3f6fb;
-  background:
-    radial-gradient(120% 140% at 92% -10%, rgba(224,90,79,.28), transparent 52%),
-    radial-gradient(90% 120% at 0% 110%, rgba(74,116,140,.28), transparent 55%),
-    linear-gradient(135deg, #0a0d12 0%, #131a24 55%, #17130f 100%);
-  box-shadow: 0 24px 70px -42px rgba(0,0,0,.8);
+  color: var(--hero-fg);
+  background: var(--hero-bg);
+  box-shadow: var(--card-shadow);
 }
 .wiki-hero-glow {
   position: absolute; inset: auto -10% -55% 35%;
   height: 300px; filter: blur(60px); opacity: .32;
-  background: radial-gradient(circle, #b02a22 0%, transparent 68%);
+  background: radial-gradient(circle, var(--red) 0%, transparent 68%);
   pointer-events: none;
 }
 .wiki-hero-inner { position: relative; z-index: 1; max-width: 980px; }
 .wiki-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .wiki-kicker {
   margin: 0; font-family: var(--mono); font-size: 11px; letter-spacing: .18em;
-  text-transform: uppercase; color: rgba(243,246,251,.62);
+  text-transform: uppercase; color: var(--hero-fg); opacity: .62;
 }
-.wiki-theme-toggle {
-  flex: none; width: 42px; height: 42px; display: inline-grid; place-items: center;
-  border: 1px solid rgba(255,255,255,.18); border-radius: 999px;
-  background: rgba(255,255,255,.06); color: #f3f6fb; cursor: pointer;
-}
-.wiki-theme-toggle:hover { background: rgba(255,255,255,.12); }
-.wiki-theme-toggle:focus-visible { outline: 2px solid #f3f6fb; outline-offset: 3px; }
 .wiki-title {
   margin: 22px 0 8px; font-size: clamp(42px, 6.4vw, 86px); line-height: .98;
-  letter-spacing: -.045em; font-weight: 700; color: #f5f7fb;
+  letter-spacing: -.045em; font-weight: 700; color: var(--hero-fg);
 }
-.wiki-subtitle { margin: 0; font-size: clamp(15px, 1.5vw, 20px); color: rgba(243,246,251,.72); }
+.wiki-subtitle { margin: 0; font-size: clamp(15px, 1.5vw, 20px); color: var(--hero-fg); opacity: .72; }
 .wiki-hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
 .wiki-pill {
   display: inline-flex; align-items: center; min-height: 42px; padding: 0 20px;
-  border-radius: 999px; border: 1px solid rgba(255,255,255,.2);
-  color: #f3f6fb; text-decoration: none; font-size: 13.5px; font-weight: 600;
-  background: rgba(255,255,255,.04);
+  border-radius: 999px; border: 1px solid var(--hero-pill-border);
+  color: var(--hero-fg); text-decoration: none; font-size: 13.5px; font-weight: 600;
+  background: var(--hero-pill-bg);
 }
-.wiki-pill:hover { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.34); }
-.wiki-pill.is-primary { background: #f3f6fb; color: #13181f; border-color: #f3f6fb; }
-.wiki-pill.is-primary:hover { background: #fff; }
+.wiki-pill:hover { background: var(--hero-pill-border); border-color: var(--hero-pill-border); }
+.wiki-pill.is-primary { background: var(--hero-pill-strong-bg); color: var(--hero-pill-strong-fg); border-color: var(--hero-pill-strong-bg); }
+.wiki-pill.is-primary:hover { background: var(--hero-pill-strong-bg); }
 
 .wiki-library { margin-top: 30px; }
 .wiki-toolbar {

@@ -641,6 +641,13 @@ async function main() {
     await raf2();
     return ok;
   };
+  /* S120：同文档 hash 导航，避免每个 /search 用例整页 boot。 */
+  const hashNav = async (hash) => {
+    await ev(ws, `location.hash = ${JSON.stringify(hash)}`);
+    await waitFor(`location.hash.indexOf(${JSON.stringify(hash.split('?')[0])}) === 0`, 5000);
+    await waitFor(`!document.querySelector('#view .is-skeleton, #view .skeleton, #view .sk-card, #view .sk-row')`, 15000);
+    await waitFor(`!!document.getElementById('view') && document.getElementById('view').textContent.trim().length > 20`, 15000);
+  };
   const setVal = (id, v) => ev(ws, `(() => { const n = document.getElementById(${JSON.stringify(id)}); if (!n) return false; n.value = ${JSON.stringify(v)}; n.dispatchEvent(new Event('input', { bubbles: true })); n.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   const overflow = () => ev(ws, `(() => { const de = document.documentElement; return { w: window.innerWidth, sw: de.scrollWidth, over: de.scrollWidth > window.innerWidth + 1 }; })()`);
   const waitFor = async (expr, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(ws, expr)) return true; await sleep(150); } return false; };
@@ -658,6 +665,11 @@ async function main() {
   await send(ws, "Page.navigate", { url: currentBase + "#/" });
   await sleep(1600);
   rec("harness_first_app_load_clean", consoleErrors.length === 0 && exceptions.length === 0, JSON.stringify({ consoleErrors, exceptions }));
+  /* 旧颜色断言中段按 light 基线；S120 主块/补充段实际 dark，探针末尾保持 dark。 */
+  await ev(ws, `localStorage.setItem('dc-theme', 'light')`);
+  await send(ws, "Page.reload");
+  await waitFor(`document.getElementById('app') && !document.getElementById('app').hidden && document.documentElement.getAttribute('data-theme') === 'light'`, 15000);
+  rec("harness_legacy_light_theme", (await ev(ws, `document.documentElement.getAttribute('data-theme')`)) === 'light');
   await setStubRole("anon");
   currentBase = LOCAL + "?stub=" + Date.now() + "anon";
   await send(ws, "Page.navigate", { url: currentBase + "#/me" });
@@ -1440,10 +1452,10 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   }
 
   // 顶栏与账号菜单
-  const navTop = JSON.parse(await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('#nav > a')).map(a => a.textContent.trim()))`));
-  rec("nav_three_sections", navTop.length === 3 && navTop[0] === "首页" && navTop[1] === "作品" && navTop[2] === "资源", navTop.join("/"));
+  const navTop = JSON.parse(await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('#shell-nav .shell-nav-trigger')).map(a => a.textContent.trim()))`));
+  rec("nav_three_sections", navTop.length === 2 && navTop[0].indexOf("资源库") >= 0 && navTop[1].indexOf("社区") >= 0, navTop.join("/"));
   rec("nav_publish_present", (await txt("#publish-top")) === "发布内容");
-  rec("nav_no_legacy_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#nav > a')).map(a => a.textContent.trim()); return ['入口','社区精选','浏览','我的内容','我的状态','退出'].every(x => t.indexOf(x) < 0); })()`));
+  rec("nav_no_legacy_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#shell-nav .shell-nav-trigger, #shell-nav .shell-menu-item')).map(a => a.textContent.trim()); return ['入口','社区精选','浏览','我的内容','我的状态','退出'].every(x => t.indexOf(x) < 0); })()`));
   await ev(ws, `document.querySelector('.avatar-btn').click()`);
   await waitFor(`!document.getElementById('nav-account-menu').hidden`, 4000);
   rec("nav_menu_opens", await ev(ws, `(() => { const m = document.getElementById('nav-account-menu'); return !!m && !m.hidden && document.querySelector('.avatar-btn').getAttribute('aria-expanded') === 'true'; })()`));
@@ -1581,25 +1593,210 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
       && pills.some(a => a.getAttribute('href') === '#/wiki?cat=tools')
       && pills.some(a => a.getAttribute('href') === '#/wiki?view=recent');
   })()`));
-  rec("wiki_theme_default_dark", await ev(ws, `document.body.classList.contains('is-wiki-dark')
-    && document.documentElement.getAttribute('data-theme') === 'dark'
-    && document.getElementById('wiki-theme-toggle')?.getAttribute('aria-pressed') === 'true'`));
-  rec("wiki_theme_toggle_persist", await (async () => {
-    await ev(ws, `document.getElementById('wiki-theme-toggle').click()`);
-    await sleep(180);
-    const light = await ev(ws, `({ stored: localStorage.getItem('dc-theme'), dark: document.body.classList.contains('is-wiki-dark'), attr: document.documentElement.getAttribute('data-theme'), pressed: document.getElementById('wiki-theme-toggle').getAttribute('aria-pressed') })`);
+mark("S120-main-start");
+// ── 全站壳层 / 搜索 / 全站主题（S120） ──
+  await ev(ws, `localStorage.removeItem('dc-theme')`);
+  await send(ws, "Page.reload");
+  await waitFor(`document.getElementById('app') && !document.getElementById('app').hidden && document.documentElement.getAttribute('data-theme') === 'dark'`, 15000);
+  await hashNav("#/");
+  rec("shell_topbar_contract", await ev(ws, `(() => {
+    const triggers = Array.from(document.querySelectorAll('#shell-nav .shell-nav-trigger'));
+    const items = Array.from(document.querySelectorAll('#shell-nav .shell-menu-item'));
+    return !!document.getElementById('shell-search-trigger')
+      && !!document.getElementById('theme-toggle')
+      && triggers.length === 2
+      && items.length === 11
+      && triggers.map(b => b.textContent.trim()).join('|').indexOf('资源库') >= 0
+      && triggers.map(b => b.textContent.trim()).join('|').indexOf('社区') >= 0
+      && !document.querySelector('#shell-nav')
+        || ( !!document.getElementById('shell-search-trigger') && triggers.length === 2 && items.length === 11
+          && triggers.every(b => b.getAttribute('aria-expanded') === 'false')
+          && !document.getElementById('shell-nav').textContent.includes('竞赛资料')
+          && !document.getElementById('shell-nav').textContent.includes('联系我们'));
+  })()`));
+  rec("shell_theme_default_global", await ev(ws, `(() => {
+    const root = document.documentElement;
+    return root.getAttribute('data-theme') === 'dark'
+      && !document.body.classList.contains('is-wiki-dark')
+      && document.getElementById('theme-toggle').getAttribute('aria-pressed') === 'true'
+      && getComputedStyle(document.body).backgroundColor === 'rgb(14, 17, 22)';
+  })()`));
+
+  // Ctrl/Cmd+K 打开；资料组即时；作品组走 stub RPC
+  await ev(ws, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))`);
+  await waitFor(`!!document.getElementById('shell-search-overlay') && !document.getElementById('shell-search-overlay').hidden`, 3000);
+  rec("shell_search_ctrl_k", await ev(ws, `(() => {
+    const ov = document.getElementById('shell-search-overlay');
+    return !!ov && !ov.hidden && document.activeElement.id === 'shell-search-input'
+      && document.getElementById('shell-search-trigger').getAttribute('aria-expanded') === 'true'
+      && ov.querySelector('[role=dialog]').getAttribute('aria-modal') === 'true';
+  })()`));
+  const shellLocalStart = await ev(ws, `(() => {
+    const i = document.getElementById('shell-search-input');
+    i.value = 'ESP32'; i.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
+  const shellLocalFast = await ev(ws, `(() => ({
+    groups: Array.from(document.querySelectorAll('.search-group-title')).map(n => n.textContent),
+    official: Array.from(document.querySelectorAll('.search-group')).filter(g => g.getAttribute('aria-label') === '资料')[0]?.querySelectorAll('[role=option]').length,
+    works: Array.from(document.querySelectorAll('.search-group')).filter(g => g.getAttribute('aria-label') === '作品')[0]?.querySelectorAll('[role=option]').length
+  }))()`);
+  await waitFor(`document.querySelectorAll('.search-group[aria-label="作品"] [role=option]').length >= 1`, 3000);
+  const shellSearch = await ev(ws, `(() => {
+    const groups = Array.from(document.querySelectorAll('.search-group'));
+    const g = name => groups.filter(x => x.getAttribute('aria-label') === name)[0];
+    return {
+      groups: groups.map(x => x.getAttribute('aria-label')),
+      counts: groups.map(x => x.querySelector('.search-group-count')?.textContent),
+      official: g('资料') ? Array.from(g('资料').querySelectorAll('.search-option-title')).map(n => n.textContent) : [],
+      works: g('作品') ? Array.from(g('作品').querySelectorAll('.search-option-title')).map(n => n.textContent) : []
+    };
+  })()`);
+  rec("shell_search_local_immediate", shellLocalStart === true && shellLocalFast.official >= 1
+    && shellLocalFast.works === 0, JSON.stringify(shellLocalFast));
+  rec("shell_search_groups_counts", JSON.stringify(shellSearch.groups) === JSON.stringify(['资料','作品'])
+    && shellSearch.official.length >= 1 && shellSearch.works.length >= 1
+    && shellSearch.counts.every(x => /^\d+ 条$/.test(x)), JSON.stringify(shellSearch));
+  rec("shell_search_works_types", shellSearch.works.every(t => !/入门路线|示例好站/.test(t)));
+
+  // 作品组防抖 + 延迟：200ms 前不请求；第一次延迟响应
+  await ev(ws, `window.__stubRpcDelay = { rn: 'posts_list_published', ms: 500, times: 1 }`);
+  const shellDebounce0 = await ev(ws, `(() => { const i = document.getElementById('shell-search-input'); i.value = 'STM32'; i.dispatchEvent(new Event('input', { bubbles: true })); return { calls: window.__stubListCalls, works: document.querySelectorAll('.search-group[aria-label="作品"] [role=option]').length }; })()`);
+  await sleep(120);
+  const shellDebounce1 = await ev(ws, `({ calls: window.__stubListCalls, works: document.querySelectorAll('.search-group[aria-label="作品"] [role=option]').length })`);
+  await waitFor(`window.__stubListCalls > ${shellDebounce0.calls}`, 3000);
+  await sleep(50);
+  rec("shell_search_works_debounce", shellDebounce1.calls === shellDebounce0.calls
+    && shellDebounce0.calls === shellDebounce1.calls, JSON.stringify({ before: shellDebounce0, early: shellDebounce1 }));
+
+  // 竞态：旧请求延迟返回，最终显示新 query
+  await ev(ws, `window.__stubRpcDelay = { rn: 'posts_list_published', ms: 450, times: 1 }`);
+  await ev(ws, `(() => { const i = document.getElementById('shell-search-input'); i.value = 'ESP32'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await sleep(50);
+  await ev(ws, `(() => { const i = document.getElementById('shell-search-input'); i.value = 'STM32'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await waitFor(`document.querySelectorAll('.search-group[aria-label="作品"] [role=option]').length >= 0 && document.getElementById('shell-search-input').value === 'STM32'`, 3000);
+  await sleep(250);
+  rec("shell_search_seq_race", await ev(ws, `(() => {
+    const works = Array.from(document.querySelectorAll('.search-group[aria-label="作品"] .search-option-title')).map(n => n.textContent);
+    return works.length === 0 || works.every(t => !t.includes('ESP32 驱动'));
+  })()`));
+
+  // 失败 + 重试：只失败 list 一次
+  await send(ws, "Page.navigate", { url: currentBase + '#/search?q=ESP32' });
+  await waitFor(`!!document.getElementById('view-search') && !document.querySelector('#view .is-skeleton')`, 12000);
+  rec("search_page_deep_reload", await ev(ws, `document.querySelectorAll('#view-search').length === 1
+    && document.querySelectorAll('#search-page-input').length === 1 && location.hash.indexOf('q=ESP32') >= 0`));
+  await ev(ws, `window.__stubRpcFail = { rn: 'posts_list_published', times: 1 }`);
+  await ev(ws, `(() => { const i = document.getElementById('shell-search-input'); i.value = 'ESP32'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  const shellFailSeen = await waitFor(`!!Array.from(document.querySelectorAll('.search-group[aria-label="作品"] .search-none')).find(n => n.textContent.indexOf('加载失败') >= 0)`, 3000);
+  const shellRetry = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('.search-group[aria-label="作品"] button')).find(x => x.textContent.trim() === '重试'); if (!b) return false; b.click(); return true; })()`);
+  const shellRetryOk = await waitFor(`document.querySelectorAll('.search-group[aria-label="作品"] [role=option]').length >= 1`, 4000);
+  rec("shell_search_failure_retry", shellFailSeen && shellRetry && shellRetryOk, JSON.stringify({ fail: shellFailSeen, retry: shellRetry, ok: shellRetryOk }));
+
+  // 键盘 + Esc 焦点归还
+  const shellActiveBefore = await ev(ws, `document.querySelector('[role=option][aria-selected="true"]')?.textContent.slice(0, 20)`);
+  await ev(ws, `document.getElementById('shell-search-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`);
+  await waitFor(`document.querySelector('[role=option][aria-selected="true"]')?.textContent.slice(0,20) !== ${JSON.stringify(shellActiveBefore)}`, 1500);
+  const shellActiveAfter = await ev(ws, `document.querySelector('[role=option][aria-selected="true"]')?.textContent.slice(0, 20)`);
+  const shellEnter = await ev(ws, `document.getElementById('shell-search-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+  await waitFor(`location.hash.indexOf('#/k/') === 0 || location.hash.indexOf('#/p/') === 0`, 3000);
+  rec("shell_search_keyboard_enter", !!shellActiveBefore && shellActiveBefore !== shellActiveAfter
+    && shellEnter === true && (await ev(ws, `location.hash.indexOf('#/k/') === 0 || location.hash.indexOf('#/p/') === 0`)));
+  await ev(ws, `document.getElementById('shell-search-trigger').click()`);
+  await waitFor(`!document.getElementById('shell-search-overlay').hidden && document.activeElement.id === 'shell-search-input'`, 2000);
+  await ev(ws, `document.getElementById('shell-search-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  const escFocusOk = await waitFor(`document.getElementById('shell-search-overlay').hidden === true && document.activeElement.id === 'shell-search-trigger'`, 2000);
+  rec("shell_search_esc_focus", escFocusOk);
+
+  // 悬浮下拉 hover / 键盘 / 360 点按 + 外点
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await hashNav("#/");
+  await ev(ws, `document.querySelector('.shell-menu-wrap').dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }))`);
+  const hoverOpenOk = await waitFor(`document.querySelector('.shell-menu-wrap .shell-nav-trigger').getAttribute('aria-expanded') === 'true'`, 2000);
+  const hoverOpen = await ev(ws, `(() => { const w = document.querySelector('.shell-menu-wrap'); const b = w.querySelector('.shell-nav-trigger'); const m = w.querySelector('.shell-menu'); return { expanded: b.getAttribute('aria-expanded'), hidden: m.hidden }; })()`);
+  await ev(ws, `document.querySelector('.shell-menu-wrap').dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }))`);
+  const hoverCloseOk = await waitFor(`document.querySelector('.shell-menu-wrap .shell-nav-trigger').getAttribute('aria-expanded') === 'false' && document.querySelector('.shell-menu-wrap .shell-menu').hidden === true`, 2000);
+  const hoverClose = await ev(ws, `(() => { const w = document.querySelector('.shell-menu-wrap'); const b = w.querySelector('.shell-nav-trigger'); const m = w.querySelector('.shell-menu'); return { expanded: b.getAttribute('aria-expanded'), hidden: m.hidden }; })()`);
+  rec("shell_dropdown_hover", hoverOpenOk && hoverCloseOk && hoverOpen.expanded === 'true' && hoverOpen.hidden === false
+    && hoverClose.expanded === 'false' && hoverClose.hidden === true, JSON.stringify({ hoverOpen, hoverClose }));
+  await ev(ws, `document.querySelector('.shell-menu-wrap').dispatchEvent(new MouseEvent('mouseenter', { bubbles: false })); document.querySelector('.shell-menu-wrap').dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }))`);
+  await sleep(220);
+  rec("shell_dropdown_hover_fastpass", await ev(ws, `document.querySelector('.shell-nav-trigger').getAttribute('aria-expanded') === 'false'`));
+  const menuKey = await ev(ws, `(() => { const b = document.querySelector('.shell-nav-trigger'); b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); const m = b.parentNode.querySelector('.shell-menu'); return { expanded: b.getAttribute('aria-expanded'), hidden: m.hidden, focus: document.activeElement.className }; })()`);
+  const menuEsc = await ev(ws, `(() => { const m = document.querySelector('.shell-menu'); m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); const b = document.querySelector('.shell-nav-trigger'); return { expanded: b.getAttribute('aria-expanded'), focus: document.activeElement.className }; })()`);
+  rec("shell_dropdown_keyboard", menuKey.expanded === 'true' && menuKey.hidden === false
+    && menuKey.focus.indexOf('shell-menu-item') >= 0 && menuEsc.expanded === 'false'
+    && menuEsc.focus.indexOf('shell-nav-trigger') >= 0, JSON.stringify({ menuKey, menuEsc }));
+    const tabClose = await ev(ws, `(() => {
+    const b = document.querySelector('.shell-nav-trigger'); b.focus();
+    b.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    const item = b.parentNode.querySelector('.shell-menu [role=menuitem]');
+    item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    const m = b.parentNode.querySelector('.shell-menu');
+    return { expanded: b.getAttribute('aria-expanded'), hidden: m.hidden };
+  })()`);
+  rec("shell_dropdown_tab_close", tabClose.expanded === 'false' && tabClose.hidden === true, JSON.stringify(tabClose));
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
+  await hashNav("#/");
+  const mobileShell = await ev(ws, `(() => ({ overflow: document.documentElement.scrollWidth > innerWidth + 1, topbar: getComputedStyle(document.querySelector('.topbar')).height }))()`);
+  const mobileOpen = await ev(ws, `(() => { const b = document.querySelector('.shell-nav-trigger'); b.click(); const m = b.parentNode.querySelector('.shell-menu'); return { expanded: b.getAttribute('aria-expanded'), hidden: m.hidden }; })()`);
+  const mobileOutside = await ev(ws, `(() => { document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); const b = document.querySelector('.shell-nav-trigger'); return b.getAttribute('aria-expanded'); })()`);
+  rec("shell_dropdown_360", mobileShell.overflow === false && mobileShell.topbar === '96px'
+    && mobileOpen.expanded === 'true' && mobileOpen.hidden === false && mobileOutside === 'false', JSON.stringify({ mobileShell, mobileOpen, mobileOutside }));
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+
+  // 全站主题：#/k 纳入、light 持久化、无 is-wiki-dark
+  await hashNav("#/k/tacker-dap-v3");
+  rec("theme_k_global", await ev(ws, `document.documentElement.getAttribute('data-theme') === 'dark'
+    && !document.body.classList.contains('is-wiki-dark') && getComputedStyle(document.body).backgroundColor === 'rgb(14, 17, 22)'`));
+  await hashNav("#/wiki");
+  const themeLight = await (async () => {
+    await ev(ws, `document.getElementById('theme-toggle').click()`);
+    await waitFor(`document.documentElement.getAttribute('data-theme') === 'light'`, 2000);
+    const light = await ev(ws, `({ stored: localStorage.getItem('dc-theme'), attr: document.documentElement.getAttribute('data-theme'), pressed: document.getElementById('theme-toggle').getAttribute('aria-pressed') })`);
     await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: "window.__dcReloaded = true;" });
     await send(ws, "Page.reload");
-    if (!(await waitFor(`window.__dcReloaded === true && !!document.getElementById('view-wiki') && document.querySelectorAll('.wiki-category-card').length === 3`, 15000))) return false;
-    const reloaded = await ev(ws, `({ stored: localStorage.getItem('dc-theme'), dark: document.body.classList.contains('is-wiki-dark') })`);
-    await ev(ws, `localStorage.removeItem('dc-theme')`);
-    await ev(ws, `window.__dcReloaded = false`);
-    await send(ws, "Page.reload");
-    if (!(await waitFor(`window.__dcReloaded === true && !!document.getElementById('view-wiki') && document.querySelectorAll('.wiki-category-card').length === 3`, 15000))) return false;
-    const back = await ev(ws, `({ dark: document.body.classList.contains('is-wiki-dark'), attr: document.documentElement.getAttribute('data-theme') })`);
-    return light.stored === 'light' && !light.dark && light.attr === 'light' && light.pressed === 'false'
-      && reloaded.stored === 'light' && !reloaded.dark && back.dark && back.attr === 'dark';
-  })());
+    if (!(await waitFor(`window.__dcReloaded === true && document.getElementById('app') && !document.getElementById('app').hidden`, 15000))) return false;
+    const reloaded = await ev(ws, `({ stored: localStorage.getItem('dc-theme'), attr: document.documentElement.getAttribute('data-theme'), dark: document.body.classList.contains('is-wiki-dark') })`);
+    await ev(ws, `localStorage.removeItem('dc-theme')`); await ev(ws, `window.__dcReloaded = false`); await send(ws, "Page.reload");
+    if (!(await waitFor(`window.__dcReloaded === true && document.getElementById('app') && !document.getElementById('app').hidden`, 15000))) return false;
+    const back = await ev(ws, `document.documentElement.getAttribute('data-theme')`);
+    return light.stored === 'light' && light.attr === 'light' && light.pressed === 'false'
+      && reloaded.stored === 'light' && reloaded.attr === 'light' && !reloaded.dark && back === 'dark';
+  })();
+  rec("theme_global_light_persist", themeLight === true, JSON.stringify({ themeLight }));
+  rec("theme_no_wiki_scope", await ev(ws, `!document.body.classList.contains('is-wiki-dark')
+    && document.documentElement.style.colorScheme === 'dark'`));
+
+  // /search 页：q/group/空态/q60/非法 group
+  await hashNav("#/search?q=ESP32");
+  await waitFor(`!!document.getElementById('view-search')`, 12000);
+  const searchPageGroups = await ev(ws, `(() => ({
+    title: document.querySelector('#view-search h1')?.textContent,
+    groups: Array.from(document.querySelectorAll('.search-page-body .search-group-title')).map(n => n.textContent),
+    official: document.querySelectorAll('.search-page-body .res-row').length
+  }))()`);
+  rec("search_page_groups", searchPageGroups.title === '搜索'
+    && JSON.stringify(searchPageGroups.groups) === JSON.stringify(['资料','作品'])
+    && searchPageGroups.official >= 1, JSON.stringify(searchPageGroups));
+  await hashNav("#/search?q=ESP32&group=official");
+  rec("search_page_group_filter", await ev(ws, `document.querySelectorAll('.search-page-body .search-group-title').length === 1
+    && document.querySelector('.search-page-body .search-group-title')?.textContent === '资料'`));
+  await hashNav("#/search");
+  rec("search_page_empty", await ev(ws, `!!document.querySelector('#view-search') && (document.getElementById('view-search').textContent || '').indexOf('输入关键词开始搜索') >= 0`));
+  await hashNav("#/search?q=" + "x".repeat(70));
+  rec("search_page_q_cap", (await ev(ws, `location.hash`)).indexOf("q=" + "x".repeat(60)) >= 0
+    && (await ev(ws, `location.hash`)).indexOf("x".repeat(61)) < 0);
+  await hashNav("#/search?q=ESP32&group=bogus");
+  rec("search_page_bad_group", (await ev(ws, `location.hash`)) === '#/search?q=ESP32');
+
+  mark("S120-main-end");
+  mark("legacy-start");
+  await ev(ws, `localStorage.setItem('dc-theme', 'light')`);
+  await send(ws, "Page.reload");
+  await waitFor(`document.getElementById('app') && !document.getElementById('app').hidden && document.documentElement.getAttribute('data-theme') === 'light'`, 15000);
+  await hashNav("#/wiki");
+  await waitFor(`document.querySelectorAll('.wiki-category-card').length === 3`, 12000);
   const wikiCards = await ev(ws, `Array.from(document.querySelectorAll('.wiki-category-card')).map(c => c.getAttribute('data-cat'))`);
   rec("wiki_categories_visible", JSON.stringify(wikiCards) === JSON.stringify(['tools','hardware-components','learning-courses']));
   rec("wiki_empty_categories_hidden", await ev(ws, `!['lab','ai','software-network','collections'].some(id => document.querySelector('[data-cat="' + id + '"]'))`));
@@ -1677,7 +1874,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   await nav("#/k/mspm0-pin-planner");
   rec("wiki_k_tool_link", await ev(ws, `document.getElementById('resource-primary')?.getAttribute('href') === '../tools/mspm0-pin-planner.html'`));
   await nav("#/explore");
-  rec("wiki_theme_scope_leave", await ev(ws, `!document.body.classList.contains('is-wiki-dark') && document.documentElement.style.colorScheme === 'light'`));
+  rec("theme_global_leave", await ev(ws, `document.documentElement.getAttribute('data-theme') === 'light' && !document.body.classList.contains('is-wiki-dark')`));
 // ── 详情 + 评论 ──
   await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
   await waitFor(`!!document.querySelector("#detail-title") && document.querySelectorAll(".detail-article.page-card").length === 1`, 8000);
@@ -3737,9 +3934,152 @@ mark("post_s107");
   rec("s114_preview_matches_published_detail", publishDraft && published && previewSignature?.length > 0
     && JSON.stringify(previewSignature) === JSON.stringify(detailSignature));
 
-  if (SEG) console.log("SEGMENTS=" + JSON.stringify(segMarks));
   R.consoleErrors = consoleErrors;
   R.exceptions = exceptions;
+  mark("legacy-end");
+  // ── S120 补充：壳层/主题/搜索页作品组（task-19） ──
+  mark("S120-extra-start");
+  await ev(ws, `localStorage.removeItem('dc-theme')`);
+  await send(ws, "Page.reload");
+  await waitFor(`document.getElementById('app') && !document.getElementById('app').hidden && document.documentElement.getAttribute('data-theme') === 'dark'`, 15000);
+  await hashNav("#/");
+  rec("shell_menu_resource_categories", await ev(ws, `(() => {
+    const menu = document.querySelector('#shell-nav .shell-menu');
+    const links = Array.from(menu.querySelectorAll('.shell-menu-item')).map(a => [a.textContent.trim(), a.getAttribute('href')]);
+    return links.length === 8 && links[0][0] === '全部资源库'
+      && links.slice(1).every((x, i) => x[1].indexOf('#/wiki?cat=') === 0)
+      && new Set(links.slice(1).map(x => x[1])).size === 7;
+  })()`));
+  rec("shell_menu_community_routes", await ev(ws, `(() => {
+    const menus = Array.from(document.querySelectorAll('#shell-nav .shell-menu'));
+    const links = Array.from(menus[1].querySelectorAll('.shell-menu-item')).map(a => a.getAttribute('href'));
+    return links.join('|') === '#/explore|#/me|#/status';
+  })()`));
+  rec("shell_menu_aria_roles", await ev(ws, `(() => {
+    const wrap = document.querySelector('.shell-menu-wrap');
+    const btn = wrap.querySelector('.shell-nav-trigger');
+    const menu = wrap.querySelector('.shell-menu');
+    return btn.getAttribute('aria-haspopup') === 'menu' && btn.getAttribute('aria-expanded') === 'false'
+      && menu.getAttribute('role') === 'menu'
+      && Array.from(menu.children).every(a => a.getAttribute('role') === 'menuitem');
+  })()`));
+  rec("shell_search_empty_no_rpc", await (async () => {
+    const before = await ev(ws, `window.__stubListCalls`);
+    await ev(ws, `document.getElementById('shell-search-trigger').click()`);
+    await waitFor(`!!document.querySelector('#shell-search-results .search-empty')`, 2000);
+    const during = await ev(ws, `window.__stubListCalls`);
+    const hint = await ev(ws, `document.querySelector('#shell-search-results .search-empty')?.textContent || ''`);
+    await ev(ws, `document.getElementById('shell-search-overlay').hidden = true; document.getElementById('shell-search-trigger').setAttribute('aria-expanded','false')`);
+    return before === during && hint.indexOf('输入关键词') >= 0;
+  })());
+  rec("shell_search_counts_aria", await (async () => {
+    await ev(ws, `document.getElementById('shell-search-trigger').click()`);
+    await ev(ws, `(() => { const i = document.getElementById('shell-search-input'); i.value = 'ESP32'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    await waitFor(`document.querySelectorAll('.search-group[aria-label="作品"] [role=option]').length >= 1`, 3000);
+    const ok = await ev(ws, `Array.from(document.querySelectorAll('.search-group-count')).every(n => n.getAttribute('aria-live') === 'polite')`);
+    await ev(ws, `document.getElementById('shell-search-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    return ok;
+  })());
+  rec("shell_dropdown_outside_desktop", await (async () => {
+    await ev(ws, `document.querySelector('.shell-nav-trigger').click()`);
+    await waitFor(`document.querySelector('.shell-nav-trigger').getAttribute('aria-expanded') === 'true'`, 1500);
+    await ev(ws, `document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
+    await waitFor(`document.querySelector('.shell-nav-trigger').getAttribute('aria-expanded') === 'false'`, 1500);
+    return (await ev(ws, `document.querySelector('.shell-nav-trigger').getAttribute('aria-expanded')`)) === 'false';
+  })());
+  rec("theme_all_pages_dark", await (async () => {
+    const routes = ['#/wiki', '#/k/tacker-dap-v3', '#/explore', '#/search?q=ESP32', '#/'];
+    for (const h of routes) {
+      await hashNav(h);
+      const ok = await ev(ws, `document.documentElement.getAttribute('data-theme') === 'dark'
+        && !document.body.classList.contains('is-wiki-dark')`);
+      if (!ok) return false;
+    }
+    return true;
+  })());
+  rec("theme_light_pages", await (async () => {
+    await ev(ws, `document.getElementById('theme-toggle').click()`);
+    await waitFor(`document.documentElement.getAttribute('data-theme') === 'light'`, 2000);
+    await hashNav('#/k/tacker-dap-v3');
+    const k = await ev(ws, `document.documentElement.getAttribute('data-theme')`);
+    await hashNav('#/search?q=ESP32');
+    const s = await ev(ws, `document.documentElement.getAttribute('data-theme')`);
+    return k === 'light' && s === 'light';
+  })());
+  await ev(ws, `document.getElementById('theme-toggle').click()`); await sleep(100);
+  await hashNav('#/search?q=ESP32');
+  await waitFor(`document.querySelectorAll('.search-page-body .search-work-row').length >= 1`, 6000);
+  rec("search_page_works_group", await ev(ws, `(() => {
+    const titles = Array.from(document.querySelectorAll('.search-page-body .search-group-title')).map(n => n.textContent);
+    return JSON.stringify(titles) === JSON.stringify(['资料','作品'])
+      && titles.indexOf('成员') < 0
+      && document.querySelectorAll('.search-page-body .search-work-row').length >= 1;
+  })()`));
+  await hashNav('#/search?q=ESP32&group=works');
+  rec("search_page_group_works", await ev(ws, `document.querySelectorAll('.search-page-body .search-group-title').length === 1
+    && document.querySelector('.search-page-body .search-group-title')?.textContent === '作品'
+    && document.querySelectorAll('.search-page-body .search-work-row').length >= 1`));
+  rec("search_page_empty_no_rpc", await (async () => {
+    const before = await ev(ws, `window.__stubListCalls`);
+    await hashNav('#/search');
+    const after = await ev(ws, `window.__stubListCalls`);
+    const text = await ev(ws, `(document.getElementById('view-search')?.textContent || '')`);
+    return before === after && text.indexOf('输入关键词开始搜索') >= 0;
+  })());
+  await hashNav('#/search?q=' + 'y'.repeat(70));
+  rec("search_page_qcap_input", await ev(ws, `(document.querySelector('#view-search h1')?.textContent === '搜索')
+    && document.getElementById('search-page-input').value.length === 60 && location.hash.indexOf('y'.repeat(61)) < 0`));
+  await ev(ws, `window.__stubRpcFail = { rn: 'posts_list_published', times: 1 }`);
+  await hashNav('#/search?q=ESP32');
+  await waitFor(`(document.getElementById('view-search')?.textContent || '').indexOf('作品加载失败') >= 0`, 5000);
+  const pageRetry = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('#view-search button')).find(x => x.textContent.trim() === '重试'); if (!b) return false; b.click(); return true; })()`);
+  const pageRetryOk = await waitFor(`document.querySelectorAll('.search-page-body .search-work-row').length >= 1`, 6000);
+  rec("search_page_error_retry", pageRetry && pageRetryOk
+    && (await ev(ws, `document.querySelectorAll('#view-search').length === 1 && document.querySelectorAll('#search-page-input').length === 1`))
+    && await ev(ws, `document.querySelectorAll('.search-page-body .res-row').length >= 1`));
+  await ev(ws, `(() => {
+    for (let i = 0; i < 25; i++) window.__stubBulkAdd([{ id: 'dddddddd-cccc-3333-4444-' + String(700000 + i), type: 'board', title: 'dc-s120-works-' + String(i).padStart(2, '0'), author_id: '11111111-1111-1111-1111-111111111111', summary: 'S120 分页', details: { body: 'S120 分页 ' + i } }]);
+    return true;
+  })()`);
+  await ev(ws, `window.__savedIO = window.IntersectionObserver; window.IntersectionObserver = undefined`);
+  await hashNav('#/search?q=dc-s120-works');
+  await waitFor(`document.querySelectorAll('.search-page-body .search-work-row').length >= 20`, 8000);
+  const controllerRow = await ev(ws, `!!document.querySelector('#view-search .search-more-row button')`);
+  const more = await ev(ws, `(() => { const b = document.querySelector('#view-search .search-more-row button'); if (!b) return false; b.click(); return true; })()`);
+  const moreOk = await waitFor(`document.querySelectorAll('.search-page-body .search-work-row').length >= 25`, 8000);
+  await ev(ws, `window.IntersectionObserver = window.__savedIO; delete window.__savedIO`);
+  rec("search_page_works_load_more", controllerRow && more && moreOk && (await ev(ws, `document.querySelectorAll('.search-page-body .search-work-row').length`)) === 25);
+  rec("shell_search_focus_trap", await (async () => {
+    await ev(ws, `document.getElementById('shell-search-trigger').click()`);
+    await waitFor(`!document.getElementById('shell-search-overlay').hidden && document.activeElement.id === 'shell-search-input'`, 2000);
+    await ev(ws, `(() => { const i = document.getElementById('shell-search-input'); i.value = 'ESP32'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    await waitFor(`document.querySelectorAll('.search-group[aria-label="作品"] [role=option]').length >= 1`, 3000);
+    return await ev(ws, `(() => {
+      const ov = document.getElementById('shell-search-overlay');
+      const list = Array.from(ov.querySelectorAll('button, [href], input, [tabindex]:not([tabindex="-1"])')).filter(n => !n.hidden && n.offsetParent !== null && !n.disabled);
+      if (list.length < 2) return false;
+      list[list.length - 1].focus();
+      list[list.length - 1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+      return ov.contains(document.activeElement) && document.activeElement !== list[list.length - 1];
+    })()`);
+  })());
+  rec("theme_toggle_aria", await (async () => {
+    await ev(ws, `document.getElementById('shell-search-overlay').hidden = true; document.getElementById('shell-search-trigger').setAttribute('aria-expanded','false')`);
+    await ev(ws, `document.getElementById('theme-toggle').click()`);
+    await waitFor(`document.getElementById('theme-toggle').getAttribute('aria-pressed') === 'false'`, 2000);
+    const light = await ev(ws, `document.getElementById('theme-toggle').getAttribute('aria-pressed')`);
+    await ev(ws, `document.getElementById('theme-toggle').click()`);
+    await waitFor(`document.getElementById('theme-toggle').getAttribute('aria-pressed') === 'true'`, 2000);
+    const dark = await ev(ws, `document.getElementById('theme-toggle').getAttribute('aria-pressed')`);
+    return light === 'false' && dark === 'true';
+  })());
+  await hashNav('#/search?q=%E5%85%A5%E9%97%A8%E8%B7%AF%E7%BA%BF');
+  rec("search_page_works_no_legacy_types", await ev(ws, `Array.from(document.querySelectorAll('.search-page-body .search-work-row')).every(r => r.textContent.indexOf('入门路线') < 0 && r.textContent.indexOf('示例好站') < 0)`));
+  await hashNav('#/search?q=ESP32');
+  rec("search_page_no_member_group", await ev(ws, `Array.from(document.querySelectorAll('.search-page-body .search-group-title')).every(n => n.textContent.trim() !== '成员')`));
+
+  mark("S120-extra-end");
+  if (SEG) console.log("SEGMENTS=" + JSON.stringify(segMarks));
   const failed = Object.keys(R).filter((k) => R[k] && R[k].ok === false);
   console.log(JSON.stringify(R, null, 2));
   console.log("FAILED=" + JSON.stringify(failed));

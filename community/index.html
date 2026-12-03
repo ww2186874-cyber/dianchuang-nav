@@ -21,23 +21,23 @@
   <link rel="icon" href="../assets/favicon.ico" sizes="32x32">
   <link rel="icon" type="image/png" href="../assets/favicon.png" sizes="48x48">
   <!-- 社区样式按域分段（顺序 = 级联顺序，勿调换；段清单与归属见 docs/contracts/app-modules.md） -->
-  <link rel="stylesheet" href="assets/css/base.css?v=112">
-  <link rel="stylesheet" href="assets/css/home.css?v=112">
-  <link rel="stylesheet" href="assets/css/explore.css?v=112">
-  <link rel="stylesheet" href="assets/css/detail.css?v=112">
-  <link rel="stylesheet" href="assets/css/wiki.css?v=112">
-  <link rel="stylesheet" href="assets/css/profile-base.css?v=112">
-  <link rel="stylesheet" href="assets/css/base-components.css?v=112">
-  <link rel="stylesheet" href="assets/css/upload-avatar.css?v=112">
-  <link rel="stylesheet" href="assets/css/status-apply.css?v=112">
-  <link rel="stylesheet" href="assets/css/admin-base.css?v=112">
-  <link rel="stylesheet" href="assets/css/dialog-toast.css?v=112">
-  <link rel="stylesheet" href="assets/css/responsive.css?v=112">
-  <link rel="stylesheet" href="assets/css/profile-overrides.css?v=112">
-  <link rel="stylesheet" href="assets/css/publish.css?v=112">
-  <link rel="stylesheet" href="assets/css/media-viewer.css?v=112">
-  <link rel="stylesheet" href="assets/css/member.css?v=112">
-  <link rel="stylesheet" href="assets/css/admin.css?v=112">
+  <link rel="stylesheet" href="assets/css/base.css?v=113">
+  <link rel="stylesheet" href="assets/css/home.css?v=113">
+  <link rel="stylesheet" href="assets/css/explore.css?v=113">
+  <link rel="stylesheet" href="assets/css/detail.css?v=113">
+  <link rel="stylesheet" href="assets/css/wiki.css?v=113">
+  <link rel="stylesheet" href="assets/css/profile-base.css?v=113">
+  <link rel="stylesheet" href="assets/css/base-components.css?v=113">
+  <link rel="stylesheet" href="assets/css/upload-avatar.css?v=113">
+  <link rel="stylesheet" href="assets/css/status-apply.css?v=113">
+  <link rel="stylesheet" href="assets/css/admin-base.css?v=113">
+  <link rel="stylesheet" href="assets/css/dialog-toast.css?v=113">
+  <link rel="stylesheet" href="assets/css/responsive.css?v=113">
+  <link rel="stylesheet" href="assets/css/profile-overrides.css?v=113">
+  <link rel="stylesheet" href="assets/css/publish.css?v=113">
+  <link rel="stylesheet" href="assets/css/media-viewer.css?v=113">
+  <link rel="stylesheet" href="assets/css/member.css?v=113">
+  <link rel="stylesheet" href="assets/css/admin.css?v=113">
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要内容</a>
@@ -66,12 +66,16 @@
           <img src="../assets/logo.png" alt="" width="28" height="28">
           <span class="brand-name">电创导航</span>
         </a>
-        <nav class="topnav" id="nav" aria-label="全局导航">
-          <a href="#/" data-nav="home">首页</a>
-          <a href="#/explore" data-nav="explore">作品</a>
-          <a href="#/wiki" data-nav="wiki">资源</a>
-        </nav>
+        <button class="shell-search-trigger" id="shell-search-trigger" type="button"
+                aria-haspopup="dialog" aria-controls="shell-search-overlay" aria-expanded="false"
+                aria-label="全站搜索">
+          <span class="shell-search-icon" aria-hidden="true"></span>
+          <span class="shell-search-label">搜索资料、作品…</span>
+          <kbd class="shell-search-kbd" aria-hidden="true">Ctrl K</kbd>
+        </button>
         <div class="top-actions">
+          <nav class="shell-nav" id="shell-nav" aria-label="全局导航"></nav>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换主题" aria-pressed="false"></button>
           <a class="btn-console" id="publish-top" href="#/me/new/board">发布内容</a>
           <div class="account-wrap" id="account-wrap"></div>
         </div>
@@ -203,10 +207,10 @@
     </section>
   </template>
 
-  <script src="vendor/supabase-js-2.119.2.min.js?v=112"></script>
-  <script src="config.js?v=112"></script>
-  <script src="../data/links.js?v=112"></script>
-  <script src="assets/api.js?v=112"></script>
-  <script type="module" src="assets/app.js?v=112"></script>
+  <script src="vendor/supabase-js-2.119.2.min.js?v=113"></script>
+  <script src="config.js?v=113"></script>
+  <script src="../data/links.js?v=113"></script>
+  <script src="assets/api.js?v=113"></script>
+  <script type="module" src="assets/app.js?v=113"></script>
 </body>
 </html>
