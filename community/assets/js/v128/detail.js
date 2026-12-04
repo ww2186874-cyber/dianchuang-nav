@@ -309,7 +309,11 @@ export async function renderPost() {
   var readyAttachments = (Array.isArray(post.attachments) ? post.attachments : []).filter(function (a) {
     return a && a.kind === "post_file" && a.status === "ready";
   });
-  var imageIds = post.details && Array.isArray(post.details.image_ids) ? post.details.image_ids : [];
+  /* S144：image_ids 可能指向已删/在途附件（后端不清洗）——只保留仍为 ready 的附件 id，图集跳过悬空引用。 */
+  var readyAttachmentIds = {};
+  readyAttachments.forEach(function (a) { readyAttachmentIds[a.id] = true; });
+  var imageIds = (post.details && Array.isArray(post.details.image_ids) ? post.details.image_ids : [])
+    .filter(function (id) { return !!readyAttachmentIds[id]; });
   var bodyText = post.details && typeof post.details.body === "string" ? post.details.body : "";
   var bodyIds = [];
 

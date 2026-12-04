@@ -125,11 +125,12 @@ const STUB = `(function(){
   function author(id){var p=profiles[id];return p?{id:p.id,nickname:p.nickname,avatar_attachment_id:p.avatar_attachment_id||null}:null;}
   function P(id,type,title,status,feat,details,aid){return {id:id,type:type,title:title,summary:title+'摘要',details:details,status:status,is_featured:!!feat,author_id:aid,author:author(aid),published_at:status==='published'?'2026-02-01T00:00:00Z':null,created_at:'2026-01-01T00:00:00Z',updated_at:'2026-02-01T00:00:00Z'};}
   var MD_IMG_ID='eeeeeeee-eeee-eeee-eeee-eeeeeeee0013';
+  var MISSING_ATT_ID='eeeeeeee-eeee-eeee-eeee-eeeeeeee0f01'; /* S144 悬空引用：附件行不存在 */
   var BT=String.fromCharCode(96);
   var MD_BODY='## 二级标题\\n### 三级标题\\n\\n**加粗** *斜体* '+BT+'code'+BT+' [链接](https://example.com/x)\\n\\n- 项一\\n- 项二\\n\\n1. 第一\\n2. 第二\\n\\n> 引用一行\\n\\n'+BT+BT+BT+'c\\nint main(){return 0;}\\n'+BT+BT+BT+'\\n\\n![插图说明](attachment:'+MD_IMG_ID+')\\n\\n[坏链](javascript:alert(1)) ![外链](https://evil.example/x.png) {red}红{/red}\\n\\n**a**<b>x</b> 纯文本段的 <script>alert(1)</script> 与 &amp; 实体';
   var posts=[
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001','board','STM32 最小系统板','published',true,{function_desc:'最小系统板',main_chip:'STM32F103C8T6',board_size:'50x30',design_notes:'note',repo_url:'https://github.com/x/y',tags:['电源','STM32']},UAU),
-    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002','driver','ESP32 驱动','published',false,{platform:'ESP32-S3',features:['驱动A','驱动B'],language:'C',build_note:'env',repo_url:'https://github.com/x/d',tags:['驱动']},UAU),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002','driver','ESP32 驱动','published',false,{platform:'ESP32-S3',features:['驱动A','驱动B'],language:'C',build_note:'env',repo_url:'https://github.com/x/d',tags:['驱动'],image_ids:[MISSING_ATT_ID]},UAU),
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0003','route','入门路线','published',false,{body:'第一行正文\\n第二行正文',difficulty:'beginner',stages:['阶段一','阶段二'],weeks:4,prereq:'无',resource_urls:['https://example.com/r'],tags:['路线']},UAU),
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0004','site','示例好站','published',false,{site_name:'示例站',site_url:'https://example.com',why:'好用',tags:['工具']},UAU),
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa000d','model','我的 3D 模型','published',false,{body:'打印参数：0.2mm 层高\\n支撑：是',tags:['3d'],resource_urls:['https://example.com/model']},UAU),
@@ -142,7 +143,7 @@ const STUB = `(function(){
   ];
   /* S113 富文本夹具：不进公开列表/计数（只在详情页按 id 取用），避免改动既有固定数据量 */
   var mdPosts=[
-    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013','other','富文本测试帖','published',false,{body:MD_BODY,image_ids:[MD_IMG_ID],tags:['测试']},UAU),
+    P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013','other','富文本测试帖','published',false,{body:MD_BODY,image_ids:[MISSING_ATT_ID,MD_IMG_ID],tags:['测试']},UAU),
     P('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0014','other','纯文本兼容帖','published',false,{body:'第一段第一行\\n第一段第二行\\n\\n第二段',tags:['测试']},UAU)
   ];
   /* 回归用：第二张卡无摘要，验证固定摘要槽位不会让元信息行错位。 */
@@ -176,7 +177,8 @@ const STUB = `(function(){
   var attachments=[
     {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0001',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',owner_id:UAU,kind:'post_file',file_name:'原理图.pdf',mime_type:'application/pdf',size_bytes:2048,status:'ready',created_at:'2026-02-01T00:00:00Z'},
     {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0013',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013',owner_id:UAU,kind:'post_file',file_name:'插图.png',mime_type:'image/png',size_bytes:1234,status:'ready',created_at:'2026-02-02T00:00:00Z'},
-    {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0014',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013',owner_id:UAU,kind:'post_file',file_name:'说明.pdf',mime_type:'application/pdf',size_bytes:3072,status:'ready',created_at:'2026-02-03T00:00:00Z'}
+    {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0014',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013',owner_id:UAU,kind:'post_file',file_name:'说明.pdf',mime_type:'application/pdf',size_bytes:3072,status:'ready',created_at:'2026-02-03T00:00:00Z'},
+    {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeeeaaaa',post_id:null,owner_id:UAU,kind:'avatar',file_name:'avatar.png',mime_type:'image/png',size_bytes:1024,status:'ready',created_at:'2026-01-01T00:00:00Z'}
   ];
   /* S100 治理夹具：3 条待处理举报 + 1 条已处理；1 条待处理申诉（UAU 的隐藏站）。
      stub 每次整页重载都会重置夹具，因此“成员阶段新建的单据”只在该文档内断言；
@@ -193,6 +195,7 @@ const STUB = `(function(){
   window.__stubUploads=[]; window.__stubFunctions=[]; window.__stubOss=[]; window.__stubOpens=[];
   window.__stubReports=reports; window.__stubAppeals=appeals;
   window.__stubFindPost=function(id){return findAnyPost(id);}; window.__stubDlCalls=[];
+  window.__stubAttachments=attachments; window.__stubFnCalls=[];
   function findUpload(id){for(var i=0;i<window.__stubUploads.length;i++)if(window.__stubUploads[i].id===id)return window.__stubUploads[i];return null;}
   var hiddenComment=comments[2];
   window.__stubComments=comments;
@@ -209,7 +212,8 @@ const STUB = `(function(){
       featured:all.filter(function(p){return p.status==='published'&&p.is_featured;}).length,
       total:all.filter(function(p){return p.status==='published'||p.status==='hidden';}).length,
       reports_pending:reports.filter(function(r){return r.status==='pending';}).length,
-      appeals_pending:appeals.filter(function(a){return a.status==='pending';}).length
+      appeals_pending:appeals.filter(function(a){return a.status==='pending';}).length,
+      hidden_comments:comments.filter(function(c){return c.status==='hidden';}).length
     };
   }
   function adminAccountHistory(b){
@@ -279,6 +283,8 @@ const STUB = `(function(){
       return {ok:true,data:{status:'deleted'},request_id:'r'};}
     if(name==='attachment-download-url'){
       window.__stubDlCalls.push({ attachment_id: b && b.attachment_id, at: Date.now() });
+      var known=(attachments.concat(window.__stubUploads||[])).some(function(a){return a.id===b.attachment_id&&a.status!=='deleted';});
+      if(!known)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
       return {ok:true,data:{url:'https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com/u/stub/obj?sign=stub',expires_at:new Date(Date.now()+120000).toISOString(),filename:'原理图.pdf',content_type:'application/pdf',disposition:'attachment'},request_id:'r'};
     }
     if(name==='post-delete'){var pd=findPost(b.post_id); if(!pd) return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}}; posts=posts.filter(function(x){return x.id!==pd.id;}); return {ok:true,data:{deleted:true},request_id:'r'};}
@@ -289,6 +295,13 @@ const STUB = `(function(){
       p2.title=b.title;p2.summary=b.summary;p2.details=b.details;p2.updated_at=iso();return {ok:true,data:{status:'published',updated_at:p2.updated_at},request_id:'r'};}
     if(name==='comment-create'){var c={id:nid(),post_id:b.post_id,author_id:uid,author:author(uid),body:b.body,status:'published',created_at:iso()};comments.push(c);return {ok:true,data:{comment:{id:c.id,created_at:c.created_at}},request_id:'r'};}
     if(name==='admin-moderate'){
+      if(b.target_type==='attachment'&&b.action==='delete'){
+        var aa=(attachments.concat(window.__stubUploads||[])).filter(function(x){return x.id===b.target_id;})[0];
+        if(!aa||aa.status==='deleted')return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
+        if(['reserved','uploading','verifying'].indexOf(aa.status)>=0)return {error:{code:'STATE_CONFLICT',message:'x',request_id:'r'}};
+        aa.status='deleted';
+        return {ok:true,data:{status:'deleted',changed:true,removed_objects:1,quota_released:true},request_id:'r'};
+      }
       if(b.target_type==='post'){var p3=findAnyPost(b.target_id);if(!p3)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
         if(b.action==='hide'){p3.status='hidden';p3.is_featured=false;}
         else if(b.action==='restore'){p3.status='published';}
@@ -299,7 +312,16 @@ const STUB = `(function(){
         return {ok:true,data:{status:hc.status},request_id:'r'};}
     }
     if(name==='admin-read'){
-      if(b.action==='hidden_content')return {ok:true,data:{posts:posts.filter(function(p){return p.status==='hidden';}),comments:[hiddenComment],attachments:[]},request_id:'r'};
+      if(b.action==='hidden_content'){
+        var hidAtt=(attachments.concat(window.__stubUploads||[])).filter(function(a){var hp=findAnyPost(a.post_id);return (hp&&hp.status==='hidden')||(a.status!=='ready'&&a.status!=='deleted');});
+        return {ok:true,data:{posts:adminAllPosts().filter(function(p){return p.status==='hidden';}),comments:[hiddenComment],attachments:hidAtt},request_id:'r'};
+      }
+      if(b.action==='hidden_comments'){
+        var hc=comments.filter(function(c){return c.status==='hidden';});
+        var hoff=b.offset||0,hlim=b.limit||20;
+        var hpage=hc.slice(hoff,hoff+hlim);
+        return {ok:true,data:{comments:hpage.map(function(c){var hp=findAnyPost(c.post_id);var au=profiles[c.author_id]||{};return {id:c.id,post_id:c.post_id,post_title:hp?hp.title:null,post_status:hp?hp.status:null,author_id:c.author_id,author_nickname:au.nickname||null,body:c.body,status:c.status,created_at:c.created_at,updated_at:c.updated_at||c.created_at};}),has_more:hc.length>hoff+hlim},request_id:'r'};
+      }
       if(b.action==='pending_applications')return {ok:true,data:[],request_id:'r'};
       if(b.action==='dashboard_counts')return {ok:true,data:adminCountsNow(),request_id:'r'};
       if(b.action==='account_history')return {ok:true,data:adminAccountHistory(b),request_id:'r'};
@@ -325,6 +347,17 @@ const STUB = `(function(){
     }
     if(name==='admin-content-write'){
       var pool=adminAllPosts();
+      if(b.action==='purge'){
+        var pg=findAnyPost(b.post_id);
+        if(!pg)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
+        var rem=(attachments.concat(window.__stubUploads||[])).filter(function(a){return a.post_id===pg.id;});
+        rem.forEach(function(a){a.status='deleted';});
+        posts=posts.filter(function(x){return x.id!==pg.id;});
+        mdPosts=mdPosts.filter(function(x){return x.id!==pg.id;});
+        adminMore=adminMore.filter(function(x){return x.id!==pg.id;});
+        window.__stubUploads=(window.__stubUploads||[]).filter(function(u){return u.post_id!==pg.id;});
+        return {ok:true,data:{status:'deleted',changed:true,removed_objects:rem.length,attachments_removed:rem.length},request_id:'r'};
+      }
       if(b.action==='delete'){
         var dp=findAnyPost(b.post_id);
         if(!dp)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
@@ -445,8 +478,10 @@ var s106Rows=rs.slice(0,lim).map(rowOf);
     var fm=path.match(/\\/functions\\/v1\\/([a-z-]+)$/);
     if(fm){
       var b={};try{b=JSON.parse(init.body||'{}');}catch(e){}
+      (window.__stubFnCalls=window.__stubFnCalls||[]).push({name:fm[1],body:b});
       var hres=handleFunction(fm[1],b);
-      if(hres && hres.error && fm[1]==='admin-review') return json(hres,500);
+      if(hres && hres.error && (fm[1]==='admin-review'||fm[1]==='admin-moderate'||fm[1]==='admin-content-write')) return json(hres,500);
+      if(hres && hres.error && fm[1]==='attachment-download-url') return json(hres,404);
       if(fm[1]==='admin-read'){
         return new Promise(function(resolve){setTimeout(function(){resolve(json(hres));},180);});
       }
@@ -3471,6 +3506,183 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
 
   /* S100 用例把 UAU 的 0001 帖子隐藏了；后续 S95 作品数断言依赖它仍公开，恢复夹具状态。 */
   await ev(ws, `(() => { const p = window.__stubFindPost('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001'); if (p) p.status = 'published'; return true; })()`);
+
+  /* ── S144（F1）：治理 UI —— 隐藏评论 / 附件管理 / 永久删除；悬空引用容错 ── */
+  await ev(ws, `document.getElementById('admin-tab-content').click()`);
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 20`, 12000);
+  rec("hidden_comments_stat", await ev(ws, `(document.querySelector('.admin-stat[data-key="hidden_comments"] .admin-stat-n')||{}).textContent === '1'`));
+  await waitFor(`((document.getElementById('admin-hidden-comments')||{}).textContent||'').indexOf('隐藏评论（1）') >= 0`, 5000);
+  await ev(ws, `document.getElementById('admin-hidden-comments').click()`);
+  await waitFor(`document.querySelectorAll('.admin-hidden-comment').length === 1`, 8000);
+  const s143HiddenComment = await ev(ws, `(() => {
+    const row = document.querySelector('.admin-hidden-comment');
+    return row ? {
+      id: row.getAttribute('data-comment-id'),
+      title: (row.querySelector('.admin-row-title')||{}).textContent,
+      meta: (row.querySelector('.admin-row-meta')||{}).textContent,
+      body: (row.querySelector('.admin-row-note')||{}).textContent,
+      restore: !!(row.querySelector('.admin-comment-restore'))
+    } : null;
+  })()`);
+  rec("hidden_comments_list", !!s143HiddenComment && s143HiddenComment.id === 'cccccccc-cccc-cccc-cccc-cccccccc0003'
+    && (s143HiddenComment.title||'').indexOf('STM32 最小系统板') >= 0
+    && (s143HiddenComment.meta||'').indexOf('硬件学长') >= 0
+    && (s143HiddenComment.body||'').indexOf('隐藏评论') >= 0 && s143HiddenComment.restore,
+    JSON.stringify(s143HiddenComment));
+  await ev(ws, `document.querySelector('.admin-hidden-comment .admin-comment-restore').click()`);
+  await waitFor(`!!document.getElementById('admin-comment-restore-reason')`, 4000);
+  await clickText("#dlg", "确认恢复");
+  const s143CommentReason = await waitFor(`((document.getElementById('dlg')||{}).textContent||'').indexOf('必须填写原因') >= 0`, 3000);
+  await setVal("admin-comment-restore-reason", "误判恢复");
+  await clickText("#dlg", "确认恢复");
+  const s143CommentRestored = await waitFor(`(window.__stubComments || []).some(function (c) { return c.id === 'cccccccc-cccc-cccc-cccc-cccccccc0003' && c.status === 'published'; })`, 8000);
+  const s143HiddenListEmpty = await waitFor(`((document.getElementById('admin-hidden-comments-list')||{}).textContent||'').indexOf('没有已隐藏的评论') >= 0`, 8000);
+  const s143HiddenStat0 = await waitFor(`(document.querySelector('.admin-stat[data-key="hidden_comments"] .admin-stat-n')||{}).textContent === '0'`, 8000);
+  rec("hidden_comments_restore", s143CommentReason && s143CommentRestored && s143HiddenListEmpty && s143HiddenStat0,
+    JSON.stringify({ reasonErr: s143CommentReason, restored: s143CommentRestored, empty: s143HiddenListEmpty, stat0: s143HiddenStat0 }));
+  await clickText("#dlg", "关闭");
+  await waitFor(`!document.getElementById('dlg').open`, 3000);
+
+  /* 附件：已发布帖走详情 API */
+  await setVal("admin-content-search", "STM32");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 1
+    && (document.querySelector('.admin-content-row .admin-row-title')||{}).textContent === 'STM32 最小系统板'`, 8000);
+  await ev(ws, `document.querySelector('.admin-content-row .admin-more').click()`);
+  await waitFor(`!!document.querySelector('#dlg[open]')`, 4000);
+  await clickText("#dlg", "附件");
+  await waitFor(`document.querySelectorAll('.admin-attach-row').length === 1`, 8000);
+  const s143Att = await ev(ws, `(() => { const r = document.querySelector('.admin-attach-row'); return r ? { id: r.getAttribute('data-attachment-id'), text: r.textContent.replace(/\\s+/g,' ') } : null; })()`);
+  rec("admin_attachment_dialog", !!s143Att && s143Att.id === 'eeeeeeee-eeee-eeee-eeee-eeeeeeee0001'
+    && (s143Att.text||'').indexOf('原理图.pdf') >= 0 && (s143Att.text||'').indexOf('就绪') >= 0, JSON.stringify(s143Att));
+  await ev(ws, `document.querySelector('.admin-attach-del').click()`);
+  await waitFor(`!!document.getElementById('admin-attachment-reason')`, 4000);
+  await clickText("#dlg", "确认删除");
+  const s143AttReason = await waitFor(`((document.getElementById('dlg')||{}).textContent||'').indexOf('必须填写原因') >= 0`, 3000);
+  await setVal("admin-attachment-reason", "测试删除附件");
+  await clickText("#dlg", "确认删除");
+  const s143AttDeleted = await waitFor(`(window.__stubAttachments || []).some(function (a) { return a.id === 'eeeeeeee-eeee-eeee-eeee-eeeeeeee0001' && a.status === 'deleted'; })`, 8000);
+  const s143AttRefreshed = await waitFor(`((document.getElementById('admin-attach-list')||{}).textContent||'').indexOf('没有附件') >= 0`, 8000);
+  rec("admin_attachment_delete", s143AttReason && s143AttDeleted && s143AttRefreshed,
+    JSON.stringify({ reasonErr: s143AttReason, deleted: s143AttDeleted, refreshed: s143AttRefreshed }));
+
+  /* 附件：在途状态走 STATE_CONFLICT 错误路径 */
+  await ev(ws, `window.__stubAttachments.push({id:'eeeeeeee-eeee-eeee-eeee-eeeeeeeef001',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',owner_id:'33333333-3333-3333-3333-333333333333',kind:'post_file',file_name:'在途.zip',mime_type:'application/zip',size_bytes:1024,status:'uploading',created_at:'2026-03-01T00:00:00Z'}); true`);
+  await clickText("#dlg", "关闭");
+  await waitFor(`!document.getElementById('dlg').open`, 3000);
+  await ev(ws, `document.querySelector('.admin-content-row .admin-more').click()`);
+  await waitFor(`!!document.querySelector('#dlg[open]')`, 4000);
+  await clickText("#dlg", "附件");
+  await waitFor(`document.querySelectorAll('.admin-attach-row').length === 1`, 8000);
+  await ev(ws, `document.querySelector('.admin-attach-del').click()`);
+  await waitFor(`!!document.getElementById('admin-attachment-reason')`, 4000);
+  await setVal("admin-attachment-reason", "删除在途附件");
+  await clickText("#dlg", "确认删除");
+  const s143AttConflict = await waitFor(`((document.getElementById('dlg')||{}).textContent||'').indexOf('当前状态已变化') >= 0`, 6000);
+  rec("admin_attachment_delete_conflict", s143AttConflict);
+  await clickText("#dlg", "取消");
+  await waitFor(`!document.getElementById('dlg').open`, 3000);
+
+  /* 附件：隐藏帖走 admin-read hidden_content */
+  await setVal("admin-content-search", "");
+  await setVal("admin-content-status", "hidden");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 3`, 8000);
+  await ev(ws, `window.__stubAttachments.push({id:'eeeeeeee-eeee-eeee-eeee-eeeeeeeef002',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa000b',kind:'post_file',file_name:'隐藏帖附件.pdf',mime_type:'application/pdf',size_bytes:2048,status:'ready',created_at:'2026-03-02T00:00:00Z'}); true`);
+  await setVal("admin-content-search", "我的隐藏作品");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 1
+    && (document.querySelector('.admin-content-row .admin-row-title')||{}).textContent === '我的隐藏作品'`, 8000);
+  await ev(ws, `document.querySelector('.admin-content-row .admin-more').click()`);
+  await waitFor(`!!document.querySelector('#dlg[open]')`, 4000);
+  await clickText("#dlg", "附件");
+  await waitFor(`document.querySelectorAll('.admin-attach-row').length === 1`, 8000);
+  const s143AttHidden = await ev(ws, `(() => { const r = document.querySelector('.admin-attach-row'); return r ? r.textContent.replace(/\\s+/g,' ') : ''; })()`);
+  rec("admin_attachment_hidden_list", (s143AttHidden||'').indexOf('隐藏帖附件.pdf') >= 0, s143AttHidden);
+  await ev(ws, `document.querySelector('.admin-attach-del').click()`);
+  await waitFor(`!!document.getElementById('admin-attachment-reason')`, 4000);
+  await setVal("admin-attachment-reason", "清理隐藏帖附件");
+  await clickText("#dlg", "确认删除");
+  const s143AttHiddenDeleted = await waitFor(`((document.getElementById('admin-attach-list')||{}).textContent||'').indexOf('没有附件') >= 0`, 8000);
+  rec("admin_attachment_hidden_delete", s143AttHiddenDeleted);
+  await clickText("#dlg", "关闭");
+  await waitFor(`!document.getElementById('dlg').open`, 3000);
+
+  /* 永久删除（与软删除分离；强确认 + 原因必填） */
+  await setVal("admin-content-status", "all");
+  await setVal("admin-content-search", "合成工具 K");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 1
+    && (document.querySelector('.admin-content-row .admin-row-title')||{}).textContent === '合成工具 K'`, 8000);
+  await ev(ws, `document.querySelector('.admin-content-row .admin-more').click()`);
+  await waitFor(`!!document.querySelector('#dlg[open]')`, 4000);
+  await clickText("#dlg", "永久删除");
+  await waitFor(`!!document.getElementById('admin-purge-reason')`, 4000);
+  await clickText("#dlg", "永久删除");
+  const s143PurgeReason = await waitFor(`((document.getElementById('dlg')||{}).textContent||'').indexOf('必须填写原因') >= 0`, 3000);
+  await setVal("admin-purge-reason", "违规内容硬删");
+  await clickText("#dlg", "永久删除");
+  const s143Purged = await waitFor(`window.__stubFindPost('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb000b') === null`, 8000);
+  const s143PurgeCall = await ev(ws, `(() => {
+    const list = (window.__stubFnCalls || []).filter(function (x) { return x.name === 'admin-content-write' && x.body && x.body.action === 'purge'; });
+    return list.length ? { post_id: list[list.length-1].body.post_id, reason: list[list.length-1].body.reason } : null;
+  })()`);
+  const s143PurgeToast = await waitFor(`((document.getElementById('toast')||{}).textContent||'').indexOf('已永久删除') >= 0`, 5000);
+  rec("admin_purge_guard_and_success", s143PurgeReason && s143Purged && !!s143PurgeCall
+    && s143PurgeCall.post_id === 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb000b' && s143PurgeCall.reason === '违规内容硬删' && s143PurgeToast,
+    JSON.stringify({ reasonErr: s143PurgeReason, purged: s143Purged, call: s143PurgeCall, toast: s143PurgeToast }));
+  await setVal("admin-content-search", "");
+  await setVal("admin-content-status", "all");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 20`, 8000);
+
+  /* 悬空引用：explore 封面 / detail 图集 / 正文插图 / 管理台封面 */
+  await hashNav('#/explore');
+  await waitFor(`document.querySelectorAll('.feed-item').length > 0`, 12000);
+  await waitFor(`!document.querySelector('.feed-item[data-item="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002"] .feed-cover')`, 5000);
+  const s143Cover = await ev(ws, `(() => {
+    const card = document.querySelector('.feed-item[data-item="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002"]');
+    if (!card) return null;
+    const media = card.querySelector('.feed-media');
+    return { cover: !!card.querySelector('.feed-cover'), anchor: !!card.querySelector('.media-anchor'),
+      hasCover: media ? media.classList.contains('has-cover') : null };
+  })()`);
+  rec("dangling_ref_explore_cover", !!s143Cover && !s143Cover.cover && s143Cover.anchor, JSON.stringify(s143Cover));
+  await hashNav('#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013');
+  await waitFor(`!!document.querySelector('.detail-article')`, 12000);
+  await waitFor(`document.querySelectorAll('#gallery .gallery-thumb-img').length === 1`, 5000);
+  const s143Gallery = await ev(ws, `(() => {
+    const g = document.getElementById('gallery');
+    return g ? {
+      thumbs: g.querySelectorAll('.gallery-thumb').length,
+      missing: !!g.querySelector('.gallery-thumb[data-id="eeeeeeee-eeee-eeee-eeee-eeeeeeee0f01"]'),
+      title: (g.querySelector('h3')||{}).textContent,
+      ph: g.querySelectorAll('.gallery-thumb-ph').length
+    } : null;
+  })()`);
+  rec("dangling_ref_detail_gallery", !!s143Gallery && s143Gallery.thumbs === 1 && !s143Gallery.missing
+    && (s143Gallery.title||'').indexOf('图片（1）') >= 0 && s143Gallery.ph === 0, JSON.stringify(s143Gallery));
+  await ev(ws, `(() => { const p = window.__stubFindPost('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013'); p.__origBody = p.details.body; p.details.body = '![缺图说明](attachment:eeeeeeee-eeee-eeee-eeee-eeeeeeee0f01)'; return true; })()`);
+  await hashNav('#/explore');
+  await hashNav('#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013');
+  await waitFor(`!!document.querySelector('.detail-body')`, 8000);
+  await waitFor(`((document.querySelector('.detail-body')||{}).textContent||'').indexOf('缺图说明') >= 0`, 5000);
+  await waitFor(`!document.querySelector('.detail-body .md-figure')`, 5000);
+  const s143Md = await ev(ws, `(() => {
+    const body = document.querySelector('.detail-body');
+    return { figures: body ? body.querySelectorAll('.md-figure').length : -1,
+      imgs: body ? body.querySelectorAll('.md-figure-img').length : -1,
+      text: body ? body.textContent.replace(/\\s+/g,' ') : '' };
+  })()`);
+  rec("dangling_ref_markdown_image", !!s143Md && s143Md.figures === 0 && s143Md.imgs === 0
+    && (s143Md.text||'').indexOf('缺图说明') >= 0, JSON.stringify(s143Md));
+  await ev(ws, `(() => { const p = window.__stubFindPost('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013'); if (p && p.__origBody) { p.details.body = p.__origBody; delete p.__origBody; } return true; })()`);
+  await hashNav('#/admin?tab=content');
+  await waitFor(`!!document.querySelector('.admin-content-row')`, 12000);
+  await setVal("admin-content-search", "ESP32");
+  await waitFor(`document.querySelectorAll('.admin-content-row').length === 1
+    && (document.querySelector('.admin-content-row .admin-row-title')||{}).textContent === 'ESP32 驱动'`, 8000);
+  const s143AdminCover = await ev(ws, `(() => {
+    const row = document.querySelector('.admin-content-row');
+    return { img: !!row.querySelector('.admin-cover img'), glyph: !!row.querySelector('.admin-cover svg') };
+  })()`);
+  rec("dangling_ref_admin_cover", !!s143AdminCover && !s143AdminCover.img && s143AdminCover.glyph, JSON.stringify(s143AdminCover));
+  await setVal("admin-content-search", "");
 
   mark("post_admin");
   /* ── S95：加载更多不得把整个视图头再渲染一遍（探索/成员主页/资源库） ── */

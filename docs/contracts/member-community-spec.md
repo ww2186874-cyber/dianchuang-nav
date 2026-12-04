@@ -1022,6 +1022,13 @@ published/hidden ──本人删除（需仍获批）──► （行删除）
 2. 成功后部署四个函数：`post-mutation`、`post-update-published`、`comment-create`、`admin-moderate`，保持 `verify_jwt=true`。
 3. 不得部署 post-delete/upload/attachment/cleanup 相关端点；不得执行 OSS 操作。
 
+### 10.8 管理台治理入口（S144 F1）
+
+- **隐藏评论**：看板 `dashboard_counts.hidden_comments` 与帖子 `hidden` 分开显示（旧 `hidden` 仍只计帖子）；内容管理工具栏「隐藏评论（N）」进入分页列表（帖子标题/状态、作者昵称、正文预览、更新时间）；恢复必填原因 1–500，走 `admin-moderate` comment restore，成功后列表与看板刷新。
+- **附件管理**：内容行「⋯ → 附件」列出该帖附件；已发布帖走详情 API，隐藏帖走 `admin-read hidden_content`；删除必填原因 1–500，走 `admin-moderate` attachment delete；`reserved/uploading/verifying` 在途状态显示 `STATE_CONFLICT`；成功后刷新内容列表/看板/签名缓存。附件删除不物理删附件行（保留 `deleted`），软删除内容仍只改帖子状态。
+- **永久删除**：内容行「⋯ → 永久删除」独立入口 + 强确认对话框，原因必填 1–500，走 `admin-content-write action="purge"`；仅该入口执行硬删/OSS 清理，既有「删除」保持软删，两者不得合并。
+- 以上入口仅为管理员 UI；后端权限仍由 `admin-read` / `admin-moderate` / `admin-content-write` 的实时管理员校验兜底。
+
 ---
 
 ## 11. 附件上传、核验、配额与清理
@@ -1129,7 +1136,7 @@ published/hidden ──本人删除（需仍获批）──► （行删除）
 - **允许状态（裁决 2）**：硬删允许任意帖子状态（`draft/published/hidden/deleted`）；安全门槛由前端强确认 + `reason` 必填承担（alice 跟进轮）。
 - **失败/重试（裁决 5）**：审计只在对象删除与配额结算成功之后落库；失败时附件留 `deleting`、帖子留 `deleted`，可重试；不写「删除失败」审计。
 - **幂等（裁决 6）**：`admin_attachment_finish_delete` / `admin_post_purge_finish` 对已不存在目标返回 `200 {status:"deleted", changed:false}`，不重复扣配额、不重复审计。
-- **悬空引用（裁决 4）**：后端不自动清洗 `posts.details.cover_attachment_id` / `image_ids`（含正文插图引用）；删除后引用悬空由前端容错（占位/回退），alice 跟进轮处理；本契约记录该边界。
+- **悬空引用（裁决 4 / S144 F1）**：后端不自动清洗 `posts.details.cover_attachment_id` / `image_ids`（含正文插图引用）。前端容错口径：explore 封面签名失败保留底层类型锚（不清空媒体位）；detail 图集仅保留当前 `ready` 附件的 `image_ids`（悬空 id 跳过）；media 图集签名失败显示「图片不可用」占位；markdown 插图查不到附件时保留 alt 文本；管理台封面回退类型 glyph。
 - **附件发现（裁决 7）**：本轮不改 `admin-read`；已发布帖用现有详情 API 的附件列表取 `attachment_id`，隐藏帖走 `hidden_content`；`post_attachments` 专用 action 仅作未来可选增强，不登记债务。
 
 **已发布内容编辑的附件校验（`post-update-published`）**：

@@ -57,7 +57,14 @@ export function postGallery(ids, title, options) {
     thumb.addEventListener("click", function () { setActive(idx); });
     thumbs.appendChild(thumb);
     imageUrlFor(id).then(function (url) {
-      if (!url) return;
+      if (!url) {
+        /* S144：悬空引用（附件已删/不可用）→ 跳过该缩略图并给出占位状态，不保留坏图。 */
+        thumb.classList.add("is-missing");
+        thumb.disabled = true;
+        var ph = thumb.querySelector(".gallery-thumb-ph");
+        if (ph) ph.textContent = "不可用";
+        return;
+      }
       galleryState.urls[idx] = url;
       var img = el("img", { class: "gallery-thumb-img", src: url, alt: "", loading: "lazy" });
       bindResign(img, id);
@@ -86,7 +93,15 @@ export function postGallery(ids, title, options) {
     mainImg.__galleryResigned = true;
     var id = galleryState.ids[galleryState.index];
     if (!id) return;
-    refreshImageUrl(id).then(function (url) { if (url) { galleryState.urls[galleryState.index] = url; mainImg.src = url; } }, function () { /* ignore */ });
+    refreshImageUrl(id).then(function (url) {
+      if (url) { galleryState.urls[galleryState.index] = url; mainImg.src = url; return; }
+      /* S144：重签也失败（对象已删）→ 主图位置显示不可用占位，不保留破图。 */
+      clear(mainWrap);
+      mainWrap.appendChild(el("p", { class: "muted" }, "图片不可用"));
+    }, function () {
+      clear(mainWrap);
+      mainWrap.appendChild(el("p", { class: "muted" }, "图片不可用"));
+    });
   });
   mainWrap.addEventListener("click", function () {
     if (galleryState.urls.length) openAt(galleryState.index);

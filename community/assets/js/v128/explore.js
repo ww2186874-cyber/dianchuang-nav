@@ -422,10 +422,7 @@ export function exploreCard(row, tokens, index) {
   });
   var media = el("div", { class: "feed-media is-" + row.type, "aria-hidden": "true" }, exploreMediaAnchor(row.type, row.id));
   var cover = coverImageNode(row, media);
-  if (cover) {
-    clear(media);
-    media.appendChild(cover);
-  }
+  if (cover) media.appendChild(cover); /* S144：封面签名失败时保留底层类型锚，不出现空白媒体位 */
   link.appendChild(media);
   var body = el("div", { class: "card-body" });
   var title = el("span", { class: "feed-title", title: row.title });

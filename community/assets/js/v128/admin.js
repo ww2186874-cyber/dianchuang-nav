@@ -2,8 +2,8 @@
 // 由 assets/app.js 逐字迁出（仅去掉原 IIFE 的两空格缩进，语句与注释文本不变）。
 // 依赖方向见 docs/contracts/app-modules.md（由终验收尾轮建立）。
 // 相对 import 一律带 .js；除 main 外不发起监听/启动等顶层副作用。
-import { STATUS_LABEL, SVG_NS, appendChildren, badge, card, clear, el, fmtDate, heading, modelGlyphNode, otherGlyphNode, svgIcon, toolGlyphNode } from "./base.js";
-import { imageUrlFor } from "./upload.js";
+import { STATUS_LABEL, SVG_NS, appendChildren, badge, card, clear, el, fmtBytes, fmtDate, heading, modelGlyphNode, otherGlyphNode, svgIcon, toolGlyphNode } from "./base.js";
+import { imageUrlCache, imageUrlFor } from "./upload.js";
 import { invalidateExplore, invalidateWiki } from "./stores.js";
 import { Api, dlg, errorBox, focusHeading, isAdminHint, makeField, maybeHandleAuthError, navigate, onRoute, openDialog, setLastFocused, setPendingRoute, setProfile, state, toast, viewEl } from "./core.js";
 
@@ -66,6 +66,7 @@ export var adminDetailCache = new Map(), adminDetailInflight = new Map();
 export var adminStatsEl = null, adminTabBarEl = null, adminBodyEl = null;
 export var adminAccountListEl = null, adminAccountBatchEl = null, adminAccountPagerEl = null;
 export var adminContentListEl = null, adminContentBatchEl = null, adminContentPagerEl = null;
+export var adminHiddenCommentsBtn = null;
 export var adminReportListEl = null, adminReportPagerEl = null;
 export var adminAccountSeq = 0, adminContentSeq = 0, adminReportSeq = 0;
 
@@ -342,6 +343,7 @@ export function renderAdminStats() {
   var items = [
     { key: "pending", label: "待审批" },
     { key: "hidden", label: "已隐藏" },
+    { key: "hidden_comments", label: "隐藏评论" },
     { key: "featured", label: "精选" },
     { key: "total", label: "内容总数" },
     { key: "reports_pending", label: "待处理举报" },
@@ -353,6 +355,16 @@ export function renderAdminStats() {
       el("span", { class: "admin-stat-l" }, item.label)
     ]));
   });
+}
+
+export function adminHiddenCommentsLabel() {
+  var n = adminState.counts ? adminState.counts.hidden_comments : null;
+  return (typeof n === "number" && isFinite(n)) ? "隐藏评论（" + adminCountText(n) + "）" : "隐藏评论";
+}
+
+export function syncAdminHiddenCommentsBtn() {
+  if (!adminHiddenCommentsBtn) return;
+  adminHiddenCommentsBtn.textContent = adminHiddenCommentsLabel();
 }
 
 export function adminTabBtn(tab, label) {
@@ -490,6 +502,7 @@ export function loadAdminCounts() {
       adminState.counts = {
         pending: Number(r.data.pending) || 0,
         hidden: Number(r.data.hidden) || 0,
+        hidden_comments: Number(r.data.hidden_comments) || 0,
         featured: Number(r.data.featured) || 0,
         total: Number(r.data.total) || 0,
         reports_pending: Number(r.data.reports_pending) || 0,
@@ -498,6 +511,7 @@ export function loadAdminCounts() {
     }
     renderAdminStats();
     updateAdminTabs();
+    syncAdminHiddenCommentsBtn();
   }, function () { /* ignore */ });
 }
 
@@ -854,8 +868,15 @@ export function renderAdminContentPanel() {
   var refreshBtn = adminRefreshBtn(function () {
     return Promise.all([loadAdminContent(), loadAdminCounts()]);
   });
+  adminHiddenCommentsBtn = el("button", {
+    class: "btn btn-ghost btn-sm", type: "button", id: "admin-hidden-comments"
+  }, adminHiddenCommentsLabel());
+  adminHiddenCommentsBtn.addEventListener("click", function () {
+    openAdminHiddenComments(adminHiddenCommentsBtn);
+  });
   var toolbar = el("div", { class: "admin-toolbar admin-toolbar-content" },
-    [searchBox, typeSel, statusSel, sortSel, refreshBtn]);
+    [searchBox, typeSel, statusSel, sortSel, adminHiddenCommentsBtn, refreshBtn]);
+  syncAdminHiddenCommentsBtn();
   adminContentBatchEl = el("div", { class: "admin-batch", hidden: true });
   adminContentListEl = el("div", { class: "admin-list" });
   adminContentPagerEl = el("div", { class: "admin-pager" });
@@ -1325,9 +1346,15 @@ export function openAdminContentMenu(row, trigger) {
     else openAdminHideDialog(row, trigger);
   });
   foot.appendChild(toggle);
+  var att = el("button", { class: "btn btn-ghost", type: "button" }, "附件");
+  att.addEventListener("click", function () { openAdminAttachmentDialog(row, trigger); });
+  foot.appendChild(att);
   var del = el("button", { class: "btn btn-danger", type: "button" }, "删除");
   del.addEventListener("click", function () { openAdminDeleteDialog(row, trigger); });
   foot.appendChild(del);
+  var purge = el("button", { class: "btn btn-danger", type: "button" }, "永久删除");
+  purge.addEventListener("click", function () { openAdminPurgeDialog(row, trigger); });
+  foot.appendChild(purge);
   adminDialog("内容操作", [
     el("p", { class: "admin-menu-title" }, row.title),
     el("p", { class: "admin-menu-meta" }, (ADMIN_TYPE_LABEL[row.type] || row.type) + " · " + (row.status === "hidden" ? "已隐藏" : "公开"))
@@ -1393,6 +1420,265 @@ export function openAdminDeleteDialog(row, trigger) {
       loadAdminContent(true); loadAdminCounts();
     }
   });
+}
+
+var ADMIN_ATTACH_STATUS_LABEL = {
+  ready: "就绪", reserved: "待上传", uploading: "上传中", verifying: "校验中",
+  deleting: "删除中", failed: "失败", deleted: "已删除"
+};
+
+/* ── S144：隐藏评论（分入口；恢复走既有 admin-moderate comment restore） ── */
+export function openAdminHiddenComments(trigger) {
+  var page = 0, PAGE = 10, rows = [], hasMore = false, seq = 0;
+  var listSlot = el("div", { class: "admin-list", id: "admin-hidden-comments-list" });
+  var pagerSlot = el("div", { class: "admin-pager" });
+  var errSlot = el("div", null);
+  function render() {
+    clear(listSlot);
+    if (!rows.length) {
+      listSlot.appendChild(adminEmpty("没有已隐藏的评论", "message"));
+    } else {
+      var ul = el("ul", { class: "admin-rows" });
+      rows.forEach(function (row) { ul.appendChild(adminHiddenCommentRow(row)); });
+      listSlot.appendChild(ul);
+    }
+    clear(pagerSlot);
+    if (page > 0 || hasMore) {
+      var prev = el("button", { class: "btn btn-ghost btn-sm", type: "button", disabled: page === 0 ? true : null }, "上一页");
+      prev.addEventListener("click", function () { if (page > 0) load(page - 1); });
+      var next = el("button", { class: "btn btn-ghost btn-sm", type: "button", disabled: hasMore ? null : true }, "下一页");
+      next.addEventListener("click", function () { if (hasMore) load(page + 1); });
+      appendChildren(pagerSlot, [prev, el("span", { class: "admin-page-n" }, "第 " + (page + 1) + " 页"), next]);
+    }
+  }
+  function load(p) {
+    var mine = ++seq;
+    page = p;
+    clear(listSlot);
+    listSlot.appendChild(el("p", { class: "muted" }, "正在加载…"));
+    Api.adminRead("hidden_comments", { limit: PAGE, offset: p * PAGE }).then(function (r) {
+      if (mine !== seq) return;
+      if (!r.ok) {
+        if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
+        clear(listSlot);
+        listSlot.appendChild(errorBox(r.error, function () { load(page); }));
+        return;
+      }
+      var data = r.data || {};
+      rows = Array.isArray(data.comments) ? data.comments : [];
+      hasMore = !!data.has_more;
+      render();
+    });
+  }
+  adminDialog("隐藏评论", [listSlot, pagerSlot, errSlot], [
+    el("button", { class: "btn btn-ghost", type: "button", onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } } }, "关闭")
+  ], trigger);
+  load(0);
+}
+
+function adminHiddenCommentRow(row) {
+  var li = el("li", { class: "admin-row admin-hidden-comment", "data-comment-id": row.id });
+  li.appendChild(el("span", { class: "admin-check-spacer", "aria-hidden": "true" }));
+  var main = el("div", { class: "admin-row-main" });
+  var head = el("div", { class: "admin-row-head" });
+  var title = row.post_title || "（帖子已不存在）";
+  if (row.post_title && row.post_id) {
+    head.appendChild(el("a", { class: "admin-row-title", href: "#/p/" + encodeURIComponent(row.post_id), title: title }, title));
+  } else {
+    head.appendChild(el("span", { class: "admin-row-title", title: title }, title));
+  }
+  main.appendChild(head);
+  main.appendChild(el("div", { class: "admin-row-meta" }, [
+    el("span", { class: "admin-type-chip" }, "评论"),
+    el("span", { class: "admin-row-author" }, row.author_nickname || "未知作者"),
+    el("span", { class: "admin-row-time", title: fmtDate(row.updated_at || row.created_at) }, fmtDate(row.updated_at || row.created_at))
+  ]));
+  main.appendChild(el("p", { class: "admin-row-note", title: row.body || "" }, row.body || ""));
+  li.appendChild(main);
+  var acts = el("div", { class: "admin-row-actions" });
+  var btn = el("button", { class: "admin-act admin-comment-restore", type: "button" }, "恢复");
+  btn.addEventListener("click", function () { openAdminRestoreComment(row, btn); });
+  acts.appendChild(btn);
+  li.appendChild(acts);
+  return li;
+}
+
+function openAdminRestoreComment(row, trigger) {
+  var errSlot = el("div", null);
+  var reason = makeField({
+    id: "admin-comment-restore-reason", label: "原因（必填）", textarea: true, rows: 3,
+    maxlength: 500, required: true, autocomplete: "off", placeholder: "如：误判 / 已核实"
+  });
+  var cancel = el("button", {
+    class: "btn btn-ghost", type: "button",
+    onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } }
+  }, "取消");
+  var ok = el("button", { class: "btn btn-approve", type: "button" }, "确认恢复");
+  ok.addEventListener("click", async function () {
+    var text = reason.getValue().trim();
+    if (!text) { reason.setError("必须填写原因。"); reason.input.focus(); return; }
+    if (text.length > 500) { reason.setError("原因不能超过 500 字。"); reason.input.focus(); return; }
+    reason.setError("");
+    ok.disabled = true; cancel.disabled = true; ok.textContent = "处理中…";
+    var r = await Api.adminModerate("comment", row.id, "restore", text);
+    if (r.ok) {
+      setLastFocused(null);
+      try { dlg.close(); } catch (_) { /* ignore */ }
+      toast("已恢复评论");
+      loadAdminCounts();
+      openAdminHiddenComments(null);
+      return;
+    }
+    ok.disabled = false; cancel.disabled = false; ok.textContent = "确认恢复";
+    if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
+    clear(errSlot);
+    errSlot.appendChild(errorBox(r.error));
+  });
+  adminDialog("恢复评论", [
+    el("p", { class: "admin-menu-title" }, row.post_title || "该评论"),
+    reason.root, errSlot
+  ], [cancel, ok], trigger);
+}
+
+/* ── S144：附件管理（已发布帖走详情 API；隐藏帖走 admin-read hidden_content） ── */
+export function openAdminAttachmentDialog(row, trigger) {
+  var listSlot = el("div", { class: "admin-list", id: "admin-attach-list" });
+  var errSlot = el("div", null);
+  function show(atts) {
+    clear(listSlot);
+    var files = (atts || []).filter(function (a) { return a && a.status !== "deleted"; });
+    if (!files.length) { listSlot.appendChild(adminEmpty("没有附件", "inbox")); return; }
+    var ul = el("ul", { class: "admin-rows" });
+    files.forEach(function (a) { ul.appendChild(adminAttachmentRow(row, a)); });
+    listSlot.appendChild(ul);
+  }
+  function load() {
+    clear(listSlot);
+    listSlot.appendChild(el("p", { class: "muted" }, "正在加载…"));
+    var req = row.status === "hidden"
+      ? Api.adminRead("hidden_content", { limit: 200, offset: 0 }).then(function (r) {
+        if (!r.ok) return r;
+        var list = Array.isArray(r.data && r.data.attachments) ? r.data.attachments : [];
+        return { ok: true, data: { attachments: list.filter(function (a) { return a.post_id === row.id; }) } };
+      })
+      : Api.getPost(row.id);
+    req.then(function (r) {
+      if (!r.ok) {
+        if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
+        clear(listSlot);
+        listSlot.appendChild(errorBox(r.error, load));
+        return;
+      }
+      var atts = (r.data && Array.isArray(r.data.attachments)) ? r.data.attachments : [];
+      show(atts);
+    });
+  }
+  adminDialog("附件", [listSlot, errSlot], [
+    el("button", { class: "btn btn-ghost", type: "button", onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } } }, "关闭")
+  ], trigger);
+  load();
+}
+
+function adminAttachmentRow(row, att) {
+  var li = el("li", {
+    class: "admin-row admin-attach-row", "data-attachment-id": att.id, "data-status": att.status || ""
+  });
+  li.appendChild(el("span", { class: "admin-check-spacer", "aria-hidden": "true" }));
+  var main = el("div", { class: "admin-row-main" });
+  main.appendChild(el("div", { class: "admin-row-head" }, [
+    el("span", { class: "admin-row-title", title: att.file_name || "" }, att.file_name || "（未命名附件）")
+  ]));
+  main.appendChild(el("div", { class: "admin-row-meta" }, [
+    el("span", { class: "admin-type-chip" }, att.kind === "avatar" ? "头像" : "附件"),
+    el("span", null, fmtBytes(att.size_bytes)),
+    el("span", null, ADMIN_ATTACH_STATUS_LABEL[att.status] || att.status || "未知")
+  ]));
+  li.appendChild(main);
+  var acts = el("div", { class: "admin-row-actions" });
+  var del = el("button", { class: "admin-act admin-attach-del", type: "button" }, "删除");
+  del.addEventListener("click", function () { openAdminDeleteAttachment(row, att, del); });
+  acts.appendChild(del);
+  li.appendChild(acts);
+  return li;
+}
+
+function openAdminDeleteAttachment(row, att, trigger) {
+  var errSlot = el("div", null);
+  var reason = makeField({
+    id: "admin-attachment-reason", label: "原因（必填）", textarea: true, rows: 3,
+    maxlength: 500, required: true, autocomplete: "off", placeholder: "如：文件损坏 / 违规附件"
+  });
+  var cancel = el("button", {
+    class: "btn btn-ghost", type: "button",
+    onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } }
+  }, "取消");
+  var ok = el("button", { class: "btn btn-danger", type: "button" }, "确认删除");
+  ok.addEventListener("click", async function () {
+    var text = reason.getValue().trim();
+    if (!text) { reason.setError("必须填写原因。"); reason.input.focus(); return; }
+    if (text.length > 500) { reason.setError("原因不能超过 500 字。"); reason.input.focus(); return; }
+    reason.setError("");
+    ok.disabled = true; cancel.disabled = true; ok.textContent = "处理中…";
+    var r = await Api.adminModerate("attachment", att.id, "delete", text);
+    if (r.ok) {
+      setLastFocused(null);
+      try { dlg.close(); } catch (_) { /* ignore */ }
+      toast("已删除附件");
+      delete imageUrlCache[att.id];
+      invalidateExplore(); invalidateWiki();
+      loadAdminContent(true); loadAdminCounts();
+      openAdminAttachmentDialog(row, null);
+      return;
+    }
+    ok.disabled = false; cancel.disabled = false; ok.textContent = "确认删除";
+    if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
+    clear(errSlot);
+    errSlot.appendChild(errorBox(r.error));
+  });
+  adminDialog("删除附件", [
+    el("p", { class: "admin-menu-title" }, att.file_name || "该附件"),
+    el("p", { class: "admin-menu-meta" }, "删除后不可恢复。"),
+    reason.root, errSlot
+  ], [cancel, ok], trigger);
+}
+
+/* ── S144：硬删帖（与软删除分离；强确认 + 原因必填） ── */
+export function openAdminPurgeDialog(row, trigger) {
+  var errSlot = el("div", null);
+  var reason = makeField({
+    id: "admin-purge-reason", label: "原因（必填）", textarea: true, rows: 3,
+    maxlength: 500, required: true, autocomplete: "off", placeholder: "如：违规内容 / 重复提交"
+  });
+  var cancel = el("button", {
+    class: "btn btn-ghost", type: "button",
+    onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } }
+  }, "取消");
+  var ok = el("button", { class: "btn btn-danger", type: "button" }, "永久删除");
+  ok.addEventListener("click", async function () {
+    var text = reason.getValue().trim();
+    if (!text) { reason.setError("必须填写原因。"); reason.input.focus(); return; }
+    if (text.length > 500) { reason.setError("原因不能超过 500 字。"); reason.input.focus(); return; }
+    reason.setError("");
+    ok.disabled = true; cancel.disabled = true; ok.textContent = "处理中…";
+    var r = await Api.adminContentWrite("purge", { postId: row.id, reason: text });
+    if (r.ok) {
+      setLastFocused(null);
+      try { dlg.close(); } catch (_) { /* ignore */ }
+      toast("已永久删除");
+      invalidateExplore(); invalidateWiki();
+      loadAdminContent(true); loadAdminCounts();
+      return;
+    }
+    ok.disabled = false; cancel.disabled = false; ok.textContent = "永久删除";
+    if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
+    clear(errSlot);
+    errSlot.appendChild(errorBox(r.error));
+  });
+  adminDialog("永久删除内容", [
+    el("p", null, "确定永久删除「" + (row.title || "该内容") + "」？"),
+    el("p", { class: "admin-menu-meta" }, "帖子、附件与文件将被永久删除，不可恢复。"),
+    reason.root, errSlot
+  ], [cancel, ok], trigger);
 }
 
 export function openAdminBatchHide(trigger) {

@@ -335,7 +335,7 @@
   function adminContentWrite(action, opts) {
     opts = opts || {};
     var body = { action: action, reason: opts.reason || "管理员操作" };
-    if (action === "delete") body.post_id = opts.postId;
+    if (action === "delete" || action === "purge") body.post_id = opts.postId;
     else body.post_ids = opts.postIds || [];
     return callFunction("admin-content-write", body);
   }
