@@ -78,12 +78,15 @@ const STUB = `(function(){
   var nick=ROLE==='admin'?'管理员':(ROLE==='uau'?'硬件学长':(ROLE==='pending'?'待审批成员':(ROLE==='rejected'?'被拒成员':(ROLE==='noprofile'?'无申请成员':'测试成员'))));
   window.__stubLog=[];
 /* S106：IntersectionObserver 统计（只统计「加载更多」哨兵）+ posts_list_published 计数/延迟/失败注入 */
-  window.__ioStats={created:0,observed:0,disconnected:0,live:0};
+  window.__ioStats={created:0,observed:0,disconnected:0,live:0,entered:0};
   (function(){
     var Orig=window.IntersectionObserver;
     if(typeof Orig!=='function') return;
     window.IntersectionObserver=function(cb,opt){
-      var inst=new Orig(cb,opt); window.__ioStats.created++; var hit=false;
+      var inst=new Orig(function(entries,observer){
+        entries.forEach(function(entry){if(entry.isIntersecting&&entry.target.classList.contains('load-more-sentinel'))window.__ioStats.entered++;});
+        cb(entries,observer);
+      },opt); window.__ioStats.created++; var hit=false;
       var o=inst.observe,u=inst.unobserve,d=inst.disconnect;
       inst.observe=function(t){ if(t&&t.classList&&t.classList.contains('load-more-sentinel')){ window.__ioStats.observed++; if(!hit){hit=true;window.__ioStats.live++;} } return o.call(inst,t); };
       inst.unobserve=function(t){ if(t&&t.classList&&t.classList.contains('load-more-sentinel')&&hit){hit=false;window.__ioStats.live--;} return u.call(inst,t); };
@@ -947,7 +950,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
     await shot(ws, "stub-card-selected-2550.png");
     const mm = await ev(ws, `(() => {
       const feet = Array.from(document.querySelectorAll('.feed-item .feed-foot')).slice(0, 2).map(f => f.getBoundingClientRect().top);
-      return { feet: feet.map(x => Math.round(x * 10) / 10), columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, height: Math.round(document.querySelector('.feed-item').getBoundingClientRect().height * 10) / 10, ok: Math.abs(feet[0] - feet[1]) < 2 && document.documentElement.scrollWidth <= innerWidth + 1 && getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length === 4 };
+      return { feet: feet.map(x => Math.round(x * 10) / 10), columns: getComputedStyle(document.querySelector('.feed')).gridTemplateColumns.split(' ').length, height: Math.round(document.querySelector('.feed-item').getBoundingClientRect().height * 10) / 10, ok: Math.abs(feet[0] - feet[1]) < 2 && document.documentElement.scrollWidth <= innerWidth + 1 };
     })()`);
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await raf2(); return mm;
@@ -986,8 +989,8 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await raf2(); return mm;
   })();
-  rec("explore_metrics_1920", exMetrics1920.columns === 4 && !exMetrics1920.overflow, JSON.stringify(exMetrics1920));
-  rec("explore_metrics_2550", exMetrics2550.ok, JSON.stringify(exMetrics2550));
+  rec("explore_metrics_1920", exMetrics1920.columns === 5 && !exMetrics1920.overflow, JSON.stringify(exMetrics1920));
+  rec("explore_metrics_2550", exMetrics2550.columns === 7 && exMetrics2550.ok, JSON.stringify(exMetrics2550));
   /* 搜索行：2550 下搜索框不超过 1400px、左边界贴版心左线；计数贴版心右线并与搜索框垂直居中 */
   const searchCap2550 = await (async () => {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false });
@@ -1282,7 +1285,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
     t.textContent = orig;
     return ok;
   })()`));
-  /* 网格随版心 auto-fill：360=1 / 1024=2–3 / 1440=4 / 2550=4，卡宽由框宽决定 */
+  /* 网格随可用宽度排满，包含 2550 视口尚无数据的最后一列。 */
   const gridProbe = await (async () => {
     const res = {};
     for (const vp of [[360, 800, 2, true], [1024, 900, 1, false], [1440, 900, 1, false], [2550, 1307, 1, false]]) {
@@ -1292,7 +1295,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
         const feed = document.querySelector('.feed');
         const cs = getComputedStyle(feed);
         const card = document.querySelector('.feed-item').getBoundingClientRect();
-        return { cols: cs.gridTemplateColumns.split(' ').length, w: Math.round(card.width * 10) / 10, feedW: Math.round(feed.getBoundingClientRect().width * 10) / 10, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+        return { cols: cs.gridTemplateColumns.split(' ').length, gap: parseFloat(cs.columnGap), w: card.width, feedW: feed.getBoundingClientRect().width, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
       })()`);
     }
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -1301,8 +1304,8 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   })();
   rec("explore_grid_autofill", gridProbe[360].cols === 1
     && gridProbe[1024].cols >= 2 && gridProbe[1024].cols <= 3
-    && gridProbe[1440].cols === 4 && Math.abs(gridProbe[1440].w - 302.75) <= 1.5
-    && gridProbe[2550].cols === 4 && Math.abs(gridProbe[2550].w - 360.5) <= 2
+    && gridProbe[1440].cols === 4 && gridProbe[2550].cols === 7
+    && Object.values(gridProbe).every(g => Math.abs(g.w * g.cols + g.gap * (g.cols - 1) - g.feedW) <= 1)
     && [360, 1024, 1440, 2550].every((k) => !gridProbe[k].overflow), JSON.stringify(gridProbe));
   /* 卡片标题带完整 title 属性 */
   rec("explore_title_attr", await ev(ws, `(() => {
@@ -1448,8 +1451,8 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   }
 
   // 顶栏与账号菜单
-  const navTop = JSON.parse(await ev(ws, `JSON.stringify(Array.from(document.querySelectorAll('#shell-nav .shell-nav-trigger')).map(a => a.textContent.trim()))`));
-  rec("nav_three_sections", navTop.length === 2 && navTop[0].indexOf("资源库") >= 0 && navTop[1].indexOf("社区") >= 0, navTop.join("/"));
+  const navTop = await ev(ws, `[...document.querySelectorAll('#shell-nav .shell-nav-trigger, #shell-nav .shell-community-link')].map(a => a.textContent.trim())`);
+  rec("nav_resource_menu_and_community_link", navTop.join('|') === '资源库|社区', navTop);
   rec("nav_publish_present", (await txt("#publish-top")) === "发布内容");
   rec("nav_no_legacy_items", await ev(ws, `(() => { const t = Array.from(document.querySelectorAll('#shell-nav .shell-nav-trigger, #shell-nav .shell-menu-item')).map(a => a.textContent.trim()); return ['入口','社区精选','浏览','我的内容','我的状态','退出'].every(x => t.indexOf(x) < 0); })()`));
   await ev(ws, `document.querySelector('.avatar-btn').click()`);
@@ -1597,19 +1600,16 @@ mark("S120-main-start");
   await waitFor(`document.getElementById('app') && !document.getElementById('app').hidden && document.documentElement.getAttribute('data-theme') === 'dark'`, 15000);
   await hashNav("#/");
   rec("shell_topbar_contract", await ev(ws, `(() => {
-    const triggers = Array.from(document.querySelectorAll('#shell-nav .shell-nav-trigger'));
+    const triggers = Array.from(document.querySelectorAll('#shell-nav button.shell-nav-trigger'));
     const items = Array.from(document.querySelectorAll('#shell-nav .shell-menu-item'));
-    return !!document.getElementById('shell-search-trigger')
-      && !!document.getElementById('theme-toggle')
-      && triggers.length === 2
-      && items.length === 11
-      && triggers.map(b => b.textContent.trim()).join('|').indexOf('资源库') >= 0
-      && triggers.map(b => b.textContent.trim()).join('|').indexOf('社区') >= 0
-      && !document.querySelector('#shell-nav')
-        || ( !!document.getElementById('shell-search-trigger') && triggers.length === 2 && items.length === 11
-          && triggers.every(b => b.getAttribute('aria-expanded') === 'false')
-          && !document.getElementById('shell-nav').textContent.includes('竞赛资料')
-          && !document.getElementById('shell-nav').textContent.includes('联系我们'));
+    const nav = document.getElementById('shell-nav');
+    const community = nav.querySelector('a.shell-community-link');
+    return !!document.getElementById('shell-search-trigger') && !!document.getElementById('theme-toggle')
+      && triggers.length === 1 && triggers[0].getAttribute('aria-controls') === 'shell-menu-resources'
+      && triggers[0].getAttribute('aria-expanded') === 'false' && items.length === 8
+      && community?.getAttribute('href') === '#/explore' && !community.hasAttribute('aria-haspopup')
+      && !community.hasAttribute('aria-expanded') && !document.getElementById('shell-menu-community')
+      && !nav.querySelector('a[href="#/me"], a[href="#/status"]') && !/入社申请|竞赛资料|联系我们/.test(nav.textContent);
   })()`));
   rec("shell_theme_default_global", await ev(ws, `(() => {
     const root = document.documentElement;
@@ -1706,17 +1706,41 @@ mark("S120-main-start");
   // 悬浮下拉 hover / 键盘 / 360 点按 + 外点
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await hashNav("#/");
-  await ev(ws, `document.querySelector('.shell-menu-wrap').dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }))`);
-  const hoverOpenOk = await waitFor(`document.querySelector('.shell-menu-wrap .shell-nav-trigger').getAttribute('aria-expanded') === 'true'`, 2000);
-  const hoverOpen = await ev(ws, `(() => { const w = document.querySelector('.shell-menu-wrap'); const b = w.querySelector('.shell-nav-trigger'); const m = w.querySelector('.shell-menu'); return { expanded: b.getAttribute('aria-expanded'), hidden: m.hidden }; })()`);
-  await ev(ws, `document.querySelector('.shell-menu-wrap').dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }))`);
-  const hoverCloseOk = await waitFor(`document.querySelector('.shell-menu-wrap .shell-nav-trigger').getAttribute('aria-expanded') === 'false' && document.querySelector('.shell-menu-wrap .shell-menu').hidden === true`, 2000);
-  const hoverClose = await ev(ws, `(() => { const w = document.querySelector('.shell-menu-wrap'); const b = w.querySelector('.shell-nav-trigger'); const m = w.querySelector('.shell-menu'); return { expanded: b.getAttribute('aria-expanded'), hidden: m.hidden }; })()`);
-  rec("shell_dropdown_hover", hoverOpenOk && hoverCloseOk && hoverOpen.expanded === 'true' && hoverOpen.hidden === false
-    && hoverClose.expanded === 'false' && hoverClose.hidden === true, JSON.stringify({ hoverOpen, hoverClose }));
-  await ev(ws, `document.querySelector('.shell-menu-wrap').dispatchEvent(new MouseEvent('mouseenter', { bubbles: false })); document.querySelector('.shell-menu-wrap').dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }))`);
-  await sleep(220);
-  rec("shell_dropdown_hover_fastpass", await ev(ws, `document.querySelector('.shell-nav-trigger').getAttribute('aria-expanded') === 'false'`));
+  const hoverImmediate = await ev(ws, `(() => {
+    const wrap = document.querySelector('[data-menu=resources]');
+    const trigger = wrap.querySelector('.shell-nav-trigger');
+    const menu = document.getElementById('shell-menu-resources');
+    wrap.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    const sameEvent = !menu.hidden && trigger.getAttribute('aria-expanded') === 'true';
+    wrap.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
+    return { sameEvent, heldOnLeave: !menu.hidden };
+  })()`);
+  const closedAfterExit = await waitFor(`document.getElementById('shell-menu-resources').hidden
+    && document.querySelector('[data-menu=resources] .shell-nav-trigger').getAttribute('aria-expanded') === 'false'`, 1500);
+  rec("shell_dropdown_hover", hoverImmediate.sameEvent && hoverImmediate.heldOnLeave && closedAfterExit, hoverImmediate);
+  const moveMouse = (x, y) => send(ws, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await moveMouse(1, 150);
+  const triggerPoint = await ev(ws, `(() => {
+    const rect = document.querySelector('[data-menu=resources] .shell-nav-trigger').getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  })()`);
+  await moveMouse(triggerPoint.x, triggerPoint.y);
+  const bridge = await ev(ws, `(() => {
+    const wrap = document.querySelector('[data-menu=resources]');
+    const menu = document.getElementById('shell-menu-resources');
+    const menuTop = menu.getBoundingClientRect().top;
+    const bottom = wrap.getBoundingClientRect().bottom;
+    const x = ${triggerPoint.x}, y = (bottom + menuTop) / 2;
+    return { y, menuY: menuTop + 12, positiveGap: menuTop > bottom, hit: wrap.contains(document.elementFromPoint(x, y)) };
+  })()`);
+  await moveMouse(triggerPoint.x, bridge.y);
+  await sleep(300);
+  const heldAcrossGap = await ev(ws, `!document.getElementById('shell-menu-resources').hidden`);
+  await moveMouse(triggerPoint.x, bridge.menuY);
+  const inMenu = await ev(ws, `document.getElementById('shell-menu-resources').matches(':hover')`);
+  await moveMouse(1, 150);
+  const leftMenu = await waitFor(`document.getElementById('shell-menu-resources').hidden`, 1500);
+  rec("shell_dropdown_pointer_bridge", bridge.positiveGap && bridge.hit && heldAcrossGap && inMenu && leftMenu, { bridge, heldAcrossGap, inMenu, leftMenu });
   const menuKey = await ev(ws, `(() => { const b = document.querySelector('.shell-nav-trigger'); b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); const m = b.parentNode.querySelector('.shell-menu'); return { expanded: b.getAttribute('aria-expanded'), hidden: m.hidden, focus: document.activeElement.className }; })()`);
   const menuEsc = await ev(ws, `(() => { const m = document.querySelector('.shell-menu'); m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); const b = document.querySelector('.shell-nav-trigger'); return { expanded: b.getAttribute('aria-expanded'), focus: document.activeElement.className }; })()`);
   rec("shell_dropdown_keyboard", menuKey.expanded === 'true' && menuKey.hidden === false
@@ -2467,12 +2491,16 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
         const brand = r(document.querySelector('.brand'));
         const actions = r(document.querySelector('.top-actions'));
         const block = r(document.querySelector('${sel}'));
+        const outer = document.querySelector('.topbar').getBoundingClientRect();
+        const expectedGutter = innerWidth === 360 ? 18 : Math.min(40, Math.max(24, innerWidth * .02));
+        const nearEdges = Math.abs(outer.left) <= 1 && innerWidth - outer.right >= -1 && innerWidth - outer.right <= 20
+          && Math.abs(innerL - outer.left - expectedGutter) <= 1 && Math.abs(outer.right - innerR - expectedGutter) <= 1;
         const aligned = NARROW
           ? (!!block && (block.r - block.l) <= 962 && Math.abs((block.l - innerL) - (innerR - block.r)) <= 2)
           : (!!block && Math.abs(block.l - innerL) <= 1 && Math.abs(block.r - innerR) <= 1);
         return {
-          innerL, innerR, brandL: brand && brand.l, actionsR: actions && actions.r, block,
-          ok: !!brand && !!actions && !!block
+          innerL, innerR, outerRight: outer.right, expectedGutter, brandL: brand && brand.l, actionsR: actions && actions.r, block,
+          ok: nearEdges && !!brand && !!actions && !!block
             && Math.abs(brand.l - innerL) <= 1 && Math.abs(actions.r - innerR) <= 1 && aligned
         };
       })()`);
@@ -3526,40 +3554,50 @@ await ev(ws, `window.scrollTo(0, 0)`);
 
   await send(ws, "Page.bringToFront");
   /* 手动重试成功 → 追加 12、按钮恢复、自动口径恢复（再进场自动再追加一页） */
+  await ev(ws, `window.scrollTo(0, 0)`); await raf2();
   const s106RetryClicked = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '重试加载'); if (!b) return false; b.click(); return true; })()`);
   const s106RetryGrew = await waitFor(`document.querySelectorAll('.feed-item').length >= ${s106Fail1.cards + 12}`, 10000);
   await waitFor(`(document.querySelector('.feed-more') || {}).getAttribute && document.querySelector('.feed-more').getAttribute('data-load-more-state') === 'idle'`, 8000);
   const s106Retry1 = await ev(ws, `(() => {
     const row = document.querySelector('.feed-more');
-    return { cards: document.querySelectorAll('.feed-item').length, state: row ? row.getAttribute('data-load-more-state') : null,
+    return { cards: document.querySelectorAll('.feed-item').length, rpc: window.__stubListCalls, state: row ? row.getAttribute('data-load-more-state') : null,
       btn: (Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多作品') || {}).textContent || null };
   })()`);
   await ev(ws, `window.scrollTo(0, 0)`); await raf2();
   await ev(ws, `window.scrollTo(0, document.documentElement.scrollHeight)`);
   const s106RetryAuto = await waitFor(`document.querySelectorAll('.feed-item').length >= ${s106Retry1.cards + 12}`, 10000);
   rec("s106_retry_restores_auto", s106RetryClicked && s106RetryGrew && s106Retry1.cards === s106Fail1.cards + 12
-    && s106Retry1.state === 'idle' && s106Retry1.btn === '加载更多作品' && s106RetryAuto,
+    && s106Retry1.rpc === s106Fail2.rpc + 1 && s106Retry1.state === 'idle' && s106Retry1.btn === '加载更多作品' && s106RetryAuto,
     JSON.stringify({ clicked: s106RetryClicked, grew: s106RetryGrew, after: s106Retry1, auto: s106RetryAuto }));
 
   await send(ws, "Page.bringToFront");
-  /* 自动预算：连续自动满 5 页后暂停（按钮在，第 6 次进场不再追加） */
-  let s106Cards = s106Retry1.cards + (s106RetryAuto ? 12 : 0);
-  const s106CapPages = [];
-  for (let i = 0; i < 5; i++) {
-    await ev(ws, `window.scrollTo(0, 0)`); await raf2();
-    await ev(ws, `window.scrollTo(0, document.documentElement.scrollHeight)`);
-    const grew = await waitFor(`document.querySelectorAll('.feed-item').length >= ${s106Cards + 12}`, 8000);
-    s106Cards = await ev(ws, `document.querySelectorAll('.feed-item').length`);
-    s106CapPages.push(grew);
-  }
-  const s106CapState = await ev(ws, `(() => {
+  /* 重试重置预算。宽屏一次滚动可能触发多页，以实际追加的卡片和请求计数衡量五页。 */
+  const s106ReadCap = () => ev(ws, `(() => {
     const row = document.querySelector('.feed-more');
-    return { cards: document.querySelectorAll('.feed-item').length, state: row ? row.getAttribute('data-load-more-state') : null,
-      btn: (Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多作品') || {}).textContent || null };
+    const button = row?.querySelector('button');
+    return { cards: document.querySelectorAll('.feed-item').length, rpc: window.__stubListCalls,
+      state: row?.dataset.loadMoreState, btn: button?.textContent.trim(), enabled: !!button && !button.disabled };
   })()`);
-  rec("s106_auto_cap_five", s106CapPages.length === 5 && s106CapPages.slice(0, 4).every(Boolean) && s106CapPages[4] === false
-    && s106CapState.state === 'paused' && s106CapState.btn === '加载更多作品' && s106CapState.cards === s106Cards,
-    JSON.stringify({ pages: s106CapPages, state: s106CapState }));
+  let s106CapState = await s106ReadCap();
+  for (let attempt = 0; attempt < 5 && s106CapState.state !== 'paused'; attempt++) {
+    await ev(ws, `window.scrollTo(0, 0)`); await raf2();
+    await ev(ws, `document.querySelector('[data-load-more-sentinel]')?.scrollIntoView({ block: 'center', behavior: 'instant' })`);
+    const progressed = await waitFor(`document.querySelectorAll('.feed-item').length > ${s106CapState.cards}
+      || document.querySelector('.feed-more')?.dataset.loadMoreState === 'paused'`, 8000);
+    s106CapState = await s106ReadCap();
+    if (!progressed) break;
+  }
+  await ev(ws, `window.scrollTo(0, 0)`); await raf2();
+  const s106Entered = await ev(ws, `window.__ioStats.entered`);
+  await ev(ws, `document.querySelector('[data-load-more-sentinel]')?.scrollIntoView({ block: 'center', behavior: 'instant' })`);
+  const s106Reentered = await waitFor(`window.__ioStats.entered > ${s106Entered}`, 3000);
+  await raf2();
+  const s106AfterCap = await s106ReadCap();
+  const s106Cards = s106AfterCap.cards;
+  rec("s106_auto_cap_five", s106CapState.rpc === s106Retry1.rpc + 5 && s106CapState.cards === s106Retry1.cards + 5 * 12
+    && s106CapState.state === 'paused' && s106CapState.btn === '加载更多作品' && s106CapState.enabled
+    && s106Reentered && s106AfterCap.rpc === s106CapState.rpc && s106Cards === s106CapState.cards && s106AfterCap.state === 'paused',
+    JSON.stringify({ retry: s106Retry1, cap: s106CapState, reentered: s106Reentered, after: s106AfterCap }));
 
   await send(ws, "Page.bringToFront");
   /* 手动点击重置预算：追加 12 后自动又可用 */
@@ -4045,11 +4083,15 @@ mark("post_s107");
       && links.slice(1).every((x, i) => x[1].indexOf('#/wiki?cat=') === 0)
       && new Set(links.slice(1).map(x => x[1])).size === 7;
   })()`));
-  rec("shell_menu_community_routes", await ev(ws, `(() => {
-    const menus = Array.from(document.querySelectorAll('#shell-nav .shell-menu'));
-    const links = Array.from(menus[1].querySelectorAll('.shell-menu-item')).map(a => a.getAttribute('href'));
-    return links.join('|') === '#/explore|#/me|#/status';
-  })()`));
+  const communityOpened = await clickWikiLink('#shell-nav a.shell-community-link[href="#/explore"]')
+    && await waitFor(`location.hash === '#/explore' && !!document.querySelector('#view-explore .feed-item')
+      && document.querySelector('#shell-nav a.shell-community-link')?.getAttribute('aria-current') === 'page'`, 4000);
+  const firstWork = await ev(ws, `document.querySelector('.feed-item .feed-link')?.getAttribute('href')`);
+  const workActive = firstWork && await clickWikiLink('.feed-item .feed-link')
+    && await waitFor(`location.hash === ${JSON.stringify(firstWork)}
+      && document.querySelector('#shell-nav a.shell-community-link')?.getAttribute('aria-current') === 'location'`, 3000);
+  rec("shell_community_direct_navigation", communityOpened && workActive, { communityOpened, firstWork, workActive });
+  await hashNav('#/');
   rec("shell_menu_aria_roles", await ev(ws, `(() => {
     const wrap = document.querySelector('.shell-menu-wrap');
     const btn = wrap.querySelector('.shell-nav-trigger');
@@ -4409,14 +4451,12 @@ mark("post_s107");
     return { current, expanded, gaps, down, up, restored: getComputedStyle(arrow).transform === down
       && button.getAttribute('aria-expanded') === 'false' && menu.hidden };
   })()`);
-  const communityMenu = await menuCycle('community');
   await hashNav("#/wiki?cat=tools");
   await waitFor(categoryReady('tools'), 3000);
   const libraryMenu = await menuCycle('resources');
-  const menuMatches = (menu, href) => menu.current.length === 1 && menu.current[0] === href
-    && menu.expanded && menu.restored && menu.down !== menu.up && menu.gaps.length > 0 && menu.gaps.every(gap => gap > 0);
-  rec("s124_library_menu_exact_selection_and_chevron", menuMatches(communityMenu, '#/explore')
-    && menuMatches(libraryMenu, '#/wiki?cat=tools'), JSON.stringify({ communityMenu, libraryMenu }));
+  rec("s124_library_menu_exact_selection_and_chevron", libraryMenu.current.length === 1 && libraryMenu.current[0] === '#/wiki?cat=tools'
+    && libraryMenu.expanded && libraryMenu.restored && libraryMenu.down !== libraryMenu.up
+    && libraryMenu.gaps.length === 7 && libraryMenu.gaps.every(gap => gap > 0), libraryMenu);
   await openPanel();
   await send(ws, "Input.insertText", { text: "ESP32" });
   await waitFor(`!!document.querySelector('[data-key^="work:"]')`, 4000);

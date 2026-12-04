@@ -471,146 +471,101 @@ function bindTheme() {
 }
 
 /* ── 悬浮导航 ── */
-function navConfig() {
-  var cats = Array.isArray(navData().categories) ? navData().categories : [];
-  return [
-    {
-      id: "resources", label: "资源库",
-      items: [{ label: "全部资源库", href: "#/wiki", nav: "wiki" }].concat(cats.map(function (c) {
-        return { label: c.name || c.id, href: "#/wiki?cat=" + encodeURIComponent(c.id), nav: "wiki" };
-      }))
-    },
-    {
-      id: "community", label: "社区",
-      items: [
-        { label: "作品广场", href: "#/explore", nav: "explore" },
-        { label: "成员中心", href: "#/me", nav: "me" },
-        { label: "入社申请", href: "#/status", nav: "status" }
-      ]
-    }
-  ];
-}
-
 function buildShellNav() {
   var host = document.getElementById("shell-nav");
   if (!host) return;
   clear(host);
-  var openWrap = null;
-  var hoverOpenTimer = 0;
-  var hoverCloseTimer = 0;
+  var wrap = el("div", { class: "shell-menu-wrap", "data-menu": "resources" });
+  var btn = el("button", {
+    class: "shell-nav-trigger", type: "button", "aria-haspopup": "menu",
+    "aria-expanded": "false", "aria-controls": "shell-menu-resources"
+  }, ["资源库", el("span", { class: "shell-nav-chevron", "aria-hidden": "true" })]);
+  var menu = el("div", { class: "shell-menu", id: "shell-menu-resources", role: "menu", "aria-label": "资源库", hidden: true });
+  var cats = navData().categories;
+  var items = [{ label: "全部资源库", href: "#/wiki" }].concat(cats.map(function (c) {
+    return { label: c.name || c.id, href: "#/wiki?cat=" + encodeURIComponent(c.id) };
+  }));
+  var links = items.map(function (it) {
+    var link = el("a", { class: "shell-menu-item", role: "menuitem", href: it.href, "data-nav": "wiki" }, it.label);
+    link.addEventListener("click", function () { close(false); });
+    menu.appendChild(link);
+    return link;
+  });
+  wrap.appendChild(btn);
+  wrap.appendChild(menu);
+  host.appendChild(wrap);
+  host.appendChild(el("a", { class: "shell-nav-trigger shell-community-link", href: "#/explore", "data-nav": "explore" }, "社区"));
 
-  function clearHoverTimers() {
-    if (hoverOpenTimer) { clearTimeout(hoverOpenTimer); hoverOpenTimer = 0; }
-    if (hoverCloseTimer) { clearTimeout(hoverCloseTimer); hoverCloseTimer = 0; }
-  }
-  function close(wrap, focus) {
-    clearHoverTimers();
-    if (!wrap) return;
-    var btn = wrap.querySelector(".shell-nav-trigger");
-    var menu = wrap.querySelector(".shell-menu");
-    if (!btn || !menu || menu.hidden) return;
+  var closeTimer = 0;
+  var openedOnHover = false;
+  function cancelClose() { clearTimeout(closeTimer); }
+  function close(restoreFocus) {
+    cancelClose();
+    if (menu.hidden) return;
     menu.hidden = true;
+    openedOnHover = false;
     btn.setAttribute("aria-expanded", "false");
-    if (openWrap === wrap) openWrap = null;
-    if (focus) try { btn.focus(); } catch (_) {}
+    if (restoreFocus) btn.focus();
   }
-  function placeMenu(wrap, menu) {
-    if (!menu) return;
+  function placeMenu() {
     menu.style.left = "";
     menu.style.right = "0";
-    var r = menu.getBoundingClientRect();
-    var margin = 8;
-    if (r.left < margin) {
-      var wr = wrap.getBoundingClientRect();
-      menu.style.left = (margin - wr.left) + "px";
+    if (menu.getBoundingClientRect().left < 8) {
+      menu.style.left = (8 - wrap.getBoundingClientRect().left) + "px";
       menu.style.right = "auto";
     }
   }
-  function open(wrap) {
-    clearHoverTimers();
-    if (openWrap && openWrap !== wrap) close(openWrap, false);
-    var btn = wrap.querySelector(".shell-nav-trigger");
-    var menu = wrap.querySelector(".shell-menu");
-    if (!btn || !menu) return;
+  function open(fromHover) {
+    cancelClose();
+    openedOnHover = fromHover;
     menu.hidden = false;
-    placeMenu(wrap, menu);
     btn.setAttribute("aria-expanded", "true");
-    openWrap = wrap;
+    placeMenu();
   }
-  function scheduleOpen(wrap) {
-    clearHoverTimers();
-    hoverOpenTimer = setTimeout(function () { hoverOpenTimer = 0; open(wrap); }, 150);
-  }
-  function scheduleClose(wrap) {
-    clearHoverTimers();
-    hoverCloseTimer = setTimeout(function () {
-      hoverCloseTimer = 0;
-      if (!wrap.contains(document.activeElement)) close(wrap, false);
+  wrap.addEventListener("pointerenter", function (ev) {
+    if (ev.pointerType === "touch") return;
+    cancelClose();
+    if (menu.hidden) open(true);
+  });
+  wrap.addEventListener("pointerleave", function (ev) {
+    if (ev.pointerType === "touch" || menu.hidden) return;
+    cancelClose();
+    closeTimer = setTimeout(function () {
+      if (!wrap.contains(document.activeElement)) close(false);
     }, 200);
-  }
-  function items(wrap) { return Array.from(wrap.querySelectorAll(".shell-menu [role=menuitem]")); }
-  function focusItem(wrap, i) {
-    var list = items(wrap);
-    if (!list.length) return;
-    var n = (i + list.length) % list.length;
-    try { list[n].focus(); } catch (_) {}
-  }
-
-  navConfig().forEach(function (cfg) {
-    var wrap = el("div", { class: "shell-menu-wrap", "data-menu": cfg.id });
-    var btn = el("button", {
-      class: "shell-nav-trigger", type: "button", "aria-haspopup": "menu",
-      "aria-expanded": "false", "aria-controls": "shell-menu-" + cfg.id
-    });
-    btn.appendChild(el("span", null, cfg.label));
-    btn.appendChild(el("span", { class: "shell-nav-chevron", "aria-hidden": "true" }));
-    var menu = el("div", { class: "shell-menu", id: "shell-menu-" + cfg.id, role: "menu", "aria-label": cfg.label, hidden: true });
-    cfg.items.forEach(function (it) {
-      var a = el("a", { class: "shell-menu-item", role: "menuitem", href: it.href }, it.label);
-      if (it.nav) a.setAttribute("data-nav", it.nav);
-      a.addEventListener("click", function () { close(wrap, false); });
-      menu.appendChild(a);
-    });
-    wrap.appendChild(btn); wrap.appendChild(menu);
-    wrap.addEventListener("mouseenter", function () {
-      if (window.matchMedia && window.matchMedia("(hover: none)").matches) return;
-      scheduleOpen(wrap);
-    });
-    wrap.addEventListener("mouseleave", function () {
-      if (window.matchMedia && window.matchMedia("(hover: none)").matches) return;
-      scheduleClose(wrap);
-    });
-    btn.addEventListener("click", function (ev) {
-      ev.stopPropagation();
-      clearHoverTimers();
-      if (!menu.hidden) close(wrap, true); else open(wrap);
-    });
-    btn.addEventListener("keydown", function (ev) {
-      if (ev.key === "Enter" || ev.key === " " || ev.key === "ArrowDown") {
-        ev.preventDefault(); open(wrap); focusItem(wrap, 0);
-      } else if (ev.key === "Escape") { ev.preventDefault(); close(wrap, true); }
-    });
-    menu.addEventListener("keydown", function (ev) {
-      var list = items(wrap);
-      var i = list.indexOf(document.activeElement);
-      if (ev.key === "Escape") { ev.preventDefault(); close(wrap, true); }
-      else if (ev.key === "ArrowDown") { ev.preventDefault(); focusItem(wrap, i + 1); }
-      else if (ev.key === "ArrowUp") { ev.preventDefault(); focusItem(wrap, i - 1); }
-      else if (ev.key === "Home") { ev.preventDefault(); focusItem(wrap, 0); }
-      else if (ev.key === "End") { ev.preventDefault(); focusItem(wrap, list.length - 1); }
-      else if (ev.key === "Tab") { close(wrap, false); }
-    });
-    wrap.addEventListener("focusout", function (ev) {
-      if (!wrap.contains(ev.relatedTarget)) close(wrap, false);
-    });
-    document.addEventListener("pointerdown", function (ev) {
-      if (!wrap.contains(ev.target)) close(wrap, false);
-    }, true);
-    host.appendChild(wrap);
   });
-  window.addEventListener("resize", function () {
-    if (openWrap) placeMenu(openWrap, openWrap.querySelector(".shell-menu"));
+  btn.addEventListener("click", function () {
+    if (menu.hidden || openedOnHover) open(false);
+    else close(true);
   });
+  btn.addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter" || ev.key === " " || ev.key === "ArrowDown") {
+      ev.preventDefault(); open(false); links[0].focus();
+    }
+  });
+  menu.addEventListener("keydown", function (ev) {
+    var i = links.indexOf(document.activeElement);
+    if (ev.key === "ArrowDown") i = (i + 1) % links.length;
+    else if (ev.key === "ArrowUp") i = (i + links.length - 1) % links.length;
+    else if (ev.key === "Home") i = 0;
+    else if (ev.key === "End") i = links.length - 1;
+    else if (ev.key === "Tab") { close(true); return; }
+    else return;
+    ev.preventDefault(); links[i].focus();
+  });
+  wrap.addEventListener("focusout", function (ev) {
+    if (!wrap.contains(ev.relatedTarget)) close(false);
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key !== "Escape" || menu.hidden) return;
+    var inside = wrap.contains(document.activeElement);
+    if (inside) ev.preventDefault();
+    close(inside);
+  });
+  document.addEventListener("pointerdown", function (ev) {
+    if (!wrap.contains(ev.target)) close(false);
+  }, true);
+  window.addEventListener("resize", function () { if (!menu.hidden) placeMenu(); });
 }
 
 function bindSkipLink() {

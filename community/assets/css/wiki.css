@@ -1,4 +1,4 @@
-/* >>> 段 5/17 · wiki · 原 community.css L1480–L1688（209 行，未重排） >>> */
+/* >>> 段 5/17 · wiki · 原 community.css L1481–L1689（209 行，未重排） >>> */
 /* 选择器族：.wiki-、.directory-、.res-、.route-card、.rc-、.tool-card、.tool-、.site-、.global-group、.resource-list、.cf-optional；资料详情 .dc-meta-line、.stage-、.pack-、.resource-note */
 .directory-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 200px; gap: 14px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--rule); }
 .directory-side { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; font-size: 12.5px; color: var(--faint); text-align: right; }

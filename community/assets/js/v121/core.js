@@ -295,12 +295,10 @@ export function renderNav() {
   var current = "";
   if (route === "/wiki" || detail) current = "#/wiki" + (cat ? "?cat=" + encodeURIComponent(cat) : "");
   else if (route === "/explore" || route === "/p") current = "#/explore";
-  else if (route === "/me" || route === "/me/new" || route === "/me/edit") current = "#/me";
-  else if (route === "/status") current = "#/status";
   document.querySelectorAll("#shell-nav [data-nav]").forEach(function (link) {
     var on = link.getAttribute("href") === current;
     link.classList.toggle("is-active", on);
-    if (on) link.setAttribute("aria-current", route === "/k" || route === "/p" || route === "/me/new" || route === "/me/edit" ? "location" : "page");
+    if (on) link.setAttribute("aria-current", route === "/k" || route === "/p" ? "location" : "page");
     else link.removeAttribute("aria-current");
   });
   var trigger = document.getElementById("shell-search-trigger");

@@ -46,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v120/base.js", "assets/js/v120/row.js", "assets/js/v120/markdown.js", "assets/js/v120/upload.js", "assets/js/v120/stores.js", "assets/js/v120/core.js", "assets/js/v120/account.js", "assets/js/v120/explore.js", "assets/js/v120/wiki.js", "assets/js/v120/theme.js", "assets/js/v120/search.js", "assets/js/v120/media.js", "assets/js/v120/detail.js", "assets/js/v120/profile.js", "assets/js/v120/publish.js", "assets/js/v120/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v121/base.js", "assets/js/v121/row.js", "assets/js/v121/markdown.js", "assets/js/v121/upload.js", "assets/js/v121/stores.js", "assets/js/v121/core.js", "assets/js/v121/account.js", "assets/js/v121/explore.js", "assets/js/v121/wiki.js", "assets/js/v121/theme.js", "assets/js/v121/search.js", "assets/js/v121/media.js", "assets/js/v121/detail.js", "assets/js/v121/profile.js", "assets/js/v121/publish.js", "assets/js/v121/admin.js"]
 
 # S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
 #   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==
@@ -722,14 +722,14 @@ def main():
           and "align-items: center" in css_x.split(".explore-search-row {")[1].split("}")[0]
           and "outline: none" not in css_x.split(".explore-head h1 {")[1].split("}")[0])
     check("P10l 顶栏与正文同宽（全站单一版心，无 is-explore 特例）",
-          "--page-pad: 32px" in css_x
-          and "--page-max: min(1560px, calc(100vw - 96px))" in css_x
+          "--page-pad: clamp(24px, 2vw, 40px)" in css_x
+          and "--page-max: 100%" in css_x
           and ".container { width: 100%; max-width: var(--page-max); margin: 0 auto; padding: 0 var(--page-pad); }" in css_x
           and "max-width: var(--page-max);" in css_x.split(".topbar-inner {")[1].split("}")[0]
           and "padding: 0 var(--page-pad);" in css_x.split(".topbar-inner {")[1].split("}")[0]
           and "is-explore" not in app_js and "is-explore" not in css_x
           and "page-max-wide" not in css_x
-          and "--page-pad: 18px" in css_x and "--page-max: 100vw" in css_x)
+          and "--page-pad: 18px" in css_x and css_x.count("--page-max:") == 1)
     card_body_css = css_x.split(".card-body {")[1].split("}")[0] if ".card-body {" in css_x else ""
     title_css = css_x.split(".feed-title {")[1].split("}")[0] if ".feed-title {" in css_x else ""
     check("P10m 标题区固定一行高（min-height=1×line-height）、上下留白对称 12px（S113 单行口径）",
@@ -1597,7 +1597,7 @@ def main():
           and 'ev.key === "Escape"' in app_js and "if (ev.target === wrap) close();" in app_js
           and "trigger.focus({ preventScroll: true })" in app_js)
     # S113. 富文本详情 + explore/wiki 页头收口（rich-detail v1.0 §2/§3/§7/§9/§13）
-    md_js = read("assets/js/v120/markdown.js") if exists("assets/js/v120/markdown.js") else ""
+    md_js = read("assets/js/v121/markdown.js") if exists("assets/js/v121/markdown.js") else ""
     ts_md_path = os.path.join(ROOT, "..", "supabase", "functions", "_shared", "markdown.ts")
     sql_0031_path = os.path.join(ROOT, "..", "supabase", "migrations", "0031_rich_detail_backend.sql")
     ts_md = open(ts_md_path, encoding="utf-8").read() if os.path.isfile(ts_md_path) else ""
@@ -2365,9 +2365,9 @@ def main():
     check("S117-49 首页入口改为学习课程/官方工具", 'href="#/wiki?cat=learning-courses"' in html
           and 'href="#/wiki?cat=tools"' in html and "学习课程" in html and "官方工具" in html)
     check("S117-50 顶栏资源入口保活（阶段 2 搜索触发 + shell-nav 容器）", 'id="shell-search-trigger"' in html and 'id="shell-nav"' in html)
-    check("S117-51 版本 v120 全点位（主题/搜索模块同版）",
-          all(('assets/css/' + n + '.css?v=120') in html for n in CSS_SEGMENTS)
-          and 'assets/app.js?v=120' in html and any(x.endswith("/search.js") for x in APP_JS_MANIFEST))
+    check("S117-51 版本 v121 全点位（主题/搜索模块同版）",
+          all(('assets/css/' + n + '.css?v=121') in html for n in CSS_SEGMENTS)
+          and 'assets/app.js?v=121' in html and any(x.endswith("/search.js") for x in APP_JS_MANIFEST))
     check("S117-52 manifest 含 theme/search（17 项）", any(x.endswith("/theme.js") for x in APP_JS_MANIFEST) and any(x.endswith("/search.js") for x in APP_JS_MANIFEST) and len(APP_JS_MANIFEST) == 17)
     check("S117-53 契约明确零 DB 迁移/存量只读", "零 DB 迁移" in contract_md and "存量 route/site 只读" in contract_md)
     check("S117-54 契约明确 #/k pack 保留与官方-only 详情", "#/k/<pack-id>" in contract_md and "官方-only" in contract_md)
@@ -2411,9 +2411,9 @@ def main():
           and 'href="../index.html"' not in html)
     check("K13b 公开列表显式列含 details（真实文字/代码封面；契约 §12.3 登记项）",
           'POST_LIST_COLS = "id,type,title,summary,details,published_at,updated_at,is_featured,author_id,author:profiles' in api)
-    check("P7 全局设计令牌/顶栏/栅格为原型值（210px 旧栅格已删）",
+    check("P7 全局设计令牌、固定顶栏与全宽外框",
           (lambda c: "--bg: #f2ebdf" in c and "--red: #b02a22" in c and "--topbar-h: 64px" in c
-          and "--page-max: min(1560px, calc(100vw - 96px))" in c and "position: fixed" in c and "backdrop-filter: blur(12px)" in c
+          and "--page-max: 100%" in c and "position: fixed" in c and "backdrop-filter: blur(12px)" in c
           and "min-height: 100vh" in c
           and "--card-edge: rgba(27, 24, 19, .10)" in c
           and "--card-shadow:" in c
@@ -2447,16 +2447,16 @@ def main():
     check("S120-5 资源库菜单来自 NAV_DATA 七分类（不硬编码名称）",
           "navData().categories" in search_js and "c.name || c.id" in search_js
           and "全部资源库" in search_js and "cat=" in search_js)
-    check("S120-6 社区菜单使用真实路由",
-          'href: "#/explore"' in search_js and 'href: "#/me"' in search_js
-          and 'href: "#/status"' in search_js)
+    check("S120-6 社区直达作品广场，账号入口由头像菜单负责",
+          'class: "shell-nav-trigger shell-community-link", href: "#/explore", "data-nav": "explore"' in search_js
+          and 'href: "#/me"' not in search_js and 'href: "#/status"' not in search_js)
     check("S120-7 竞赛/联系不渲染触发（无假入口）",
           "竞赛资料" not in search_js and "联系我们" not in search_js)
     check("S120-8 悬浮菜单 aria-expanded/role=menu/menuitem",
           'aria-expanded' in search_js and 'role: "menu"' in search_js
           and 'role: "menuitem"' in search_js and 'aria-haspopup' in search_js)
     check("S120-9 菜单 hover/键盘/外点关闭路径",
-          'mouseenter' in search_js and 'ArrowDown' in search_js
+          'pointerenter' in search_js and 'if (menu.hidden) open(true);' in search_js and 'ArrowDown' in search_js
           and 'Escape' in search_js and 'pointerdown' in search_js)
     check("S120-10 360 顶栏点按与断点规则",
           '--topbar-h: 96px' in read_css() and '@media (max-width: 640px)' in read_css()
@@ -2510,9 +2510,9 @@ def main():
     check("S120-26 CSS 无废弃 210px 栅格、壳层样式入段",
           "210px minmax" not in read_css() and ".shell-search-trigger" in read_css()
           and ".search-dialog" in read_css())
-    check("S120-27 v120 26 点位 + manifest 17",
-          html.count("?v=120") == 22 and read("tool-run.html").count("?v=120") == 3
-          and "&v=120" in read_module("base") and len(APP_JS_MANIFEST) == 17)
+    check("S120-27 v121 26 点位 + manifest 17",
+          html.count("?v=121") == 22 and read("tool-run.html").count("?v=121") == 3
+          and "&v=121" in read_module("base") and len(APP_JS_MANIFEST) == 17)
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)

@@ -1,4 +1,4 @@
-/* >>> 段 1/17 · base · 原 community.css L1–L452（452 行，未重排） >>> */
+/* >>> 段 1/17 · base · 原 community.css L1–L453（453 行，未重排） >>> */
 /* 选择器族：文件头、@font-face、:root token、reset·焦点·skip-link、.app/.main/.view/.container 骨架、顶栏（.topbar/.brand/.topnav/.btn-console/.account-wrap/.menu-）、页脚、通用按钮 .btn-、[data-reveal] */
    电创导航 · 成员社区（真实数据）
    视觉基线：previews/06-product-landing、07-community-explore、08-knowledge-profiles
@@ -49,8 +49,8 @@
   --ease-out: cubic-bezier(.22, 1, .36, 1);
   --topbar-h: 64px;
   /* 全站单一版心：页面外框只用 .container（顶栏/页脚/首页分区复用同一组 token） */
-  --page-pad: 32px;
-  --page-max: min(1560px, calc(100vw - 96px));
+  --page-pad: clamp(24px, 2vw, 40px);
+  --page-max: 100%;
   /* 旧组件别名：保持真实业务界面的语义色一致 */
   --paper: var(--bg);
   --paper-2: var(--card);
@@ -418,7 +418,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 .shell-menu-wrap { position: relative; }
 .shell-nav-trigger {
   display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent;
-  color: var(--muted); font: inherit; font-size: 13.5px; padding: 7px 10px; border-radius: 8px; cursor: pointer;
+  color: var(--muted); font: inherit; font-size: 13.5px; padding: 7px 10px; border-radius: 8px; cursor: pointer; text-decoration: none; white-space: nowrap;
 }
 .shell-nav-trigger:hover, .shell-nav-trigger[aria-expanded="true"] { color: var(--ink); background: var(--hover-wash); }
 .shell-nav-chevron {
@@ -436,6 +436,7 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   display: block; padding: 8px 10px; border-radius: 8px; color: var(--ink-2);
   text-decoration: none; font-size: 13px; white-space: nowrap;
 }
+.shell-menu::before { content: ""; position: absolute; left: -1px; right: -1px; bottom: 100%; height: 9px; }
 .shell-menu-item + .shell-menu-item { margin-top: 3px; }
 .shell-menu-item:hover, .shell-menu-item:focus-visible { background: var(--hover-wash); color: var(--ink); }
 .shell-menu-item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
