@@ -397,6 +397,33 @@ export function runValidationCases(): void {
       }),
     "VALIDATION_FAILED",
   );
+  const writePurge = validateAdminContentWriteInput({
+    action: "purge",
+    post_id: "00000000-0000-0000-0000-000000000001",
+    reason: "硬删除",
+  });
+  assert(
+    writePurge.action === "purge" && writePurge.postIds.length === 1 &&
+      writePurge.reason === "硬删除",
+    "content purge input",
+  );
+  assertCode(
+    () =>
+      validateAdminContentWriteInput({
+        action: "purge",
+        post_id: "00000000-0000-0000-0000-000000000001",
+      }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () =>
+      validateAdminContentWriteInput({
+        action: "purge",
+        post_ids: ["00000000-0000-0000-0000-000000000001"],
+        reason: "硬删除",
+      }),
+    "VALIDATION_FAILED",
+  );
   assertCode(
     () =>
       validateAdminContentWriteInput({
@@ -564,6 +591,27 @@ export function runContentValidationCases(): void {
       target_type: "post", target_id: postId, action: "hide", reason: "测试",
     }).action === "hide",
     "admin moderate input",
+  );
+  assert(
+    validateAdminModerateInput({
+      target_type: "attachment", target_id: postId, action: "delete",
+      reason: "管理员删附件",
+    }).action === "delete",
+    "admin moderate attachment delete input",
+  );
+  assertCode(
+    () => validateAdminModerateInput({
+      target_type: "attachment", target_id: postId, action: "hide",
+      reason: "测试",
+    }),
+    "VALIDATION_FAILED",
+  );
+  assertCode(
+    () => validateAdminModerateInput({
+      target_type: "comment", target_id: postId, action: "delete",
+      reason: "测试",
+    }),
+    "VALIDATION_FAILED",
   );
   assertCode(
     () => validateAdminModerateInput({

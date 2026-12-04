@@ -298,7 +298,8 @@
 | `supabase/functions/account-apply/` | 单次调用 `account_apply()` 事务 RPC；Edge 只做 JWT/输入/限流/CORS |
 | `supabase/functions/admin-review/` | 单次调用 `admin_review()` 事务 RPC；Edge 仍做管理员四重校验，DB 再独立复核并用全局锁 |
 | `supabase/functions/admin-read/` | 管理面板只读数据：申请详情（真名/学号/备注/联系方式）、审计列表、成员配额、隐藏内容；字段白名单 + `Cache-Control: no-store` + 管理员鉴权（见 12.2 #11、12.2.1） |
-| `supabase/functions/admin-moderate/` | 本阶段仅 hide/restore/feature/unfeature，目标 post/comment；不实现 delete/附件 |
+| `supabase/functions/admin-moderate/` | hide/restore/feature/unfeature（post/comment）+ attachment delete（C12，S140；见 §11.6）；不实现帖子硬删 |
+| `supabase/functions/admin-content-write/` | 管理员软删（delete）/批量隐藏（bulk_hide）+ 硬删帖（purge，T21，S140；与软删并存；见 §11.6） |
 | `supabase/functions/admin-password-reset/` | 生成一次性恢复链接并返回给管理员，不落库 |
 | `supabase/functions/post-mutation/` | 本人 publish/withdraw（单端点，body action） |
 | `supabase/functions/post-update-published/` | 本人已发布编辑；本阶段附件关联变化返回 STATE_CONFLICT |
@@ -310,6 +311,10 @@
 | `supabase/functions/attachment-download-url/` | 权限复核 + 短时签名 URL（`verify_jwt=false`，可选身份，见 12.1） |
 | `supabase/functions/account-delete/` | 注销：`profiles.status='deleting'` → 附件对象逐删（失败保留键重试）→ 成功后才删 Auth/库行 |
 | `supabase/functions/cleanup-uploads/` | 受控清理：超时 reservation、孤儿对象、`deleting` 重试；由 Supabase Cron + Vault 令牌触发（见 12.2 #16） |
+| `supabase/migrations/0034_admin_purge_attachment.sql` | S140 管理员删附件 / 硬删帖 4 RPC（security definer、固定 search_path、service_role only；见 §11.6、§7.12） |
+| `supabase/tests/012_admin_purge_checks.sql` | S140 T15/T21 目录与行为断言（单事务 `dc-test-*` + rollback，零残留） |
+
+> S140 治理链 A 同轮变更文件：`supabase/functions/_shared/validate.ts`（新增 `purge` / attachment delete 枚举与组合校验）、`supabase/functions/tests/static_checks.py`、`supabase/functions/tests/pure_cases.ts`。
 
 #### C. 仓库级配置（阶段五/六，需单独批准）
 
@@ -680,6 +685,7 @@
 | `post_mutation()` / `post_update_published()` / `comment_create()` / `admin_moderate()`（0014） | 是 | `public, pg_temp` | 不授 | 不授 | 执行 |
 | `prevent_unsafe_post_delete()` / `prevent_unsafe_profile_delete()` | 否（`security invoker`，仅触发器调用） | `public, pg_temp` | 不授 | 不授 | 不授（触发器调用不需要 EXECUTE） |
 | `purge_rate_counters()`（0015 调用，顺延至阶段 3） | 是 | `public, pg_temp` | 不授 | 不授 | 执行 |
+| `admin_attachment_begin_delete()` / `admin_attachment_finish_delete()` / `admin_post_purge_begin()` / `admin_post_purge_finish()`（0034） | 是 | `public, pg_temp` | 不授 | 不授 | 执行 |
 
 说明：
 
@@ -1109,8 +1115,18 @@ published/hidden ──本人删除（需仍获批）──► （行删除）
 4. 对 `failed` 附件：**不扣配额**（`quota_settled=false`，从未计入）；保留对象键并尝试删除 OSS 对象（404 忽略），成功后置 `deleted`；删除失败则保持 `failed` 供下次重试。
 5. 对历史遗留的 `deleting` 附件：按 `quota_settled` 决定是否扣减（`true` 扣一次、`false` 不扣）；删除对象后条件置 `deleted`；已 `deleted` 的行直接跳过（幂等）。**不得**对同一行重复扣减。
 6. **所有附件都进入 `deleted`（或该帖本来就无附件）之后**，才执行 `delete from posts where id=? and status='draft'`；任何一步失败：保留 `deleting`/`failed` 与对象键，返回 `UPSTREAM_ERROR`/`UPLOAD_VERIFY_FAILED`，允许重试，**不得**先删帖导致级联丢键。数据库 `posts` BEFORE DELETE 触发器会二次校验：仍有 `status <> 'deleted'` 的附件时直接拒绝（`STATE_CONFLICT`）。
-7. 作者自删不写 `admin_actions`（非管理动作）；管理员删除（`admin-moderate` 的 `delete`）走**同一闭环**并写 `admin_actions(post_delete/attachment_delete)`。
+7. 作者自删不写 `admin_actions`（非管理动作）；管理员删除（C12 attachment delete 或 T21 `admin-content-write` 的 `purge`）走下面「管理员删除闭环」并写 `admin_actions(post_delete/attachment_delete)`。
 8. 重试的 `post-delete` 必须幂等：帖子已不存在 → 200；仍有 `deleting`/`failed` → 继续处理剩余对象；`used` 不得重复扣减。
+
+**管理员删除闭环（C12/T21，S140）**：
+
+- **管理员删附件（C12）**：`admin-moderate` 接受 `target_type="attachment"`、`action="delete"`，先由 `admin_attachment_begin_delete` 把附件置 `deleting`（允许 `ready/failed/deleting`；`reserved/uploading/verifying` → `409 STATE_CONFLICT`），Edge 删除 OSS 对象后由 `admin_attachment_finish_delete` 调既有 `release_upload` 结算（`used` 只对 `quota_settled=true` 扣一次，0029 触发器兜底不双扣）并写 `admin_actions(attachment_delete)`。头像同样可删，删除后清空 `profiles.avatar_attachment_id`。附件行保留 `deleted` 状态（不物理删除），便于审计定位。
+- **管理员硬删帖（T21）**：`admin-content-write` 新增 `action="purge"`（与既有软删 `action="delete"` 并存；软删只改 `posts.status`，不动附件/OSS）。`admin_post_purge_begin` 先把帖子置 `deleted`、附件 `ready/failed → deleting`（有 `reserved/uploading/verifying` 时 409）；Edge 逐附件删对象并走 `admin_attachment_finish_delete`；`admin_post_purge_finish` 确认全部附件 `deleted` 后物理删帖（0005 防误删触发器放行），写 `admin_actions(post_delete, hard_delete=true, attachments_removed=N)`，每附件另写 `attachment_delete`。硬删帖级联清除 `deleted` 附件行与评论；审计 append-only 保留。
+- **允许状态（裁决 2）**：硬删允许任意帖子状态（`draft/published/hidden/deleted`）；安全门槛由前端强确认 + `reason` 必填承担（alice 跟进轮）。
+- **失败/重试（裁决 5）**：审计只在对象删除与配额结算成功之后落库；失败时附件留 `deleting`、帖子留 `deleted`，可重试；不写「删除失败」审计。
+- **幂等（裁决 6）**：`admin_attachment_finish_delete` / `admin_post_purge_finish` 对已不存在目标返回 `200 {status:"deleted", changed:false}`，不重复扣配额、不重复审计。
+- **悬空引用（裁决 4）**：后端不自动清洗 `posts.details.cover_attachment_id` / `image_ids`（含正文插图引用）；删除后引用悬空由前端容错（占位/回退），alice 跟进轮处理；本契约记录该边界。
+- **附件发现（裁决 7）**：本轮不改 `admin-read`；已发布帖用现有详情 API 的附件列表取 `attachment_id`，隐藏帖走 `hidden_content`；`post_attachments` 专用 action 仅作未来可选增强，不登记债务。
 
 **已发布内容编辑的附件校验（`post-update-published`）**：
 
@@ -1183,11 +1199,15 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | 10 | `POST /attachment-download-url` | **匿名可调用**（`verify_jwt=false`，可选身份） | `{attachment_id}` | `{url, expires_at, filename, content_type, disposition}` | 只读；不可见 → `NOT_FOUND`（不区分不存在/无权限，防枚举）；匿名按 7.11 的 IP-HMAC 限流 |
 | 11 | `POST /admin-read` | 管理员 JWT（实时校 status） | `{action, ...}`，`action` ∈ pending_applications / application_detail / audit / member_quota / hidden_content / dashboard_counts / account_history / admin_content | 按 action 返回白名单字段；`application_detail` 含真名/学号/备注/联系方式，`account_history` 额外含 `apply_note` 摘要（§12.2.1） | 只读；非管理员 → `FORBIDDEN`；每次最多 200 条 |
 | 12 | `POST /admin-review` | 管理员 JWT（实时校 status） | `{target_user_id, decision, reason}`，`decision` ∈ approve / reject / disable / enable | `{status}` | 重复批准同一结果 → 200 幂等；昵称冲突 → `VALIDATION_FAILED`；`reject` 仅 `pending`（approved → `STATE_CONFLICT`，改走 disable）；唯一管理员 reject 自己 / 最后一名管理员 → `FORBIDDEN` |
-| 13 | `POST /admin-moderate` | 管理员 JWT（实时校 status） | `{target_type, target_id, action, reason}`，**本阶段** target_type ∈ post / comment，action ∈ hide / restore / feature / unfeature | `{status}` | 重复隐藏/恢复/精选 → 200 幂等；不实现 delete/attachment/OSS |
+| 13 | `POST /admin-moderate` | 管理员 JWT（实时校 status） | `{target_type, target_id, action, reason}`，**本阶段** target_type ∈ post / comment，action ∈ hide / restore / feature / unfeature | `{status}` | 重复隐藏/恢复/精选 → 200 幂等；attachment delete 见 13a，硬删帖见 13b |
+| 13a | `POST /admin-moderate`（新增 target/action 组合） | 管理员 JWT | `{target_type:"attachment", target_id:<attachment uuid>, action:"delete", reason:"..."}`；reason 必填 1–500 | `{status:"deleted", changed:boolean, removed_objects:number, quota_released:boolean}` | 已 deleted → 200 changed=false；reserved/uploading/verifying → 409；OSS/结算失败 → 502 且保留 deleting 可重试 |
+| 13b | `POST /admin-content-write`（新增 action） | 管理员 JWT | `{action:"purge", post_id:<post uuid>, reason:"..."}`；reason 必填 1–500 | `{status:"deleted", changed:boolean, removed_objects:number, attachments_removed:number}` | 已不存在 → 200 changed=false；进行中附件 → 409；OSS/结算失败 → 502，帖子保持 deleted、附件 deleting 可重试 |
 | 14 | `POST /admin-password-reset` | 管理员 JWT（实时校 status） | `{target_user_id}` | `{link, expires_at}`（仅本次展示） | **不幂等**（每次新链接），不落库不记日志 |
 | 15 | `POST /account-delete` | 本人 JWT / 管理员代删 | `{confirm:"DELETE_MY_ACCOUNT"}` 或 `{target_user_id, confirm}` | `{status:"deleting"}` 或 `{status:"deleted"}` | 幂等：`deleting` 继续处理；全部对象删成功才 `deleted`；失败返回 `UPSTREAM_ERROR` 并保留 `deleting`；最后一名管理员 → `FORBIDDEN` |
 | 16 | `POST /cleanup-uploads` | `x-cleanup-token` 或管理员 JWT | `{mode}`，`mode` ∈ expired / orphans / all | `{scanned, deleted, failed}` | 幂等（按状态与时间窗收敛） |
 | 17 | `POST /rest/v1/rpc/get_my_quota` | 用户 JWT | `{}` | `{used, reserved, limit}` | 只读；只返回本人 |
+
+> 既有 `action:"delete"` 仍为软删除；`purge` 为不可恢复硬删除，两者前端必须分开入口与强确认。
 
 ### 12.2.1 `admin-read` 响应字段白名单与缓存
 

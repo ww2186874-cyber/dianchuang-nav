@@ -640,6 +640,46 @@ def main() -> int:
     if "console.error(" in upload_complete_code:
         fail("upload-complete must not keep debug stage logs")
 
+    # S140：管理员删附件（C12）/ 硬删帖（T21）——Edge 必须走 OSS 删除 + RPC 结算，不得裸删行。
+    admin_moderate = text("admin-moderate/index.ts")
+    for needle in (
+        "admin_attachment_begin_delete",
+        "admin_attachment_finish_delete",
+        "deleteObject",
+        "getOssConfig",
+    ):
+        if needle not in admin_moderate:
+            fail(f"admin-moderate missing attachment delete marker {needle}")
+    admin_content_write = text("admin-content-write/index.ts")
+    for needle in (
+        "admin_post_purge_begin",
+        "admin_post_purge_finish",
+        "admin_attachment_finish_delete",
+        "deleteObject",
+    ):
+        if needle not in admin_content_write:
+            fail(f"admin-content-write missing purge marker {needle}")
+    migration34 = SUPABASE / "migrations" / "0034_admin_purge_attachment.sql"
+    if not migration34.is_file():
+        fail("missing migration 0034_admin_purge_attachment.sql")
+    else:
+        sql34 = read(migration34)
+        for needle in (
+            "admin_attachment_begin_delete",
+            "admin_attachment_finish_delete",
+            "admin_post_purge_begin",
+            "admin_post_purge_finish",
+            "release_upload",
+            "admin_actions",
+            "attachment_delete",
+            "post_delete",
+            "revoke all",
+            "grant execute",
+            "service_role",
+        ):
+            if needle not in sql34:
+                fail(f"0034 migration missing {needle}")
+
     stage3_required_rpcs = {
         "upload-init/index.ts": ("reserve_upload",),
         "upload-complete/index.ts": ("commit_upload",),

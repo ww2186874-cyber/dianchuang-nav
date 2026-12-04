@@ -109,7 +109,7 @@
 | C9 | 并发上传两个 40 MB | 只有一个成功，另一个 `QUOTA_EXCEEDED`（行锁） | 通过（E-14） |
 | C10 | 上传后不 complete | 超时后被清理：对象删除、预留释放、状态 `failed` | 通过（E-14） |
 | C11 | complete 重复调用 | 幂等，不重复扣配额 | 通过（E-14） |
-| C12 | 管理员删除已发布附件 | 对象删除、`used -= size`、`admin_actions(attachment_delete)` | 未实现（E-14） |
+| C12 | 管理员删除已发布附件 | 对象删除、`used -= size`、`admin_actions(attachment_delete)` | **通过（S140）**：dev 真实链路管理员删已发布帖附件 → `admin-moderate` 返回 `{status:"deleted",changed:true,removed_objects:1,quota_released:true}`；删除前签名 URL 删除后 404；DB 行 `deleted/quota_settled=false`、`used` 减 1000；`admin_actions(attachment_delete)` 1 条；`tests/012` t15_* 覆盖幂等/in-progress/头像指针。硬删帖 T21 另见 G.2。 |
 | C13a | CORS：纯表单 POST（无自定义头） | 允许来源可直传；非允许源**不返回 `Access-Control-Allow-Origin`**（浏览器侧读不到响应），但 OSS 简单表单 POST 仍可能已写入对象；上传须持有效 PostPolicy 签名（仅获批成员经 `upload-init` 可得），跨域写入残余风险有限。**预期经用户 2026-11-28 明确同意按直传架构实际修正** | 已接受（E-15，按修正预期通过；残余风险已记账） |
 | C13b | CORS：带 `x-oss-*` 自定义头的 OPTIONS 预检 | 预检通过、允许头精确匹配；未允许头被拒 | 通过（E-16：用户已在阿里云控制台把桶 `dianchuang-nav-files` 的 CORS `AllowedHeader` 由 `*` 收窄为 `content-type`；复验——允许源 `content-type` 预检 200 且 `ACAO`/`ACAH: content-type`，`x-probe-not-allowed` 预检 403 且不回显该头，非允许源 403；当前直传流程只发 `Content-Type`，不用自定义头，收窄不影响现有上传） |
 | C14 | 头像替换 | 旧头像 `deleting` 并删对象、新头像 `ready`；只约束 `ready` 的唯一索引不冲突；配额净变化正确 | 通过（E-14） |

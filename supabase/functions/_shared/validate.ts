@@ -62,7 +62,7 @@ export interface AdminReadInput {
   sort?: AdminContentSort;
 }
 
-export type AdminContentWriteAction = "delete" | "bulk_hide";
+export type AdminContentWriteAction = "delete" | "bulk_hide" | "purge";
 
 export interface AdminContentWriteInput {
   action: AdminContentWriteAction;
@@ -122,8 +122,8 @@ export function validateAdminReviewInput(
 
 
 export type PostMutationAction = "publish" | "withdraw";
-export type ModerateTargetType = "post" | "comment";
-export type ModerateAction = "hide" | "restore" | "feature" | "unfeature";
+export type ModerateTargetType = "post" | "comment" | "attachment";
+export type ModerateAction = "hide" | "restore" | "feature" | "unfeature" | "delete";
 
 export interface PostMutationInput {
   postId: string;
@@ -222,7 +222,10 @@ export function validateAdminModerateInput(
   body: Record<string, unknown>,
 ): AdminModerateInput {
   const targetType = body.target_type;
-  if (targetType !== "post" && targetType !== "comment") {
+  if (
+    targetType !== "post" && targetType !== "comment" &&
+    targetType !== "attachment"
+  ) {
     throw new AppError("VALIDATION_FAILED");
   }
   const targetId = body.target_id;
@@ -230,8 +233,14 @@ export function validateAdminModerateInput(
   const action = body.action;
   if (
     action !== "hide" && action !== "restore" &&
-    action !== "feature" && action !== "unfeature"
+    action !== "feature" && action !== "unfeature" &&
+    action !== "delete"
   ) {
+    throw new AppError("VALIDATION_FAILED");
+  }
+  if (targetType === "attachment") {
+    if (action !== "delete") throw new AppError("VALIDATION_FAILED");
+  } else if (action === "delete") {
     throw new AppError("VALIDATION_FAILED");
   }
   if (
@@ -429,12 +438,12 @@ export function validateAdminContentWriteInput(
   body: Record<string, unknown>,
 ): AdminContentWriteInput {
   const action = body.action;
-  if (action !== "delete" && action !== "bulk_hide") {
+  if (action !== "delete" && action !== "bulk_hide" && action !== "purge") {
     throw new AppError("VALIDATION_FAILED");
   }
 
   const ids: string[] = [];
-  if (action === "delete") {
+  if (action === "delete" || action === "purge") {
     if (!isUuid(body.post_id)) throw new AppError("VALIDATION_FAILED");
     ids.push(body.post_id as string);
   } else {
