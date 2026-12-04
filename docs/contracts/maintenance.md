@@ -241,7 +241,7 @@
 | 已关闭·早期（S18–S93） | T1 上传矩阵（E-14）、T5 契约分层（S93）、T6 轻量 CI（S18）、T7 前端拆分（S96）、T8 旧 AccessKey（台账卫生）、T9 后缀-MIME（E-16）、T10 清理超时（D1）、T12 CORS 收窄（E-16）、T14 重签（E-17）、T17 文档去硬编码（S34）、T18 封面（S74）、T19 根 README（S88）、T20 竞赛页挂起不实现（提案保留） | 关闭结论/证据见 maintenance-log（S94 起）或 [archive S1–S93](../archive/maintenance-log-s1-s93.md) 与 E-xx（[changelog-early](../archive/member-community-changelog-early.md)）；历史原文在 git 历史；T20 决策材料见 [competition-proposal.md](competition-proposal.md) |
 | 已关闭·中期（S86–S100） | T23 契约补 apply_note（S93）、T26 8123 持久化（S86）、T28 previews README（S99）、T29 links 注释（S99）、T30 AGENTS 口径（S99）、T31 node_load 20 入口（S100）、T32 supabase README（S100）、T34 分页/计数（S94）、T35 publishable key（S92）、T36 vendor 行尾（S94） | 同上（结论与证据见 maintenance-log 对应 S 轮） |
 | 已关闭·近期（S97–S117） | T38 spec §10.3 裁决（S97）、T39 community README 口径（S97）、T40 配额删除兜底（S102）、T43 四路径加载更多（S107）、T44 删 Dashboard bundle 死路径（S108）、T46/T47 跨项目治理同步（2026-12-03）、T49 `#/me` 深链丢 query（S117） | 同上；与 [app-modules.md](app-modules.md) §10 等外部引用的 T38/T39 编号保持可用；T49 证据见 [wiki-rebuild.md](wiki-rebuild.md) §5.3 与 S117 stub 三条映射断言 |
-| T2 | 浏览器轮：E 组可访问性 + HTTPS F1/F6/F8 | 需真实浏览器 1440/360 与部署环境 |
+| T2 | 浏览器轮：E 组可访问性 + HTTPS F1/F6/F8（S142 本地只读部分完成） | **保持开启（S142）**：本地只读部分完成（E-34）——E4/E5/E10/F6 通过；E1/E2 除管理面板外通过；E3 登录/表单键盘通过；建草稿/发布/评论与 E8/E9 需专项协调（task-24，前端 F1/F2 落地后）；F1 上线轮、F8 专项未验。 | docs/contracts/member-community-acceptance.md §18 |
 | T3 | 移动端 ≤900px 设计验收 | 当前仅桌面设计口径 |
 | T4 | **已关闭（S136）**：保留现首页，不换版 | 用户 2026-12-05 决定保留当前首页、不换版；日后换版另立项。 |
 | T11 | C13a 非允许源仍可写入 OSS | **已接受（残余风险，用户同意；E-15，2026-11-28）**：预期已按直传架构实际修正（非允许源不回 CORS 头、对象可能已写入；签名门槛限制写入者身份），残余风险见 §18 C13a |

@@ -138,16 +138,16 @@
 
 | # | 用例 | 预期 | 状态 |
 | --- | --- | --- | --- |
-| E1 | 1440 宽：列表/详情/编辑/管理面板 | 布局正常，`scrollWidth <= innerWidth` | 未验证（E-10） |
-| E2 | 360 宽：同上 | 无横向溢出；表单可操作；触控目标可点 | 未验证（E-10） |
-| E3 | 键盘：Tab 顺序、焦点可见 | 可完成登录/建草稿/发布/评论 | 未验证（E-10） |
-| E4 | 对话框：Esc 关闭、焦点归还 | 符合约定 | 未验证（E-10） |
-| E5 | `prefers-reduced-motion: reduce` | 动画近似关闭，功能不变 | 未验证（E-10） |
+| E1 | 1440 宽：列表/详情/编辑/管理面板 | 布局正常，`scrollWidth <= innerWidth` | 部分通过（E-34）：首页/探索/资源库/详情/公开主页/新建编辑/既有编辑 1440 与 2550 实测无横向溢出（scrollWidth==clientWidth，2550 版心 1280 居中）；管理面板需管理员账号，未验（jack 占用，需专项协调） |
+| E2 | 360 宽：同上 | 无横向溢出；表单可操作；触控目标可点 | 部分通过（E-34）：上述页面 360 无横向溢出；登录/注册/编辑表单输入 16px、字段不溢出、提交命中可点；顶栏/卡片/详情操作控件命中测试通过；管理面板未验 |
+| E3 | 键盘：Tab 顺序、焦点可见 | 可完成登录/建草稿/发布/评论 | 部分通过（E-34）：skip-link→品牌→搜索/导航/主题/发布/账户 Tab 顺序与 2px 焦点环实测；skip-link Enter 入 main；真实键盘完成种子成员登录（会话建立，落 #/status）；编辑表单 Tab 可达且焦点可见；建草稿/发布/评论提交属云端写，未执行（需专项协调） |
+| E4 | 对话框：Esc 关闭、焦点归还 | 符合约定 | 通过（E-34）：举报 dialog Esc/取消/点遮罩关闭，滚动解锁、焦点归还 #report-post；发布类型 dialog Esc 关闭焦点归还 #publish-top；图集 Lightbox Enter 打开、Esc 关闭、焦点归还图集；搜索 overlay Esc 关闭、焦点归还触发按钮。观察：headless Edge 中 modal dialog 末尾 Tab 经 body 回环一次（空白原生 dialog 同样复现，非应用代码） |
+| E5 | `prefers-reduced-motion: reduce` | 动画近似关闭，功能不变 | 通过（E-34）：spinner 计算 animation-duration=0.001s；reveal 9/9 显示不隐藏；首页/探索列表正常渲染、搜索层可开/关、无横向溢出 |
 | E6 | 上传进度与失败提示 | 状态清晰，可重试；policy 过期有提示 | 通过（E-17：逐文件进度条/取消/重试；policy 过期由 OSS 403 触发自动重签重传；真实浏览器 1440/360 实测） |
 | E7 | 未登录/非管理员访问 `#/admin` | 拒绝并提示无权限；不发起管理请求 | 通过（E-08） |
-| E8 | 停用/待审账号访问 | 只显示申请状态与说明 | 未验证（E-10） |
-| E9 | 存储型 XSS：昵称/标题/摘要/评论/文件名/简介注入 `<img onerror>`、`"><script>`、`javascript:` 链接 | 全部原样显示为文本，无脚本执行、无 DOM 注入；链接 href 仅为 https | 未验证（E-10） |
-| E10 | CSP 生效 | 控制台无 CSP 违规报错；外部脚本/inline script 被拦截；OSS 图源与 Supabase 连接放行；**不**把 `frame-ancestors` 当作已防护（meta 无效且 Pages 无响应头） | 未验证（E-10） |
+| E8 | 停用/待审账号访问 | 只显示申请状态与说明 | 未验证（E-34 需专项协调：需 pending/disabled 账号；种子账号均 approved，构造状态属云端写/管理操作） |
+| E9 | 存储型 XSS：昵称/标题/摘要/评论/文件名/简介注入 | 全部原样显示为文本，无脚本执行、无 DOM 注入；链接 href 仅为 https | 未验证（E-34 需专项协调：需写入含 payload 的 dc-test-* 内容或改既有内容，本轮只读不执行；stub 的 md_xss_cases 与静态无 innerHTML 仅作旁证，不据此判通过） |
+| E10 | CSP 生效 | 控制台无 CSP 违规报错；外部脚本/inline script 被拦截；OSS 图源与 Supabase 连接放行；不把 frame-ancestors 当作已防护 | 通过（E-34）：正常加载期 console/Log 无 CSP 违规；外部脚本与 inline script 均被 script-src-elem 拦截且未执行，inline onerror 被 script-src-attr 拦截；meta 含 script-src 'self'（无 unsafe-inline/eval）、connect-src 双环境 Supabase（71 次 2xx）、img-src OSS 且 OSS 图实际加载；无 frame-ancestors |
 
 ### 18.6 HTTPS 与正式首页隔离
 
@@ -158,7 +158,7 @@
 | F3 | 正式首页四文件 + `data/links.js` | `git diff` 为空；`file://` 打开按既有回归清单 | 通过（E-08） |
 | F4 | 社区精选不写入 `data/links.js` | 检查文件无社区数据 | 通过（E-08） |
 | F5 | 社区目录不影响首页 `?v` | 首页仍是 `?v=27`（或加入口后的新值） | 通过（E-08） |
-| F6 | 隐私：公开页面无真名/学号/邮箱 | 抓包检查 PostgREST 响应 | 未验证（E-10） |
+| F6 | 隐私：公开页面无真名/学号/邮箱 | 抓包检查 PostgREST 响应 | 通过（E-34）：匿名访问首页/探索/资源库/详情（含评论）/公开主页/搜索，CDP 抓取 REST/RPC 响应；字段 ⊆ spec §8 公开列白名单（posts_list_published / posts_count_published / posts_counts_published / posts / comments / profiles / attachment-download-url）；无私密字段名、无种子真名/学号/邮箱明文、无 email 值、无 select=*；REST/RPC 全 2xx |
 | F7 | 注销闭环 | 先 `deleting` → 逐删 OSS → 全部成功才删账号；中途失败保留 `deleting`/对象键可重试；审计 `account_delete`；会话失效 | 通过（E-14） |
 | F8 | 管理员密码重置 | 一次性链接可用；不落库、不进日志 | 未验证（E-10） |
 | F9 | 清理任务真实调度 | Supabase Cron 按计划成功调用（非管理员令牌路径）；失败有 `cleanup_run` 记录 | 部分通过（E-16：dev 已拆 `cleanup-uploads-expired`（`:05`）/`cleanup-uploads-orphans`（`:35`）两条 cron，均 ACTIVE 且带 `timeout_milliseconds := 30000`；手动 `expired`/`all`/热态 `orphans` 均 200 且写 `cleanup_run`。**冷态 `orphans` 仍 502 `UPSTREAM_ERROR`**（OSS ListObjects 2.5s×2 超时后快速失败、仍写 `cleanup_run`；dev 只读对账见 19:40/19:42Z 两次 502 均有审计，修复前 19:35Z 首轮 cron 为 30s pg_net 超时无审计），冷启动加固待另议） |
