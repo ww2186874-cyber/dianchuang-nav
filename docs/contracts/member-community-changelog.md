@@ -41,6 +41,7 @@
 
 | 版本 | 日期 | 作者 | 变更 | 影响范围 |
 | --- | --- | --- | --- | --- |
+| v1.2.80 | 2026-12-05 | 社区集成（S146 F2：主页「我的评论」tab + 评论申诉 dialog） | 主页 owner 内容区新增「作品 / 我的评论」平级切换；我的评论走 `comments_list_mine` 键集分页（20/页，`createLoadMoreController` 第四条路径），帖子不可见时占位、隐藏评论按 `appeal_status` 提供申诉 dialog / 处理中 / 已通过禁用态；公开主页与作品类型 tab 不变。`?v=128→129`、模块目录 v129。 | §4.3 成员主页内容区、§12.2/§12.5 评论与申诉前端入口、缓存 `?v=129` |
 | v1.2.79 | 2026-12-05 | 唯一社区集成子代理（S145；lead 指派 jack 实施、chen 集成） | T22 后端余项：迁移 0037 新增 `admin_audit_log`（metadata 按 action 白名单脱敏、筛选/分页）与 `admin_storage_stats`（成员 quota、附件 status/kind/字节、降级、总计）；`admin-read` 新增 `audit_log` / `storage_stats` / `attachments`（不含 `object_key`，删除复用 S140）；Edge 20/20 重部署（2026-12-04 23:24:43 UTC）；tests/015 + 001–015/Edge 三件套全绿；dc-test-* 冒烟与基线清理（jack）；前端审计/存储/附件 UI 交 F3；角色/分级权限暂缓；prod 零写入。 | spec §12.2/§12.2.1、maintenance §G.2 T22；?v 不变（128） |
 | v1.2.78 | 2026-12-05 | 社区集成（S144 F1：治理 UI + 悬空引用容错） | 管理台新增隐藏评论计数/分页列表与恢复、附件管理（列表/删除/在途冲突提示）、永久删除（强确认+原因）；软删除保持原样；悬空 `cover_attachment_id`/`image_ids`/正文插图在 explore 封面、detail 图集、markdown 插图与管理台封面按占位/跳过/回退处理。`?v=127→128`、模块目录 v128。 | spec §10.8/§11.6、缓存 `?v=128` |
 | v1.2.77 | 2026-12-05 | 唯一社区集成子代理（S143；lead 指派 jack 实施、chen 集成） | T37 关闭：10k 实测 + P0/P1 优化。5 个列表/计数 RPC 空 q 快速路径（跳过 `posts_search_match`，结果等价；无 q 计数 751→356ms、矩阵 633→365ms）；新增 partial tags GIN（`jsonb_path_ops`，300 帖 16KB/10k 约 808KB，写入 +5.3%，公开 RLS 未选用、作为能力保留）；1–2 字中文保持扫描边界 + 200ms debounce，不承诺亚秒；pgroonga 留作未来可选、不立债务；tests/014 + 001–014/Edge 三件套全绿；纯 DB 无部署，prod 零写入。 | spec 搜索节/§7.12、maintenance §G.2 T37/T37-注；?v 不变（127） |

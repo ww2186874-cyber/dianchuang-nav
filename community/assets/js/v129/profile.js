@@ -11,17 +11,24 @@ import { avatarEditor } from "./media.js";
 /* 申请表单卡（未获批用户从 #/me 进入） */
 /* S107：成员主页作品面板的「加载更多」控制器；模块私有，重绘前 dispose、路由离开由 main 调用。 */
 var profileWorksMore = null;
+var profileCommentsMore = null;
 function disposeWorksMore() {
   if (!profileWorksMore) return;
   profileWorksMore.dispose();
   profileWorksMore = null;
 }
+function disposeCommentsMore() {
+  if (!profileCommentsMore) return;
+  profileCommentsMore.dispose();
+  profileCommentsMore = null;
+}
 export function disposeProfileLoadMore() {
   disposeWorksMore();
+  disposeCommentsMore();
 }
 
 /* ══════════ S100 申诉入口（owner 被隐藏内容） ══════════ */
-export function openAppealDialog(targetType, targetId, trigger) {
+export function openAppealDialog(targetType, targetId, trigger, onDone) {
   var errSlot = el("div", null);
   var reason = makeField({
     id: "appeal-reason", label: "申诉理由", textarea: true, rows: 4,
@@ -42,6 +49,7 @@ export function openAppealDialog(targetType, targetId, trigger) {
     if (r.ok) {
       try { dlg.close(); } catch (_) { /* ignore */ }
       toast("已提交申诉");
+      if (typeof onDone === "function") onDone();
       return;
     }
     ok.disabled = false; cancel.disabled = false; ok.textContent = "提交申诉";
@@ -396,7 +404,135 @@ export async function renderUser() {
   worksPane.appendChild(tabsRow);
   if (toolbar) worksPane.appendChild(toolbar);
   worksPane.appendChild(panel);
-  var contentCard = el("div", { class: "page-card profile-content-card" }, [worksPane]);
+
+  /* ── F2：owner「我的评论」tab（第四条加载更多路径；控制器模块私有，路由离开随 disposeProfileLoadMore 释放） ── */
+  var commentsPane = null, commentsList = null, ownerContentTabs = null;
+  var commentsState = { rows: [], cursor: null, hasMore: false, loaded: false, loading: false };
+  function commentStatusChip(status) {
+    return el("span", { class: "me-status owner-status" }, status === "hidden" ? "已隐藏" : "公开");
+  }
+  function commentRowNode(c) {
+    var row = el("div", { class: "comment", "data-comment-id": c.id, "data-status": c.status || "" });
+    row.appendChild(el("span", { class: "avatar", "aria-hidden": "true" }, "评"));
+    var main = el("div", { class: "comment-main" });
+    var name = el("div", { class: "comment-name" });
+    if (c.post_title) {
+      name.appendChild(el("a", { href: "#/p/" + encodeURIComponent(c.post_id) }, c.post_title));
+    } else {
+      name.appendChild(el("span", { class: "profile-comment-post is-missing" }, "（帖子不可见）"));
+    }
+    name.appendChild(commentStatusChip(c.status));
+    name.appendChild(el("span", { class: "flag-note" }, fmtDate(c.created_at)));
+    var actions = el("span", { class: "comment-actions" });
+    if (c.status === "hidden") {
+      if (c.appeal_status === "pending") actions.appendChild(el("span", { class: "me-status" }, "申诉处理中"));
+      else if (c.appeal_status === "approved") actions.appendChild(el("span", { class: "me-status" }, "申诉已通过"));
+      else {
+        var ap = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, "申诉");
+        ap.addEventListener("click", function () {
+          openAppealDialog("comment", c.id, ap, function () {
+            c.appeal_status = "pending";
+            renderComments();
+          });
+        });
+        actions.appendChild(ap);
+      }
+    }
+    if (actions.childNodes.length) name.appendChild(actions);
+    main.appendChild(name);
+    main.appendChild(el("p", { class: "comment-body" }, c.body || ""));
+    row.appendChild(main);
+    return row;
+  }
+  function renderComments() {
+    clear(commentsList);
+    if (!commentsState.rows.length) {
+      commentsList.appendChild(el("div", { class: "p-empty is-centered" }, el("p", { class: "p-empty-text" }, "还没有评论")));
+      return;
+    }
+    commentsState.rows.forEach(function (c) { commentsList.appendChild(commentRowNode(c)); });
+  }
+  function mountCommentsMore() {
+    profileCommentsMore = createLoadMoreController({
+      host: commentsPane,
+      rowClass: "btn-row load-more-row",
+      label: "加载更多评论",
+      hasMore: function () { return !!(commentsState.hasMore && commentsState.rows.length); },
+      load: function (done) { loadMoreComments(done); }
+    });
+    profileCommentsMore.mount();
+  }
+  function loadMoreComments(done) {
+    if (!commentsState.hasMore || commentsState.loading) { if (done) done(false); return; }
+    commentsState.loading = true;
+    Api.listMyComments({ limit: 20, cursor: commentsState.cursor }).catch(function () { return { ok: false }; }).then(function (r) {
+      commentsState.loading = false;
+      if (!r.ok) { if (done) done(false); return; }
+      commentsState.rows = commentsState.rows.concat(r.data.rows);
+      commentsState.cursor = r.data.cursor;
+      commentsState.hasMore = r.data.has_more;
+      renderComments();
+      if (done) done(true);
+    });
+  }
+  function loadComments() {
+    if (commentsState.loaded) { renderComments(); return; }
+    commentsState.loaded = true;
+    clear(commentsList);
+    commentsList.appendChild(el("p", { class: "loading" }, "正在加载评论…"));
+    Api.listMyComments({ limit: 20 }).catch(function () { return { ok: false }; }).then(function (r) {
+      clear(commentsList);
+      if (!r.ok) {
+        commentsState.loaded = false;
+        commentsList.appendChild(errorBox(r.error || { code: "NETWORK" }, loadComments));
+        return;
+      }
+      commentsState.rows = r.data.rows;
+      commentsState.cursor = r.data.cursor;
+      commentsState.hasMore = r.data.has_more;
+      renderComments();
+      disposeCommentsMore();
+      if (commentsState.rows.length) mountCommentsMore();
+    });
+  }
+  function selectOwnerContent(key) {
+    var comments = key === "comments";
+    worksPane.hidden = comments;
+    commentsPane.hidden = !comments;
+    Array.prototype.forEach.call(ownerContentTabs.querySelectorAll(".profile-tab"), function (b) {
+      var on = b.getAttribute("data-content") === key;
+      b.setAttribute("aria-selected", on ? "true" : "false");
+      b.tabIndex = on ? 0 : -1;
+    });
+    if (comments) loadComments();
+  }
+  function ownerContentTab(key, label) {
+    var b = el("button", {
+      class: "profile-tab", type: "button", role: "tab",
+      id: "profile-owner-tab-" + key, "data-content": key,
+      "aria-selected": key === "works" ? "true" : "false",
+      "aria-controls": key === "works" ? "profile-works-pane" : "profile-comments-pane",
+      tabindex: key === "works" ? "0" : "-1"
+    }, [el("span", null, label)]);
+    b.addEventListener("click", function () { selectOwnerContent(key); });
+    return b;
+  }
+  var contentCard;
+  if (ownAccount) {
+    ownerContentTabs = el("div", {
+      class: "profile-tabs", id: "profile-owner-tabs", role: "tablist", "aria-label": "我的内容"
+    }, [ownerContentTab("works", "作品"), ownerContentTab("comments", "我的评论")]);
+    commentsPane = el("div", {
+      id: "profile-comments-pane", role: "tabpanel", "aria-labelledby": "profile-owner-tab-comments", hidden: true
+    });
+    commentsList = el("div", { id: "profile-comments-list" });
+    commentsPane.appendChild(commentsList);
+    worksPane.setAttribute("role", "tabpanel");
+    worksPane.setAttribute("aria-labelledby", "profile-owner-tab-works");
+    contentCard = el("div", { class: "page-card profile-content-card" }, [ownerContentTabs, worksPane, commentsPane]);
+  } else {
+    contentCard = el("div", { class: "page-card profile-content-card" }, [worksPane]);
+  }
   wrap.appendChild(contentCard);
   container.appendChild(wrap);
   viewEl.appendChild(el("section", { class: "view view-in", id: "view-profile" }, container));

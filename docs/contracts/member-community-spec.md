@@ -163,7 +163,7 @@
 - 不使用 History API 路由；不引入 Service Worker（避免缓存与版本治理复杂度）。
 - `#/wiki` 首页渲染后聚焦主标题。主标题无焦点轮廓，链接和按钮仍显示键盘焦点。见[资源库复测](wiki-rebuild.md#category-pages)。
 - **命名口径（S36 起改名，S99 统一文档与注释措辞）**：用户可见文案用「作品」（`#/explore`）与「资源库」（`#/wiki`）；**代码键与技术名一律不动**——路由 `#/explore` / `#/wiki`、`WIKI_TABS` 的 key（`all`/`routes`/`docs`/`sites`/`heritage`）、原型目录 `previews/08-knowledge-profiles`、CSS 类名与数据字段名都保持原样。资源库内的栏目名「工具与站点」是栏目本名，不属于旧称残留；历史 changelog / maintenance-log 行按「只追加」保留旧词。S133 已把其余用户可见「成员作品」统一为「作品」（页签标题、发布分组、搜索提示与空态、成员主页 tab、探索页搜索/空态文案、首页 meta/hero/按钮/浮签）。
-- **成员主页内容 tab（S111）**：`#/u/<id>` 与 `#/me`（获批后归一为 `#/u/<自己>`）的内容区是**两个平级 tab「作品 / 资源分享」**，各自带服务端计数徽章（作品 = 当前状态的五类合计；资源分享 = route + site 合计，取 `posts_counts_published` / `myPostCounts` 矩阵，不随加载跳变）。深链 `?tab=share` 直达资源分享，`?tab=works` 归还作品（默认不写参）；旧深链仍可达并收敛到新形状：`?tab=all|boards|drivers|models|tools|others` 表示作品 tab 内的类型，owner 的 `?tab=drafts`（含 `status=`）保留草稿筛选，`?tab=routes|sites` 落到资源分享 tab。切 tab 只换内容区（页头/资料/统计/两层 tab 不重建），从内容行进入详情后返回链回到来源 tab（`profileSession` 记忆、详情一次性消费）。
+- **成员主页内容 tab（S111/S117 收口，S146 增评论）**：`#/u/<id>` 与 `#/me`（获批后归一为 `#/u/<自己>`）内容区：公开主页只展示「作品」类型 tab；owner 额外有「作品 / 我的评论」平级切换（本地切换、不写 hash）。作品 tab 沿用六个类型 tab 与 owner 状态 segmented，`?tab=all|boards|drivers|models|tools|others`、owner `?tab=drafts`（含 `status=`）深链口径不变；S117 起资源分享 tab 已移除。我的评论 tab 走 `comments_list_mine` 键集分页（20/页，`createLoadMoreController` 第四条路径），行显示帖子标题链接（不可见时占位「（帖子不可见）」）、评论状态、时间、正文；隐藏评论按 `appeal_status` 提供申诉（`appeal_create` comment，原因 1–500）/「申诉处理中」/「申诉已通过」禁用态。切 tab 只换内容区。
 
 ### 4.4 HTTPS 与 `file://` 边界
 
@@ -1279,7 +1279,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | --- | --- |
 | 公开列表（S94；**S109 扩 p_sort**） | `POST /rest/v1/rpc/posts_list_published`（`p_type` / `p_types` / `p_q` / `p_tag` / `p_author` / `p_cursor_published` / `p_cursor_id` / `p_limit` / **`p_sort`**；`p_sort=published`（默认）键集 `published_at desc, id asc` 与 S94 完全一致，`p_sort=updated` 键集 `updated_at desc, id asc` 且**游标值仍走 `p_cursor_published`**；非法 `p_sort` → `VALIDATION_FAILED`；limit 函数内夹紧 ≤50；返回 `author` 与 RPC 内算的 `comment_count`）；计数 `posts_count_published`（同过滤条件下的总数）、`posts_counts_published`（按类型矩阵，前端「全部 = Σ五类」） |
 | 我的内容（S94） | `POST /rest/v1/rpc/posts_list_mine`（`p_status` / `p_types` / `p_q` / `p_cursor_updated` / `p_cursor_id` / `p_limit`；键集 `updated_at desc, id desc`；limit ≤100）；计数 `posts_counts_mine`（状态×类型矩阵）、`posts_count_mine`（状态∩类型∩关键词）；RLS `posts_select_own` 生效，**函数仅授 authenticated / service_role**（已显式 `revoke … from anon`） |
-| 我的评论（S141） | `POST /rest/v1/rpc/comments_list_mine`（`p_status` / `p_cursor_created` / `p_cursor_id` / `p_limit`；`p_status` ∈ null / published / hidden；键集 `created_at desc, id desc`；limit 1–100；返回 `id, post_id, post_title, post_status, body, status, created_at, appeal_status`；仅本人含 hidden，RLS `comments_select_own`/`appeals_select_own` 生效；非法 `p_status` 返回空集、不抛 400；帖子对调用者不可见时 `post_title/post_status` 为 null，前端占位/回退） |
+| 我的评论（S141） | `POST /rest/v1/rpc/comments_list_mine`（`p_status` / `p_cursor_created` / `p_cursor_id` / `p_limit`；`p_status` ∈ null / published / hidden；键集 `created_at desc, id desc`；limit 1–100；返回 `id, post_id, post_title, post_status, body, status, created_at, appeal_status`；仅本人含 hidden，RLS `comments_select_own`/`appeals_select_own` 生效；非法 `p_status` 返回空集、不抛 400；帖子对调用者不可见时 `post_title/post_status` 为 null，前端占位/回退；前端入口（S146）：owner 主页「我的评论」tab，键集分页 20/页，`post_title` 为 null 时占位「（帖子不可见）」，`appeal_status` 回显并控制申诉入口） |
 | 内容详情 | `GET /rest/v1/posts?id=eq.<id>&select=id,type,title,summary,details,status,published_at,created_at,attachments(id,kind,file_name,mime_type,size_bytes,status)`（附件策略过滤） |
 | 评论 | `GET /rest/v1/comments?post_id=eq.<id>&select=id,body,created_at,author:profiles(id,nickname)&order=created_at.asc` |
 | 成员公开资料 | `GET /rest/v1/profiles?id=eq.<id>&select=id,nickname,avatar_attachment_id,bio,direction,homepage_url,status` |
@@ -1323,7 +1323,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 
 **Edge（4 个，`verify_jwt=true`）**：`report-create`（requireUser + 20/h）、`report-review`（requireAdmin + 120/h）、`appeal-create`（requireUser + 10/h）、`appeal-review`（requireAdmin + 120/h）；`admin-read` v3 新增 `reports` / `appeals` 两个 action（状态筛选 + 分页 + 举报人/申诉人昵称 + 目标摘要 ≤60 字，不返回私密字段）。
 
-**前端入口（S100）**：详情页「举报内容」按钮（`#report-post`，approved 且非本人）；评论行「举报」（approved 且非本人）；owner 在本人主页「已隐藏」状态的作品/站点行有「申诉」；管理台第三 tab「举报申诉」（`#/admin?tab=reports`，空 `#/admin` 不写该 tab，白名单由 `parseRoute` 维护）。
+**前端入口（S100）**：详情页「举报内容」按钮（`#report-post`，approved 且非本人）；评论行「举报」（approved 且非本人）；owner 在本人主页「已隐藏」状态的作品/站点行有「申诉」；管理台第三 tab「举报申诉」（`#/admin?tab=reports`，空 `#/admin` 不写该 tab，白名单由 `parseRoute` 维护）。**S146 起** owner 主页「我的评论」tab 对 hidden 评论提供申诉 dialog（同一 `appeal-create` comment；pending/approved 禁用）。
 
 **状态机**：举报 `pending → resolved`（uphold）/ `rejected`（dismiss）；申诉 `pending → approved`（approve，目标 hidden→published）/ `rejected`（reject）。非 pending 再处理 → `409 STATE_CONFLICT`；目标已删除/缺失时 RPC 容忍（举报/申诉本身仍落终态，联动 hide/restore 跳过）。纯逻辑镜像见 `supabase/functions/tests/policy_spec.ts` 的 `reportReviewOutcome` / `appealReviewOutcome`。
 

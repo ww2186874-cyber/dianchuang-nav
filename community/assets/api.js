@@ -571,6 +571,29 @@
     return { ok: true, data: pageResult(r.data, limit, "updated_at") };
   }
 
+  /* S144/F2：本人评论（含 hidden；帖子不可见时 post_title/post_status 为 null）。键集 created_at desc, id desc。 */
+  async function listMyComments(opts) {
+    opts = opts || {};
+    var limit = Math.min(Math.max(opts.limit || 20, 1), 100);
+    var r = await rpcCall("comments_list_mine", {
+      p_status: opts.status || null,
+      p_cursor_created: opts.cursor ? opts.cursor.created_at : null,
+      p_cursor_id: opts.cursor ? opts.cursor.id : null,
+      p_limit: limit
+    });
+    if (!r.ok) return r;
+    var rows = Array.isArray(r.data) ? r.data : [];
+    var last = rows.length ? rows[rows.length - 1] : null;
+    return {
+      ok: true,
+      data: {
+        rows: rows,
+        has_more: rows.length === limit,
+        cursor: last ? { created_at: last.created_at, id: last.id } : null
+      }
+    };
+  }
+
   async function countMyPosts(opts) {
     opts = opts || {};
     var r = await rpcCall("posts_count_mine", {
@@ -790,6 +813,7 @@
     publishedTypeCounts: publishedTypeCounts,
     listMyPostsPage: listMyPostsPage,
     countMyPosts: countMyPosts,
+    listMyComments: listMyComments,
     myPostCounts: myPostCounts,
     getPost: getPost,
     listComments: listComments,

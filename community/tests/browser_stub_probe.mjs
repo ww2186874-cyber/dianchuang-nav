@@ -122,6 +122,7 @@ const STUB = `(function(){
     direction:'嵌入式硬件 / 电源完整性与信号完整性联合方向测试',homepage_url:'https://example.com/very/long/path?with=query&and=more',status:'approved',created_at:'2026-01-01T00:00:00Z'};
   /* S95：探针专用批量加帖（仅在收尾断言块使用，不影响既有夹具计数） */
   window.__stubBulkAdd=function(list){(list||[]).forEach(function(x){var p=P(x.id||nid(),x.type||'board',x.title||'dc-test-bulk','published',x.is_featured===true,x.details||{body:'bulk 正文'},x.author_id||UM);if(x.published_at)p.published_at=x.published_at;if(x.updated_at)p.updated_at=x.updated_at;if(x.summary)p.summary=x.summary;posts.push(p);});};
+  window.__stubBulkAddComments=function(list){(list||[]).forEach(function(x){comments.push({id:x.id||nid(),post_id:x.post_id,author_id:x.author_id||uid,author:author(x.author_id||uid),body:x.body||'bulk 评论',status:x.status||'published',created_at:x.created_at||iso(),updated_at:x.updated_at||x.created_at||iso()});});};
   function author(id){var p=profiles[id];return p?{id:p.id,nickname:p.nickname,avatar_attachment_id:p.avatar_attachment_id||null}:null;}
   function P(id,type,title,status,feat,details,aid){return {id:id,type:type,title:title,summary:title+'摘要',details:details,status:status,is_featured:!!feat,author_id:aid,author:author(aid),published_at:status==='published'?'2026-02-01T00:00:00Z':null,created_at:'2026-01-01T00:00:00Z',updated_at:'2026-02-01T00:00:00Z'};}
   var MD_IMG_ID='eeeeeeee-eeee-eeee-eeee-eeeeeeee0013';
@@ -437,6 +438,15 @@ const STUB = `(function(){
       function hitQ(p,q){if(!q)return true;var toks=String(q).toLowerCase().split(/\s+/).filter(Boolean);if(!toks.length)return true;var au=profiles[p.author_id]||{};var d=p.details||{};var hay=(String(p.title||'')+' '+String(p.summary||'')+' '+String(d.body||'')+' '+String(d.site_name||'')+' '+String(d.why||'')+' '+((d.tags||[]).join(' '))+' '+String(au.nickname||'')).toLowerCase();return toks.every(function(t){return hay.indexOf(t)>=0;});}
       function hitTag(p,tg){if(!tg)return true;var arr=(p.details&&p.details.tags)||[];return arr.indexOf(tg)>=0;}
       function rowOf(p){var au=profiles[p.author_id]||{};var c=comments.filter(function(x){return x.post_id===p.id&&x.status==='published';}).length;var o=Object.assign({},p);o.author={id:p.author_id,nickname:au.nickname||null,avatar_attachment_id:au.avatar_attachment_id||null};o.comment_count=c;var mine=attachments.filter(function(a){return a.post_id===p.id&&a.kind==='post_file'&&a.status==='ready';});o.attachment_count=mine.length;o.image_count=mine.filter(function(a){return String(a.mime_type||'').indexOf('image/')===0;}).length;delete o.comments;return o;}
+      if(rn==='comments_list_mine'){
+        var mine=comments.filter(function(c){return c.author_id===uid;});
+        if(rb.p_status)mine=mine.filter(function(c){return c.status===rb.p_status;});
+        mine.sort(function(a,b){var x=String(a.created_at||''),y=String(b.created_at||'');if(x===y)return String(a.id)<String(b.id)?1:-1;return x<y?1:-1;});
+        if(rb.p_cursor_created){var cc=String(rb.p_cursor_created),ci=String(rb.p_cursor_id||'');mine=mine.filter(function(c){var x=String(c.created_at||'');return x<cc||(x===cc&&String(c.id)>ci);});}
+        var cl=Math.min(Math.max(rb.p_limit||20,1),100);
+        var cp=mine.slice(0,cl);
+        return json(cp.map(function(c){var p=findAnyPost(c.post_id);var ap=null;for(var ai=appeals.length-1;ai>=0;ai--){if(appeals[ai].target_type==='comment'&&appeals[ai].target_id===c.id){ap=appeals[ai].status;break;}}return {id:c.id,post_id:c.post_id,post_title:p?p.title:null,post_status:p?p.status:null,body:c.body,status:c.status,created_at:c.created_at,appeal_status:ap};}));
+      }
       if(rn==='posts_list_published'){
         var rs=posts.filter(function(p){return p.status==='published'&&inTypes(p,rb.p_type,rb.p_types)&&hitQ(p,rb.p_q)&&hitTag(p,rb.p_tag)&&(!rb.p_author||p.author_id===rb.p_author);});
         var sortKey=rb.p_sort==='updated'?'updated_at':'published_at';rs.sort(function(a,b){var x=String(a[sortKey]||''),y=String(b[sortKey]||'');if(x===y)return a.id<b.id?-1:1;return x<y?1:-1;});
@@ -2472,6 +2482,98 @@ rec("tab_drafts_hidden_public", await (async () => {
   return (await count("#profile-tabs .profile-tab[data-tab='drafts']")) === 0
     && hash === "#/u/33333333-3333-3333-3333-333333333333" && tab === "all";
 })());
+  /* ── F2：主页「我的评论」tab + 评论申诉（stub） ── */
+  await nav("#/me");
+  await waitFor(`location.hash.indexOf('#/u/11111111') === 0 && !!document.getElementById('profile-owner-tabs')`, 12000);
+  await ev(ws, `(() => {
+    const list = [];
+    for (let i = 0; i < 20; i++) list.push({ id: 'dddddddd-9999-0000-0000-' + String(100000 + i), post_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001', author_id: '11111111-1111-1111-1111-111111111111', body: 'F2 评论 ' + i, status: 'published', created_at: '2026-04-01T00:00:' + String(10 + i) + 'Z' });
+    for (let i = 0; i < 4; i++) list.push({ id: 'dddddddd-9999-0000-0001-' + String(200000 + i), post_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa000b', author_id: '11111111-1111-1111-1111-111111111111', body: 'F2 隐藏评论 ' + i, status: 'hidden', created_at: '2026-04-02T00:00:0' + i + 'Z' });
+    list.push({ id: 'dddddddd-9999-0000-0002-000001', post_id: 'dddddddd-0000-0000-0000-000000000000', author_id: '11111111-1111-1111-1111-111111111111', body: 'F2 帖子不可见评论', status: 'published', created_at: '2026-04-03T00:00:00Z' });
+    window.__stubBulkAddComments(list);
+    window.__stubAppeals.push({ id: 'abababab-abab-abab-abab-abababab0002', appellant_id: '11111111-1111-1111-1111-111111111111', target_type: 'comment', target_id: 'dddddddd-9999-0000-0001-200000', reason: '误判', status: 'approved', created_at: '2026-04-04T00:00:00Z', reviewed_at: '2026-04-04T01:00:00Z', note: '已恢复' });
+    return true;
+  })()`);
+  await ev(ws, `document.getElementById('profile-owner-tab-comments').click()`);
+  await waitFor(`!document.getElementById('profile-comments-pane').hidden && document.querySelectorAll('#profile-comments-list .comment').length === 20`, 8000);
+  const myCommentsTab = await ev(ws, `(() => {
+    const sel = document.querySelector('#profile-owner-tabs .profile-tab[aria-selected="true"]');
+    return {
+      tabs: document.querySelectorAll('#profile-owner-tabs .profile-tab').length,
+      selected: sel ? sel.getAttribute('data-content') : null,
+      worksHidden: document.getElementById('profile-works-pane').hidden,
+      paneHidden: document.getElementById('profile-comments-pane').hidden,
+      rows: document.querySelectorAll('#profile-comments-list .comment').length,
+      more: !!document.querySelector('#profile-comments-pane .load-more-row')
+    };
+  })()`);
+  rec("my_comments_tab", !!myCommentsTab && myCommentsTab.tabs === 2 && myCommentsTab.selected === 'comments'
+    && myCommentsTab.worksHidden === true && myCommentsTab.paneHidden === false
+    && myCommentsTab.rows === 20 && myCommentsTab.more === true, JSON.stringify(myCommentsTab));
+  const myCommentsFallback = await ev(ws, `(() => {
+    const row = Array.from(document.querySelectorAll('#profile-comments-list .comment')).find(function (r) {
+      return !!r.querySelector('.profile-comment-post.is-missing');
+    });
+    return row ? { text: row.textContent.replace(/\\s+/g, ' '), link: !!row.querySelector('a') } : null;
+  })()`);
+  rec("my_comments_post_fallback", !!myCommentsFallback && (myCommentsFallback.text || '').indexOf('帖子不可见') >= 0
+    && myCommentsFallback.link === false, JSON.stringify(myCommentsFallback));
+  const myCommentsStatuses = await ev(ws, `(() => {
+    const rows = Array.from(document.querySelectorAll('#profile-comments-list .comment'));
+    return {
+      hidden: rows.filter(function (r) { return r.getAttribute('data-status') === 'hidden'; }).length,
+      approved: rows.filter(function (r) { return r.textContent.indexOf('申诉已通过') >= 0; }).length,
+      appealBtns: rows.filter(function (r) { return !!r.querySelector('.comment-actions button'); }).length,
+      linkHref: (rows.map(function (r) { return r.querySelector('a'); }).find(Boolean) || {}).getAttribute ? rows.map(function (r) { return r.querySelector('a'); }).find(Boolean).getAttribute('href') : ''
+    };
+  })()`);
+  rec("my_comments_status_and_link", !!myCommentsStatuses && myCommentsStatuses.hidden === 4
+    && myCommentsStatuses.approved === 1 && myCommentsStatuses.appealBtns === 3
+    && (myCommentsStatuses.linkHref || '').indexOf('#/p/') === 0, JSON.stringify(myCommentsStatuses));
+  await clickText("#profile-comments-pane", "加载更多评论");
+  await waitFor(`document.querySelectorAll('#profile-comments-list .comment').length === 26`, 8000);
+  const myCommentsMore = await ev(ws, `(() => {
+    const rows = Array.from(document.querySelectorAll('#profile-comments-list .comment'));
+    const ids = rows.map(function (r) { return r.getAttribute('data-comment-id'); });
+    return { rows: rows.length, unique: new Set(ids).size,
+      more: !!document.querySelector('#profile-comments-pane .load-more-row') };
+  })()`);
+  rec("my_comments_load_more", !!myCommentsMore && myCommentsMore.rows === 26
+    && myCommentsMore.unique === 26 && myCommentsMore.more === false, JSON.stringify(myCommentsMore));
+  const commentAppealId = await ev(ws, `(() => {
+    const rows = Array.from(document.querySelectorAll('#profile-comments-list .comment[data-status="hidden"]'));
+    for (const r of rows) {
+      const b = r.querySelector('.comment-actions button');
+      if (b) { b.click(); return r.getAttribute('data-comment-id'); }
+    }
+    return null;
+  })()`);
+  await waitFor(`!!document.getElementById('appeal-reason')`, 4000);
+  await clickText("#dlg", "提交申诉");
+  const commentAppealReason = await waitFor(`((document.getElementById('dlg')||{}).textContent||'').indexOf('必须填写申诉理由') >= 0`, 3000);
+  await setVal("appeal-reason", "误判，请复核");
+  await clickText("#dlg", "提交申诉");
+  const commentAppealToast = await waitFor(`((document.getElementById('toast')||{}).textContent||'').indexOf('已提交申诉') >= 0`, 5000);
+  const commentAppealState = await ev(ws, `(() => {
+    const row = document.querySelector('#profile-comments-list .comment[data-comment-id="' + ${JSON.stringify(commentAppealId)} + '"]');
+    const ap = (window.__stubAppeals || []).filter(function (a) { return a.target_type === 'comment' && a.target_id === ${JSON.stringify(commentAppealId)}; });
+    return { rowText: row ? row.textContent.replace(/\\s+/g, ' ') : '',
+      pendingLabel: !!(row && row.textContent.indexOf('申诉处理中') >= 0),
+      appealCount: ap.length, reason: ap.length ? ap[ap.length-1].reason : null };
+  })()`);
+  rec("comment_appeal_submit", !!commentAppealId && commentAppealReason && commentAppealToast
+    && commentAppealState.appealCount === 1 && commentAppealState.reason === '误判，请复核'
+    && commentAppealState.pendingLabel === true, JSON.stringify({ id: commentAppealId, ...commentAppealState }));
+  const commentAppealApproved = await ev(ws, `(() => {
+    const row = Array.from(document.querySelectorAll('#profile-comments-list .comment[data-status="hidden"]')).find(function (r) {
+      return r.textContent.indexOf('申诉已通过') >= 0;
+    });
+    return row ? { hasBtn: !!row.querySelector('.comment-actions button'), text: row.textContent.replace(/\\s+/g, ' ') } : null;
+  })()`);
+  rec("comment_appeal_disabled_approved", !!commentAppealApproved && commentAppealApproved.hasBtn === false, JSON.stringify(commentAppealApproved));
+  await ev(ws, `document.getElementById('profile-owner-tab-works').click()`);
+  rec("my_comments_tab_restore_works", await waitFor(`!document.getElementById('profile-works-pane').hidden && document.getElementById('profile-comments-pane').hidden`, 3000));
+
   // ── 阶段 3 附件 / 头像（stub：XHR 直传 + 函数假响应） ──
   const setFile = (sel, name, type, size) => ev(ws, `(() => {
     const input = document.querySelector(${JSON.stringify(sel)});
