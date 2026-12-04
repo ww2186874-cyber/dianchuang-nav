@@ -59,24 +59,26 @@ function allEntries(tokens) {
   return out;
 }
 
-function wikiHref(catId, q, recent) {
+function wikiHref(catId, q, recent, item) {
   var parts = [];
   if (catId) parts.push("cat=" + encodeURIComponent(catId));
+  if (item) parts.push("item=" + encodeURIComponent(item));
   if (q) parts.push("q=" + encodeURIComponent(q));
   if (recent) parts.push("view=recent");
   return "#/wiki" + (parts.length ? "?" + parts.join("&") : "");
 }
 
-function queryFilter(q, count) {
+function queryFilter(q, count, selectedItem) {
   return el("div", { class: "wiki-toolbar" }, [
     el("span", { class: "query-label" }, q),
     el("span", { class: "wiki-total", id: "wiki-total" }, "共 " + count + " 条"),
     el("button", {
       class: "btn btn-ghost btn-sm", id: "wiki-search-clear", type: "button",
       onclick: function () {
-        var href = wikiHref(state.routeParams.cat, "", state.routeParams.view === "recent");
+        var href = wikiHref(state.routeParams.cat, "", state.routeParams.view === "recent", selectedItem);
         history.replaceState(null, "", href);
         state.routeParams.q = "";
+        state.routeParams.item = selectedItem || "";
         clear(viewEl);
         renderWiki();
         document.getElementById("shell-search-trigger")?.focus({ preventScroll: true });
@@ -175,53 +177,56 @@ function wikiHome(q, tokens) {
   return el("div", { class: "wiki-wrap" }, [hero, library]);
 }
 
-function categorySidebar(active, rows, q) {
-  var list = el("ul", { class: "wiki-sidebar-categories" });
-  navData().categories.forEach(function (cat) {
-    var current = cat.id === active.id;
-    var item = el("li", null, el("a", {
-      class: "wiki-sidebar-link", href: wikiHref(cat.id, q), "data-cat": cat.id,
-      "aria-current": current ? "page" : null
-    }, [
-      svgIcon(CAT_ICON[cat.id] || "ext", 16), el("span", null, cat.name)
-    ]));
-    if (current && rows.length > 1) {
-      item.appendChild(el("ul", { class: "wiki-sidebar-entries" }, rows.map(function (it) {
-        return el("li", null, el("a", { href: "#/k/" + encodeURIComponent(it.id) }, it.title));
-      })));
-    }
-    list.appendChild(item);
-  });
-  return el("aside", { class: "wiki-category-sidebar" }, el("nav", { "aria-label": "资源分类" }, [
-    el("p", { class: "wiki-sidebar-title" }, "资源分类"), list
-  ]));
+function categorySidebar(cat, rows, selected, q, recent) {
+  var sidebar = el("aside", { class: "wiki-category-sidebar" }, [
+    el("p", { class: "wiki-sidebar-title", id: "wiki-sidebar-title" }, cat.name)
+  ]);
+  if (rows.length) {
+    var links = rows.map(function (it) {
+      return el("li", null, el("a", {
+        class: "wiki-sidebar-link", href: wikiHref(cat.id, q, recent, it.id),
+        "data-item": it.id, "aria-current": it === selected ? "page" : null
+      }, it.title));
+    });
+    sidebar.appendChild(el("nav", { "aria-labelledby": "wiki-sidebar-title" },
+      el("ul", { class: "wiki-sidebar-entries" }, links)));
+  }
+  return sidebar;
 }
 
 function wikiCategory(cat, q, tokens) {
   var rows = sortedEntries(cat, tokens);
-  var entries = el("div", { class: "wiki-category-entries" });
-  rows.forEach(function (it) {
-    entries.appendChild(resourceRow(entryVM(cat, it), { tokens: tokens }));
-  });
-  if (!rows.length) {
-    entries.appendChild(emptyBlock({
-      title: q ? "没有找到匹配内容" : "暂无资料",
-      text: q ? "" : cat.empty, compact: true
-    }));
+  var requested = state.routeParams.item;
+  var recent = state.routeParams.view === "recent";
+  var selected = rows.find(function (it) { return it.id === requested; });
+  if (requested && !selected) {
+    history.replaceState(null, "", wikiHref(cat.id, q, recent));
+    state.routeParams.item = "";
   }
+  if (!selected) selected = rows[0];
   var content = el("div", { class: "wiki-category-content" }, [
     el("nav", { class: "wiki-breadcrumb", "aria-label": "面包屑" }, [
       el("a", { href: wikiHref("", q) }, "资源库"),
       el("span", { "aria-hidden": "true" }, "/"),
-      el("span", { "aria-current": "page" }, cat.name)
+      el("span", null, cat.name)
     ]),
-    el("header", { class: "wiki-category-header" }, [
-      heading("h1", cat.name),
-      cat.description ? el("p", null, cat.description) : null
-    ]),
-    q ? queryFilter(q, rows.length) : null, entries
+    q ? queryFilter(q, rows.length, selected && selected.id) : null
   ]);
-  return el("div", { class: "wiki-category-layout" }, [categorySidebar(cat, rows, q), content]);
+  if (selected) {
+    var shareHref = wikiHref(cat.id, q, recent, selected.id);
+    var actions = el("div", { class: "wiki-doc-actions" }, [primaryButton(selected), copyLinkButton(shareHref)]);
+    var article = wikiDocArticle(cat, selected, "", actions);
+    article.dataset.item = selected.id;
+    content.appendChild(article);
+  } else {
+    content.appendChild(heading("h1", cat.name));
+    content.appendChild(emptyBlock({
+      title: q ? "没有找到匹配内容" : "暂无资料",
+      text: q ? "" : cat.empty, compact: true
+    }));
+  }
+  document.title = [selected && selected.title, cat.name, "资源库", "电创导航"].filter(Boolean).join(" · ");
+  return el("div", { class: "wiki-category-layout" }, [categorySidebar(cat, rows, selected, q, recent), content]);
 }
 
 export function renderWiki() {
@@ -231,7 +236,6 @@ export function renderWiki() {
   var content = cat ? wikiCategory(cat, q0, tokens) : wikiHome(q0, tokens);
   viewEl.appendChild(el("section", { class: "view view-in", id: cat ? "view-wiki-category" : "view-wiki" },
     el("div", { class: "container" }, content)));
-  if (cat) document.title = cat.name + " · 资源库 · 电创导航";
   var recent = !cat && state.routeParams.view === "recent" ? content.querySelector("#wiki-recent") : null;
   if (recent) {
     recent.querySelector("h2").focus({ preventScroll: true });
@@ -240,6 +244,97 @@ export function renderWiki() {
     focusHeading();
     window.scrollTo({ top: 0, behavior: "instant" });
   }
+}
+
+function wikiDocArticle(cat, it, packId, actions) {
+  var catLabel = cat.name || "官方资料";
+  var packs = Array.isArray(it.pack) ? it.pack : [];
+  var article = el("article", { class: "detail-article page-card" });
+  var head = el("header");
+  head.appendChild(el("p", { class: "dc-kicker" }, "CURATED / " + catLabel));
+  head.appendChild(el("div", { class: "dc-flags" }, [
+    el("span", { class: "src-badge" }, "官方策展"),
+    el("span", { class: "type-chip" }, kindLabel(it.kind))
+  ]));
+  head.appendChild(heading("h1", it.title));
+  if (it.summary) head.appendChild(el("p", { class: "dc-summary" }, it.summary));
+  var metaLine = [];
+  if (it.source) metaLine.push("出处 " + it.source);
+  if (it.updated) metaLine.push("更新 " + it.updated);
+  if (it.size || it.format) metaLine.push([it.size, it.format].filter(Boolean).join(" · "));
+  if (metaLine.length) head.appendChild(el("p", { class: "dc-meta-line" }, metaLine.join(" · ")));
+  if (Array.isArray(it.tags) && it.tags.length) {
+    head.appendChild(el("ul", { class: "dc-tags" }, it.tags.map(function (t) { return el("li", null, String(t)); })));
+  }
+  article.appendChild(head);
+  if (actions) article.appendChild(actions);
+
+  var info = el("section", { class: "dc-section" }, [el("h3", null, "资料信息")]);
+  var meta = el("div", { class: "dc-meta-list" });
+  function metaRow(label, value) {
+    var row = el("div");
+    row.appendChild(el("i", null, label));
+    row.appendChild(el("b", null, value));
+    return row;
+  }
+  meta.appendChild(metaRow("分类", catLabel));
+  if (it.source) meta.appendChild(metaRow("出处", it.source));
+  if (it.updated) meta.appendChild(metaRow("更新", it.updated));
+  if (packs.length) meta.appendChild(metaRow("资料包", packs.length + " 个"));
+  info.appendChild(meta);
+  article.appendChild(info);
+
+  if (packs.length) {
+    var packSec = el("section", { class: "dc-section" }, [el("h3", null, "资料包 · " + packs.length + " 个")]);
+    var packList = el("div", { class: "pack-list" });
+    packs.forEach(function (p) {
+      var row = el("a", { class: "pack-row" + (p.id === packId ? " is-target" : ""), href: p.url, target: "_blank", rel: "noopener noreferrer" });
+      var body = el("div", { class: "pack-body" });
+      var title = el("div", { class: "pack-title" }, [svgIcon("download", 14), p.title || "资料包"]);
+      body.appendChild(title);
+      if (p.summary) body.appendChild(el("p", { class: "pack-summary" }, p.summary));
+      row.appendChild(body);
+      var bits = [p.size, p.format].filter(Boolean).join(" · ");
+      row.appendChild(el("span", { class: "pack-dl" }, bits || "下载"));
+      packList.appendChild(row);
+    });
+    packSec.appendChild(packList);
+    article.appendChild(packSec);
+  }
+
+  if (it.extractCode) article.appendChild(el("p", { class: "resource-note" }, "提取码：" + it.extractCode));
+  if (it.allUrl) {
+    article.appendChild(el("div", { class: "dc-section" }, [
+      el("a", { class: "btn btn-ghost btn-sm", href: it.allUrl, target: "_blank", rel: "noopener noreferrer" }, "查看全部资料包")
+    ]));
+  }
+
+  return article;
+}
+
+function primaryButton(it) {
+  var primary = primaryOf(it);
+  if (!primary) return null;
+  return el("a", {
+    class: "btn btn-primary btn-block", href: primary.href, target: "_blank",
+    rel: "noopener noreferrer", id: "resource-primary"
+  }, [primary.label, svgIcon("ext", 14)]);
+}
+
+function copyLinkButton(shareHref) {
+  var copy = el("button", { class: "copy-link", type: "button", id: "resource-copy-link" }, "复制本页链接");
+  copy.insertBefore(svgIcon("copy", 14), copy.firstChild);
+  copy.addEventListener("click", function () {
+    var text = shareHref ? new URL(shareHref, location.href).href : location.href;
+    function done() {
+      copy.lastChild.textContent = "已复制";
+      copy.classList.add("is-done");
+      setTimeout(function () { copy.lastChild.textContent = "复制本页链接"; copy.classList.remove("is-done"); }, 2400);
+    }
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, function () { copy.lastChild.textContent = "复制失败，请手动复制地址栏"; });
+    else copy.lastChild.textContent = "复制失败，请手动复制地址栏";
+  });
+  return copy;
 }
 
 /* ── 官方资料详情页（#/k/<id>）：只读 data/links.js；pack 深链保留 ── */
@@ -268,94 +363,14 @@ export function renderWikiDoc() {
     return;
   }
 
-  var it = found.item;
-  var catLabel = (found.cat && found.cat.name) || "官方资料";
-  var packs = Array.isArray(it.pack) ? it.pack : [];
-  var article = el("article", { class: "detail-article page-card" });
-  var head = el("header");
-  head.appendChild(el("p", { class: "dc-kicker" }, "CURATED / " + catLabel));
-  head.appendChild(el("div", { class: "dc-flags" }, [
-    el("span", { class: "src-badge" }, "官方策展"),
-    el("span", { class: "type-chip" }, kindLabel(it.kind))
-  ]));
-  head.appendChild(heading("h1", it.title));
-  if (it.summary) head.appendChild(el("p", { class: "dc-summary" }, it.summary));
-  var metaLine = [];
-  if (it.source) metaLine.push("出处 " + it.source);
-  if (it.updated) metaLine.push("更新 " + it.updated);
-  if (it.size || it.format) metaLine.push([it.size, it.format].filter(Boolean).join(" · "));
-  if (metaLine.length) head.appendChild(el("p", { class: "dc-meta-line" }, metaLine.join(" · ")));
-  if (Array.isArray(it.tags) && it.tags.length) {
-    head.appendChild(el("ul", { class: "dc-tags" }, it.tags.map(function (t) { return el("li", null, String(t)); })));
-  }
-  article.appendChild(head);
-
-  var info = el("section", { class: "dc-section" }, [el("h3", null, "资料信息")]);
-  var meta = el("div", { class: "dc-meta-list" });
-  function metaRow(label, value) {
-    var row = el("div");
-    row.appendChild(el("i", null, label));
-    row.appendChild(el("b", null, value));
-    return row;
-  }
-  meta.appendChild(metaRow("分类", catLabel));
-  if (it.source) meta.appendChild(metaRow("出处", it.source));
-  if (it.updated) meta.appendChild(metaRow("更新", it.updated));
-  if (packs.length) meta.appendChild(metaRow("资料包", packs.length + " 个"));
-  info.appendChild(meta);
-  article.appendChild(info);
-
-  if (packs.length) {
-    var packSec = el("section", { class: "dc-section" }, [el("h3", null, "资料包 · " + packs.length + " 个")]);
-    var packList = el("div", { class: "pack-list" });
-    packs.forEach(function (p) {
-      var row = el("a", { class: "pack-row" + (p.id === found.packId ? " is-target" : ""), href: p.url, target: "_blank", rel: "noopener noreferrer" });
-      var body = el("div", { class: "pack-body" });
-      var title = el("div", { class: "pack-title" }, [svgIcon("download", 14), p.title || "资料包"]);
-      body.appendChild(title);
-      if (p.summary) body.appendChild(el("p", { class: "pack-summary" }, p.summary));
-      row.appendChild(body);
-      var bits = [p.size, p.format].filter(Boolean).join(" · ");
-      row.appendChild(el("span", { class: "pack-dl" }, bits || "下载"));
-      packList.appendChild(row);
-    });
-    packSec.appendChild(packList);
-    article.appendChild(packSec);
-  }
-
-  if (it.extractCode) article.appendChild(el("p", { class: "resource-note" }, "提取码：" + it.extractCode));
-  if (it.allUrl) {
-    article.appendChild(el("div", { class: "dc-section" }, [
-      el("a", { class: "btn btn-ghost btn-sm", href: it.allUrl, target: "_blank", rel: "noopener noreferrer" }, "查看全部资料包")
+  var article = wikiDocArticle(found.cat, found.item, found.packId);
+  var rail = el("aside", { class: "detail-rail", "aria-label": "资料链接与信息" },
+    el("div", { class: "rail-card" }, [
+      el("p", { class: "rail-kicker" }, "资料链接"),
+      primaryButton(found.item),
+      el("p", { class: "rail-note" }, (found.item.source ? "资料出处：" + found.item.source : "协会官方策展维护。")),
+      copyLinkButton()
     ]));
-  }
-
-  var rail = el("aside", { class: "detail-rail", "aria-label": "资料链接与信息" });
-  var railCard = el("div", { class: "rail-card" });
-  railCard.appendChild(el("p", { class: "rail-kicker" }, "资料链接"));
-  var primary = primaryOf(it);
-  if (primary) {
-    var a = el("a", {
-      class: "btn btn-primary btn-block", href: primary.href, target: "_blank", rel: "noopener noreferrer", id: "resource-primary"
-    }, primary.label);
-    a.appendChild(svgIcon("ext", 14));
-    railCard.appendChild(a);
-  }
-  railCard.appendChild(el("p", { class: "rail-note" }, (it.source ? "资料出处：" + it.source : "协会官方策展维护。")));
-  var copy = el("button", { class: "copy-link", type: "button", id: "resource-copy-link" }, "复制本页链接");
-  copy.insertBefore(svgIcon("copy", 14), copy.firstChild);
-  copy.addEventListener("click", function () {
-    var text = location.href;
-    function done() {
-      copy.lastChild.textContent = "已复制";
-      copy.classList.add("is-done");
-      setTimeout(function () { copy.lastChild.textContent = "复制本页链接"; copy.classList.remove("is-done"); }, 2400);
-    }
-    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, function () { copy.lastChild.textContent = "复制失败，请手动复制地址栏"; });
-    else copy.lastChild.textContent = "复制失败，请手动复制地址栏";
-  });
-  railCard.appendChild(copy);
-  rail.appendChild(railCard);
 
   var cols = el("div", { class: "detail-cols is-08" }, [article, rail]);
   container.appendChild(cols);

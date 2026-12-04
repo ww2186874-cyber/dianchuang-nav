@@ -46,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v119/base.js", "assets/js/v119/row.js", "assets/js/v119/markdown.js", "assets/js/v119/upload.js", "assets/js/v119/stores.js", "assets/js/v119/core.js", "assets/js/v119/account.js", "assets/js/v119/explore.js", "assets/js/v119/wiki.js", "assets/js/v119/theme.js", "assets/js/v119/search.js", "assets/js/v119/media.js", "assets/js/v119/detail.js", "assets/js/v119/profile.js", "assets/js/v119/publish.js", "assets/js/v119/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v120/base.js", "assets/js/v120/row.js", "assets/js/v120/markdown.js", "assets/js/v120/upload.js", "assets/js/v120/stores.js", "assets/js/v120/core.js", "assets/js/v120/account.js", "assets/js/v120/explore.js", "assets/js/v120/wiki.js", "assets/js/v120/theme.js", "assets/js/v120/search.js", "assets/js/v120/media.js", "assets/js/v120/detail.js", "assets/js/v120/profile.js", "assets/js/v120/publish.js", "assets/js/v120/admin.js"]
 
 # S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
 #   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==
@@ -1597,7 +1597,7 @@ def main():
           and 'ev.key === "Escape"' in app_js and "if (ev.target === wrap) close();" in app_js
           and "trigger.focus({ preventScroll: true })" in app_js)
     # S113. 富文本详情 + explore/wiki 页头收口（rich-detail v1.0 §2/§3/§7/§9/§13）
-    md_js = read("assets/js/v119/markdown.js") if exists("assets/js/v119/markdown.js") else ""
+    md_js = read("assets/js/v120/markdown.js") if exists("assets/js/v120/markdown.js") else ""
     ts_md_path = os.path.join(ROOT, "..", "supabase", "functions", "_shared", "markdown.ts")
     sql_0031_path = os.path.join(ROOT, "..", "supabase", "migrations", "0031_rich_detail_backend.sql")
     ts_md = open(ts_md_path, encoding="utf-8").read() if os.path.isfile(ts_md_path) else ""
@@ -2365,9 +2365,9 @@ def main():
     check("S117-49 首页入口改为学习课程/官方工具", 'href="#/wiki?cat=learning-courses"' in html
           and 'href="#/wiki?cat=tools"' in html and "学习课程" in html and "官方工具" in html)
     check("S117-50 顶栏资源入口保活（阶段 2 搜索触发 + shell-nav 容器）", 'id="shell-search-trigger"' in html and 'id="shell-nav"' in html)
-    check("S117-51 版本 v119 全点位（主题/搜索模块同版）",
-          all(('assets/css/' + n + '.css?v=119') in html for n in CSS_SEGMENTS)
-          and 'assets/app.js?v=119' in html and any(x.endswith("/search.js") for x in APP_JS_MANIFEST))
+    check("S117-51 版本 v120 全点位（主题/搜索模块同版）",
+          all(('assets/css/' + n + '.css?v=120') in html for n in CSS_SEGMENTS)
+          and 'assets/app.js?v=120' in html and any(x.endswith("/search.js") for x in APP_JS_MANIFEST))
     check("S117-52 manifest 含 theme/search（17 项）", any(x.endswith("/theme.js") for x in APP_JS_MANIFEST) and any(x.endswith("/search.js") for x in APP_JS_MANIFEST) and len(APP_JS_MANIFEST) == 17)
     check("S117-53 契约明确零 DB 迁移/存量只读", "零 DB 迁移" in contract_md and "存量 route/site 只读" in contract_md)
     check("S117-54 契约明确 #/k pack 保留与官方-only 详情", "#/k/<pack-id>" in contract_md and "官方-only" in contract_md)
@@ -2375,8 +2375,9 @@ def main():
     check("S117-56 core 标题改为资源库", '"/wiki": "电创导航 · 资源库"' in core_js)
     check("S117-57 wiki 无成员上传 API 调用", "upload" not in wiki_js and "post-mutation" not in wiki_js)
     check("S117-58 #/k 详情 kicker/官方策展徽标", "CURATED /" in wiki_js and "官方策展" in wiki_js)
-    check("S117-59 搜索空态清除保留分类与视图", 'id: "wiki-search-clear"' in wiki_js and "清除搜索" in wiki_js
-          and 'wikiHref(state.routeParams.cat, "", state.routeParams.view === "recent")' in wiki_js)
+    check("S117-59 清除搜索保留分类、视图及正在阅读的资料", 'id: "wiki-search-clear"' in wiki_js and "清除搜索" in wiki_js
+          and 'wikiHref(state.routeParams.cat, "", state.routeParams.view === "recent", selectedItem)' in wiki_js
+          and 'state.routeParams.item = selectedItem || "";' in wiki_js)
     check("S117-60 分类卡计数/说明字段", "wiki-card-n" in wiki_js and "wiki-card-desc" in wiki_js)
     check("S117-61 作品主页主行 6 类型/状态交集保留",
           'var MAIN_TAB_KEYS = ["all", "boards", "drivers", "models", "tools", "others"];' in profile_js
@@ -2509,9 +2510,9 @@ def main():
     check("S120-26 CSS 无废弃 210px 栅格、壳层样式入段",
           "210px minmax" not in read_css() and ".shell-search-trigger" in read_css()
           and ".search-dialog" in read_css())
-    check("S120-27 v119 26 点位 + manifest 17",
-          html.count("?v=119") == 22 and read("tool-run.html").count("?v=119") == 3
-          and "&v=119" in read_module("base") and len(APP_JS_MANIFEST) == 17)
+    check("S120-27 v120 26 点位 + manifest 17",
+          html.count("?v=120") == 22 and read("tool-run.html").count("?v=120") == 3
+          and "&v=120" in read_module("base") and len(APP_JS_MANIFEST) == 17)
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)

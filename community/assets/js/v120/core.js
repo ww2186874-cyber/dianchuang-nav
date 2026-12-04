@@ -427,17 +427,20 @@ export function parseRoute() {
     /* 旧 tab 深链 → 新分类；routes/空分类/全部回默认。 */
     var TAB_CAT = { docs: "hardware-components", sites: "tools", heritage: "learning-courses" };
     if (!cat && TAB_CAT[rawTab]) cat = TAB_CAT[rawTab];
+    var item = cat ? (wsp.get("item") || "") : "";
     var q = (wsp.get("q") || "").slice(0, 60);
     var view = wsp.get("view") === "recent" ? "recent" : "";
     if (!view && wsp.get("sort") === "updated") view = "recent";
     var canonical = "#/wiki";
     var wp = [];
     if (cat) wp.push("cat=" + encodeURIComponent(cat));
+    if (item) wp.push("item=" + encodeURIComponent(item));
     if (q) wp.push("q=" + encodeURIComponent(q));
     if (view) wp.push("view=" + encodeURIComponent(view));
     if (wp.length) canonical += "?" + wp.join("&");
     if (location.hash !== canonical) { try { history.replaceState(null, "", canonical); } catch (_) { /* ignore */ } }
     state.routeParams.cat = cat;
+    state.routeParams.item = item;
     state.routeParams.q = q;
     state.routeParams.view = view;
     return "/wiki";
