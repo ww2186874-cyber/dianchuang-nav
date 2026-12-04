@@ -1053,6 +1053,7 @@ published/hidden ──本人删除（需仍获批）──► （行删除）
    - `Range GET` 校验头部特征（11.3）；ZIP 额外读尾部窗口校验 EOCD；不符 → 删除对象 → 释放预留 → `FILE_TYPE_UNSUPPORTED`/`UPLOAD_VERIFY_FAILED`。
    - 核验完成（magic 通过）或 K6 降级后、调用 `commit_upload` 前，先写正式核验列：通过 → `verified=true, verification_method='head_range'`；HEAD/Range 超时或网络错误 → `verified=false, verification_method='degraded_upstream'`（K6 保留）；失败路径不变（删对象、释放预留、`failed`）。
    - 随后单事务锁 `profiles` 行与相关 `attachments` 行，置 `ready`、`quota_settled=true`、`reserved -= size`、`used += size`；头像按 9.3 的顺序替换（旧头像先 `deleting`，最后写 `profiles.avatar_attachment_id`）。
+   - 核验的 HEAD/Range 超时为**单请求 5s**（非共享预算）；失败降级取决于 Edge 运行时到 OSS 的可达性，多区域路由差异见 §11.3 / T54。
    - 幂等：已 `ready` 重复调用返回同一结果（200），不重复扣配额。
 
 4. **`upload-cancel` / 清理**
@@ -1070,6 +1071,8 @@ published/hidden ──本人删除（需仍获批）──► （行删除）
 | ZIP | `50 4B 03 04` 或 `50 4B 05 06`（空包） | 前 4 字节 + **尾部窗口 65,558 字节**（64 KiB 注释上限 65,535 + 22 字节 EOCD，`Range: bytes=-65558`）内查找经典 EOCD `50 4B 05 06`；ZIP64 文件同样以经典 EOCD 结尾，若个别工具缺失，则接受 ZIP64 EOCD 记录 `50 4B 06 06` 或定位器 `50 4B 06 07`。找不到 → 失败 |
 
 > **正式标记（S137 / 0033）**：核验通过写 `verified=true, verification_method='head_range'`；HEAD/Range 超时或网络错误走 K6 降级 `verified=false, verification_method='degraded_upstream'`；`ready` 行必须带 `verification_method`，不得再用 `declared_sha256=64×0` 表达“未二次校验”。
+>
+> **超时与可达性（S138，原 S139）**：核验的 HEAD/Range 超时为**单请求 5s**（非共享预算）；HEAD/Range 失败降级取决于 Edge 运行时到 OSS 的可达性。S138 观测到 Edge 多区域路由差异（`us-west-1` 不可达、`eu-west-2` 正常），已登记 T54；不得据此把降级率归因于 5s 预算。
 
 **ZIP 校验边界（必须写清）**：
 
