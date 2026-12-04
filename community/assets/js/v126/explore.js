@@ -562,7 +562,7 @@ export function renderExplore() {
     shuffleBtn.hidden = cur.view === "latest";
 
     statusEl.textContent = cur.q
-      ? (exploreCache.total ? "找到 " + exploreCache.total + " 条与「" + cur.q + "」匹配的成员作品" : "没有与「" + cur.q + "」匹配的成员作品")
+      ? (exploreCache.total ? "找到 " + exploreCache.total + " 条与「" + cur.q + "」匹配的作品" : "没有与「" + cur.q + "」匹配的作品")
       : "";
 
     clear(feedEl);
@@ -589,7 +589,7 @@ export function renderExplore() {
       emptyEl.hidden = false;
       emptyEl.appendChild(exploreEmptyIcon(cur.q ? "search" : "inbox"));
       emptyEl.appendChild(el("h2", null, cur.q ? "没有找到匹配的作品" : "该筛选下暂时没有作品"));
-      emptyEl.appendChild(el("p", null, cur.q ? "没有与「" + cur.q + "」匹配的成员作品，换个词试试，或清除搜索浏览全部。" : "换个分类试试，或查看全部作品。"));
+      emptyEl.appendChild(el("p", null, cur.q ? "没有与「" + cur.q + "」匹配的作品，换个词试试，或清除搜索浏览全部。" : "换个分类试试，或查看全部作品。"));
       var act = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, cur.q ? "清除搜索" : "查看全部作品");
       act.addEventListener("click", function () {
         if (cur.q) clearQuery();

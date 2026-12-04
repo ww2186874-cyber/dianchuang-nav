@@ -162,7 +162,7 @@
 - 社区使用 hash 路由：`community/#/`、`community/#/feed`、`community/#/p/<post_id>`、`community/#/u/<user_id>`、`community/#/me`、`community/#/admin`。理由：GitHub Pages 无服务端重写，hash 路由刷新不 404，也不需要在根加 404.html。
 - 不使用 History API 路由；不引入 Service Worker（避免缓存与版本治理复杂度）。
 - `#/wiki` 首页渲染后聚焦主标题。主标题无焦点轮廓，链接和按钮仍显示键盘焦点。见[资源库复测](wiki-rebuild.md#category-pages)。
-- **命名口径（S36 起改名，S99 统一文档与注释措辞）**：用户可见文案用「作品」（`#/explore`）与「资源库」（`#/wiki`）；**代码键与技术名一律不动**——路由 `#/explore` / `#/wiki`、`WIKI_TABS` 的 key（`all`/`routes`/`docs`/`sites`/`heritage`）、原型目录 `previews/08-knowledge-profiles`、CSS 类名与数据字段名都保持原样。资源库内的栏目名「工具与站点」是栏目本名，不属于旧称残留；历史 changelog / maintenance-log 行按「只追加」保留旧词。
+- **命名口径（S36 起改名，S99 统一文档与注释措辞）**：用户可见文案用「作品」（`#/explore`）与「资源库」（`#/wiki`）；**代码键与技术名一律不动**——路由 `#/explore` / `#/wiki`、`WIKI_TABS` 的 key（`all`/`routes`/`docs`/`sites`/`heritage`）、原型目录 `previews/08-knowledge-profiles`、CSS 类名与数据字段名都保持原样。资源库内的栏目名「工具与站点」是栏目本名，不属于旧称残留；历史 changelog / maintenance-log 行按「只追加」保留旧词。S133 已把其余用户可见「成员作品」统一为「作品」（页签标题、发布分组、搜索提示与空态、成员主页 tab、探索页搜索/空态文案、首页 meta/hero/按钮/浮签）。
 - **成员主页内容 tab（S111）**：`#/u/<id>` 与 `#/me`（获批后归一为 `#/u/<自己>`）的内容区是**两个平级 tab「作品 / 资源分享」**，各自带服务端计数徽章（作品 = 当前状态的五类合计；资源分享 = route + site 合计，取 `posts_counts_published` / `myPostCounts` 矩阵，不随加载跳变）。深链 `?tab=share` 直达资源分享，`?tab=works` 归还作品（默认不写参）；旧深链仍可达并收敛到新形状：`?tab=all|boards|drivers|models|tools|others` 表示作品 tab 内的类型，owner 的 `?tab=drafts`（含 `status=`）保留草稿筛选，`?tab=routes|sites` 落到资源分享 tab。切 tab 只换内容区（页头/资料/统计/两层 tab 不重建），从内容行进入详情后返回链回到来源 tab（`profileSession` 记忆、详情一次性消费）。
 
 ### 4.4 HTTPS 与 `file://` 边界

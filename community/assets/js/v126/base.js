@@ -56,7 +56,7 @@ export var EXPLORE_TYPES = ["board", "driver", "model", "tool", "other"];
 export var FEED_TYPE_LABEL = { board: "板卡", driver: "驱动", model: "模型", tool: "工具", other: "其他" };
 /* 发布类型选择：只按“成员作品 / 资源分享”分组，保持最小版，不做记忆/预选。 */
 export var PUBLISH_GROUPS = [
-  { key: "community", label: "成员作品", hint: "发布后进入作品页", types: ["board", "driver", "model", "tool", "other"] }
+  { key: "community", label: "作品", hint: "发布后进入作品页", types: ["board", "driver", "model", "tool", "other"] }
 ];
 export var PUBLISH_TYPE_META = {
   board: { label: "板卡 / 硬件", desc: "分享自己设计的板子、模块或硬件项目。" },
@@ -274,7 +274,7 @@ export function fmtRelativeDate(iso) {
 
 /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
 export function toolRunUrl(postId) {
-  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=125";
+  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=126";
 }
 
 export function fmtBytes(n) {

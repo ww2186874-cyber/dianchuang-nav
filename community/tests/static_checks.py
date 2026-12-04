@@ -46,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v125/base.js", "assets/js/v125/row.js", "assets/js/v125/markdown.js", "assets/js/v125/upload.js", "assets/js/v125/stores.js", "assets/js/v125/core.js", "assets/js/v125/account.js", "assets/js/v125/explore.js", "assets/js/v125/wiki.js", "assets/js/v125/theme.js", "assets/js/v125/search.js", "assets/js/v125/media.js", "assets/js/v125/detail.js", "assets/js/v125/profile.js", "assets/js/v125/publish.js", "assets/js/v125/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v126/base.js", "assets/js/v126/row.js", "assets/js/v126/markdown.js", "assets/js/v126/upload.js", "assets/js/v126/stores.js", "assets/js/v126/core.js", "assets/js/v126/account.js", "assets/js/v126/explore.js", "assets/js/v126/wiki.js", "assets/js/v126/theme.js", "assets/js/v126/search.js", "assets/js/v126/media.js", "assets/js/v126/detail.js", "assets/js/v126/profile.js", "assets/js/v126/publish.js", "assets/js/v126/admin.js"]
 
 # S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
 #   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==
@@ -1604,7 +1604,7 @@ def main():
           and 'ev.key === "Escape"' in app_js and "if (ev.target === wrap) close();" in app_js
           and "trigger.focus({ preventScroll: true })" in app_js)
     # S113. 富文本详情 + explore/wiki 页头收口（rich-detail v1.0 §2/§3/§7/§9/§13）
-    md_js = read("assets/js/v125/markdown.js") if exists("assets/js/v125/markdown.js") else ""
+    md_js = read("assets/js/v126/markdown.js") if exists("assets/js/v126/markdown.js") else ""
     ts_md_path = os.path.join(ROOT, "..", "supabase", "functions", "_shared", "markdown.ts")
     sql_0031_path = os.path.join(ROOT, "..", "supabase", "migrations", "0031_rich_detail_backend.sql")
     ts_md = open(ts_md_path, encoding="utf-8").read() if os.path.isfile(ts_md_path) else ""
@@ -2379,9 +2379,9 @@ def main():
     check("S117-49 首页入口改为学习课程/官方工具", 'href="#/wiki?cat=learning-courses"' in html
           and 'href="#/wiki?cat=tools"' in html and "学习课程" in html and "官方工具" in html)
     check("S117-50 顶栏资源入口保活（阶段 2 搜索触发 + shell-nav 容器）", 'id="shell-search-trigger"' in html and 'id="shell-nav"' in html)
-    check("S117-51 版本 v125 全点位（主题/搜索模块同版）",
-          all(('assets/css/' + n + '.css?v=125') in html for n in CSS_SEGMENTS)
-          and 'assets/app.js?v=125' in html and any(x.endswith("/search.js") for x in APP_JS_MANIFEST))
+    check("S117-51 版本 v126 全点位（主题/搜索模块同版）",
+          all(('assets/css/' + n + '.css?v=126') in html for n in CSS_SEGMENTS)
+          and 'assets/app.js?v=126' in html and any(x.endswith("/search.js") for x in APP_JS_MANIFEST))
     check("S117-52 manifest 含 theme/search（17 项）", any(x.endswith("/theme.js") for x in APP_JS_MANIFEST) and any(x.endswith("/search.js") for x in APP_JS_MANIFEST) and len(APP_JS_MANIFEST) == 17)
     check("S117-53 契约明确零 DB 迁移/存量只读", "零 DB 迁移" in contract_md and "存量 route/site 只读" in contract_md)
     check("S117-54 契约明确 #/k pack 保留与官方-only 详情", "#/k/<pack-id>" in contract_md and "官方-only" in contract_md)
@@ -2540,9 +2540,9 @@ def main():
     check("S120-26 CSS 无废弃 210px 栅格、壳层样式入段",
           "210px minmax" not in read_css() and ".shell-search-trigger" in read_css()
           and ".search-dialog" in read_css())
-    check("S120-27 v125 26 点位 + manifest 17",
-          html.count("?v=125") == 22 and read("tool-run.html").count("?v=125") == 3
-          and "&v=125" in read_module("base") and len(APP_JS_MANIFEST) == 17)
+    check("S120-27 v126 26 点位 + manifest 17",
+          html.count("?v=126") == 22 and read("tool-run.html").count("?v=126") == 3
+          and "&v=126" in read_module("base") and len(APP_JS_MANIFEST) == 17)
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)

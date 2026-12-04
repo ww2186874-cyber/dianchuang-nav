@@ -153,7 +153,7 @@ function renderPanel(q, official, works) {
   if (!q) {
     var hint = el("div", { class: "search-empty" });
     hint.appendChild(svgIcon("search", 22));
-    hint.appendChild(el("p", null, "输入关键词，搜索官方资料与成员作品"));
+    hint.appendChild(el("p", null, "输入关键词，搜索官方资料与作品"));
     searchResults.appendChild(hint);
     if (focusedResult) searchInput.focus();
     return;
@@ -640,7 +640,7 @@ function startPageResults(q, filter, officialFirst, body) {
   if (pageController) { pageController.dispose(); pageController = null; }
   clear(body);
   if (!q) {
-    body.appendChild(emptyBlock({ icon: "search", title: "输入关键词开始搜索", text: "官方资料与成员作品一起搜；不需要登录。" }));
+    body.appendChild(emptyBlock({ icon: "search", title: "输入关键词开始搜索", text: "官方资料与作品一起搜；不需要登录。" }));
     return;
   }
   if (filter === "official") {

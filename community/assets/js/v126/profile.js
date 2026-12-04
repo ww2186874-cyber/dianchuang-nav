@@ -309,7 +309,7 @@ export async function renderUser() {
   var visibleTabs = TABS.length > MAX_VISIBLE_TABS ? TABS.slice(0, MAX_VISIBLE_TABS - 1) : TABS;
   var overflowTabs = TABS.length > MAX_VISIBLE_TABS ? TABS.slice(MAX_VISIBLE_TABS - 1) : [];
   var tabsRow = el("div", { class: "profile-tabs-row", id: "profile-tabs-row" });
-  var tablist = el("div", { class: "profile-tabs", id: "profile-tabs", role: "tablist", "aria-label": "成员作品类型" });
+  var tablist = el("div", { class: "profile-tabs", id: "profile-tabs", role: "tablist", "aria-label": "作品类型" });
   var panel = el("div", { class: "profile-panel", id: "profile-panel", role: "tabpanel" });
   var worksPane = el("div", { id: "profile-works-pane" });
   var buttons = {};

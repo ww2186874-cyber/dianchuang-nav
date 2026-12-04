@@ -765,7 +765,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
       && !!main && main.querySelector('h1') === h1 && !!stat && stat.closest('.explore-head-main') === main
       && !!document.querySelector('.explore-head .explore-kicker')
       && !document.querySelector('.explore-sub')
-      && document.title === '电创导航 · 成员作品';
+      && document.title === '电创导航 · 作品';
   })()`));
   rec("explore_header_declutter", await ev(ws, `(() => {
     const head = document.querySelector('.explore-head');
@@ -1585,7 +1585,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   rec("publish_dialog_five_types", publishTypes.length === 5
       && publishTypes.join("|").indexOf("板卡 / 硬件") >= 0 && publishTypes.join("|").indexOf("驱动 / 固件") >= 0
       && publishTypes.join("|").indexOf("学习路线") < 0 && publishTypes.join("|").indexOf("网站推荐") < 0, publishTypes.join(" / "));
-  rec("publish_dialog_one_group", (await count("#dlg .publish-group")) === 1 && ((await txt("#dlg .dlg-body")) || "").indexOf("成员作品") >= 0 && ((await txt("#dlg .dlg-body")) || "").indexOf("资源分享") < 0);
+  rec("publish_dialog_one_group", (await count("#dlg .publish-group")) === 1 && ((await txt("#dlg .dlg-body")) || "").indexOf("作品") >= 0 && ((await txt("#dlg .dlg-body")) || "").indexOf("成员作品") < 0 && ((await txt("#dlg .dlg-body")) || "").indexOf("资源分享") < 0);
   const hashBeforePublish = await ev(ws, `location.hash`);
   await clickText("#dlg .dlg-foot", "取消");
   await waitFor(`document.getElementById('dlg').open === false`, 4000);
