@@ -1,4 +1,4 @@
-/* >>> 段 10/17 · admin-base · 原 community.css L2053–L2120（68 行，未重排） >>> */
+/* >>> 段 10/17 · admin-base · 原 community.css L2061–L2128（68 行，未重排） >>> */
 /* 选择器族：.kv、.admin-toolbar、.admin-count、.app-list、.app-row、.detail-fields、.private-note、.admin-guard、.tabs、.tab、.post-、.avatar-ph、.tag-、.detail-list、.comment-list */
 .kv dt { font-family: var(--mono); font-size: 12px; color: var(--faint); letter-spacing: .04em; }
 .kv dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
