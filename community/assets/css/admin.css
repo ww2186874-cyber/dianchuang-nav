@@ -1,4 +1,4 @@
-/* >>> 段 17/17 · admin · 原 community.css L3295–L3797（503 行，未重排） >>> */
+/* >>> 段 17/17 · admin · 原 community.css L3295–L3799（505 行，未重排） >>> */
 /* 选择器族：管理台（v2）：.admin-page、.admin-card、.admin- 全套；.admin-report-row / .admin-kind（S100 段内新增）；@media ≤700 */
 /* ════════════════════════════════════════════════════════
    S83 管理台（#/admin）：白卡 + 看板 + 账号审批 + 内容管理
@@ -503,3 +503,5 @@ html[data-theme="light"] .topbar,
 html[data-theme="light"] .topbar.is-scrolled { background: #fff !important; }
 
 .dlg .dlg-foot { position: sticky; bottom: 0; z-index: 1; background: var(--card); }
+
+.shell-menu { max-width: calc(100vw - 16px); }

@@ -46,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v114/base.js", "assets/js/v114/row.js", "assets/js/v114/markdown.js", "assets/js/v114/upload.js", "assets/js/v114/stores.js", "assets/js/v114/core.js", "assets/js/v114/account.js", "assets/js/v114/explore.js", "assets/js/v114/wiki.js", "assets/js/v114/theme.js", "assets/js/v114/search.js", "assets/js/v114/media.js", "assets/js/v114/detail.js", "assets/js/v114/profile.js", "assets/js/v114/publish.js", "assets/js/v114/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v115/base.js", "assets/js/v115/row.js", "assets/js/v115/markdown.js", "assets/js/v115/upload.js", "assets/js/v115/stores.js", "assets/js/v115/core.js", "assets/js/v115/account.js", "assets/js/v115/explore.js", "assets/js/v115/wiki.js", "assets/js/v115/theme.js", "assets/js/v115/search.js", "assets/js/v115/media.js", "assets/js/v115/detail.js", "assets/js/v115/profile.js", "assets/js/v115/publish.js", "assets/js/v115/admin.js"]
 
 # S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
 #   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==
@@ -1603,7 +1603,7 @@ def main():
           and 'ev.key === "Escape"' in app_js and "if (ev.target === wrap) close();" in app_js
           and "trigger.focus({ preventScroll: true })" in app_js)
     # S113. 富文本详情 + explore/wiki 页头收口（rich-detail v1.0 §2/§3/§7/§9/§13）
-    md_js = read("assets/js/v114/markdown.js") if exists("assets/js/v114/markdown.js") else ""
+    md_js = read("assets/js/v115/markdown.js") if exists("assets/js/v115/markdown.js") else ""
     ts_md_path = os.path.join(ROOT, "..", "supabase", "functions", "_shared", "markdown.ts")
     sql_0031_path = os.path.join(ROOT, "..", "supabase", "migrations", "0031_rich_detail_backend.sql")
     ts_md = open(ts_md_path, encoding="utf-8").read() if os.path.isfile(ts_md_path) else ""
@@ -2367,9 +2367,9 @@ def main():
     check("S117-49 首页入口改为学习课程/官方工具", 'href="#/wiki?cat=learning-courses"' in html
           and 'href="#/wiki?cat=tools"' in html and "学习课程" in html and "官方工具" in html)
     check("S117-50 顶栏资源入口保活（阶段 2 搜索触发 + shell-nav 容器）", 'id="shell-search-trigger"' in html and 'id="shell-nav"' in html)
-    check("S117-51 版本 v114 全点位（主题/搜索模块同版）",
-          all(('assets/css/' + n + '.css?v=114') in html for n in CSS_SEGMENTS)
-          and 'assets/app.js?v=114' in html and any(x.endswith("/search.js") for x in APP_JS_MANIFEST))
+    check("S117-51 版本 v115 全点位（主题/搜索模块同版）",
+          all(('assets/css/' + n + '.css?v=115') in html for n in CSS_SEGMENTS)
+          and 'assets/app.js?v=115' in html and any(x.endswith("/search.js") for x in APP_JS_MANIFEST))
     check("S117-52 manifest 含 theme/search（17 项）", any(x.endswith("/theme.js") for x in APP_JS_MANIFEST) and any(x.endswith("/search.js") for x in APP_JS_MANIFEST) and len(APP_JS_MANIFEST) == 17)
     check("S117-53 契约明确零 DB 迁移/存量只读", "零 DB 迁移" in contract_md and "存量 route/site 只读" in contract_md)
     check("S117-54 契约明确 #/k pack 保留与官方-only 详情", "#/k/<pack-id>" in contract_md and "官方-only" in contract_md)
@@ -2487,7 +2487,7 @@ def main():
           and "group=" in search_js)
     check("S120-19 /search 路由与视图接入",
           '"/search": renderSearch' in app_js and '"/search": "电创导航 · 搜索"' in core_js
-          and "export async function renderSearch" in search_js)
+          and "export function renderSearch" in search_js)
     check("S120-20 /search q/group 规范化",
           'seg[0] === "search"' in core_js and "sGroup" in core_js
           and "slice(0, 60)" in core_js and "replaceState" in core_js)
@@ -2509,9 +2509,9 @@ def main():
     check("S120-26 CSS 无废弃 210px 栅格、壳层样式入段",
           "210px minmax" not in read_css() and ".shell-search-trigger" in read_css()
           and ".search-dialog" in read_css())
-    check("S120-27 v114 26 点位 + manifest 17",
-          html.count("?v=114") == 22 and read("tool-run.html").count("?v=114") == 3
-          and "&v=114" in read_module("base") and len(APP_JS_MANIFEST) == 17)
+    check("S120-27 v115 26 点位 + manifest 17",
+          html.count("?v=115") == 22 and read("tool-run.html").count("?v=115") == 3
+          and "&v=115" in read_module("base") and len(APP_JS_MANIFEST) == 17)
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)

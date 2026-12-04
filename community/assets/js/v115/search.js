@@ -54,6 +54,7 @@ function officialScore(entry, q, tokens) {
   var tags = Array.isArray(item.tags) ? item.tags.join(" ").toLowerCase() : "";
   var category = String(entry.cat.name || "").toLowerCase();
   var source = String(item.source || "").toLowerCase();
+  var kind = String(item.kind || "").toLowerCase();
   var packText = entry.packs.map(function (p) { return String(p && p.title || ""); }).join(" ").toLowerCase();
   var total = 0;
   var qq = String(q || "").trim().toLowerCase();
@@ -63,7 +64,7 @@ function officialScore(entry, q, tokens) {
     else if (title.indexOf(t) >= 0) total += 60;
     else if (tags.indexOf(t) >= 0) total += 40;
     else if (summary.indexOf(t) >= 0) total += 30;
-    else if (category.indexOf(t) >= 0 || source.indexOf(t) >= 0) total += 20;
+    else if (category.indexOf(t) >= 0 || source.indexOf(t) >= 0 || kind.indexOf(t) >= 0) total += 20;
     else if (packText.indexOf(t) >= 0) total += 10;
     else total = -100000;
   });
@@ -134,6 +135,9 @@ function panelAllLink(q, group, count) {
 
 function renderPanel(q, official, works) {
   if (!searchResults) return;
+  var activeKey = "";
+  var oldActive = searchResults.querySelector('[role="option"][aria-selected="true"]');
+  if (oldActive) activeKey = oldActive.getAttribute("data-key") || "";
   clear(searchResults);
   activeOption = -1;
   searchInput.removeAttribute("aria-activedescendant");
@@ -153,6 +157,7 @@ function renderPanel(q, official, works) {
     var b = el("button", { class: "search-option", type: "button", role: "option", "aria-selected": "false" });
     b.appendChild(el("span", { class: "search-option-title" }, row.entry.item.title || ""));
     b.appendChild(el("span", { class: "search-option-meta" }, [row.entry.cat.name, row.entry.item.kind].filter(Boolean).join(" · ")));
+    b.setAttribute("data-key", "official:" + row.entry.item.id);
     b.setAttribute("data-href", "#/k/" + encodeURIComponent(row.entry.item.id));
     b.addEventListener("click", function () { goOption(b); });
     oList.appendChild(b);
@@ -176,7 +181,7 @@ function renderPanel(q, official, works) {
   } else if (!w.rows.length) wList.appendChild(el("p", { class: "search-none" }, "没有匹配作品"));
   else {
     w.rows.slice(0, 5).forEach(function (item) {
-      var a = el("a", { class: "search-option", href: "#/p/" + encodeURIComponent(item.id), role: "option", "aria-selected": "false" });
+      var a = el("a", { class: "search-option", href: "#/p/" + encodeURIComponent(item.id), role: "option", "aria-selected": "false", "data-key": "work:" + item.id });
       a.appendChild(el("span", { class: "search-option-title" }, String(item.title || "")));
       a.appendChild(el("span", { class: "search-option-meta" }, workLabel(item.type)));
       a.addEventListener("click", function () { closePanel(false); });
@@ -187,7 +192,15 @@ function renderPanel(q, official, works) {
   if (w.count != null && w.count > 5) wg.appendChild(panelAllLink(q, "works", w.count));
   searchResults.appendChild(wg);
   var opts = Array.from(searchResults.querySelectorAll('[role="option"]'));
-  if (opts.length) setActive(0, false);
+  if (opts.length) {
+    var keep = -1;
+    if (activeKey) {
+      for (var i = 0; i < opts.length; i++) {
+        if (opts[i].getAttribute("data-key") === activeKey) { keep = i; break; }
+      }
+    }
+    setActive(keep >= 0 ? keep : 0, false);
+  }
 }
 
 function setActive(index, scroll) {
@@ -270,9 +283,30 @@ function onPanelKey(ev) {
   if (ev.key === "ArrowUp") { ev.preventDefault(); setActive(activeOption - 1, true); return; }
   if (ev.key === "Home" && opts.length) { ev.preventDefault(); setActive(0, true); return; }
   if (ev.key === "End" && opts.length) { ev.preventDefault(); setActive(opts.length - 1, true); return; }
-  if (ev.key === "Enter" && opts.length) {
-    ev.preventDefault();
-    goOption(opts[activeOption >= 0 ? activeOption : 0]);
+  if (ev.key === "Enter") {
+    var activeEl = document.activeElement;
+    if (activeEl === searchInput) {
+      if (opts.length) {
+        ev.preventDefault();
+        goOption(opts[activeOption >= 0 ? activeOption : 0]);
+      }
+      return;
+    }
+    if (!activeEl || !searchOverlay.contains(activeEl)) return;
+    if (activeEl.getAttribute("role") === "option") {
+      ev.preventDefault();
+      goOption(activeEl);
+      return;
+    }
+    if (activeEl.classList.contains("search-close")) {
+      ev.preventDefault();
+      closePanel(true);
+      return;
+    }
+    if (activeEl.tagName === "BUTTON" || activeEl.tagName === "A") {
+      ev.preventDefault();
+      activeEl.click();
+    }
   }
 }
 
@@ -435,6 +469,18 @@ function buildShellNav() {
     if (openWrap === wrap) openWrap = null;
     if (focus) try { btn.focus(); } catch (_) {}
   }
+  function placeMenu(wrap, menu) {
+    if (!menu) return;
+    menu.style.left = "";
+    menu.style.right = "0";
+    var r = menu.getBoundingClientRect();
+    var margin = 8;
+    if (r.left < margin) {
+      var wr = wrap.getBoundingClientRect();
+      menu.style.left = (margin - wr.left) + "px";
+      menu.style.right = "auto";
+    }
+  }
   function open(wrap) {
     clearHoverTimers();
     if (openWrap && openWrap !== wrap) close(openWrap, false);
@@ -442,6 +488,7 @@ function buildShellNav() {
     var menu = wrap.querySelector(".shell-menu");
     if (!btn || !menu) return;
     menu.hidden = false;
+    placeMenu(wrap, menu);
     btn.setAttribute("aria-expanded", "true");
     openWrap = wrap;
   }
@@ -516,17 +563,30 @@ function buildShellNav() {
     }, true);
     host.appendChild(wrap);
   });
+  window.addEventListener("resize", function () {
+    if (openWrap) placeMenu(openWrap, openWrap.querySelector(".shell-menu"));
+  });
+}
+
+function bindSkipLink() {
+  var link = document.querySelector('a.skip-link[href="#main"]');
+  var main = document.getElementById("main");
+  if (!link || !main) return;
+  function focusMain(ev) {
+    ev.preventDefault();
+    try { main.focus(); } catch (_) { /* ignore */ }
+  }
+  link.addEventListener("click", focusMain);
+  link.addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter") focusMain(ev);
+  });
 }
 
 export function initShell() {
   bindSearch();
   bindTheme();
   buildShellNav();
-}
-
-export function disposeSearchLoadMore() {
-  pageToken++;
-  if (pageController) { pageController.dispose(); pageController = null; }
+  bindSkipLink();
 }
 
 /* ── /search 页 ── */
@@ -557,15 +617,83 @@ function appendPageWorks(state, rows) {
   rows.forEach(function (w) { state.list.appendChild(workRow(w)); });
 }
 
-export async function renderSearch() {
+function pageHref(q, filter) {
+  var hash = "#/search";
+  var bits = [];
+  if (q) bits.push("q=" + encodeURIComponent(q));
+  if (filter) bits.push("group=" + encodeURIComponent(filter));
+  if (bits.length) hash += "?" + bits.join("&");
+  return hash;
+}
+
+function syncPageState(q, filter) {
+  var hash = pageHref(q, filter);
+  if (location.hash !== hash) { try { history.replaceState(null, "", hash); } catch (_) { /* ignore */ } }
+  state.routeParams.q = q;
+  state.routeParams.group = filter;
+}
+
+function startPageResults(q, filter, body) {
+  pageToken++;
+  var token = pageToken;
+  if (pageController) { pageController.dispose(); pageController = null; }
+  clear(body);
+  if (!q) {
+    body.appendChild(emptyBlock({ icon: "search", title: "输入关键词开始搜索", text: "官方资料与成员作品一起搜；不需要登录。" }));
+    return;
+  }
+  if (filter !== "works") renderPageOfficial(q, body);
+  if (filter === "official") return;
+  var wg = renderPageWorksGroup(body, q);
+  (async function () {
+    var first = await Api.listPublishedPage({ q: q, types: EXPLORE_TYPES, limit: 20 });
+    if (token !== pageToken) return;
+    if (!first.ok) {
+      wg.list.appendChild(emptyBlock({ icon: "inbox", title: "作品加载失败", text: "请稍后重试。" }));
+      var retryPage = el("button", { class: "btn btn-ghost btn-sm search-more", type: "button" }, "重试");
+      retryPage.addEventListener("click", function () { startPageResults(q, filter, body); });
+      wg.moreHost.appendChild(retryPage);
+      return;
+    }
+    wg.cursor = first.data.cursor;
+    wg.hasMore = first.data.has_more;
+    appendPageWorks(wg, first.data.rows);
+    var countRes = await Api.countPublished({ q: q, types: EXPLORE_TYPES });
+    if (token !== pageToken) return;
+    var countNode = wg.group.querySelector(".search-group-count");
+    if (countNode) countNode.textContent = countRes.ok ? countRes.data + " 条" : "— 条";
+    if (wg.hasMore) {
+      pageController = createLoadMoreController({
+        host: wg.moreHost,
+        rowClass: "search-more-row",
+        label: "加载更多作品",
+        hasMore: function () { return !!wg.hasMore; },
+        load: function (done) {
+          Api.listPublishedPage({ q: q, types: EXPLORE_TYPES, limit: 20, cursor: wg.cursor }).then(function (next) {
+            if (token !== pageToken || !next.ok) { if (done) done(false); return; }
+            appendPageWorks(wg, next.data.rows);
+            wg.cursor = next.data.cursor;
+            wg.hasMore = next.data.has_more;
+            if (done) done(true);
+          });
+        }
+      });
+      pageController.mount();
+    }
+  })();
+}
+
+export function renderSearch() {
   if (pageController) { pageController.dispose(); pageController = null; }
   var q = String(state.routeParams.q || "").slice(0, 60);
   var filter = state.routeParams.group || "";
-  var token = ++pageToken;
   var container = el("div", { class: "container" });
   var head = el("header", { class: "search-page-head" });
   head.appendChild(heading("h1", "搜索"));
-  var input = el("input", { class: "search-input", id: "search-page-input", type: "search", placeholder: "搜索资料、作品…", "aria-label": "搜索资料与作品", autocomplete: "off", maxlength: "60", value: q });
+  var input = el("input", {
+    class: "search-input", id: "search-page-input", type: "search", placeholder: "搜索资料、作品…",
+    "aria-label": "搜索资料与作品", autocomplete: "off", maxlength: "60", value: q
+  });
   head.appendChild(input);
   container.appendChild(head);
   var body = el("div", { class: "search-page-body" });
@@ -573,55 +701,30 @@ export async function renderSearch() {
   viewEl.appendChild(el("section", { class: "view view-in", id: "view-search" }, container));
   focusHeading();
 
-  input.addEventListener("input", function () {
-    var v = String(input.value || "").trim().slice(0, 60);
+  var composing = false;
+  function schedule() {
+    if (composing) return;
     clearTimeout(pageInputTimer);
     pageInputTimer = setTimeout(function () {
-      if (token !== pageToken) return;
-      navigate("/search" + (v ? "?q=" + encodeURIComponent(v) : ""));
+      if (!document.contains(input) || state.route !== "/search") return;
+      var v = String(input.value || "").trim().slice(0, 60);
+      if (!v) filter = "";
+      syncPageState(v, filter);
+      startPageResults(v, filter, body);
     }, 200);
+  }
+  input.addEventListener("input", function (ev) {
+    if (composing || ev.isComposing) return;
+    schedule();
   });
-  if (!q) {
-    body.appendChild(emptyBlock({ icon: "search", title: "输入关键词开始搜索", text: "官方资料与成员作品一起搜；不需要登录。" }));
-    return;
-  }
-  if (filter !== "works") renderPageOfficial(q, body);
-  if (filter === "official") return;
+  input.addEventListener("compositionstart", function () { composing = true; });
+  input.addEventListener("compositionend", function () { composing = false; schedule(); });
 
-  var wg = renderPageWorksGroup(body, q);
-  var first = await Api.listPublishedPage({ q: q, types: EXPLORE_TYPES, limit: 20 });
-  if (token !== pageToken) return;
-  if (!first.ok) {
-    wg.list.appendChild(emptyBlock({ icon: "inbox", title: "作品加载失败", text: "请稍后重试。" }));
-    var retryPage = el("button", { class: "btn btn-ghost btn-sm search-more", type: "button" }, "重试");
-    retryPage.addEventListener("click", function () { navigate((location.hash || "#/search").replace(/^#/, "")); });
-    wg.moreHost.appendChild(retryPage);
-    return;
-  }
-  wg.cursor = first.data.cursor;
-  wg.hasMore = first.data.has_more;
-  appendPageWorks(wg, first.data.rows);
-  var countRes = await Api.countPublished({ q: q, types: EXPLORE_TYPES });
-  if (token === pageToken) {
-    var countNode = wg.group.querySelector(".search-group-count");
-    if (countNode) countNode.textContent = countRes.ok ? countRes.data + " 条" : "— 条";
-  }
-  if (wg.hasMore) {
-    pageController = createLoadMoreController({
-      host: wg.moreHost,
-      rowClass: "search-more-row",
-      label: "加载更多作品",
-      hasMore: function () { return !!wg.hasMore; },
-      load: function (done) {
-        Api.listPublishedPage({ q: q, types: EXPLORE_TYPES, limit: 20, cursor: wg.cursor }).then(function (next) {
-          if (token !== pageToken || !next.ok) { if (done) done(false); return; }
-          appendPageWorks(wg, next.data.rows);
-          wg.cursor = next.data.cursor;
-          wg.hasMore = next.data.has_more;
-          if (done) done(true);
-        });
-      }
-    });
-    pageController.mount();
-  }
+  startPageResults(q, filter, body);
+}
+
+export function disposeSearchLoadMore() {
+  pageToken++;
+  clearTimeout(pageInputTimer);
+  if (pageController) { pageController.dispose(); pageController = null; }
 }

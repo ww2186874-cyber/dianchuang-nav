@@ -1,6 +1,6 @@
 # 电创导航 · 阶段 2 全站壳层与搜索契约（shell-search）
 
-> 状态：**已实施（S120，2026-12-04；lead 验收、liu 真浏览器/真实 dev 审计全绿）；原批准 v1.0（2026-12-04，lead，用户已开阶段 2）**
+> 状态：**已实施（S120；S121/S122 修订）；lead 验收、liu 真浏览器/真实 dev 审计全绿；原批准 v1.0（2026-12-04，lead，用户已开阶段 2）**
 > 范围：仅定义阶段 2 的顶栏/壳层、全站搜索、全站主题、悬浮导航、路由与测试口径；
 > **本卡为契约文本；实施已在 S120 落地并单独提交（见 §13 切片）**。
 > 边界：不改 `supabase/`、不改 `tools/`、不收 OpenAI 文章；`assets/resources/` 不读。
@@ -400,3 +400,14 @@ html[data-theme="dark"] {
 - **主题硬编码色**：仅换 root token 不足；组件审计不完整会出现黑底黑字/浅底白字；按 §6.2 清单逐项验收。
 - **数据库/工具边界**：本阶段零迁移、零 Edge、零 tools 改动；`tool-run` 不纳入主壳。
 - **回退**：撤销阶段 2 提交即可回到 v112/阶段 1；无 DB/schema/RLS 副作用；`dc-theme` 旧值保持兼容。
+## 15. S122 搜索交互修订（2026-12-04）
+
+- **当前版本**：`?v=115`、16 模块、`community/assets/js/v115/search.js`；本节只记录 S121/S122 之后的现行口径，§7.1 的 v113 路径与 §10.2 的 423/目标区间为历史时点。
+- **`#/search` 输入**：输入框 DOM 不重建；200ms 防抖后仅增量替换结果区；`history.replaceState` 同步 `q/group`（无 hashchange、不整 view 重绘）；异步 token 丢弃旧包；`compositionstart/end` 期间不重渲染；光标/选区保持。
+- **group 保持**：`q/group` 可刷新/分享；从 `q=MSP&group=official` 继续编辑时 group 不丢；q 空时 group 清空。
+- **菜单夹取**：打开后按 rect clamp `left >= 8px`、`max-width: calc(100vw - 16px)`；360/390 首尾项均可真实点击；桌面 hover/键盘不变。
+- **Enter**：执行当前焦点控件——焦点在输入框 → 当前 active 结果；关闭按钮 → 关闭；结果项 → 打开；其他 button/a → 自身 click；异步作品回包按 `data-key` 保留仍存在的 active，不回跳第一项。
+- **skip-link**：`a.skip-link[href="#main"]` 的 click/Enter 拦截为 `preventDefault()`，焦点移入当前页 `main`（`tabindex=-1`），hash 不变。
+- **kind**：官方索引 hay 与评分均纳入 `kind`；`tutorial` 命中 DAP；多词 AND 保留；面板与结果页共用。
+- **测试**：stub **475/475**（473 具名 + 2 元键；S122 实测 193.9s）；静态 **538/538**；真实 Edge 自测覆盖打字/IME/group/360/390/Enter/skip/kind。
+- **版本**：task-24 已升 `?v=115`；本节与 §7.1 路径同步为 v115（历史 v113 保留）。

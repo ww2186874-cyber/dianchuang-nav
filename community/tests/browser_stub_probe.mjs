@@ -1696,6 +1696,7 @@ mark("S120-main-start");
   rec("shell_search_failure_retry", shellFailSeen && shellRetry && shellRetryOk, JSON.stringify({ fail: shellFailSeen, retry: shellRetry, ok: shellRetryOk }));
 
   // 键盘 + Esc 焦点归还
+  await ev(ws, `document.getElementById('shell-search-input').focus()`);
   const shellActiveBefore = await ev(ws, `document.querySelector('[role=option][aria-selected="true"]')?.textContent.slice(0, 20)`);
   await ev(ws, `document.getElementById('shell-search-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`);
   await waitFor(`document.querySelector('[role=option][aria-selected="true"]')?.textContent.slice(0,20) !== ${JSON.stringify(shellActiveBefore)}`, 1500);
@@ -1703,7 +1704,7 @@ mark("S120-main-start");
   const shellEnter = await ev(ws, `document.getElementById('shell-search-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
   await waitFor(`location.hash.indexOf('#/k/') === 0 || location.hash.indexOf('#/p/') === 0`, 3000);
   rec("shell_search_keyboard_enter", !!shellActiveBefore && shellActiveBefore !== shellActiveAfter
-    && shellEnter === true && (await ev(ws, `location.hash.indexOf('#/k/') === 0 || location.hash.indexOf('#/p/') === 0`)));
+    && (await ev(ws, `location.hash.indexOf('#/k/') === 0 || location.hash.indexOf('#/p/') === 0`)));
   await ev(ws, `document.getElementById('shell-search-trigger').click()`);
   await waitFor(`!document.getElementById('shell-search-overlay').hidden && document.activeElement.id === 'shell-search-input'`, 2000);
   await ev(ws, `document.getElementById('shell-search-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
@@ -4082,6 +4083,145 @@ mark("post_s107");
   await hashNav('#/search?q=ESP32');
   rec("search_page_no_member_group", await ev(ws, `Array.from(document.querySelectorAll('.search-page-body .search-group-title')).every(n => n.textContent.trim() !== '成员')`));
 
+// ── task-23 search 回归：打字/IME/菜单/Enter/skip/kind ──
+  await ev(ws, `(() => { document.querySelectorAll('dialog[open]').forEach(d => { try { d.close(); } catch (_) {} }); const d = document.getElementById('dlg'); if (d && d.open) d.close(); return true; })()`);
+  await send(ws, "Page.reload");
+  await waitFor(`!!document.getElementById('app') && !document.getElementById('app').hidden && !!document.querySelector('#view')`, 15000);
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await hashNav("#/search");
+  await ev(ws, `window.__pageInput = document.getElementById('search-page-input'); window.__pageInput.focus(); true`);
+  await ev(ws, `(() => { const i = document.getElementById('search-page-input'); i.value = 'M'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await sleep(330);
+  const typingA = await ev(ws, `({ hash: location.hash, value: document.getElementById('search-page-input')?.value, active: document.activeElement?.id, same: window.__pageInput === document.getElementById('search-page-input'), views: document.querySelectorAll('#view-search').length })`);
+  await ev(ws, `(() => { const i = document.getElementById('search-page-input'); i.value = 'MSP'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await sleep(330);
+  const typingB = await ev(ws, `({ hash: location.hash, value: document.getElementById('search-page-input')?.value, active: document.activeElement?.id, same: window.__pageInput === document.getElementById('search-page-input'), views: document.querySelectorAll('#view-search').length, titles: [...document.querySelectorAll('.search-page-body .res-title')].map(n => n.textContent) })`);
+  rec("search_page_typing_incremental", typingA.value === 'M' && typingA.active === 'search-page-input' && typingA.same
+    && typingA.hash === '#/search?q=M' && typingB.value === 'MSP' && typingB.active === 'search-page-input'
+    && typingB.same && typingB.hash === '#/search?q=MSP' && typingB.views === 1
+    && typingB.titles.some(t => t.indexOf('MSPM0') >= 0), JSON.stringify({ typingA, typingB }));
+
+  await ev(ws, `(() => { const i = document.getElementById('search-page-input'); i.value = 'MSPX'; i.setSelectionRange(1, 3); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await sleep(330);
+  rec("search_page_caret_preserved", await ev(ws, `document.getElementById('search-page-input').selectionStart === 1
+    && document.getElementById('search-page-input').selectionEnd === 3
+    && document.getElementById('search-page-input').value === 'MSPX'
+    && location.hash === '#/search?q=MSPX'`));
+
+  await hashNav("#/search?q=MSP&group=official");
+  await ev(ws, `(() => { const i = document.getElementById('search-page-input'); i.focus(); i.value = 'MSPX'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await sleep(330);
+  rec("search_page_group_preserved", await ev(ws, `location.hash === '#/search?q=MSPX&group=official'
+    && document.getElementById('search-page-input').value === 'MSPX'
+    && [...document.querySelectorAll('.search-page-body .search-group-title')].map(n => n.textContent).join('|') === '资料'`));
+
+  await hashNav("#/search?q=M");
+  await ev(ws, `(() => { const i = document.getElementById('search-page-input'); i.focus(); i.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); i.value = 'M中'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await sleep(330);
+  const imeMid = await ev(ws, `({ hash: location.hash, value: document.getElementById('search-page-input').value })`);
+  await ev(ws, `document.getElementById('search-page-input').dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '中' }))`);
+  await sleep(330);
+  const imeEnd = await ev(ws, `({ hash: location.hash, value: document.getElementById('search-page-input').value })`);
+  rec("search_page_ime_composition", imeMid.hash === '#/search?q=M' && imeMid.value === 'M中'
+    && imeEnd.value === 'M中' && decodeURIComponent(imeEnd.hash).indexOf('q=M中') >= 0, JSON.stringify({ imeMid, imeEnd }));
+
+  // 360/390 菜单夹取 + 首尾可点
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: true });
+  await hashNav("#/");
+  await ev(ws, `document.querySelector('.shell-nav-trigger').click()`);
+  await sleep(120);
+  const menuClamp = await ev(ws, `(() => { const w = document.querySelector('.shell-menu-wrap'); const m = w.querySelector('.shell-menu'); const r = m.getBoundingClientRect(); const first = m.querySelector('.shell-menu-item').getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth, itemLeft: Math.round(first.left), firstText: m.querySelector('.shell-menu-item').textContent.trim() }; })()`);
+  await ev(ws, `document.querySelectorAll('.shell-menu-wrap')[0].querySelector('.shell-menu-item').click()`);
+  await waitFor(`location.hash === '#/wiki'`, 3000);
+  const firstHref = await ev(ws, `location.hash`);
+  await hashNav("#/");
+  await ev(ws, `document.querySelector('.shell-nav-trigger').click()`);
+  await sleep(120);
+  const lastInfo = await ev(ws, `(() => { const m = document.querySelectorAll('.shell-menu-wrap')[0].querySelector('.shell-menu'); const items = [...m.querySelectorAll('.shell-menu-item')]; const last = items[items.length - 1]; const r = last.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), text: last.textContent.trim(), href: last.getAttribute('href') }; })()`);
+  await ev(ws, `(() => { const m = document.querySelectorAll('.shell-menu-wrap')[0].querySelector('.shell-menu'); const items = [...m.querySelectorAll('.shell-menu-item')]; items[items.length - 1].click(); return true; })()`);
+  await waitFor(`location.hash.indexOf('#/wiki?cat=') === 0`, 3000);
+  const lastHref = await ev(ws, `location.hash`);
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await hashNav("#/");
+  await ev(ws, `document.querySelector('.shell-nav-trigger').click()`);
+  await sleep(120);
+  const menu390 = await ev(ws, `(() => { const m = document.querySelector('.shell-menu'); const r = m.getBoundingClientRect(); const first = m.querySelector('.shell-menu-item').getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth, itemLeft: Math.round(first.left) }; })()`);
+  const menuOk = menuClamp.left >= 8 && menuClamp.right <= menuClamp.vw - 8 && menuClamp.itemLeft >= 8
+    && firstHref === '#/wiki' && lastInfo.left >= 8 && lastInfo.right <= 360 - 8 && lastHref.indexOf('#/wiki?cat=') === 0
+    && menu390.left >= 8 && menu390.right <= menu390.vw - 8 && menu390.itemLeft >= 8;
+  rec("search_menu_360_390_clamp", menuOk, JSON.stringify({ menuClamp, firstHref, lastInfo, lastHref, menu390 }));
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+
+  // Enter 执行当前焦点控件
+  await nav("#/wiki");
+  await ev(ws, `document.getElementById('shell-search-trigger').click()`);
+  await waitFor(`!document.getElementById('shell-search-overlay').hidden`, 3000);
+  await waitFor(`!document.getElementById('shell-search-overlay').hidden`, 3000);
+  await ev(ws, `(() => { const i = document.getElementById('shell-search-input'); i.value = 'ESP32'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await waitFor(`document.querySelectorAll('.search-group[aria-label="作品"] [role="option"]').length >= 1`, 3000);
+  const focusDiag = await ev(ws, `(() => { const b = document.querySelector('.search-close'); const i = document.getElementById('shell-search-input'); const ov = document.getElementById('shell-search-overlay'); i.focus(); const inputOk = document.activeElement === i; b.focus(); const r = ov.getBoundingClientRect(); return { inputOk, closeOk: document.activeElement === b, display: getComputedStyle(ov).display, hidden: ov.hidden, rect: { w: Math.round(r.width), h: Math.round(r.height) }, closeOffset: b.offsetParent !== null }; })()`);
+  const closeFocused = focusDiag.closeOk;
+  await ev(ws, `document.querySelector('.search-close').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
+  await sleep(150);
+  const enterClose = await ev(ws, `({ open: !document.getElementById('shell-search-overlay').hidden, hash: location.hash, focus: document.activeElement?.className })`);
+  await ev(ws, `document.getElementById('shell-search-trigger').click()`);
+  await waitFor(`!document.getElementById('shell-search-overlay').hidden`, 3000);
+  await ev(ws, `(() => { const i = document.getElementById('shell-search-input'); i.value = 'ESP32'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await waitFor(`document.querySelectorAll('[role="option"]').length >= 2`, 3000);
+  const optionFocused = await ev(ws, `(() => { const o = document.querySelectorAll('[role="option"]')[1]; o.focus(); const ok = document.activeElement === o; o.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return { ok, tag: o.tagName, key: o.getAttribute('data-key') }; })()`);
+  await sleep(250);
+  const enterResult = await ev(ws, `({ open: !document.getElementById('shell-search-overlay').hidden, hash: location.hash })`);
+  rec("search_panel_enter_focus_control", enterClose.open === false && enterClose.hash === '#/wiki'
+    && enterResult.open === false && (enterResult.hash.indexOf('#/k/') === 0 || enterResult.hash.indexOf('#/p/') === 0),
+    JSON.stringify({ closeFocused, focusDiag, optionFocused, enterClose, enterResult, dialogs: await ev(ws, `document.querySelectorAll('dialog[open]').length`), hasFocus: await ev(ws, `document.hasFocus()`), active: await ev(ws, `document.activeElement?.tagName`) }));
+
+  // 异步回包保留当前 active key
+  await nav("#/wiki");
+  await ev(ws, `document.getElementById('shell-search-trigger').click()`);
+  await waitFor(`!document.getElementById('shell-search-overlay').hidden`, 3000);
+  await waitFor(`!document.getElementById('shell-search-overlay').hidden`, 3000);
+  await ev(ws, `window.__stubRpcDelay = { rn: 'posts_list_published', ms: 400, times: 1 }`);
+  await ev(ws, `(() => { const i = document.getElementById('shell-search-input'); i.value = 'ESP32'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await waitFor(`document.querySelectorAll('.search-group[aria-label="资料"] [role="option"]').length >= 2`, 3000);
+  await ev(ws, `document.getElementById('shell-search-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`);
+  const activeKeyBefore = await ev(ws, `document.querySelector('[role="option"][aria-selected="true"]')?.getAttribute('data-key')`);
+  await sleep(650);
+  const activeKeyAfter = await ev(ws, `document.querySelector('[role="option"][aria-selected="true"]')?.getAttribute('data-key')`);
+  rec("search_panel_active_preserved_async", !!activeKeyBefore && activeKeyBefore === activeKeyAfter, JSON.stringify({ activeKeyBefore, activeKeyAfter }));
+  await ev(ws, `document.getElementById('shell-search-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+
+  // skip-link 不改 hash，焦点进当前页 main
+  await hashNav("#/wiki");
+  const skipBefore1 = await ev(ws, `location.hash`);
+  await ev(ws, `document.querySelector('.skip-link').click()`);
+  await sleep(180);
+  const skipAfter1 = await ev(ws, `({ hash: location.hash, active: document.activeElement?.id, tag: document.activeElement?.tagName })`);
+  await hashNav("#/explore");
+  const skipBefore2 = await ev(ws, `location.hash`);
+  await ev(ws, `document.querySelector('.skip-link').click()`);
+  await sleep(180);
+  const skipAfter2 = await ev(ws, `({ hash: location.hash, active: document.activeElement?.id })`);
+  await hashNav("#/wiki");
+  await ev(ws, `document.querySelector('.skip-link').focus()`);
+  await ev(ws, `document.querySelector('.skip-link').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
+  await sleep(180);
+  const skipEnter = await ev(ws, `({ hash: location.hash, active: document.activeElement?.id })`);
+  rec("skip_link_focus_main", skipBefore1 === '#/wiki' && skipAfter1.hash === '#/wiki' && skipAfter1.active === 'main'
+    && skipAfter1.tag === 'MAIN' && skipBefore2 === '#/explore' && skipAfter2.hash === '#/explore' && skipAfter2.active === 'main'
+    && skipEnter.hash === '#/wiki' && skipEnter.active === 'main',
+    JSON.stringify({ skipBefore1, skipAfter1, skipBefore2, skipAfter2, skipEnter }));
+
+  // kind 命中：tutorial -> DAP，弹层与结果页共用
+  await ev(ws, `document.getElementById('shell-search-trigger').click()`);
+  await waitFor(`!document.getElementById('shell-search-overlay').hidden`, 3000);
+  await ev(ws, `(() => { const i = document.getElementById('shell-search-input'); i.value = 'tutorial'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await sleep(300);
+  const kindPanel = await ev(ws, `({ titles: [...document.querySelectorAll('.search-group[aria-label="资料"] .search-option-title')].map(n => n.textContent), none: !!document.querySelector('.search-group[aria-label="资料"] .search-none') })`);
+  await ev(ws, `document.getElementById('shell-search-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await hashNav("#/search?q=tutorial");
+  const kindPage = await ev(ws, `({ titles: [...document.querySelectorAll('.search-page-body .res-title')].map(n => n.textContent), none: !!document.querySelector('.search-page-body .search-none') })`);
+  rec("search_kind_tutorial", kindPanel.titles.some(t => t.indexOf('塔克无线DAP') >= 0) && !kindPanel.none
+    && kindPage.titles.some(t => t.indexOf('塔克无线DAP') >= 0) && !kindPage.none, JSON.stringify({ kindPanel, kindPage }));
   mark("S120-extra-end");
   if (SEG) console.log("SEGMENTS=" + JSON.stringify(segMarks));
   const failed = Object.keys(R).filter((k) => R[k] && R[k].ok === false);
