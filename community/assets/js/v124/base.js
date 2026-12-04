@@ -274,7 +274,7 @@ export function fmtRelativeDate(iso) {
 
 /* 工具深链 #/tool/<id>：跳到独立运行页 tool-run.html（作用域 CSP 在那里放宽内联） */
 export function toolRunUrl(postId) {
-  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=123";
+  return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=124";
 }
 
 export function fmtBytes(n) {

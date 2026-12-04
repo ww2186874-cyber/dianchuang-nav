@@ -103,7 +103,7 @@ function categoryCard(cat, q) {
   ]);
   if (!q && rows.length) {
     card.appendChild(el("div", { class: "wiki-entry-list" }, rows.map(function (it) {
-      return resourceRow(entryVM(cat, it));
+      return resourceRow(entryVM(cat, it), { preview: true });
     })));
   }
   return card;
@@ -143,8 +143,11 @@ function recentSection(list) {
 function wikiHome(q, tokens) {
   var entries = allEntries(tokens);
   var recent = state.routeParams.view === "recent";
+  var cats = navData().categories.filter(function (cat) { return navItemsOf(cat.id).length > 0; });
   var grid = el("div", { class: "wiki-category-grid", id: "wiki-categories" },
-    navData().categories.map(function (cat) { return categoryCard(cat, q); }));
+    cats.length
+      ? cats.map(function (cat) { return categoryCard(cat, q); })
+      : emptyBlock({ title: "资源整理中", compact: true }));
   var results;
   if (q) {
     if (recent) entries.sort(byUpdated);

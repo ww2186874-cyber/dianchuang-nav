@@ -41,9 +41,11 @@ export function rowMetaLine(r) {
 
 function iconFor(r) { return svgIcon(CAT_ICON[r.cat] || "ext", 16); }
 
-/* 官方资源行：r = {kind:"official", id,title,summary,href,item,cat,primary,pick?} */
+/* 官方资源行：r = {kind:"official", id,title,summary,href,item,cat,primary,pick?}
+   opts.preview=true 时只输出纯文本标题（首页分类卡预览：无条目级链接、无卡内独立响应）。 */
 export function resourceRow(r, opts) {
   opts = opts || {};
+  var preview = !!opts.preview;
   var it = r.item || {};
   var row = el("article", {
     class: "res-row directory-row is-official is-" + (r.cat || "official") + (it.pick ? " is-picked" : ""),
@@ -56,7 +58,9 @@ export function resourceRow(r, opts) {
 
   var main = el("div", { class: "res-main" });
   var head = el("div", { class: "res-head" });
-  var title = el("a", { class: "res-title", href: r.href || "#" });
+  var titleAttrs = { class: "res-title" };
+  if (!preview) titleAttrs.href = r.href || "#";
+  var title = el(preview ? "span" : "a", titleAttrs);
   if (opts.tokens && opts.tokens.length) highlightInto(title, r.title || "", opts.tokens);
   else title.textContent = r.title || "";
   head.appendChild(title);
@@ -86,7 +90,7 @@ export function resourceRow(r, opts) {
   if (it.source) side.appendChild(el("span", { class: "res-source" }, "出处 · " + it.source));
   if (it.updated) side.appendChild(el("span", { class: "res-updated" }, "更新 · " + it.updated));
   var primary = opts.primary || r.primary;
-  if (primary && primary.href) {
+  if (!preview && primary && primary.href) {
     var go = el("a", {
       class: "res-action is-primary", href: primary.href, target: "_blank", rel: "noopener noreferrer",
       "aria-label": (primary.label || "打开资料") + " " + (r.title || "")
@@ -94,7 +98,7 @@ export function resourceRow(r, opts) {
     go.appendChild(svgIcon("ext", 12));
     side.appendChild(go);
   }
-  if (r.href) side.appendChild(el("a", { class: "res-action is-quiet", href: r.href }, "详情"));
+  if (!preview && r.href) side.appendChild(el("a", { class: "res-action is-quiet", href: r.href }, "详情"));
   row.appendChild(side);
   return row;
 }

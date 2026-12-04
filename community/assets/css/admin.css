@@ -367,7 +367,7 @@ body { background: var(--bg); color: var(--ink); }
 .wiki-pill.is-primary:hover { background: var(--accent-deep); border-color: var(--accent-deep); }
 .wiki-category-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; }
 .wiki-category-card { border-radius: 10px; padding: 18px; border-color: var(--rule); box-shadow: none; }
-.wiki-category-card:hover { border-color: var(--rule-2); }
+.wiki-category-card:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .wiki-card-icon { background: var(--accent-wash); color: var(--accent); border-radius: 8px; }
 .wiki-card-head h2 { font-size: 17px; font-weight: 700; color: var(--ink); }
 .wiki-card-desc { color: var(--muted); line-height: 1.7; }
