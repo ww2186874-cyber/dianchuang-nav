@@ -1,7 +1,7 @@
 // 电创导航 · 成员社区 前端模块：wiki（官方策展资源库）
 // 数据只读 ../data/links.js 的 window.NAV_DATA；不发起 Supabase 请求、不接受成员上传。
 import { clear, el, emptyBlock, heading, svgIcon } from "./base.js";
-import { navData, navFind, navItemsOf, resolveOfficialUrl } from "./stores.js";
+import { navCat, navData, navFind, navItemsOf, resolveOfficialUrl } from "./stores.js";
 import { focusHeading, state, viewEl } from "./core.js";
 import { resourceRow, kindLabel } from "./row.js";
 
@@ -59,37 +59,107 @@ function allEntries(tokens) {
   return out;
 }
 
-function syncHash(q) {
+function wikiHref(catId, q, recent) {
   var parts = [];
-  if (state.routeParams.cat) parts.push("cat=" + encodeURIComponent(state.routeParams.cat));
+  if (catId) parts.push("cat=" + encodeURIComponent(catId));
   if (q) parts.push("q=" + encodeURIComponent(q));
-  if (state.routeParams.view === "recent") parts.push("view=recent");
-  var h = "#/wiki" + (parts.length ? "?" + parts.join("&") : "");
-  if (location.hash !== h) { try { history.replaceState(null, "", h); } catch (_) { /* ignore */ } }
+  if (recent) parts.push("view=recent");
+  return "#/wiki" + (parts.length ? "?" + parts.join("&") : "");
 }
 
-export function renderWiki() {
-  var q0 = String(state.routeParams.q || "").slice(0, 60);
-  var focusCat = state.routeParams.cat || "";
-  var viewRecent = state.routeParams.view === "recent";
-  var tokens = tokensOf(q0);
-
-  var grid = el("div", { class: "wiki-category-grid", id: "wiki-categories" });
-  var recent = el("div", { class: "wiki-recent-list", id: "wiki-recent-list" });
-  var total = el("span", { class: "wiki-total", id: "wiki-total", hidden: true });
-
-  var filter = el("div", { class: "wiki-toolbar", hidden: !q0 }, [
-    el("span", { class: "query-label" }, q0),
-    total,
-    el("button", { class: "btn btn-ghost btn-sm", id: "wiki-search-clear", type: "button", onclick: clearQuery }, "清除搜索")
+function queryFilter(q, count) {
+  return el("div", { class: "wiki-toolbar" }, [
+    el("span", { class: "query-label" }, q),
+    el("span", { class: "wiki-total", id: "wiki-total" }, "共 " + count + " 条"),
+    el("button", {
+      class: "btn btn-ghost btn-sm", id: "wiki-search-clear", type: "button",
+      onclick: function () {
+        var href = wikiHref(state.routeParams.cat, "", state.routeParams.view === "recent");
+        history.replaceState(null, "", href);
+        state.routeParams.q = "";
+        clear(viewEl);
+        renderWiki();
+        document.getElementById("shell-search-trigger")?.focus({ preventScroll: true });
+      }
+    }, "清除搜索")
   ]);
+}
 
+function categoryCard(cat, q) {
+  var rows = sortedEntries(cat, []);
+  var count = rows.length;
+  var card = el("section", {
+    class: "wiki-category-card", "data-cat": cat.id, "aria-labelledby": "wiki-cat-" + cat.id
+  }, [
+    el("a", { class: "wiki-card-head wiki-category-link", href: wikiHref(cat.id, q), "data-cat": cat.id }, [
+      el("span", { class: "wiki-card-icon", "aria-hidden": "true" }, svgIcon(CAT_ICON[cat.id] || "ext", 18)),
+      el("h2", { id: "wiki-cat-" + cat.id }, cat.name),
+      el("span", { class: "wiki-card-n", "aria-label": count + " 条资料" }, String(count)),
+      svgIcon("arrow-right", 15)
+    ]),
+    cat.description ? el("p", { class: "wiki-card-desc" }, cat.description) : null
+  ]);
+  if (!q && rows.length) {
+    card.appendChild(el("div", { class: "wiki-entry-list" }, rows.map(function (it) {
+      return resourceRow(entryVM(cat, it));
+    })));
+  }
+  return card;
+}
+
+function byUpdated(a, b) {
+  var au = String(a.it.updated || ""), bu = String(b.it.updated || "");
+  if (au !== bu) return au < bu ? 1 : -1;
+  return String(a.it.title || "").localeCompare(String(b.it.title || ""), "zh");
+}
+
+function recentList(entries) {
+  var rows = entries.slice().sort(byUpdated).slice(0, RECENT_LIMIT);
+  var list = el("div", { class: "wiki-recent-list", id: "wiki-recent-list" });
+  rows.forEach(function (entry) {
+    var item = entry.it;
+    list.appendChild(el("a", { class: "wiki-recent-item", href: "#/k/" + encodeURIComponent(item.id) }, [
+      el("span", { class: "wiki-recent-kind" }, kindLabel(item.kind)),
+      el("span", { class: "wiki-recent-title" }, item.title),
+      el("span", { class: "wiki-recent-meta" }, [entry.cat.name, item.source, item.updated].filter(Boolean).join(" · "))
+    ]));
+  });
+  if (!rows.length) list.appendChild(el("p", { class: "wiki-empty-line" }, "暂无更新"));
+  return list;
+}
+
+function recentSection(list) {
+  return el("section", { class: "wiki-recent", id: "wiki-recent", "aria-labelledby": "wiki-recent-title" }, [
+    el("div", { class: "wiki-section-head" }, [
+      el("h2", { id: "wiki-recent-title", tabindex: "-1" }, "最近更新"),
+      el("span", { class: "wiki-section-note" }, "按更新时间")
+    ]),
+    list
+  ]);
+}
+
+function wikiHome(q, tokens) {
+  var entries = allEntries(tokens);
+  var recent = state.routeParams.view === "recent";
+  var grid = el("div", { class: "wiki-category-grid", id: "wiki-categories" },
+    navData().categories.map(function (cat) { return categoryCard(cat, q); }));
+  var results;
+  if (q) {
+    if (recent) entries.sort(byUpdated);
+    results = el("section", { id: "wiki-query-results", "aria-label": "匹配资料" }, [
+      queryFilter(q, entries.length)
+    ]);
+    entries.forEach(function (entry) {
+      results.appendChild(resourceRow(entryVM(entry.cat, entry.it), { tokens: tokens }));
+    });
+    if (!entries.length) results.appendChild(emptyBlock({ title: "没有找到匹配内容", compact: true }));
+  }
   var hero = el("section", { class: "wiki-hero", "aria-labelledby": "wiki-title" }, [
     el("div", { class: "wiki-hero-inner" }, [
       el("div", { class: "wiki-hero-top" }, [
         el("p", { class: "wiki-kicker" }, "CURATED / OFFICIAL")
       ]),
-      el("h1", { id: "wiki-title", class: "wiki-title" }, HERO_TITLE),
+      el("h1", { id: "wiki-title", class: "wiki-title", tabindex: "-1", "data-autofocus": "true" }, HERO_TITLE),
       el("p", { class: "wiki-subtitle" }, HERO_SUB),
       el("div", { class: "wiki-hero-actions" }, [
         el("a", { class: "wiki-pill is-primary", href: "#/explore" }, "社区交流"),
@@ -98,97 +168,78 @@ export function renderWiki() {
       ])
     ])
   ]);
+  var library = el("div", { class: "wiki-library" });
+  if (q && !recent) library.appendChild(results);
+  library.appendChild(grid);
+  if (!q || recent) library.appendChild(recentSection(q ? results : recentList(entries)));
+  return el("div", { class: "wiki-wrap" }, [hero, library]);
+}
 
-  var main = el("div", { class: "wiki-library" }, [
-    filter,
-    grid,
-    el("section", { class: "wiki-recent", id: "wiki-recent", "aria-labelledby": "wiki-recent-title" }, [
-      el("div", { class: "wiki-section-head" }, [
-        el("h2", { id: "wiki-recent-title" }, "最近更新"),
-        el("span", { class: "wiki-section-note" }, "按更新时间")
-      ]),
-      recent
-    ])
-  ]);
-
-  var wrap = el("div", { class: "wiki-wrap" }, [hero, main]);
-  viewEl.appendChild(el("section", { class: "view view-in", id: "view-wiki" }, el("div", { class: "container" }, wrap)));
-  focusHeading();
-
-  function draw() {
-    var t = tokens;
-    clear(grid);
-    clear(recent);
-    var shown = 0;
-    navData().categories.forEach(function (cat) {
-      var rows = sortedEntries(cat, t);
-      if (!rows.length) return;
-      shown += rows.length;
-      var card = el("section", {
-        class: "wiki-category-card" + (focusCat === cat.id ? " is-focused" : ""),
-        id: "wiki-cat-" + cat.id, "data-cat": cat.id, "aria-labelledby": "wiki-cat-title-" + cat.id
-      });
-      var head = el("div", { class: "wiki-card-head" }, [
-        el("span", { class: "wiki-card-icon", "aria-hidden": "true" }, svgIcon(CAT_ICON[cat.id] || "ext", 18)),
-        el("h2", { id: "wiki-cat-title-" + cat.id }, cat.name),
-        el("span", { class: "wiki-card-n" }, String(rows.length))
-      ]);
-      card.appendChild(head);
-      if (cat.description) card.appendChild(el("p", { class: "wiki-card-desc" }, cat.description));
-      var list = el("div", { class: "wiki-entry-list" });
-      rows.forEach(function (it) {
-        list.appendChild(resourceRow(entryVM(cat, it), { tokens: t }));
-      });
-      card.appendChild(list);
-      grid.appendChild(card);
-    });
-
-    if (!shown) {
-      grid.appendChild(emptyBlock({
-        icon: "search", title: "没有找到匹配内容",
-        text: "换个关键词，或清除搜索查看全部资源。",
-        actions: [el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: clearQuery }, "清除搜索")]
-      }));
+function categorySidebar(active, rows, q) {
+  var list = el("ul", { class: "wiki-sidebar-categories" });
+  navData().categories.forEach(function (cat) {
+    var current = cat.id === active.id;
+    var item = el("li", null, el("a", {
+      class: "wiki-sidebar-link", href: wikiHref(cat.id, q), "data-cat": cat.id,
+      "aria-current": current ? "page" : null
+    }, [
+      svgIcon(CAT_ICON[cat.id] || "ext", 16), el("span", null, cat.name)
+    ]));
+    if (current && rows.length > 1) {
+      item.appendChild(el("ul", { class: "wiki-sidebar-entries" }, rows.map(function (it) {
+        return el("li", null, el("a", { href: "#/k/" + encodeURIComponent(it.id) }, it.title));
+      })));
     }
-
-    var recentRows = allEntries(t).sort(function (a, b) {
-      var au = String(a.it.updated || ""), bu = String(b.it.updated || "");
-      if (au !== bu) return au < bu ? 1 : -1;
-      return String(a.it.title || "").localeCompare(String(b.it.title || ""), "zh");
-    }).slice(0, RECENT_LIMIT);
-    recentRows.forEach(function (x) {
-      var item = x.it;
-      var a = el("a", { class: "wiki-recent-item", href: "#/k/" + encodeURIComponent(item.id) }, [
-        el("span", { class: "wiki-recent-kind" }, kindLabel(item.kind)),
-        el("span", { class: "wiki-recent-title" }, item.title),
-        el("span", { class: "wiki-recent-meta" }, [x.cat.name, item.source, item.updated].filter(Boolean).join(" · "))
-      ]);
-      recent.appendChild(a);
-    });
-    if (!recentRows.length) recent.appendChild(el("p", { class: "wiki-empty-line" }, "暂无更新"));
-
-    total.hidden = !q0;
-    total.textContent = q0 ? "共 " + shown + " 条" : "";
-  }
-
-  function clearQuery() {
-    q0 = "";
-    tokens = [];
-    state.routeParams.q = "";
-    syncHash("");
-    filter.hidden = true;
-    draw();
-    document.getElementById("shell-search-trigger")?.focus();
-  }
-
-  draw();
-  if (q0) total.hidden = false;
-  requestAnimationFrame(function () {
-    var target = focusCat ? document.getElementById("wiki-cat-" + focusCat) : (viewRecent ? document.getElementById("wiki-recent") : null);
-    if (!target) return;
-    try { target.scrollIntoView({ block: "start", behavior: "auto" }); }
-    catch (_) { try { target.scrollIntoView(); } catch (__) { /* ignore */ } }
+    list.appendChild(item);
   });
+  return el("aside", { class: "wiki-category-sidebar" }, el("nav", { "aria-label": "资源分类" }, [
+    el("p", { class: "wiki-sidebar-title" }, "资源分类"), list
+  ]));
+}
+
+function wikiCategory(cat, q, tokens) {
+  var rows = sortedEntries(cat, tokens);
+  var entries = el("div", { class: "wiki-category-entries" });
+  rows.forEach(function (it) {
+    entries.appendChild(resourceRow(entryVM(cat, it), { tokens: tokens }));
+  });
+  if (!rows.length) {
+    entries.appendChild(emptyBlock({
+      title: q ? "没有找到匹配内容" : "暂无资料",
+      text: q ? "" : cat.empty, compact: true
+    }));
+  }
+  var content = el("div", { class: "wiki-category-content" }, [
+    el("nav", { class: "wiki-breadcrumb", "aria-label": "面包屑" }, [
+      el("a", { href: wikiHref("", q) }, "资源库"),
+      el("span", { "aria-hidden": "true" }, "/"),
+      el("span", { "aria-current": "page" }, cat.name)
+    ]),
+    el("header", { class: "wiki-category-header" }, [
+      heading("h1", cat.name),
+      cat.description ? el("p", null, cat.description) : null
+    ]),
+    q ? queryFilter(q, rows.length) : null, entries
+  ]);
+  return el("div", { class: "wiki-category-layout" }, [categorySidebar(cat, rows, q), content]);
+}
+
+export function renderWiki() {
+  var q0 = String(state.routeParams.q || "").slice(0, 60);
+  var tokens = tokensOf(q0);
+  var cat = navCat(state.routeParams.cat);
+  var content = cat ? wikiCategory(cat, q0, tokens) : wikiHome(q0, tokens);
+  viewEl.appendChild(el("section", { class: "view view-in", id: cat ? "view-wiki-category" : "view-wiki" },
+    el("div", { class: "container" }, content)));
+  if (cat) document.title = cat.name + " · 资源库 · 电创导航";
+  var recent = !cat && state.routeParams.view === "recent" ? content.querySelector("#wiki-recent") : null;
+  if (recent) {
+    recent.querySelector("h2").focus({ preventScroll: true });
+    recent.scrollIntoView({ block: "start", behavior: "instant" });
+  } else {
+    focusHeading();
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
 }
 
 /* ── 官方资料详情页（#/k/<id>）：只读 data/links.js；pack 深链保留 ── */

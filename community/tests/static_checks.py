@@ -46,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v117/base.js", "assets/js/v117/row.js", "assets/js/v117/markdown.js", "assets/js/v117/upload.js", "assets/js/v117/stores.js", "assets/js/v117/core.js", "assets/js/v117/account.js", "assets/js/v117/explore.js", "assets/js/v117/wiki.js", "assets/js/v117/theme.js", "assets/js/v117/search.js", "assets/js/v117/media.js", "assets/js/v117/detail.js", "assets/js/v117/profile.js", "assets/js/v117/publish.js", "assets/js/v117/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v118/base.js", "assets/js/v118/row.js", "assets/js/v118/markdown.js", "assets/js/v118/upload.js", "assets/js/v118/stores.js", "assets/js/v118/core.js", "assets/js/v118/account.js", "assets/js/v118/explore.js", "assets/js/v118/wiki.js", "assets/js/v118/theme.js", "assets/js/v118/search.js", "assets/js/v118/media.js", "assets/js/v118/detail.js", "assets/js/v118/profile.js", "assets/js/v118/publish.js", "assets/js/v118/admin.js"]
 
 # S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
 #   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==
@@ -893,7 +893,7 @@ def main():
           and "--max-w" not in css_x)
     check("FRAME3 各视图主块都挂在同一个 .container 上（首页分区用 .section 版心）",
           'id: "view-explore" }, el("div", { class: "container" }' in app_js
-          and 'id: "view-wiki" }, el("div", { class: "container" }' in app_js
+          and re.search(r'id: cat \? "view-wiki-category" : "view-wiki" \},\s*el\("div", \{ class: "container" \}, content\)', app_js)
           and 'id: "view-detail" }, el("div", { class: "container" }' in app_js
           and 'id: "view-profile" }, el("div", { class: "container" }' in app_js
           and 'var container = el("div", { class: "container" });' in app_js
@@ -1597,7 +1597,7 @@ def main():
           and 'ev.key === "Escape"' in app_js and "if (ev.target === wrap) close();" in app_js
           and "trigger.focus({ preventScroll: true })" in app_js)
     # S113. 富文本详情 + explore/wiki 页头收口（rich-detail v1.0 §2/§3/§7/§9/§13）
-    md_js = read("assets/js/v117/markdown.js") if exists("assets/js/v117/markdown.js") else ""
+    md_js = read("assets/js/v118/markdown.js") if exists("assets/js/v118/markdown.js") else ""
     ts_md_path = os.path.join(ROOT, "..", "supabase", "functions", "_shared", "markdown.ts")
     sql_0031_path = os.path.join(ROOT, "..", "supabase", "migrations", "0031_rich_detail_backend.sql")
     ts_md = open(ts_md_path, encoding="utf-8").read() if os.path.isfile(ts_md_path) else ""
@@ -2297,8 +2297,11 @@ def main():
     check("S117-17 主题开关 id/aria（顶栏全站开关）",
           'id="theme-toggle"' in html and 'aria-pressed' in read_module("search")
           and "function toggleTheme" in read_module("theme"))
-    check("S117-18 分类卡片网格/空分类隐藏",
-          'class: "wiki-category-grid"' in wiki_js and 'if (!rows.length) return;' in wiki_js)
+    check("S117-18 所有分类保留卡内预览与独立分类入口",
+          'class: "wiki-category-grid"' in wiki_js and 'navData().categories.map(function (cat) { return categoryCard(cat, q); })' in wiki_js
+          and re.search(r'el\("section", \{\s*class: "wiki-category-card"', wiki_js)
+          and re.search(r'el\("a", \{ class: "[^"]*wiki-category-link[^"]*", href: wikiHref\(cat.id, q\)', wiki_js)
+          and 'class: "wiki-entry-list"' in wiki_js and 'return resourceRow(entryVM(cat, it))' in wiki_js)
     check("S117-19 最近更新区与双列 class",
           'id: "wiki-recent"' in wiki_js and 'class: "wiki-recent-list"' in wiki_js)
     check("S117-20 旧资源关键词深链继续本地过滤，不重复渲染输入框",
@@ -2306,8 +2309,9 @@ def main():
           and 'id: "wiki-search"' not in wiki_js and 'Api.' not in wiki_js)
     check("S117-21 搜索 URL q 同步与长度截断",
           'parts.push("q=" + encodeURIComponent(q))' in wiki_js and ".slice(0, 60)" in wiki_js)
-    check("S117-22 分类聚焦与最近更新滚动参数",
-          'wiki-cat-" + focusCat' in wiki_js and 'state.routeParams.view === "recent"' in wiki_js)
+    check("S117-22 分类独立视图与首页最近更新可定位",
+          'cat ? wikiCategory(cat, q0, tokens) : wikiHome(q0, tokens)' in wiki_js
+          and 'state.routeParams.view === "recent"' in wiki_js and 'recent.scrollIntoView' in wiki_js)
     check("S117-23 官方详情 pack 深链定位保留", 'pack-row' in wiki_js and 'is-target' in wiki_js)
     check("S117-24 row.js 官方-only（无成员分支）",
           'is-official' in read_module("row") and "member-site" not in read_module("row")
@@ -2361,9 +2365,9 @@ def main():
     check("S117-49 首页入口改为学习课程/官方工具", 'href="#/wiki?cat=learning-courses"' in html
           and 'href="#/wiki?cat=tools"' in html and "学习课程" in html and "官方工具" in html)
     check("S117-50 顶栏资源入口保活（阶段 2 搜索触发 + shell-nav 容器）", 'id="shell-search-trigger"' in html and 'id="shell-nav"' in html)
-    check("S117-51 版本 v117 全点位（主题/搜索模块同版）",
-          all(('assets/css/' + n + '.css?v=117') in html for n in CSS_SEGMENTS)
-          and 'assets/app.js?v=117' in html and any(x.endswith("/search.js") for x in APP_JS_MANIFEST))
+    check("S117-51 版本 v118 全点位（主题/搜索模块同版）",
+          all(('assets/css/' + n + '.css?v=118') in html for n in CSS_SEGMENTS)
+          and 'assets/app.js?v=118' in html and any(x.endswith("/search.js") for x in APP_JS_MANIFEST))
     check("S117-52 manifest 含 theme/search（17 项）", any(x.endswith("/theme.js") for x in APP_JS_MANIFEST) and any(x.endswith("/search.js") for x in APP_JS_MANIFEST) and len(APP_JS_MANIFEST) == 17)
     check("S117-53 契约明确零 DB 迁移/存量只读", "零 DB 迁移" in contract_md and "存量 route/site 只读" in contract_md)
     check("S117-54 契约明确 #/k pack 保留与官方-only 详情", "#/k/<pack-id>" in contract_md and "官方-only" in contract_md)
@@ -2371,7 +2375,8 @@ def main():
     check("S117-56 core 标题改为资源库", '"/wiki": "电创导航 · 资源库"' in core_js)
     check("S117-57 wiki 无成员上传 API 调用", "upload" not in wiki_js and "post-mutation" not in wiki_js)
     check("S117-58 #/k 详情 kicker/官方策展徽标", "CURATED /" in wiki_js and "官方策展" in wiki_js)
-    check("S117-59 搜索空态清除入口", "function clearQuery()" in wiki_js and "清除搜索" in wiki_js)
+    check("S117-59 搜索空态清除保留分类与视图", 'id: "wiki-search-clear"' in wiki_js and "清除搜索" in wiki_js
+          and 'wikiHref(state.routeParams.cat, "", state.routeParams.view === "recent")' in wiki_js)
     check("S117-60 分类卡计数/说明字段", "wiki-card-n" in wiki_js and "wiki-card-desc" in wiki_js)
     check("S117-61 作品主页主行 6 类型/状态交集保留",
           'var MAIN_TAB_KEYS = ["all", "boards", "drivers", "models", "tools", "others"];' in profile_js
@@ -2418,7 +2423,7 @@ def main():
           'id="shell-search-trigger"' in html and 'id="shell-nav"' in html
           and 'heading("h1", "成员作品")' in app_js
           and 'var HERO_TITLE = "资源库";' in app_js
-          and 'el("h1", { id: "wiki-title", class: "wiki-title" }, HERO_TITLE)' in app_js
+          and re.search(r'el\("h1", \{ id: "wiki-title", class: "wiki-title"[^}]*\}, HERO_TITLE\)', app_js) is not None
           and "社区探索" not in app_js and "知识库" not in app_js
           and "社区探索" not in html and "知识库" not in html)
 
@@ -2504,9 +2509,9 @@ def main():
     check("S120-26 CSS 无废弃 210px 栅格、壳层样式入段",
           "210px minmax" not in read_css() and ".shell-search-trigger" in read_css()
           and ".search-dialog" in read_css())
-    check("S120-27 v117 26 点位 + manifest 17",
-          html.count("?v=117") == 22 and read("tool-run.html").count("?v=117") == 3
-          and "&v=117" in read_module("base") and len(APP_JS_MANIFEST) == 17)
+    check("S120-27 v118 26 点位 + manifest 17",
+          html.count("?v=118") == 22 and read("tool-run.html").count("?v=118") == 3
+          and "&v=118" in read_module("base") and len(APP_JS_MANIFEST) == 17)
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)

@@ -1,4 +1,4 @@
-/* >>> 段 5/17 · wiki · 原 community.css L1480–L1700（221 行，未重排） >>> */
+/* >>> 段 5/17 · wiki · 原 community.css L1480–L1687（208 行，未重排） >>> */
 /* 选择器族：.wiki-、.directory-、.res-、.route-card、.rc-、.tool-card、.tool-、.site-、.global-group、.resource-list、.cf-optional；资料详情 .dc-meta-line、.stage-、.pack-、.resource-note */
 .directory-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 200px; gap: 14px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--rule); }
 .directory-side { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; font-size: 12.5px; color: var(--faint); text-align: right; }
@@ -54,59 +54,6 @@
 .rail-note { margin: 0; font-size: 12px; color: var(--faint); line-height: 1.65; }
 .copy-link { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--card); color: var(--ink-2); font: inherit; font-size: 12px; padding: 7px 10px; cursor: pointer; }
 .copy-link.is-done { color: var(--red); border-color: var(--red); }
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
-/* */
 
 .wiki-wrap { margin: clamp(16px, 2.5vw, 32px) 0 0; }
 .wiki-hero { padding: clamp(8px, 1.2vw, 18px) 0 clamp(18px, 3vw, 36px); }
@@ -147,7 +94,6 @@
   min-width: 0; padding: 18px; border: 1px solid var(--rule);
   border-radius: 18px; background: var(--card); box-shadow: var(--card-shadow);
 }
-.wiki-category-card.is-focused { border-color: var(--red); box-shadow: 0 0 0 3px var(--red-wash); }
 .wiki-card-head { display: flex; align-items: center; gap: 9px; }
 .wiki-card-icon {
   width: 32px; height: 32px; display: inline-grid; place-items: center;
@@ -159,26 +105,65 @@
   border: 1px solid var(--rule-2); border-radius: 999px; padding: 1px 7px;
 }
 .wiki-card-desc { margin: 8px 0 4px; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
-.wiki-entry-list { margin-top: 4px; }
+/* 首页预览保留资料详情和存在的直达操作；分类页使用完整资源行。 */
+.wiki-category-link { color: var(--ink); text-decoration: none; min-height: 40px; }
+.wiki-category-link > svg { color: var(--muted); flex: none; }
+.wiki-category-link:is(:hover, :focus-visible) > :is(h2, svg) { color: var(--accent); }
+.wiki-entry-list { margin-top: 12px; border-top: 1px solid var(--rule); }
 .wiki-entry-list .res-row {
-  padding: 11px 0; border-bottom: 1px solid var(--rule);
-  box-shadow: none; border-radius: 0; background: transparent;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px;
+  align-items: baseline; padding: 4px 0; border: 0;
 }
-.wiki-entry-list .res-row:last-child { border-bottom: 0; padding-bottom: 2px; }
-.wiki-entry-list .res-row:hover { background: transparent; }
-.wiki-entry-list .res-title { font-size: 14px; }
-.wiki-entry-list .res-sub {
-  font-size: 12.5px; line-height: 1.55; margin-top: 2px;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+.wiki-entry-list .res-index, .wiki-entry-list .res-badge, .wiki-entry-list .res-sub,
+.wiki-entry-list .res-tags, .wiki-entry-list .res-side > :not(.res-action.is-primary) { display: none; }
+.wiki-entry-list .res-head { display: block; }
+.wiki-entry-list .res-title, .wiki-entry-list .res-action.is-primary {
+  display: inline-flex; align-items: center; min-height: 32px;
 }
-.wiki-entry-list .res-tags { margin-top: 6px; }
-.wiki-entry-list .res-side { gap: 5px; }
-.wiki-entry-list .res-meta, .wiki-entry-list .res-source, .wiki-entry-list .res-updated {
-  font-size: 11px; color: var(--faint);
+.wiki-entry-list .res-title { color: var(--ink-2); font-size: 13px; font-weight: 500; line-height: 1.5; }
+.wiki-entry-list .res-title:hover { color: var(--accent); text-decoration: underline; }
+.wiki-entry-list .res-side { grid-column: 2; gap: 0; }
+.wiki-entry-list .res-action.is-primary { font-size: 12px; white-space: nowrap; }
+
+/* 分类内容页：共用资源行，分类与条目链接可独立导航。 */
+.wiki-category-layout {
+  display: grid; grid-template-columns: clamp(190px, 19vw, 255px) minmax(0, 1fr);
+  align-items: start; gap: clamp(28px, 4vw, 72px);
+  padding-block: clamp(24px, 3vw, 48px);
 }
-.wiki-entry-list .res-action.is-primary {
-  min-height: 30px; padding: 0 10px; font-size: 11.5px; border-radius: 999px;
+.wiki-category-sidebar {
+  position: sticky; top: calc(var(--topbar-h) + 16px);
+  max-height: calc(100vh - var(--topbar-h) - 32px); overflow-y: auto;
+  min-width: 0; padding: 4px 18px 12px 4px; border-right: 1px solid var(--rule);
 }
+.wiki-sidebar-title { margin: 0 10px 12px; font-size: 13px; font-weight: 650; color: var(--muted); }
+.wiki-sidebar-categories, .wiki-sidebar-entries { list-style: none; margin: 0; padding: 0; }
+.wiki-sidebar-categories { display: grid; gap: 4px; }
+.wiki-sidebar-link {
+  display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 7px 10px;
+  border-radius: 7px; text-decoration: none; color: var(--ink-2); font-size: 14px;
+}
+.wiki-sidebar-link svg { flex: none; }
+.wiki-sidebar-link:hover, .wiki-sidebar-entries a:hover { color: var(--accent); background: var(--hover-wash); }
+.wiki-sidebar-link[aria-current="page"] { color: var(--accent); background: var(--accent-wash); font-weight: 650; }
+.wiki-sidebar-entries { margin: 3px 0 4px 17px; border-left: 1px solid var(--rule); }
+.wiki-sidebar-entries a {
+  display: block; margin-left: 8px; padding: 6px 8px; border-radius: 5px;
+  color: var(--muted); text-decoration: none; font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere;
+}
+.wiki-category-content { min-width: 0; }
+.wiki-breadcrumb { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; }
+.wiki-breadcrumb a { color: var(--accent); text-decoration: none; }
+.wiki-breadcrumb a:hover { text-decoration: underline; }
+.wiki-category-header { margin: 24px 0 8px; padding-bottom: 20px; border-bottom: 1px solid var(--rule); }
+.wiki-category-header h1 { margin: 0; font-size: clamp(30px, 3.5vw, 48px); line-height: 1.16; letter-spacing: -.035em; }
+.wiki-category-header p { margin: 12px 0 0; font-size: 15px; line-height: 1.65; color: var(--muted); }
+.wiki-category-entries .res-row, #wiki-query-results .res-row { border-radius: 0; }
+.wiki-category-entries .res-side { overflow-wrap: anywhere; }
+.wiki-category-entries .res-action { min-height: 32px; }
+.wiki-category-entries .empty-block { margin-top: 20px; }
+#wiki-query-results { margin-bottom: 26px; }
+.wiki-recent { scroll-margin-top: calc(var(--topbar-h) + 16px); }
 
 .wiki-recent { margin-top: 34px; }
 .wiki-section-head {
@@ -202,22 +187,24 @@
 .wiki-recent-meta { font-size: 10.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wiki-empty-line { color: var(--faint); font-size: 13px; }
 
-.wiki-search input, .wiki-pill, .wiki-theme-toggle { -webkit-tap-highlight-color: transparent; }
+.wiki-category-link, .wiki-sidebar-link, .wiki-pill { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 1200px) {
   .wiki-category-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 860px) {
   .wiki-library { margin-top: 22px; }
-  .wiki-search { max-width: none; }
   .wiki-category-grid { grid-template-columns: minmax(0, 1fr); }
   .wiki-recent-list { grid-template-columns: minmax(0, 1fr); }
   .wiki-recent-item { grid-template-columns: auto minmax(0, 1fr); }
   .wiki-recent-meta { grid-column: 1 / -1; white-space: normal; }
 }
-@media (max-width: 700px) {
-  .wiki-entry-list .res-row { grid-template-columns: 26px minmax(0, 1fr); }
-  .wiki-entry-list .res-side { grid-column: 2; align-items: flex-start; flex-direction: row; flex-wrap: wrap; }
-}
-@media (max-width: 900px) {
-  .wiki-entry-list .res-action { min-height: 40px; }
+@media (max-width: 760px) {
+  .wiki-category-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-top: 18px; }
+  .wiki-category-sidebar { position: static; border-right: 0; border-bottom: 1px solid var(--rule); padding: 3px 3px 12px; max-height: none; overflow: visible; }
+  .wiki-sidebar-title { margin: 0 0 6px; }
+  .wiki-sidebar-categories { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+  .wiki-sidebar-link { min-height: 36px; gap: 5px; padding: 5px 8px; font-size: 13px; }
+  .wiki-sidebar-entries { display: none; }
+  .wiki-category-header { margin-top: 14px; padding-bottom: 16px; }
+  .wiki-category-entries .res-action, .wiki-entry-list .res-title, .wiki-entry-list .res-action.is-primary { min-height: 40px; }
 }

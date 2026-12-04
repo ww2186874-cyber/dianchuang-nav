@@ -1580,7 +1580,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
 
 // ── 资源库官方-only（S117：七分类 / 分类卡 / 搜索 / recent / 主题 / 深链） ──
   await nav("#/wiki");
-  await waitFor(`!!document.getElementById('view-wiki') && document.querySelectorAll('.wiki-category-card').length === 3`, 12000);
+  await waitFor(`document.querySelectorAll('#view-wiki #wiki-categories section.wiki-category-card').length === 7`, 12000);
   rec("wiki_hero_contract", await ev(ws, `(() => {
     const pills = Array.from(document.querySelectorAll('.wiki-pill'));
     return document.getElementById('wiki-title')?.textContent.trim() === '资源库'
@@ -1799,39 +1799,107 @@ mark("S120-main-start");
   await send(ws, "Page.reload");
   await waitFor(`document.getElementById('app') && !document.getElementById('app').hidden && document.documentElement.getAttribute('data-theme') === 'light'`, 15000);
   await hashNav("#/wiki");
-  await waitFor(`document.querySelectorAll('.wiki-category-card').length === 3`, 12000);
-  const wikiCards = await ev(ws, `Array.from(document.querySelectorAll('.wiki-category-card')).map(c => c.getAttribute('data-cat'))`);
-  rec("wiki_categories_visible", JSON.stringify(wikiCards) === JSON.stringify(['tools','hardware-components','learning-courses']));
-  rec("wiki_empty_categories_hidden", await ev(ws, `!['lab','ai','software-network','collections'].some(id => document.querySelector('[data-cat="' + id + '"]'))`));
-  rec("wiki_entries_kind_source", await ev(ws, `(() => {
-    const rows = Array.from(document.querySelectorAll('.res-row'));
-    const kinds = rows.map(r => r.getAttribute('data-kind'));
-    return rows.length === 4 && rows.every(r => r.querySelector('.res-title'))
-      && kinds.filter(k => k === 'tool').length === 2 && kinds.includes('tutorial') && kinds.includes('collection')
-      && rows.some(r => r.textContent.includes('出处 · 学长学姐整理'))
-      && rows.some(r => r.textContent.includes('合集'));
-  })()`));
+  const wikiCardSelector = '#wiki-categories section.wiki-category-card';
+  await waitFor(`document.querySelectorAll('${wikiCardSelector}').length === 7`, 12000);
+  const categoryRows = '#view-wiki-category .wiki-category-entries .res-row';
+  const categories = await ev(ws, `window.NAV_DATA.categories.map(c => ({
+    id: c.id, name: c.name, entries: c.items.map(it => ({
+      id: it.id, kind: it.kind, title: it.title, source: it.source,
+      primary: (it.url || it.allUrl || '').replace(/^tools\\//, '../tools/')
+    }))
+  }))`);
+  const wikiCards = await ev(ws, `Array.from(document.querySelectorAll('${wikiCardSelector}'), card => {
+    const link = card.querySelector('a.wiki-category-link');
+    return {
+      id: card.dataset.cat, href: link?.getAttribute('href'), name: link?.textContent,
+      count: card.querySelector('.wiki-card-n')?.textContent.trim(),
+      previews: [...card.querySelectorAll('.wiki-entry-list .res-row')].map(row => ({
+        independent: !link?.contains(row), id: row.dataset.row, title: row.querySelector('.res-title')?.textContent,
+        href: row.querySelector('.res-title')?.getAttribute('href'), primary: row.querySelector('.res-action.is-primary')?.getAttribute('href')
+      }))
+    };
+  })`);
+  rec("wiki_categories_visible", categories.length === 7 && wikiCards.length === categories.length
+    && categories.every((c, i) => wikiCards[i].id === c.id && wikiCards[i].href === '#/wiki?cat=' + c.id
+      && wikiCards[i].name?.includes(c.name) && wikiCards[i].count === String(c.entries.length)), wikiCards);
+  rec("wiki_empty_category_links", categories.filter(c => !c.entries.length).length === 4
+    && categories.filter(c => !c.entries.length).every(c => wikiCards.some(card => card.id === c.id && card.count === '0')));
+
+  const clickWikiLink = async selector => {
+    const point = await ev(ws, `(() => {
+      const a = document.querySelector(${JSON.stringify(selector)});
+      if (!a) return null;
+      a.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const r = a.getBoundingClientRect();
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      return a.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+    })()`);
+    if (!point) return false;
+    for (const type of ['mousePressed','mouseReleased']) {
+      await send(ws, 'Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+    }
+    return true;
+  };
+  const categoryReady = id => `document.querySelector('#view-wiki-category .wiki-category-sidebar [aria-current="page"]')?.dataset.cat === ${JSON.stringify(id)}`;
+  const homePreviewsMatch = categories.every((cat, i) => {
+    const previews = wikiCards[i]?.previews || [];
+    return previews.length === cat.entries.length && cat.entries.every(it => previews.some(row =>
+      row.independent && row.id === it.id && row.title === it.title && row.href === '#/k/' + it.id && row.primary === it.primary));
+  });
+  const separateCategorySidebar = await ev(ws, `!document.querySelector('#view .wiki-category-sidebar')`);
+  const previewClick = await clickWikiLink(`${wikiCardSelector}[data-cat="tools"] .res-title[href="#/k/mspm0-pin-planner"]`);
+  const previewDetail = await waitFor(`location.hash === '#/k/mspm0-pin-planner' && document.querySelector('.detail-article h1')?.textContent === 'MSPM0 引脚规划器'`, 3000);
+  if (previewDetail) await ev(ws, 'history.back()');
+  const returnedToHome = await waitFor(`location.hash === '#/wiki' && document.querySelectorAll('${wikiCardSelector}').length === 7`, 3000);
+  rec('wiki_home_previews_independent_links', separateCategorySidebar && homePreviewsMatch && previewClick && previewDetail && returnedToHome, wikiCards);
   rec("wiki_recent_updated", await ev(ws, `(() => {
     const items = Array.from(document.querySelectorAll('.wiki-recent-item'));
     return items.length === 4 && items.every(a => a.querySelector('.wiki-recent-title')?.textContent.trim().length)
       && items.every(a => a.getAttribute('href').indexOf('#/k/') === 0);
   })()`));
+  const visitedCategories = [];
+  for (const cat of categories) {
+    const opened = await clickWikiLink(wikiCardSelector + '[data-cat="' + cat.id + '"] a.wiki-category-link');
+    const ready = await waitFor(categoryReady(cat.id), 2500);
+    const page = await ev(ws, `(() => {
+      const heading = document.querySelector('.wiki-category-content h1');
+      const rows = [...document.querySelectorAll('${categoryRows}')];
+      return {
+        title: heading?.textContent, hash: location.hash, empty: !!document.querySelector('.wiki-category-content .empty-block'),
+        active: [...document.querySelectorAll('.wiki-category-sidebar [aria-current], #shell-menu-resources [aria-current]')].map(a => a.getAttribute('href')),
+        rows: rows.map(r => ({ id: r.dataset.row, kind: r.dataset.kind, badge: !!r.querySelector('.res-badge.is-kind'),
+          title: r.querySelector('.res-title')?.textContent, href: r.querySelector('.res-title')?.getAttribute('href'),
+          source: r.querySelector('.res-source')?.textContent }))
+      };
+    })()`);
+    const returned = await clickWikiLink('.wiki-breadcrumb a[href="#/wiki"]')
+      && await waitFor(`location.hash === '#/wiki' && document.querySelectorAll('${wikiCardSelector}').length === 7`, 2500);
+    visitedCategories.push({ id: cat.id, opened, ready, returned, ...page });
+  }
+  rec("wiki_entries_kind_source", categories.every((cat, i) => {
+    const page = visitedCategories[i];
+    return page.opened && page.ready && page.returned && page.title === cat.name && page.hash === '#/wiki?cat=' + cat.id
+      && page.active.length === 2 && page.active.every(href => href === page.hash)
+      && page.empty === !cat.entries.length && page.rows.length === cat.entries.length && cat.entries.every(it =>
+        page.rows.some(r => r.id === it.id && r.title === it.title && r.href === '#/k/' + it.id
+          && r.kind === it.kind && r.badge && r.source === '出处 · ' + it.source));
+  }), visitedCategories);
   await hashNav('#/wiki?q=%E5%BC%95%E8%84%9A');
   const wikiSearch = await ev(ws, `(() => {
-    const cards = Array.from(document.querySelectorAll('.wiki-category-card')).map(c => c.getAttribute('data-cat'));
-    return { cards, rows: document.querySelectorAll('.res-row').length, total: document.getElementById('wiki-total')?.textContent,
-      hash: location.hash };
+    const ids = [...document.querySelectorAll('#wiki-query-results .res-row')].map(r => r.dataset.row).sort();
+    return { ids, total: document.getElementById('wiki-total')?.textContent, hash: location.hash,
+      duplicateRows: document.querySelectorAll('#wiki-categories .res-row').length };
   })()`);
-  rec("wiki_search_local", JSON.stringify(wikiSearch.cards) === JSON.stringify(['tools']) && wikiSearch.rows === 2
-    && wikiSearch.total === '共 2 条' && wikiSearch.hash.indexOf('q=%E5%BC%95%E8%84%9A') >= 0, JSON.stringify(wikiSearch));
+  rec("wiki_search_local", wikiSearch.ids.join(',') === 'esp32s3-pin-planner,mspm0-pin-planner'
+    && wikiSearch.duplicateRows === 0 && wikiSearch.total === '共 2 条' && wikiSearch.hash.indexOf('q=%E5%BC%95%E8%84%9A') >= 0, wikiSearch);
   await ev(ws, "document.getElementById('wiki-search-clear').click()");
-  await waitFor(`document.querySelectorAll('.wiki-category-card').length === 3`, 6000);
-  rec("wiki_search_clear", await ev(ws, `!document.querySelector('#view input[type=search]') && location.hash === '#/wiki'
-    && document.querySelectorAll('.wiki-category-card').length === 3`));
+  const wikiSearchCleared = await waitFor(`location.hash === '#/wiki' && document.querySelectorAll('${wikiCardSelector}').length === 7`, 4000);
+  rec("wiki_search_clear", wikiSearchCleared && await ev(ws, `!document.querySelector('#view input[type=search]')
+    && !document.querySelector('#wiki-query-results .res-row')`));
   const goWiki = async (hash, expr) => { await ev(ws, `location.hash = ${JSON.stringify(hash)}`); return await waitFor(expr, 8000); };
-  rec("wiki_deeplink_docs", await goWiki('#/wiki?tab=docs', `location.hash === '#/wiki?cat=hardware-components' && !!document.querySelector('#wiki-cat-hardware-components.is-focused')`));
-  rec("wiki_deeplink_sites", await goWiki('#/wiki?tab=sites', `location.hash === '#/wiki?cat=tools' && !!document.querySelector('#wiki-cat-tools.is-focused')`));
-  rec("wiki_deeplink_heritage", await goWiki('#/wiki?tab=heritage', `location.hash === '#/wiki?cat=learning-courses' && !!document.querySelector('#wiki-cat-learning-courses.is-focused')`));
+  rec("wiki_deeplink_docs", await goWiki('#/wiki?tab=docs', `location.hash === '#/wiki?cat=hardware-components' && ${categoryReady("hardware-components")}`));
+  rec("wiki_deeplink_sites", await goWiki('#/wiki?tab=sites', `location.hash === '#/wiki?cat=tools' && ${categoryReady("tools")}`));
+  rec("wiki_deeplink_heritage", await goWiki('#/wiki?tab=heritage', `location.hash === '#/wiki?cat=learning-courses' && ${categoryReady("learning-courses")}`));
   rec("wiki_deeplink_routes_default", await goWiki('#/wiki?tab=routes', `location.hash === '#/wiki'`));
   rec("wiki_deeplink_sort", await goWiki('#/wiki?sort=updated', `location.hash === '#/wiki?view=recent'`));
   rec("wiki_deeplink_src", await goWiki('#/wiki?src=member', `location.hash === '#/wiki'`));
@@ -1845,22 +1913,36 @@ mark("S120-main-start");
   await nav("#/wiki");
   rec("wiki_no_member_surface", await ev(ws, `!document.querySelector('.is-member') && !document.querySelector('#src-filters')
     && !document.querySelector('#wiki-tabs') && !document.querySelector('.wiki-dir')`));
-  rec("wiki_360_no_overflow", await (async () => {
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: true });
-    await raf2();
-    const ok = await ev(ws, `document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelectorAll('.wiki-category-card').length === 3`);
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await raf2();
-    return ok;
-  })());
-  rec("wiki_2550_no_overflow", await (async () => {
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1200, deviceScaleFactor: 1, mobile: false });
-    await raf2();
-    const ok = await ev(ws, `document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelectorAll('.wiki-category-card').length === 3`);
-    await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await raf2();
-    return ok;
-  })());
+  const categoryLayout = [];
+  for (const theme of ['dark', 'light']) {
+    await ev(ws, `if (document.documentElement.dataset.theme !== '${theme}') document.getElementById('theme-toggle').click()`);
+    for (const width of [360, 1440, 2550]) {
+      await send(ws, "Emulation.setDeviceMetricsOverride", { width, height: width === 360 ? 800 : 900, deviceScaleFactor: 1, mobile: width === 360 });
+      await hashNav('#/wiki');
+      await raf2();
+      const homeFits = await ev(ws, `document.documentElement.scrollWidth <= innerWidth + 1
+        && document.querySelectorAll('${wikiCardSelector}').length === 7 && !document.querySelector('#view .wiki-category-sidebar')
+        && document.querySelectorAll('#wiki-categories .wiki-entry-list .res-row').length === 4
+        && !!document.querySelector('#wiki-recent .wiki-recent-item')`);
+      await hashNav('#/wiki?cat=tools');
+      await waitFor(categoryReady('tools'), 3000);
+      await raf2();
+      const categoryPage = await ev(ws, `(() => {
+        const groups = [...document.querySelectorAll('.wiki-category-sidebar nav a[data-cat]')];
+        const rows = [...document.querySelectorAll('${categoryRows}')];
+        const title = document.querySelector('.wiki-category-content h1');
+        const visible = n => n && n.getBoundingClientRect().height > 0;
+        return document.documentElement.dataset.theme === '${theme}' && document.documentElement.scrollWidth <= innerWidth + 1
+          && groups.length === 7 && groups.every(visible) && title?.textContent === '官方工具' && rows.length === 2 && rows.every(visible);
+      })()`);
+      categoryLayout.push({ theme, width, homeFits, categoryPage });
+    }
+  }
+  for (const width of [360,1440,2550]) {
+    const runs = categoryLayout.filter(r => r.width === width);
+    rec('wiki_' + width + '_no_overflow', runs.length === 2 && runs.every(r => r.homeFits && r.categoryPage), runs);
+  }
+  await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await nav("#/k/tacker-dap-v3");
   rec("wiki_k_official_detail", await ev(ws, `(() => {
     const h = document.querySelector('.detail-article h1');
@@ -3299,29 +3381,25 @@ await ev(ws, `window.scrollTo(0, 0)`);
     && s105ProfileAfter.unique && s105ProfileAfter.nameSame && s105ProfileAfter.tabsSame && s105ProfileAfter.firstRowSame,
     JSON.stringify({ before: s105ProfileBefore, after: s105ProfileAfter, clicked: s105ProfileClicked }));
 
-  /* 资源库：20/页，点加载更多资料 → 行数增加，视图头/搜索框节点身份不变 */
-  await nav("#/wiki");
-  await waitFor(`document.querySelectorAll('.wiki-panel .res-row').length >= 1`, 8000);
-  /* 强制重载成员条目：切一次搜索词再清空（wikiCache 按 q 缓存，切换即重取首页） */
-  await hashNav('#/wiki?q=dc-test-s105');
-  await waitFor(`location.hash.indexOf('q=') >= 0`, 8000);
-  await ev(ws, "document.getElementById('wiki-search-clear').click()");
-  await waitFor(`location.hash.indexOf('q=') < 0 && document.querySelectorAll('.wiki-panel .res-row').length >= 20`, 12000);
-  const s105WikiBefore = await ev(ws, `(() => {
-    window.__s105w = { head: document.querySelector('.wiki-head'), search: document.querySelector('#shell-search-trigger') };
-    return { rows: document.querySelectorAll('.wiki-panel .res-row').length };
-  })()`);
-  const s105WikiClicked = await ev(ws, `(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.textContent.trim() === '加载更多资料'); if (!b) return false; b.click(); return true; })()`);
-  await waitFor(`document.querySelectorAll('.wiki-panel .res-row').length > ${s105WikiBefore.rows} || !Array.from(document.querySelectorAll('button')).some(x => x.textContent.trim() === '加载更多资料')`, 15000);
-  const s105WikiAfter = await ev(ws, `(() => ({
-    rows: document.querySelectorAll('.wiki-panel .res-row').length,
-    headSame: document.querySelector('.wiki-head') === window.__s105w.head,
-    searchSame: document.querySelector('#shell-search-trigger') === window.__s105w.search
-  }))()`);
-  rec("s105_wiki_append_only", (s105WikiClicked ? s105WikiAfter.rows > s105WikiBefore.rows : s105WikiAfter.rows >= s105WikiBefore.rows)
-    && s105WikiAfter.headSame && s105WikiAfter.searchSame,
-    JSON.stringify({ before: s105WikiBefore, after: s105WikiAfter, clicked: s105WikiClicked }));
+  /* 夹具已加入成员 route / site。官方分类仍只读资料；切换、后退、刷新及清除分类内关键词。 */
+  await nav('#/wiki?cat=tools');
+  const categoryRpcBefore = await ev(ws, '(window.__stubRpc || []).length');
+  const clickedEmptyCategory = await clickWikiLink('.wiki-category-sidebar a[data-cat="lab"]');
+  const emptyCategory = await waitFor(`${categoryReady('lab')} && !!document.querySelector('.wiki-category-content .empty-block')
+    && !document.querySelector('${categoryRows}')`, 3000);
+  await ev(ws, 'history.back()');
+  const backToTools = await waitFor(`${categoryReady('tools')} && document.querySelectorAll('${categoryRows}').length === 2`, 3000);
+  rec('wiki_category_history_local', clickedEmptyCategory && emptyCategory && backToTools
+    && categoryRpcBefore === await ev(ws, '(window.__stubRpc || []).length'));
 
+  await ev(ws, "document.querySelector('[data-menu=resources] .shell-nav-trigger').click()");
+  const menuClick = await clickWikiLink('#shell-menu-resources a[href="#/wiki?cat=hardware-components"]');
+  const hardwareCategory = await waitFor(categoryReady('hardware-components'), 3000);
+  const detailClick = await clickWikiLink('.wiki-category-entries .res-title[href="#/k/tacker-dap-v3"]');
+  const detailReady = await waitFor(`location.hash === '#/k/tacker-dap-v3' && !!document.getElementById('resource-back-link')`, 3000);
+  const backClick = await clickWikiLink('#resource-back-link');
+  rec('wiki_category_dropdown_detail_return', menuClick && hardwareCategory && detailClick && detailReady && backClick
+    && await waitFor(categoryReady('hardware-components'), 3000));
 
 /* ── S106：加载更多控制器（base.createLoadMoreController）+ 探索单路径自动加载 ──
      覆盖：哨兵/按钮存在、intersect 自动追加 12（无需点击）、在途锁单飞、失败停自动 + 按钮重试、
@@ -3710,23 +3788,20 @@ await ev(ws, `window.scrollTo(0, 0)`);
   await setStubRole("member");
   await nav("#/wiki");
 mark("post_s107");
-  /* ══ S117：官方-only 资源库 / 单作品主页（替代旧 S110/S111 成员分享） ══ */
-  await nav("#/wiki");
-  await waitFor(`document.querySelectorAll('.wiki-category-card').length === 3`, 12000);
+  /* S117：三种有资料的分类在独立页展示，成员历史数据不进入官方资料。 */
+  await hashNav('#/wiki?cat=tools');
+  await waitFor(categoryReady('tools'), 3000);
   rec("s117_wiki_official_rows", await ev(ws, `(() => {
-    const rows = Array.from(document.querySelectorAll('.res-row'));
-    const kinds = rows.map(r => r.getAttribute('data-kind')).sort();
-    return rows.length === 4 && kinds.join(',') === 'collection,tool,tool,tutorial'
-      && rows.every(r => r.querySelector('.res-badge.is-kind'))
-      && rows.some(r => r.textContent.indexOf('出处 · 电子创新协会') >= 0);
+    const rows = [...document.querySelectorAll('${categoryRows}')];
+    return rows.length === 2 && rows.every(r => r.classList.contains('is-official')
+      && r.dataset.kind === 'tool' && r.querySelector('.res-badge.is-kind') && r.textContent.includes('出处 · 电子创新协会'));
   })()`));
   const localRpcStart = await ev(ws, "(window.__stubRpc || []).length");
   await hashNav('#/wiki?q=%E5%BC%95%E8%84%9A');
-  rec("s117_wiki_search_local_no_rpc", await ev(ws, `document.querySelectorAll('.res-row').length === 2
-    && document.querySelectorAll('.wiki-category-card').length === 1
-    && (window.__stubRpc || []).length === ${localRpcStart}`));
+  rec("s117_wiki_search_local_no_rpc", await ev(ws, `document.querySelectorAll('#wiki-query-results .res-row.is-tools').length === 2
+    && document.querySelectorAll('#wiki-query-results .res-row').length === 2 && (window.__stubRpc || []).length === ${localRpcStart}`));
   await ev(ws, "document.getElementById('wiki-search-clear').click()");
-  await waitFor(`document.querySelectorAll('.wiki-category-card').length === 3`, 6000);
+  await waitFor(`document.querySelectorAll('${wikiCardSelector}').length === 7`, 6000);
   await nav("#/u/" + "33333333-3333-3333-3333-333333333333" + "?tab=share");
   await waitFor(`location.hash === '#/u/33333333-3333-3333-3333-333333333333' && !!document.getElementById('profile-panel')`, 12000);
   rec("s117_profile_share_deeplink_removed", await ev(ws, `location.hash === '#/u/33333333-3333-3333-3333-333333333333'
@@ -4272,7 +4347,7 @@ mark("post_s107");
   await pressPanelKey("Escape", 27);
 
   await openPanel();
-  const rpcOffset = await ev(ws, `window.__stubRpc.length`);
+  const rpcOffset = await ev(ws, `(window.__stubRpc || []).length`);
   // 同一事件循环内输入并立即关闭，保证 Escape 在 200ms 防抖窗口内。
   await ev(ws, `(() => {
     const input = document.getElementById('shell-search-input');
@@ -4317,7 +4392,7 @@ mark("post_s107");
   })()`);
   const communityMenu = await menuCycle('community');
   await hashNav("#/wiki?cat=tools");
-  await waitFor(`!!document.querySelector('#wiki-cat-tools.is-focused')`, 3000);
+  await waitFor(categoryReady('tools'), 3000);
   const libraryMenu = await menuCycle('resources');
   const menuMatches = (menu, href) => menu.current.length === 1 && menu.current[0] === href
     && menu.expanded && menu.restored && menu.down !== menu.up && menu.gaps.length > 0 && menu.gaps.every(gap => gap > 0);
@@ -4338,6 +4413,19 @@ mark("post_s107");
       && document.getElementById('shell-search-trigger').offsetWidth === 0
       && document.activeElement.id === 'search-page-input';
   })()`));
+
+  // Reload last so this navigation test does not reset fixtures for later cases.
+  const categoryBookmark = '#/wiki?cat=tools&q=MSP&view=recent';
+  await hashNav(categoryBookmark);
+  const timeBeforeCategoryReload = await ev(ws, 'performance.timeOrigin');
+  await send(ws, 'Page.reload');
+  const categoryReloaded = await waitFor(`performance.timeOrigin !== ${timeBeforeCategoryReload} && ${categoryReady('tools')}
+    && location.hash === ${JSON.stringify(categoryBookmark)} && document.querySelectorAll('${categoryRows}').length === 1
+    && !!document.querySelector('.wiki-category-entries [data-row="mspm0-pin-planner"]')`, 5000);
+  const clearCategory = await clickWikiLink('#wiki-search-clear');
+  const clearedInCategory = await waitFor(`location.hash === '#/wiki?cat=tools&view=recent' && ${categoryReady('tools')}
+    && document.querySelectorAll('${categoryRows}').length === 2`, 3000);
+  rec('wiki_category_bookmark_refresh_filter', categoryReloaded && clearCategory && clearedInCategory);
 
   mark("S120-extra-end");
   if (SEG) console.log("SEGMENTS=" + JSON.stringify(segMarks));

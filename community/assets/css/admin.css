@@ -1,4 +1,4 @@
-/* >>> 段 17/17 · admin · 原 community.css L3210–L3711（502 行，未重排） >>> */
+/* >>> 段 17/17 · admin · 原 community.css L3197–L3692（496 行，未重排） >>> */
 /* 选择器族：管理台（v2）：.admin-page、.admin-card、.admin- 全套；.admin-report-row / .admin-kind（S100 段内新增）；@media ≤700 */
 /* ════════════════════════════════════════════════════════
    S83 管理台（#/admin）：白卡 + 看板 + 账号审批 + 内容管理
@@ -365,12 +365,6 @@ body { background: var(--bg); color: var(--ink); }
 .wiki-card-icon { background: var(--accent-wash); color: var(--accent); border-radius: 8px; }
 .wiki-card-head h2 { font-size: 17px; font-weight: 700; color: var(--ink); }
 .wiki-card-desc { color: var(--muted); line-height: 1.7; }
-.wiki-entry-list .res-row { padding: 0; border: 0; display: block; }
-.wiki-entry-list .res-index, .wiki-entry-list .res-sub, .wiki-entry-list .res-tags,
-.wiki-entry-list .res-side, .wiki-entry-list .res-badge { display: none; }
-.wiki-entry-list .res-main { display: block; }
-.wiki-entry-list .res-title { display: block; padding: 3px 0; color: var(--muted); font-size: 13px; line-height: 1.9; font-weight: 500; }
-.wiki-entry-list .res-title:hover { color: var(--accent); }
 .wiki-recent-title { color: var(--accent); }
 .wiki-recent-item:hover .wiki-recent-title { color: var(--accent-deep); }
 .wiki-recent-kind { width: 6px; height: 6px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: transparent; font-size: 0; align-self: center; }

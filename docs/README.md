@@ -15,7 +15,7 @@
 | [contracts/app-modules.md](contracts/app-modules.md) | 前端模块契约：DAG、state、路由、版本协议、样式归属 | 前端模块改动 | 结构契约 |
 | [contracts/shell-search.md](contracts/shell-search.md#unified-search) | §17 统一搜索入口、双组顺序、菜单与资源库页眉；§16 弹层键盘和请求回归 | 改搜索、导航、主题时 | 现行功能契约 |
 | [contracts/rich-detail.md](contracts/rich-detail.md) | Markdown 子集 + 富文本详情/编辑器契约 | 富文本域改动 | 功能契约 |
-| [contracts/wiki-rebuild.md](contracts/wiki-rebuild.md) | 资源库重做（S117 阶段 1：七分类官方策展、成员上传全砍、深链/主题） | 资源库改动 | 现行功能契约（阶段 1） |
+| [contracts/wiki-rebuild.md](contracts/wiki-rebuild.md#category-pages) | 资源库首页卡片预览、文档式分类页、空分类、资料/资料包深链和复测步骤；附 S117 历史方案 | 改资源库目录、分类或详情 | 现行功能契约 |
 | [contracts/wiki-consolidation.md](contracts/wiki-consolidation.md) | 资源库旧口径（S109/S110；**已被 wiki-rebuild.md 取代**） | 仅历史追溯 | 历史契约 |
 | [contracts/prototype-integration.md](contracts/prototype-integration.md) | 06–08 原型接入的历史归档摘要（全文见 git） | 仅历史追溯 | 历史归档 |
 | [contracts/competition-proposal.md](contracts/competition-proposal.md) | 竞赛页数据模型提案（T20 待决策） | T20 决策时 | 提案，未实现 |
