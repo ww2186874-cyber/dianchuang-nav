@@ -4,7 +4,7 @@
 
 <a id="category-pages"></a>
 
-## 资源库首页、分类目录与资料正文（S125–S127）
+## 资源库首页、分类目录与资料正文（S125–S129）
 
 | 入口 | 页面行为 |
 | --- | --- |
@@ -19,6 +19,8 @@
 维护入口是当前版本目录的 `core.js`（解析分类地址）、`wiki.js` 的 `wikiCategory`（本类选择、筛选及空态）、`wikiDocArticle`（两种详情共用的正文）和 `renderWikiDoc`（独立详情外壳）。首页预览继续复用 `row.js`。官方资料只从 `data/links.js` 读取。顶栏菜单和搜索来源见[统一搜索与资源库导航](shell-search.md#unified-search)。
 
 首页整卡的命中范围由 `wiki.css` 中的 `.wiki-category-link::after` 扩展，资料标题与操作链接位于其上方。复测时点击较短卡片的说明、内边距和补齐的空白，并用 Tab、Ctrl+单击确认整卡与卡内链接都能独立操作。
+
+资源库首页渲染后将焦点移到主标题，方便键盘和读屏用户定位。主标题聚焦时不绘制轮廓，链接、按钮和跳转到正文的入口仍保留键盘焦点提示。在 `#/wiki` 刷新并检查当前焦点仍是 `#wiki-title`，同时标题的 `outline-style` 为 `none`。按 Tab 检查快捷入口和卡片链接的焦点提示。
 
 在本地 HTTP 服务打开「官方工具」分类，确认首条资料的正文和操作已出现。点击另一条后依次检查刷新、浏览器后退、复制和工具链接。用筛选深链进入 MSPM0 后清除关键词，应仍阅读 MSPM0。再测单条的学习课程、该课程的资料包深链、空分类、非法跨类 `item` 和无匹配的关键词。360 宽度检查目录在正文上方可操作，1440 和 2550 检查目录与正文并排及两主题。浏览器回归在 `community/tests/browser_stub_probe.mjs`，相关检查包括 `wiki_home_previews_independent_links`、`wiki_category_history_local`、`wiki_category_bookmark_refresh_filter` 和 `wiki_category_invalid_item_and_filter_scope`。实测记录见[维护日志](maintenance-log.md) S125 至 S127。
 

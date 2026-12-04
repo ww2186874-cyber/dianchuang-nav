@@ -161,7 +161,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   outline-offset: 2px;
 }
 h1:focus, h2:focus, h3:focus, main:focus { outline: none; }
-.hero h1:focus, .wiki-head h1:focus, .me-head h1:focus,
+.hero h1:focus, .wiki-head h1:focus, .wiki-title:focus, .me-head h1:focus,
 .page-head h1:focus, .detail-article h1:focus, .member-name:focus { outline: none; }
 
 .visually-hidden {
