@@ -694,6 +694,7 @@
 - 三个布尔判定函数给 `anon` 执行是**有意**的：RLS 策略里多个策略以 OR 组合，匿名访问时也可能求值到它们；它们只返回布尔、不返回行数据，不构成泄露。但三者内部**不得**把查询结果写入日志或错误信息。
 - `get_my_quota()` 只按 `auth.uid()` 返回本人 `{used, reserved, limit}`；`auth.uid() is null` 时返回空结果并让调用方得 `UNAUTHENTICATED`。客户端拿不到 `quota_bytes_used`/`quota_reserved_bytes` 列（8.5 未授权）。
 - 配额写函数与限流函数只授 `service_role`：客户端无法直接改计数或预留额度，只能经 Edge Function；`get_my_quota()` 例外，另授 `authenticated` 读本人配额。
+- **S143 / T37 索引事实**：5 个列表/计数 RPC 签名与授权不变（`security invoker`；公开列表/计数 anon+authenticated+service_role；我的列表/计数 authenticated+service_role）；新增 `posts_tags_gin_idx`（partial GIN，仅 `status='published'`，`jsonb_path_ops`），不改变 RLS/列授权；无 Edge/函数配置改动。
 
 #### 7.12.1 数据库函数签名与返回形状（v1.1.4 固定）
 
@@ -1253,6 +1254,8 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 - **分页（S94 起）**：列表一律走 RPC 键集分页（`posts_list_published` / `posts_list_mine`），`limit` 在函数内夹紧（公开 ≤50、本人 ≤100），前端只做游标推进；首屏成本与总行数无关，不再用「单次大 limit 拉全量再截断」。旧口径「公开列表固定 `limit<=50`」作废。
 - **搜索（S94 起；S109 扩字段与多词 AND）**：`posts_search_match(title, summary, details, author_nickname, q)`（5 参）——空/全空白 `q` 不过滤；否则按空白切 token，**每 token 都要命中（AND）**，每个 token 在 标题 / 摘要 / `details.body` / `details.site_name` / `details.why` / `details.tags`（数组任一）/ **作者昵称** 中任一命中（OR）。匹配为 `ILIKE '%token%'`（**不转义** `%`/`_`），配 pg_trgm GIN 索引（title / summary / body / site_name / why / `profiles.nickname`）；前端只传 `p_q`，**不再对成员行做客户端二次过滤**。已知边界：**tags 的 token 子串无索引路径**；**1–2 字中文词的 trgm 召回退化**为全表扫描；万级行下延迟**未压测**（maintenance T37 及 T37-注）。
 - **排序（S109）**：公开列表两态 `p_sort`（`published` 默认 / `updated`）；资源库「最近更新」用 `updated`，官方资料（`links.js`）无 `published_at`，按 `updated` 字段本地比较（缺失按最旧）。切换排序重置游标、回到顶部、保留 `q/tab/src`。
+> **S143 / T37 优化**：`posts_list_published`、`posts_list_mine`、`posts_count_published`、`posts_counts_published`、`posts_count_mine` 在 `p_q` 为 null/空白时走独立快速路径，**不调用 `posts_search_match`**；type/tag/author/键集/limit/状态语义与旧路径完全一致（014 等价断言）。非空 `p_q` 仍走原 match。`p_tag` 精确过滤新增 `posts_tags_gin_idx`（`(details->'tags')`，`jsonb_path_ops`，partial `status='published'`）；自由词 tags 搜索仍走 match 全扫，不承诺索引加速。1–2 字中文搜索保持全表扫描边界，前端既有 200ms debounce 保留，不承诺亚秒；pgroonga 仅留未来可选，不立债务。
+
 - **计数（S94 起）**：计数来自服务端矩阵（公开按类型、本人按状态×类型），口径仍是「状态 ∩ 类型，全部 = Σ 五类」，与已加载页数无关；前端不得再用已加载行数当计数。资源库 tab 角标（S109 起）以「组计数」口径缓存（成员 route/site 走 `posts_counts_published`，官方走本地常量），**不随加载更多跳变**。
 - **混合口径**：资源库的「成员条目」（学习路线 / 网站推荐）走上述 RPC；「官方资料链接」仍来自 `data/links.js` 静态数据并在客户端过滤（不服务端化）。
 - **列表摘要与附件计数（S112 / 0031）**：`posts_list_published` / `posts_list_mine` 返回的 `details.body` 是**服务端纯文本摘要 ≤200 字**（`_content_markdown_plain`），并追加 `attachment_count`（本帖 ready `post_file` 总数）与 `image_count`（其中图片数）两个标量列；**详情页仍走 REST select 取全量 body**；搜索仍匹配全量 body。前端 `teaserOf`/`firstLineOf` 可安全截断（摘要无 Markdown 标记）。

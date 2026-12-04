@@ -712,6 +712,36 @@ def main() -> int:
             if needle not in t13:
                 fail(f"013 checks missing {needle}")
 
+    # S143：T37 优化 P0 空 q 快速路径 + P1 partial tags GIN。
+    migration36 = SUPABASE / "migrations" / "0036_t37_search_fast_paths.sql"
+    test14 = SUPABASE / "tests" / "014_t37_search_fast_paths_checks.sql"
+    for path in (migration36, test14):
+        if not path.is_file():
+            fail(f"missing S143 SQL file: {path.relative_to(PROJECT).as_posix()}")
+    if migration36.is_file():
+        sql36 = read(migration36)
+        for needle in (
+            "posts_tags_gin_idx",
+            "jsonb_path_ops",
+            "status = 'published'",
+            "btrim(coalesce(p_q, '')) = ''",
+            "posts_list_published",
+            "posts_count_published",
+            "posts_counts_published",
+            "posts_list_mine",
+            "posts_count_mine",
+            "revoke all",
+            "grant execute",
+            "service_role",
+        ):
+            if needle not in sql36:
+                fail(f"0036 migration missing {needle}")
+    if test14.is_file():
+        t14 = read(test14)
+        for needle in ("t37opt_", "posts_tags_gin_idx", "btrim(coalesce(p_q", "jsonb_path_ops"):
+            if needle not in t14:
+                fail(f"014 checks missing {needle}")
+
     stage3_required_rpcs = {
         "upload-init/index.ts": ("reserve_upload",),
         "upload-complete/index.ts": ("commit_upload",),
