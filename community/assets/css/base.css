@@ -48,9 +48,9 @@
   --mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
   --ease-out: cubic-bezier(.22, 1, .36, 1);
   --topbar-h: 64px;
-  /* 全站单一版心：页面外框只用 .container（顶栏/页脚/首页分区复用同一组 token） */
+  /* 正文、首页分区和页脚共用版心；顶栏与版心共用内边距。 */
   --page-pad: clamp(24px, 2vw, 40px);
-  --page-max: 100%;
+  --page-max: calc(1200px + 2 * var(--page-pad));
   /* 旧组件别名：保持真实业务界面的语义色一致 */
   --paper: var(--bg);
   --paper-2: var(--card);
@@ -213,7 +213,7 @@ h1:focus, h2:focus, h3:focus, main:focus { outline: none; }
   background: var(--topbar-bg-scrolled);
 }
 .topbar-inner {
-  max-width: var(--page-max);
+  max-width: 100%;
   height: 100%;
   margin: 0 auto;
   padding: 0 var(--page-pad);

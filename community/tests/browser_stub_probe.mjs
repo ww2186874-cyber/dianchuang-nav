@@ -989,9 +989,9 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await raf2(); return mm;
   })();
-  rec("explore_metrics_1920", exMetrics1920.columns === 5 && !exMetrics1920.overflow, JSON.stringify(exMetrics1920));
-  rec("explore_metrics_2550", exMetrics2550.columns === 7 && exMetrics2550.ok, JSON.stringify(exMetrics2550));
-  /* 搜索行：2550 下搜索框不超过 1400px、左边界贴版心左线；计数贴版心右线并与搜索框垂直居中 */
+  rec("explore_metrics_1920", exMetrics1920.columns === 3 && !exMetrics1920.overflow, JSON.stringify(exMetrics1920));
+  rec("explore_metrics_2550", exMetrics2550.columns === 3 && exMetrics2550.ok, JSON.stringify(exMetrics2550));
+  /* 宽屏保留单个顶栏搜索，正文计数贴网格右线并与标题垂直居中。 */
   const searchCap2550 = await (async () => {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false });
     await raf2();
@@ -1000,13 +1000,15 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
       const f = document.querySelector('.feed').getBoundingClientRect();
       const st = document.querySelector('.explore-stat').getBoundingClientRect();
       const h = document.querySelector('.explore-head').getBoundingClientRect();
-      return { vw: innerWidth, search: { l: Math.round(s.left), r: Math.round(s.right), w: Math.round(s.width) }, onlySearch: !document.querySelector('#view input[type=search]'), titleY: Math.round(document.querySelector('#explore-title').getBoundingClientRect().top + document.querySelector('#explore-title').offsetHeight / 2), feed: { l: Math.round(f.left), r: Math.round(f.right) }, stat: { l: Math.round(st.left), r: Math.round(st.right), cy: Math.round(st.top + st.height / 2) }, head: { l: Math.round(h.left), r: Math.round(h.right) }, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+      const bar = document.getElementById('topbar').getBoundingClientRect();
+      const inTopbar = s.left >= bar.left - 1 && s.right <= bar.right + 1 && s.top >= bar.top - 1 && s.bottom <= bar.bottom + 1;
+      return { vw: innerWidth, inTopbar, search: { l: Math.round(s.left), r: Math.round(s.right), w: Math.round(s.width) }, onlySearch: !document.querySelector('#view input[type=search]'), titleY: Math.round(document.querySelector('#explore-title').getBoundingClientRect().top + document.querySelector('#explore-title').offsetHeight / 2), feed: { l: Math.round(f.left), r: Math.round(f.right) }, stat: { l: Math.round(st.left), r: Math.round(st.right), cy: Math.round(st.top + st.height / 2) }, head: { l: Math.round(h.left), r: Math.round(h.right) }, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
     })()`);
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await raf2(); return mm;
   })();
   rec("explore_single_search_2550", searchCap2550.onlySearch && searchCap2550.search.w > 0
-    && searchCap2550.search.l >= searchCap2550.head.l && searchCap2550.search.r <= searchCap2550.head.r
+    && searchCap2550.inTopbar
     && !searchCap2550.overflow, JSON.stringify(searchCap2550));
   rec("explore_stat_right_2550", searchCap2550.stat.r === searchCap2550.feed.r && searchCap2550.head.r === searchCap2550.feed.r
     && Math.abs(searchCap2550.stat.cy - searchCap2550.titleY) <= 2, JSON.stringify(searchCap2550));
@@ -1219,7 +1221,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
     };
   })()`);
   rec("explore_same_measure", !!(sameMeasure && sameMeasure.ok), JSON.stringify(sameMeasure));
-  /* 顶栏与正文同宽：360/1440/2550 下 logo 左缘=内容左线、右上操作右缘=内容右线 */
+  /* 顶栏贴现有外边距，探索网格在可用宽度内保持居中。 */
   const navAlign = await (async () => {
     const res = {};
     const vps = [[360, 800, true, 2], [1440, 900, false, 1], [2550, 1307, false, 1]];
@@ -1230,7 +1232,9 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
         const b = document.querySelector('.brand').getBoundingClientRect();
         const a = document.querySelector('.top-actions').getBoundingClientRect();
         const f = document.querySelector('.feed').getBoundingClientRect();
-        return { brandLeft: Math.round(b.left), feedLeft: Math.round(f.left), actionsRight: Math.round(a.right), feedRight: Math.round(f.right), overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+        const bar = document.querySelector('.topbar').getBoundingClientRect();
+        return { brandLeft: b.left, feedLeft: f.left, actionsRight: a.right, feedRight: f.right,
+          barLeft: bar.left, barRight: bar.right, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
       })()`);
     }
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -1239,7 +1243,11 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   })();
   rec("explore_nav_align_360_1440_2550", [360, 1440, 2550].every((w) => {
     const r = navAlign[w];
-    return !!r && Math.abs(r.brandLeft - r.feedLeft) <= 1 && Math.abs(r.actionsRight - r.feedRight) <= 1 && !r.overflow;
+    const pad = w <= 900 ? 18 : Math.min(40, Math.max(24, w * .02));
+    return !!r && !r.overflow && Math.abs(r.brandLeft - r.barLeft - pad) <= 1
+      && Math.abs(r.barRight - r.actionsRight - pad) <= 1
+      && Math.abs((r.feedLeft - r.barLeft) - (r.barRight - r.feedRight)) <= 1
+      && Math.abs(r.feedRight - r.feedLeft - Math.min(1200, r.barRight - r.barLeft - 2 * pad)) <= 1;
   }), JSON.stringify(navAlign));
   /* 标题区单行（S113 clamp1）：单行标题占一行，上下留白对称 ≥12px，同排分割线与 foot 行同高 */
   rec("explore_title_area_rhythm", await ev(ws, `(() => {
@@ -1285,7 +1293,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
     t.textContent = orig;
     return ok;
   })()`));
-  /* 网格随可用宽度排满，包含 2550 视口尚无数据的最后一列。 */
+  /* 网格随正文版心排满，达到版心上限后列数固定。 */
   const gridProbe = await (async () => {
     const res = {};
     for (const vp of [[360, 800, 2, true], [1024, 900, 1, false], [1440, 900, 1, false], [2550, 1307, 1, false]]) {
@@ -1304,7 +1312,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   })();
   rec("explore_grid_autofill", gridProbe[360].cols === 1
     && gridProbe[1024].cols >= 2 && gridProbe[1024].cols <= 3
-    && gridProbe[1440].cols === 4 && gridProbe[2550].cols === 7
+    && gridProbe[1440].cols === 3 && gridProbe[2550].cols === 3
     && Object.values(gridProbe).every(g => Math.abs(g.w * g.cols + g.gap * (g.cols - 1) - g.feedW) <= 1)
     && [360, 1024, 1440, 2550].every((k) => !gridProbe[k].overflow), JSON.stringify(gridProbe));
   /* 卡片标题带完整 title 属性 */
@@ -1373,7 +1381,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
     const box = item.getBoundingClientRect();
     const title = getComputedStyle(item.querySelector('.feed-title'));
     const n = feed.gridTemplateColumns.split(' ').length;
-    return n === 4 && getComputedStyle(item).borderRadius === '10px' && title.fontSize === '16px' && box.width > box.height && box.height > 220 && box.height < 420;
+    return n === 3 && getComputedStyle(item).borderRadius === '10px' && title.fontSize === '16px' && box.width > box.height && box.height > 220 && box.height < 420;
   })()`));
   const exCompact = await ev(ws, `(() => {
     const feed = getComputedStyle(document.querySelector('.feed'));
@@ -1382,7 +1390,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
       const box = it.getBoundingClientRect();
       return { columns: feed.gridTemplateColumns.split(' ').length, width: Math.round(box.width * 10) / 10, height: Math.round(box.height * 10) / 10, mediaRatio: Math.round(media.width / media.height * 1000) / 1000, noCover: !document.querySelector('.card-cover'), noSource: (document.querySelector('#view')||{}).textContent.indexOf('成员分享') < 0 };
   })()`);
-  rec("explore_compact_dimensions", exCompact.columns === 4 && exCompact.noCover && exCompact.noSource && exCompact.width > exCompact.height && Math.abs(exCompact.mediaRatio - 16 / 9) < 0.03, JSON.stringify(exCompact));
+  rec("explore_compact_dimensions", exCompact.columns === 3 && exCompact.noCover && exCompact.noSource && exCompact.width > exCompact.height && Math.abs(exCompact.mediaRatio - 16 / 9) < 0.03, JSON.stringify(exCompact));
   await clickText("#cat-filters", "板卡");
   await waitFor(`document.querySelectorAll('.feed-item').length === 1 && ((document.querySelector('#cat-filters .chip.is-active') || {}).textContent || '').indexOf('板卡') >= 0`, 8000);
   rec("explore_cat_board", (await count(".feed-item")) === 1 && ((await ev(ws, `location.hash`)) || "").indexOf("cat=board") >= 0);
@@ -2443,7 +2451,7 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   for (let i = 0; i < 2; i++) { await send(ws, "Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }); await send(ws, "Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }); await sleep(100); focusSeq.push(await ev(ws, `document.activeElement.className || document.activeElement.tagName`)); }
   rec("keyboard_focus_moves", focusSeq.length === 3 && focusSeq[0] !== focusSeq[1], focusSeq);
 
-  // ── 全站单一版心：逐路由 360/1440/2550 顶栏与主块同线 ──
+  // ── 逐路由 360/1440/2550：正文与页脚同一版心，顶栏保持全宽 ──
   mark("pre_frame");
   const frameSelectors = [
     ["home", "#/", ".entry-grid"],
@@ -2463,9 +2471,9 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
     await raf2();
   };
   /* headless 下 rAF/定时器可能被判 hidden 节流；本段起提前台（后续 S106 原有 bringToFront 保留），
-     只改测量等待方式，断言不变。 */
+     用前台渲染就绪后的几何值做断言。 */
   await send(ws, "Page.bringToFront");
-  for (const [name, hash, sel, narrow] of frameSelectors) {
+  for (const [name, hash, sel] of frameSelectors) {
     await ev(ws, "location.hash = " + JSON.stringify(hash));
     const hashReady = name === "me"
       ? "location.hash.indexOf('#/u/11111111-1111-1111-1111-111111111111') === 0"
@@ -2481,28 +2489,33 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
     for (const vp of frameViewports) {
       await applyFrameViewport(vp[0], vp[1], vp[2], vp[3]);
       const res = await ev(ws, `(() => {
-        const NARROW = ${narrow ? "true" : "false"};
-        const r = (n) => { if (!n) return null; const b = n.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right) }; };
-        const c = document.querySelector('#view .container') || document.querySelector('#view .section');
-        if (!c) return { err: 'no-frame' };
-        const cs = getComputedStyle(c), cb = c.getBoundingClientRect();
-        const innerL = Math.round(cb.left + parseFloat(cs.paddingLeft));
-        const innerR = Math.round(cb.right - parseFloat(cs.paddingRight));
-        const brand = r(document.querySelector('.brand'));
-        const actions = r(document.querySelector('.top-actions'));
-        const block = r(document.querySelector('${sel}'));
-        const outer = document.querySelector('.topbar').getBoundingClientRect();
-        const expectedGutter = innerWidth === 360 ? 18 : Math.min(40, Math.max(24, innerWidth * .02));
-        const nearEdges = Math.abs(outer.left) <= 1 && innerWidth - outer.right >= -1 && innerWidth - outer.right <= 20
-          && Math.abs(innerL - outer.left - expectedGutter) <= 1 && Math.abs(outer.right - innerR - expectedGutter) <= 1;
-        const aligned = NARROW
-          ? (!!block && (block.r - block.l) <= 962 && Math.abs((block.l - innerL) - (innerR - block.r)) <= 2)
-          : (!!block && Math.abs(block.l - innerL) <= 1 && Math.abs(block.r - innerR) <= 1);
-        return {
-          innerL, innerR, outerRight: outer.right, expectedGutter, brandL: brand && brand.l, actionsR: actions && actions.r, block,
-          ok: nearEdges && !!brand && !!actions && !!block
-            && Math.abs(brand.l - innerL) <= 1 && Math.abs(actions.r - innerR) <= 1 && aligned
+        const edges = (node) => {
+          const box = node.getBoundingClientRect();
+          return { l: box.left, r: box.right };
         };
+        const contentEdges = (node) => {
+          const box = edges(node), css = getComputedStyle(node);
+          return { l: box.l + parseFloat(css.paddingLeft), r: box.r - parseFloat(css.paddingRight) };
+        };
+        const container = document.querySelector('#view .container') || document.querySelector('#view .section');
+        const footer = document.querySelector('.footer-inner');
+        const brand = document.querySelector('.brand');
+        const actions = document.querySelector('.top-actions');
+        const block = document.querySelector('${sel}');
+        const topbar = document.querySelector('.topbar');
+        if (!container || !footer || !brand || !actions || !block || !topbar) return { err: 'missing-frame-element' };
+        const outer = edges(topbar), body = contentEdges(container), footerBox = contentEdges(footer);
+        const mainBlock = edges(block), brandLeft = edges(brand).l, actionsRight = edges(actions).r;
+        const pad = innerWidth <= 900 ? 18 : Math.min(40, Math.max(24, innerWidth * .02));
+        const bodyWidth = Math.min(1200, outer.r - outer.l - 2 * pad);
+        const near = (a, b) => Math.abs(a - b) <= 1;
+        const align = (box) => near(box.l, body.l) && near(box.r, body.r);
+        const topbarFits = near(outer.l, 0) && innerWidth - outer.r >= -1 && innerWidth - outer.r <= 20
+          && near(brandLeft, outer.l + pad) && near(actionsRight, outer.r - pad);
+        const bodyFits = near(body.r - body.l, bodyWidth) && near(body.l - outer.l, outer.r - body.r);
+        return { body, bodyWidth, outer, pad, brandLeft, actionsRight, footerBox, mainBlock,
+          ok: topbarFits && bodyFits && align(footerBox) && align(mainBlock)
+            && document.documentElement.scrollWidth <= innerWidth + 1 };
       })()`);
       (frameResults[vp[0]] = frameResults[vp[0]] || {})[name] = res;
     }

@@ -226,6 +226,7 @@
 - **段头注释**：每段首 2 行（段号/17、段名、原 `community.css` 行区间与行数、选择器族）。`static_checks.read_css()` 剥离段头后按 link 序拼接成原文本，历史「单文件 CSS」断言因此继续生效。段头族描述里**不得出现 `*`**、每行只能有一个行尾 `*/`：拼出 `*` + `/` 会提前终止块注释，紧随其后的规则被 CSS 解析器丢弃（S97 实测 `.hero*/.float-tag` 曾让 home 段 `.hero` 丢规则、`min-height` 计算值变 `auto`；S97-7 防复发）。
 - **唯一内容差异**：`@font-face` 因目录层级变化，字体相对路径由 `../../assets/title-sc.ttf` 改为 `../../../assets/title-sc.ttf`（base 段，+3 字符；S97-5 锁定）。除该处外，按 link 序拼接的结果与拆分前**逐字符相等**：归一化后 134,387 字符（未归一化 134,390）。
 - **等价证据**：`browser_stub_probe` 的 `frame_360/1440/2550` 七路由版心三条线（brand 左 / actions 右 / 主块左右）与拆分前逐值相同——360：18/342；1440：80/1345；2550：520/2016；`FAILED=[]`、console/exceptions 0。真页面 `browser_probe` exit 0。
+- **现行版心（S130）**：顶栏铺满可用宽度，正文、首页分区和页脚内容居中，最大内容宽为 1200px，内边距另计。现行断言和边距见[维护契约](maintenance.md#c5-全宽顶栏与居中正文)。
 - **归属与协作**：17 段的主属模块、共享段（`responsive.css` 全站断点、`profile-overrides.css` 跨域覆盖层）的**单写者协调规则**见 [app-modules.md](app-modules.md) §7.1——跨域改动需 lead 协调串行。改样式只改段内规则；增删段必须同步 `CSS_SEGMENTS`、`index.html` 的 link 顺序与段头注释。
 - **本地预览提示**：本地 `python -m http.server` 实测为 **HTTP/1.0**（`Server: SimpleHTTP/0.6`，无 keep-alive），17 条 link 在浏览器每域 6 并发下分 3 批建连，首屏样式到达比单文件慢（未量化）；GitHub Pages 走 HTTP/2 多路复用不受影响。属预览噪声，不改变渲染结果。
 

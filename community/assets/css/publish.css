@@ -51,7 +51,7 @@
 @media (min-width: 1280px) {
   .feed-title { font-size: 16px; }
 }
-/* 全站单一版心：不再有页面私有 container/wrap 宽度（顶栏与所有视图共用 --page-max/--page-pad） */
+/* 各视图用同一正文版心，顶栏只复用 --page-pad。 */
 
 
 /* 提高背景/卡片对比：统一极细描边与极浅投影；hover 略增强 */
