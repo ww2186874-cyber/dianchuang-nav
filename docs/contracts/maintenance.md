@@ -80,21 +80,21 @@
 | `supabase/functions/tests/run_pure_cases.ts` | 纯逻辑（校验/映射/CORS/状态机镜像；S114 新增 4 条 Markdown 颜色/围栏对齐断言） | `node --experimental-strip-types supabase/functions/tests/run_pure_cases.ts` |
 | `supabase/manual/edge/node_load_check.mjs` | **20 个生产源**的 Node 可加载性 + CORS 预检（S108 起不再有单文件 bundle；不执行 handler 业务） | `node --experimental-strip-types supabase/manual/edge/node_load_check.mjs` |
 | `community/tests/static_checks.py` | 前端静态契约（CSP/无 inline/敏感模式/vendor/根跳转/探索版心卡脚等；项数以脚本输出为准） | `python community/tests/static_checks.py` |
-| `community/tests/*_probe.mjs`（+ `edge_harness.mjs`） | 浏览器探针：canonical `browser_stub_probe`（**475 条断言**，fetch stub + 假会话，不连云端；S106 起含加载更多控制器 10 条；S114 起含编辑器/校验收口用例；S120/task-20 曾测 194.2s；目标区间 194–223s（冷启动离群除外））、`browser_probe` 真页面匿名、6 个专用探针（管理台审批/取数时序/鉴权事件/状态页/注册错误生命周期）；默认经 harness 启停（`DC_DEBUG_URL` 可复用已有浏览器），分工见 [app-modules.md](app-modules.md) §8 | `node community/tests/browser_stub_probe.mjs`（其余同名；需本地 8123） |
+| `community/tests/*_probe.mjs`（+ `edge_harness.mjs`） | 浏览器探针：canonical `browser_stub_probe`（**482 项检查**，fetch stub + 假会话，不连云端；S106 起含加载更多控制器 10 条；S114 起含编辑器/校验收口用例；S124 全量 296.7s，历史计时见下文）、`browser_probe` 真页面匿名、6 个专用探针（管理台审批/取数时序/鉴权事件/状态页/注册错误生命周期）；默认经 harness 启停（`DC_DEBUG_URL` 可复用已有浏览器），分工见 [app-modules.md](app-modules.md) §8 | `node community/tests/browser_stub_probe.mjs`（其余同名；需本地 8123） |
 | `supabase/tests/001–010` | 数据库目录级断言与事务内行为断言（需连 dev；005 为 S83 管理台 RPC/状态目录断言；006 为 S100 举报/申诉 RLS/RPC 状态机断言；007 为 S102 配额删除回退断言；008 为 S109 搜索排序断言；009 为 S112 富文本详情断言；010 为 S114 Markdown 校验对齐断言（7 用例、只读事务）；006–009 为单事务 begin/rollback、自造 dc-test-* 夹具、跑完零残留，010 为 begin read only / rollback 且无夹具；S114 实测 10 套在 dev 全部 exit 0） | `supabase db query --remote=<ref> --yes -f <file>` |
 
 补充：
 
 - 真实浏览器/真实云验证另算，不能用静态检查替代（见 AGENTS §8）。
 - 轻量 CI 已就位（见 §C.2）。
-- `browser_stub_probe` S115 起固定等待改为事件驱动，S120/task-20 改写后经 S121/S122 收口 **475 断言 = 473 具名 + 2 元键（`consoleErrors`/`exceptions`，具名无重复）**、task-20 曾测 194.2s、S122 实测 193.9s；目标区间 **194–223s（冷启动离群除外）**，不作每轮硬门（实施期 175.1s / 189.2s，终验两连 170.8s / 170.7s；原约 497s）；分段计时用 `DC_PROBE_SEG=1 node community/tests/browser_stub_probe.mjs`（默认关闭，未设时零输出、零行为差异）; **提速候选（下一轮，本轮不做）**：legacy 旧段仍是整页 `Page.navigate` load，可在下一轮改同文档导航/预热；`raf2()` 在 headless 页面被 rAF 节流时命中 160ms 兜底，布局断言存在低概率抖动（liu 建议 CI 观察，非阻塞）。
+- `browser_stub_probe` S115 起固定等待改为事件驱动，S124 全量 **482/482**（480 个具名检查及 `consoleErrors`、`exceptions` 两个错误集合，两者均空），用时 **296.7s**。S122 的 475 项曾用时 193.9s，task-20 曾测 194.2s。194–223s 为历史参考区间（实施期 175.1s / 189.2s，终验两连 170.8s / 170.7s；原约 497s）；分段计时用 `DC_PROBE_SEG=1 node community/tests/browser_stub_probe.mjs`（默认关闭，未设时零输出、零行为差异）; **提速候选（下一轮，本轮不做）**：legacy 旧段仍是整页 `Page.navigate` load，可在下一轮改同文档导航/预热；`raf2()` 在 headless 页面被 rAF 节流时命中 160ms 兜底，布局断言存在低概率抖动（liu 建议 CI 观察，非阻塞）。
 - 本地静态服务（S117 liu 实测）：后台 job 启动 `python -m http.server` 必须用 **`ThreadingHTTPServer`**，且**必须把 stdout/stderr 重定向到文件或 `$null`**。根因：后台 job 的 stdout/stderr 走未消费管道，缓冲区写满会阻塞服务器，浏览器侧表现为 `empty reply` / 连接挂起；单线程版另有并发加载下拒连。**只换 Threading 而不处理日志仍会复现**。
 
 **验证分层（2026-12-03，用户决定）**：不再每轮跑完整浏览器回归，按改动范围分层取证；L0/L1 每轮，L2 按触发条件，L3 仅在触碰 dev 链路时执行：
 
 - **L0 每轮必做**：`python community/tests/static_checks.py`（**538 项**，约 1.3s）+ 改动模块 `node --check` + `git diff` 审查。
 - **L1 每轮按需**：改动区域专项探针 / `browser_probe`（约 43s）。
-- **L2 完整浏览器回归**（canonical `browser_stub_probe` **475 断言** + 辅助探针，约 3–4min；task-20 曾测 194.2s，目标区间 194–223s（冷启动离群除外），不作每轮硬门（前两轮 220.3s / 222.6s））：触发条件任一即跑——① 共享/核心模块改动（`base`/`app`/`markdown`/`publish`/路由/auth 等，按 [app-modules.md](app-modules.md) §3 DAG 上游判断）；② 每 3 轮至少一次检查点；③ **push / 上线前强制，无豁免**。
+- **L2 完整浏览器回归**（canonical `browser_stub_probe` **482 项** + 辅助探针，S124 全量实测约 5 分钟）：触发条件任一即跑——① 共享/核心模块改动（`base`/`app`/`markdown`/`publish`/路由/auth 等，按 [app-modules.md](app-modules.md) §3 DAG 上游判断）；② 每 3 轮至少一次检查点；③ **push / 上线前强制，无豁免**。
 - **L3 dev 后端验证**（`supabase/tests` SQL 套件 / Edge 部署 / 端到端发布）：仅当改动 `supabase/` 或发布/校验链路时执行；纯前端轮不碰 dev。
 - 检查点发现红：二分归因到具体轮次再修；小轮次（文案 / 局部样式 / 单文件）可单执行者模式，不必全员组队。
 
@@ -149,7 +149,7 @@
 > 参照：嘉立创 wiki 截图（用户提供）；只作风格参照，不逐像素复刻。后续轮新增组件/改色先对齐本节，跨页视觉以「独立审计无残留」为放行口径。
 
 - **深色**：底 `#0d1117`、卡 `#161b22`、边 `#30363d`；**浅色**：底 `#f6f8fa`、卡 `#fff`、边 `#d0d7de`。
-- **强调色**：`--accent: #2563eb`（深色 `#3b82f6`）；hero 渐变 `#7c3aed → #3b82f6`；焦点环用 accent。
+- **强调色**：`--accent: #2563eb`（深色 `#3b82f6`）；S121 的 hero 渐变为 `#7c3aed → #3b82f6`，S124 起资源库页眉使用页面背景，详见[统一搜索与资源库导航](shell-search.md#unified-search)；焦点环用 accent。
 - **语义色**：红/绿/黄保留（浅色红 `#cf222e`、深色红 `#f85149`；绿 `#5a6b4a`；黄 `#b06a1f`/`#d99a4e`）；类型 chip 多色保留。
 - **圆角**：8–10px（卡 10、行 8、按钮/输入 10）；搜索层/下拉/对话框同体系。
 - **落点**：视觉覆盖层在最后加载的 `admin.css` 段末（17/17，S121 段），覆盖顺序决定最终 token；`base.css` 保留结构 token，新增组件必须双主题核对。
@@ -160,7 +160,7 @@
 | 资源 | 当前值 | 规则 |
 | --- | --- | --- |
 | 根 `index.html` | **无 ?v** | 仅极简跳转页，不加载 CSS/JS/数据；不适用版本号 |
-| 社区 `community/` 资源 | **`?v=115`** | 全部登记点位同值（共 26 处：index 22 + tool-run 3 + 深链 1）。点位清单：① `community/index.html` **22 处**——**17 条 CSS 段 link**（`assets/css/{base,home,explore,detail,wiki,profile-base,base-components,upload-avatar,status-apply,admin-base,dialog-toast,responsive,profile-overrides,publish,media-viewer,member,admin}.css`，**顺序即级联顺序**）+ `vendor/supabase-js-2.119.2.min.js`、`config.js`、`../data/links.js`、`assets/api.js`、`assets/app.js` 各 1 处；② `community/tool-run.html` 三处——`assets/tool-run.css`、`config.js`、`assets/tool-run.js`；③ `community/assets/js/v115/base.js` 的工具深链 `toolRunUrl()` 的 `&v=` 参数（跳转 `tool-run.html?post=<id>&v=N`）。**④ 模块版本目录（S96 起）**：前端 **16 个模块**放在 `community/assets/js/v<N>/`（S120 起新增 `search.js`），目录版本必须与 `?v=N` 同值（静态 S96-3 断言），模块之间只允许同目录 `./<name>.js` 相对 import。**⑤ 样式分段（S97 起）**：单文件 `community/assets/community.css` 已退场，样式改由 `community/assets/css/` 下 **17 段**承载——按原文件连续行区间切分、**不重排**，每段首 2 行为段头注释（段号 / 原行区间 / 选择器族），`static_checks.read_css()` 剥离段头后按 link 序拼接成原文本；段目录**不带版本号**，但 17 条 link 必须全部同值 `?v=N`，段序 == link 序 == 级联序（S97-1…7）。升版规则：CSS/JS/数据/config/vendor 任一变化 → 全部登记点位同步 +1 并强刷验证（打包成一轮只加一次；不再只数「六处」）；升版除上述点位外还要 `git mv` 模块目录、改 `assets/app.js` 的 12 条 import 与 `community/tests/static_checks.py` 的 `APP_JS_MANIFEST` 16 条模块路径（+ main = 17 项）（`CSS_SEGMENTS` 17 条只在增删/改名段时改），完整 7 步清单见 [app-modules.md](app-modules.md) §7 |
+| 社区 `community/` 资源 | **`?v=117`** | 全部登记点位同值（共 26 处：index 22 + tool-run 3 + 深链 1）。点位清单：① `community/index.html` **22 处**——**17 条 CSS 段 link**（`assets/css/{base,home,explore,detail,wiki,profile-base,base-components,upload-avatar,status-apply,admin-base,dialog-toast,responsive,profile-overrides,publish,media-viewer,member,admin}.css`，**顺序即级联顺序**）+ `vendor/supabase-js-2.119.2.min.js`、`config.js`、`../data/links.js`、`assets/api.js`、`assets/app.js` 各 1 处；② `community/tool-run.html` 三处——`assets/tool-run.css`、`config.js`、`assets/tool-run.js`；③ `community/assets/js/v117/base.js` 的工具深链 `toolRunUrl()` 的 `&v=` 参数（跳转 `tool-run.html?post=<id>&v=N`）。**④ 模块版本目录（S96 起）**：前端 **16 个模块**放在 `community/assets/js/v<N>/`（S120 起新增 `search.js`），目录版本必须与 `?v=N` 同值（静态 S96-3 断言），模块之间只允许同目录 `./<name>.js` 相对 import。**⑤ 样式分段（S97 起）**：单文件 `community/assets/community.css` 已退场，样式改由 `community/assets/css/` 下 **17 段**承载——按原文件连续行区间切分、**不重排**，每段首 2 行为段头注释（段号 / 原行区间 / 选择器族），`static_checks.read_css()` 剥离段头后按 link 序拼接成原文本；段目录**不带版本号**，但 17 条 link 必须全部同值 `?v=N`，段序 == link 序 == 级联序（S97-1…7）。升版规则：CSS/JS/数据/config/vendor 任一变化 → 全部登记点位同步 +1 并强刷验证（打包成一轮只加一次；不再只数「六处」）；升版除上述点位外还要 `git mv` 模块目录、改 `assets/app.js` 的 12 条 import 与 `community/tests/static_checks.py` 的 `APP_JS_MANIFEST` 16 条模块路径（+ main = 17 项）（`CSS_SEGMENTS` 17 条只在增删/改名段时改），完整 7 步清单见 [app-modules.md](app-modules.md) §7 |
 | `og-image.png` | `?v=26` | 品牌资产保留；仅图片本身变化时升级，不与社区 N 同步 |
 
 注意：改站点名/副标题需同步重生成 `og-image.png`（1200×630）；根跳转页与社区资源版本完全独立。
@@ -262,7 +262,7 @@
 
 ### G.3 已解决（S1–S93）
 
-见 [maintenance-log.md](maintenance-log.md)（S94 起；[S1–S93 已归档](../archive/maintenance-log-s1-s93.md)，只追加）：执行日志按轮次记录解决了什么、证据与边界。本文件只保留已知边界（G.1）与待办债务（G.2）。
+见 [maintenance-log.md](maintenance-log.md)（S94 起；[S1–S93 已归档](../archive/maintenance-log-s1-s93.md)，只追加）：执行日志按轮次记录解决了什么、证据与边界。本文件只保留已知边界（G.1）与待办债务（G.2）。S123 搜索弹层的三项缺陷已关闭（[复测入口](shell-search.md#search-panel-handoff)）。S124 的交互约定和验证边界见[统一搜索与资源库导航](shell-search.md#unified-search)，本轮无新增待办债务。
 
 ---
 
@@ -287,11 +287,10 @@ S99 收尾时发现提交消息里的 BEL 事故并重建历史链（详见 [归
 | S120 阶段 2 全站壳层/搜索（A：顶栏搜索+悬浮导航+全站主题+`#/search`；B：stub 423→465（task-20 465/465 绿，曾测 194.2s；目标区间 194–223s，冷启动离群除外；前两轮 220.3s / 222.6s）；`?v=112→113`、模块 15→16、静态 504→538） | — | 本笔提交（见 maintenance-log「S120」行） | `community/` 顶栏/主题/search.js/路由/CSS/26 点位 + docs；无 DB/Edge/tools；**回退 = 撤销本提交** |
 | S121 UI 打磨（全站视觉收敛嘉立创参照：admin.css 视觉覆盖层 + kbd/主题/hero/管理台细节；sun 独立审计 60/60 无残留；静态 538、stub 466×2；`?v=113→114`、模块 16 不变） | — | 本笔提交（见 maintenance-log「S121」行） | `community/` CSS/JS/index + community/tests 色值/圆角断言 + docs；无 DB/Edge；**回退 = 撤销本提交** |
 | S122 搜索交互五修（#/search 打字/IME/group、菜单 360/390 裁切、Enter 焦点分派、skip-link、kind 搜索；stub 466→475、静态 538；`?v=114→115`、模块 16 不变） | — | 本笔提交（见 maintenance-log「S122」行） | `community/assets/js/v115/search.js`、`community/assets/css/admin.css`、`community/tests`、`docs/`；无 DB/Edge；**回退 = 撤销本提交** |
+| S123 / S124 顶栏搜索、导航与资源库页眉 | S122 `d533c20` | 合并提交，见[维护日志](maintenance-log.md) S123、S124 | 撤销此合并提交会一起撤回弹层修复、统一入口、按来源排列双组、菜单与样式、相应回归和文档，模块及 26 处登记点位一并恢复至 v115。v116 仅为 S123 工作区定向验证时点，无独立提交。 |
 
 - S112（富文本后端：`0031_rich_detail_backend.sql` + `009_rich_detail_checks.sql` + `rich-detail.md` 契约 + Edge `_shared/markdown.ts` 与 20 函数重部署）：回滚点 = 本轮提交父提交 `7d5c632`；DB 侧回滚前必须先处理 >8192B 的 details 行，再按 0031 头部 down 路径重建（迁移头已写明）。
 - S114（富文本编辑体验：`markdown.js` 客户端校验/编辑器 + 0032 + 010 + Edge 对齐 + 20/20 重部署）：回滚点 = 本轮提交父提交 `76768fc`；**前端回退 = 撤销本提交**（`community/` 与 26 处版本点位一并回到 v110）。注意 0032 已改 dev DB 校验行为（颜色开闭同 token、围栏计入块预算）：仅回退代码而不处理 DB，会让 Edge/DB 与前端提示口径不一致——需评估是否在同一事务内恢复 0031 的 `_content_markdown_ok` 定义（0032 头部 down 路径已写明）。
 - S109（后端口径统一：`0030_wiki_search_sort.sql` + `008_search_sort_checks.sql` + `wiki-consolidation.md` 契约）：回滚点 = 本轮提交父提交 `014017b`；本轮 commit hash 已回填本表 = **`94dbf45`**（提交消息含「S109」，可 `git log --grep=S109`）。
 - 校验口径：新旧对象 `git diff` 全为空（树完全一致）；各笔 `git show --stat` 与原对象逐笔一致；`5caf151..1f75d8c` = 25 笔、全链 276 笔消息控制字符 0（截至 S99 台账笔 `1f75d8c`；含勘误文档提交 `4f46f63` 为 26 笔 / 277 笔，后续轮次另计）。
 - 中间产物（已弃用，勿引用）：`70575dd`、`aa4ba61`（首次重写的错误父链）、`85308bb`、`41bafa3`、`fe16257`（S99 首次提交尝试）。
-
-

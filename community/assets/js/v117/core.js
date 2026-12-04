@@ -4,7 +4,7 @@
 // 相对 import 一律带 .js；除 main 外不发起监听/启动等顶层副作用。
 import { CONTENT_TYPES, EXPLORE_TYPES, PUBLISH_GROUPS, PUBLISH_TYPE_META, STATUS_LABEL, WIKI_CATEGORY_IDS, appendChildren, card, clear, el, exploreHash, modelGlyphNode, otherGlyphNode, pageShell, svgIcon, toolGlyphNode } from "./base.js";
 import { abortActiveUploads, resolveAvatarUrl } from "./upload.js";
-import { invalidateExplore, noteExploreRouteChange, setExplorePrevHash } from "./stores.js";
+import { invalidateExplore, navFind, noteExploreRouteChange, setExplorePrevHash } from "./stores.js";
 
 export var Api = window.CommunityApi;
 export var gate = document.getElementById("env-gate");
@@ -289,15 +289,23 @@ export function avatarMenu() {
 
 export function renderNav() {
   if (!accountWrap) return;
-  var active = state.route === "/" ? "home"
-    : (state.route === "/explore" || state.route === "/p") ? "explore"
-      : (state.route === "/wiki" || state.route === "/k") ? "wiki" : "";
-  Array.prototype.forEach.call(document.querySelectorAll("#shell-nav [data-nav], #nav a[data-nav]"), function (a) {
-    var on = a.dataset.nav === active;
-    a.classList.toggle("is-active", on);
-    if (on) a.setAttribute("aria-current", "page");
-    else a.removeAttribute("aria-current");
+  var route = state.route;
+  var detail = route === "/k" ? navFind(state.routeParams.id) : null;
+  var cat = detail ? detail.cat.id : state.routeParams.cat || "";
+  var current = "";
+  if (route === "/wiki" || detail) current = "#/wiki" + (cat ? "?cat=" + encodeURIComponent(cat) : "");
+  else if (route === "/explore" || route === "/p") current = "#/explore";
+  else if (route === "/me" || route === "/me/new" || route === "/me/edit") current = "#/me";
+  else if (route === "/status") current = "#/status";
+  document.querySelectorAll("#shell-nav [data-nav]").forEach(function (link) {
+    var on = link.getAttribute("href") === current;
+    link.classList.toggle("is-active", on);
+    if (on) link.setAttribute("aria-current", route === "/k" || route === "/p" || route === "/me/new" || route === "/me/edit" ? "location" : "page");
+    else link.removeAttribute("aria-current");
   });
+  var trigger = document.getElementById("shell-search-trigger");
+  if (trigger) trigger.hidden = route === "/search";
+  appEl.classList.toggle("is-search", route === "/search");
   if (publishTopEl) publishTopEl.classList.toggle("is-active", state.route === "/me/new" || state.route === "/me/edit");
   appEl.classList.toggle("is-home", state.route === "/");
   mainEl.classList.toggle("is-home", state.route === "/");
@@ -438,16 +446,19 @@ export function parseRoute() {
     var sParams = new URLSearchParams(qs);
     var sq = (sParams.get("q") || "").trim().slice(0, 60);
     var sGroup = sParams.get("group") || "";
+    var sFirst = sParams.get("first") === "official" ? "official" : "";
     if (["official", "works"].indexOf(sGroup) < 0) sGroup = "";
     if (!sq) sGroup = "";
     var sCanon = "#/search";
     var sBits = [];
     if (sq) sBits.push("q=" + encodeURIComponent(sq));
     if (sGroup) sBits.push("group=" + encodeURIComponent(sGroup));
+    if (sFirst) sBits.push("first=official");
     if (sBits.length) sCanon += "?" + sBits.join("&");
     if (location.hash !== sCanon) { try { history.replaceState(null, "", sCanon); } catch (_) { /* ignore */ } }
     state.routeParams.q = sq;
     state.routeParams.group = sGroup;
+    state.routeParams.first = sFirst;
     return "/search";
   }
   if (seg[0] === "u" && seg[1]) {

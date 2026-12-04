@@ -1,4 +1,4 @@
-/* >>> 段 12/17 · responsive · 原 community.css L2361–L2580（220 行，未重排） >>> */
+/* >>> 段 12/17 · responsive · 原 community.css L2279–L2496（218 行，未重排） >>> */
 /* 选择器族：全站断点 @media ≥1600、≥2200、≤1599、≤1100、≤900 + prefers-reduced-motion（跨域，整块保留原位） */
 /* ════════════════════════════════════════════════════════
    响应式：1600 / 2200 沿用原型；≤900 为社区可用的单列回退
@@ -70,7 +70,6 @@
 }
 
 @media (max-width: 1599px) {
-  .search-box { margin-top: 20px; height: 50px; }
   .explore-search-row { margin-top: 20px; }
   .search-status { margin-top: 8px; min-height: 18px; }
   .filter-bar { margin-top: 14px; }
@@ -139,7 +138,6 @@
   .wiki-dir-nav { flex-direction: row; flex-wrap: wrap; gap: 6px; }
   .wiki-tab.wiki-dir-item { width: auto; grid-template-columns: auto auto auto; padding: 7px 10px; font-size: 13px; }
   .wiki-dir-filters { margin-top: 10px; padding-left: 0; }
-  .wiki-main .search-box { height: 48px; }
   .directory-row, .tool-card.directory-row { grid-template-columns: 30px minmax(0, 1fr); gap: 12px; }
   /* 移动端行内边距统一（六行一致），hover 块距卡边仍 ≥8 */
   .wiki-panel .res-row { padding: 20px 8px; margin: 0 -8px; }

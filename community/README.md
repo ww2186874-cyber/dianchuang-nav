@@ -22,6 +22,7 @@
 | `#/` | 首页（06 产品式） | 真实成员作品卡（服务端分页 RPC，首屏 3 张）+ 四入口 |
 | `#/explore` | 社区探索（07 卡片流） | 真实 published 五类作品（板卡/驱动/模型/工具/其他）；分类、服务端搜索、推荐/最新、换一批、加载更多；详情返回保留筛选与滚动 |
 | `#/wiki` | 资源库（官方策展） | 七分类卡片：官方工具 / 设备实验室 / AI / 硬件元器件 / 学习课程 / 软件网络 / 合集；官方资料读 `NAV_DATA`，空分类隐藏 |
+| `#/search` | 全站搜索结果 | `q` 为关键词；资料来源可带 `first=official` 保持资料优先，`group=official/works` 用于显式单组筛选 |
 | `#/k/<id>` | 官方资料详情 | 来自 `data/links.js` 的标题/摘要/标签/真实下载链接与资料包 |
 | `#/p/<post_id>` | 内容详情 | 类型详情 + 平铺评论；获批可评论；管理员可隐藏/精选 |
 | `#/u/<user_id>` | 成员公开主页 | 头像 + 昵称 + 已获批 + 方向 + 简介 + 作品主页 + 公开作品；**绝不显示真名/学号/邮箱** |
@@ -34,7 +35,9 @@
 | `#/login` · `#/register` | 登录 / 注册并申请 | 真实 Supabase Auth；无自助找回，联系管理员人工重置 |
 | `#/browse/<type>` · `#/featured` | 旧链接兼容 | 规范化重定向到 `#/explore`（带 `cat`/`view`），不保留第二套浏览 UI |
 
-顶栏：品牌（回 `#/`）+ 首页 / 作品 / 资源 + 发布内容 + 真实头像菜单。已登录：我的主页（管理员多「管理台」）/ 退出；未获批为「入社申请」+ 退出；未登录：登录 / 注册、注册并申请、浏览公开内容。没有演示身份切换。
+顶栏品牌返回首页，另有资源库/社区导航、搜索、主题、发布和账号入口。作品广场与资源库共用顶栏搜索；结果页保留一个输入框。资料与作品的显示顺序随发起页切换，旧搜索深链与显式单组过滤继续可用。[搜索与导航契约](../docs/contracts/shell-search.md#unified-search)
+
+已登录：我的主页（管理员多「管理台」）/ 退出；未获批为「入社申请」+ 退出；未登录：登录 / 注册、注册并申请、浏览公开内容。没有演示身份切换。
 
 状态行为：`pending` 显示待审批、可更新；`rejected` 可重新提交；`approved` 不单独成页（`replaceState` 到本人主页，发布即公开、无预审，管理员可事后隐藏）；`disabled`/`deleting` 只给状态说明。注册字段（契约 §10.2）：`email`/`password`/`nickname`/`real_name`/`student_id`/`apply_note`/`contact`；真名/学号仅经 `account-apply` 提交，不写 localStorage、不写日志。
 
@@ -75,7 +78,7 @@ python -m http.server 8123 --bind 127.0.0.1 --directory .
 ## 5. 自测（频次按 [maintenance §C](../docs/contracts/maintenance.md) 验证分层）
 
 - **L0 每轮**：`python "community\tests\static_checks.py"`（538 项，项数以脚本输出为准；含 16 模块 `node --check`、CSP/本地资源/无 innerHTML/敏感模式、显式列与分页口径、S96-1…5 结构断言等）。
-- **L1 按需 / L2 完整回归**：`node "community\tests\browser_stub_probe.mjs"`（canonical stub，**475 断言**（473 具名 + 2 元键），task-20 曾测 194.2s、S122 实测 193.9s；目标区间 194–223s（冷启动离群除外），不作每轮硬门；不连接真实云，console/exception 为空）；`node "community\tests\browser_probe.mjs"`（真页面匿名 1440/360/file:// 闸门）+ 6 个专用探针。L2 触发条件见 maintenance §C（共享/核心模块改动、每 3 轮检查点、push/上线前强制）。
+- **L1 按需 / L2 完整回归**：`node "community\tests\browser_stub_probe.mjs"`（canonical stub，假会话与受控请求，计数/耗时见 [maintenance §C](../docs/contracts/maintenance.md)；顶栏搜索的组词、Tab 焦点及关闭请求见[弹层验收步骤](../docs/contracts/shell-search.md#search-panel-handoff)）；`node "community\tests\browser_probe.mjs"`（真页面匿名 1440/360/file:// 闸门）+ 6 个专用探针。L2 触发条件见 maintenance §C（共享/核心模块改动、每 3 轮检查点、push/上线前强制）。
 - 探针统一支持 `DC_DEBUG_URL`（复用已开浏览器）与 `DC_LOCAL_ORIGIN`（默认 `http://127.0.0.1:8123`）；stub 探针阻断真实 `api.js` 并注入 `window.CommunityApi`，未覆盖的 `Api` 成员记入 `window.__missingApi` 并判失败（防 stub 面漂移）。禁止手工固定共享 profile/调试端口；启停一律走 `edge_harness.mjs`（mkdtemp 唯一 profile + 随机端口 + 精确 PID 清理）。
 - 探针截图写入 `%TEMP%\dc-community-shots`（**不入库**）。逐轮结果见 [maintenance-log.md](../docs/contracts/maintenance-log.md) 与 [changelog](../docs/contracts/member-community-changelog.md)；断言条数以脚本输出为准，不在本文件写死。
 

@@ -1,4 +1,4 @@
-/* >>> 段 1/17 · base · 原 community.css L1–L439（439 行，未重排） >>> */
+/* >>> 段 1/17 · base · 原 community.css L1–L452（452 行，未重排） >>> */
 /* 选择器族：文件头、@font-face、:root token、reset·焦点·skip-link、.app/.main/.view/.container 骨架、顶栏（.topbar/.brand/.topnav/.btn-console/.account-wrap/.menu-）、页脚、通用按钮 .btn-、[data-reveal] */
    电创导航 · 成员社区（真实数据）
    视觉基线：previews/06-product-landing、07-community-explore、08-knowledge-profiles
@@ -421,6 +421,11 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   color: var(--muted); font: inherit; font-size: 13.5px; padding: 7px 10px; border-radius: 8px; cursor: pointer;
 }
 .shell-nav-trigger:hover, .shell-nav-trigger[aria-expanded="true"] { color: var(--ink); background: var(--hover-wash); }
+.shell-nav-chevron {
+  width: 7px; height: 7px; flex: none; margin: 0 2px 3px 3px;
+  border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+.shell-nav-trigger[aria-expanded="true"] .shell-nav-chevron { margin-block: 3px 0; transform: rotate(225deg); }
 .shell-nav-trigger:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .shell-menu {
   position: absolute; top: calc(100% + 8px); right: 0; z-index: 80; min-width: 190px;
@@ -431,7 +436,8 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
   display: block; padding: 8px 10px; border-radius: 8px; color: var(--ink-2);
   text-decoration: none; font-size: 13px; white-space: nowrap;
 }
-.shell-menu-item:hover, .shell-menu-item:focus-visible, .shell-menu-item.is-active { background: var(--hover-wash); color: var(--ink); }
+.shell-menu-item + .shell-menu-item { margin-top: 3px; }
+.shell-menu-item:hover, .shell-menu-item:focus-visible { background: var(--hover-wash); color: var(--ink); }
 .shell-menu-item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .theme-toggle {
   width: 34px; height: 34px; display: inline-grid; place-items: center; flex: none;
@@ -439,3 +445,10 @@ html.js [data-reveal].is-revealed { opacity: 1; transform: none; }
 }
 .theme-toggle:hover { background: var(--hover-wash); color: var(--ink); }
 .theme-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+#shell-search-trigger[hidden] { display: none; }
+#app.is-search .topbar-inner { grid-template-columns: auto 1fr; }
+#app.is-search .top-actions { justify-self: end; }
+@media (max-width: 640px) {
+  #app.is-search { --topbar-h: 60px; }
+}

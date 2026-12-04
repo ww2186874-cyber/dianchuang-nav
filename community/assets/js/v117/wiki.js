@@ -1,6 +1,6 @@
 // 电创导航 · 成员社区 前端模块：wiki（官方策展资源库）
 // 数据只读 ../data/links.js 的 window.NAV_DATA；不发起 Supabase 请求、不接受成员上传。
-import { clear, debounce, el, emptyBlock, heading, svgIcon } from "./base.js";
+import { clear, el, emptyBlock, heading, svgIcon } from "./base.js";
 import { navData, navFind, navItemsOf, resolveOfficialUrl } from "./stores.js";
 import { focusHeading, state, viewEl } from "./core.js";
 import { resourceRow, kindLabel } from "./row.js";
@@ -78,20 +78,13 @@ export function renderWiki() {
   var recent = el("div", { class: "wiki-recent-list", id: "wiki-recent-list" });
   var total = el("span", { class: "wiki-total", id: "wiki-total", hidden: true });
 
-  var search = el("input", {
-    id: "wiki-search", type: "search", placeholder: "搜索标题、推荐理由、标签或出处…",
-    "aria-label": "搜索资源库", autocomplete: "off", maxlength: "60", value: q0
-  });
-  var searchBox = el("div", { class: "wiki-search" }, [
-    svgIcon("search", 18),
-    search,
-    el("button", { class: "wiki-search-clear", id: "wiki-search-clear", type: "button", "aria-label": "清除搜索", hidden: !q0 }, svgIcon("x", 15)),
-    el("kbd", { class: "wiki-search-kbd", "aria-hidden": "true", hidden: !!q0 }, "/")
+  var filter = el("div", { class: "wiki-toolbar", hidden: !q0 }, [
+    el("span", { class: "query-label" }, q0),
+    total,
+    el("button", { class: "btn btn-ghost btn-sm", id: "wiki-search-clear", type: "button", onclick: clearQuery }, "清除搜索")
   ]);
 
-
   var hero = el("section", { class: "wiki-hero", "aria-labelledby": "wiki-title" }, [
-    el("div", { class: "wiki-hero-glow", "aria-hidden": "true" }),
     el("div", { class: "wiki-hero-inner" }, [
       el("div", { class: "wiki-hero-top" }, [
         el("p", { class: "wiki-kicker" }, "CURATED / OFFICIAL")
@@ -107,7 +100,7 @@ export function renderWiki() {
   ]);
 
   var main = el("div", { class: "wiki-library" }, [
-    el("div", { class: "wiki-toolbar" }, [searchBox, total]),
+    filter,
     grid,
     el("section", { class: "wiki-recent", id: "wiki-recent", "aria-labelledby": "wiki-recent-title" }, [
       el("div", { class: "wiki-section-head" }, [
@@ -123,7 +116,7 @@ export function renderWiki() {
   focusHeading();
 
   function draw() {
-    var t = tokensOf(search.value);
+    var t = tokens;
     clear(grid);
     clear(recent);
     var shown = 0;
@@ -154,7 +147,7 @@ export function renderWiki() {
       grid.appendChild(emptyBlock({
         icon: "search", title: "没有找到匹配内容",
         text: "换个关键词，或清除搜索查看全部资源。",
-        actions: [el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: function () { search.value = ""; applyQuery(); } }, "清除搜索")]
+        actions: [el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: clearQuery }, "清除搜索")]
       }));
     }
 
@@ -174,35 +167,19 @@ export function renderWiki() {
     });
     if (!recentRows.length) recent.appendChild(el("p", { class: "wiki-empty-line" }, "暂无更新"));
 
-    total.hidden = !search.value.trim();
-    total.textContent = total.hidden ? "" : "共 " + shown + " 条";
-    var clearBtn = document.getElementById("wiki-search-clear");
-    var kbd = searchBox.querySelector(".wiki-search-kbd");
-    if (clearBtn) clearBtn.hidden = !search.value.trim();
-    if (kbd) kbd.hidden = !!search.value.trim();
+    total.hidden = !q0;
+    total.textContent = q0 ? "共 " + shown + " 条" : "";
   }
 
-  function applyQuery() {
-    var q = String(search.value || "").slice(0, 60);
-    state.routeParams.q = q;
-    syncHash(q);
+  function clearQuery() {
+    q0 = "";
+    tokens = [];
+    state.routeParams.q = "";
+    syncHash("");
+    filter.hidden = true;
     draw();
+    document.getElementById("shell-search-trigger")?.focus();
   }
-  var debounced = debounce(applyQuery, 180);
-  search.addEventListener("input", debounced);
-  search.addEventListener("keydown", function (ev) {
-    if (ev.key !== "Enter") return;
-    ev.preventDefault();
-    debounced.cancel();
-    applyQuery();
-  });
-  var clearBtn = document.getElementById("wiki-search-clear");
-  if (clearBtn) clearBtn.addEventListener("click", function () {
-    debounced.cancel();
-    search.value = "";
-    applyQuery();
-    try { search.focus(); } catch (_) { /* ignore */ }
-  });
 
   draw();
   if (q0) total.hidden = false;

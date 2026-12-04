@@ -13,6 +13,7 @@
 | [archive/maintenance-log-s1-s93.md](archive/maintenance-log-s1-s93.md) | 维护日志历史归档（S1–S93 逐行原样，2026-12-03 用户批准） | 追溯 S1–S93 时 | 历史归档，只追加 |
 | [archive/member-community-changelog-early.md](archive/member-community-changelog-early.md) | 变更记录历史归档（v1.0–v1.2.36 + E-01–E-33 逐行原样） | 追溯早期版本/证据时 | 历史归档，只追加 |
 | [contracts/app-modules.md](contracts/app-modules.md) | 前端模块契约：DAG、state、路由、版本协议、样式归属 | 前端模块改动 | 结构契约 |
+| [contracts/shell-search.md](contracts/shell-search.md#unified-search) | §17 统一搜索入口、双组顺序、菜单与资源库页眉；§16 弹层键盘和请求回归 | 改搜索、导航、主题时 | 现行功能契约 |
 | [contracts/rich-detail.md](contracts/rich-detail.md) | Markdown 子集 + 富文本详情/编辑器契约 | 富文本域改动 | 功能契约 |
 | [contracts/wiki-rebuild.md](contracts/wiki-rebuild.md) | 资源库重做（S117 阶段 1：七分类官方策展、成员上传全砍、深链/主题） | 资源库改动 | 现行功能契约（阶段 1） |
 | [contracts/wiki-consolidation.md](contracts/wiki-consolidation.md) | 资源库旧口径（S109/S110；**已被 wiki-rebuild.md 取代**） | 仅历史追溯 | 历史契约 |

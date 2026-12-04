@@ -1,4 +1,4 @@
-/* >>> 段 11/17 · dialog-toast · 原 community.css L2217–L2360（144 行，未重排） >>> */
+/* >>> 段 11/17 · dialog-toast · 原 community.css L2134–L2278（145 行，未重排） >>> */
 /* 选择器族：.dlg、@supports ::-webkit-scrollbar、@keyframes toast-in、.toast、.env-gate、.gate- */
 .dlg {
   width: min(520px, calc(100vw - 32px));
@@ -127,6 +127,7 @@
 .search-all-link:hover { color: var(--red-deep); }
 .search-all-n { color: var(--faint); }
 .search-foot { display: flex; gap: 14px; padding: 8px 16px; border-top: 1px solid var(--rule); color: var(--faint); font-size: 11px; }
+.search-all-results { margin-inline-start: auto; color: var(--accent); }
 .search-empty { padding: 22px 12px; text-align: center; color: var(--faint); }
 .search-empty svg { margin: 0 auto 8px; color: var(--faint); }
 .search-empty p { font-size: 13px; }

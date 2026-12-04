@@ -484,18 +484,9 @@ export function exploreEmptyIcon(name) {
 
 export function renderExplore() {
   var p = exploreParams();
-  var searchBox = el("div", { class: "search-box", role: "search" });
-  searchBox.appendChild(svgIcon("search", 18));
-  var searchInput = el("input", {
-    id: "search-input", type: "search", placeholder: "搜索作品标题、摘要、标签、作者…",
-    "aria-label": "搜索社区成员作品", autocomplete: "off", maxlength: "60", value: p.q
-  });
-  searchBox.appendChild(searchInput);
-  var clearBtn = el("button", { id: "search-clear", type: "button", "aria-label": "清除搜索", hidden: !p.q });
-  clearBtn.appendChild(svgIcon("x", 15));
-  searchBox.appendChild(clearBtn);
-  var kbd = el("kbd", { class: "search-kbd", id: "search-kbd", "aria-hidden": "true", hidden: !!p.q }, "/");
-  searchBox.appendChild(kbd);
+  var queryLabel = el("span", { class: "query-label" }, p.q);
+  var clearBtn = el("button", { id: "search-clear", class: "btn btn-ghost btn-sm", type: "button" }, "清除搜索");
+  var searchFilter = el("div", { class: "explore-query", hidden: !p.q }, [queryLabel, clearBtn]);
   var statusEl = el("p", { class: "search-status", id: "search-status", "aria-live": "polite" });
   var statEl = el("p", { class: "explore-stat", id: "explore-stat" });
   var chipsBox = el("div", { class: "filter-group", role: "group", "aria-label": "分类", id: "cat-filters" });
@@ -507,13 +498,10 @@ export function renderExplore() {
   var feedEl = el("ul", { class: "feed", id: "feed", "aria-label": "内容流" });
   var emptyEl = el("div", { class: "empty-block", id: "feed-empty", hidden: true });
 
-  /* S113：页头 declutter（task-60）——删 kicker「大学生电子创新协会 · 社区」与解释性副标题整行；
-     h1「成员作品」改为可见小标题并入搜索行左（lead 裁决：焦点可见 + 零额外行高），
-     可见页头两行 = [小标题+搜索框+条数] / 分类 chips+换一批·推荐·最新。 */
   var h1 = heading("h1", "成员作品");
   h1.id = "explore-title";
   var head = el("header", { class: "explore-head" }, [
-    el("div", { class: "explore-search-row" }, [h1, searchBox, statEl]),
+    el("div", { class: "explore-search-row" }, [h1, searchFilter, statEl]),
     statusEl
   ]);
 
@@ -536,10 +524,8 @@ export function renderExplore() {
     var data = exploreCache.rows || [];
     var res = filteredForExplore(cur, data);
     var tokens = res.tokens;
-    var current = searchInput.value;
-    if (current !== cur.q) searchInput.value = cur.q;
-    clearBtn.hidden = !cur.q;
-    kbd.hidden = !!cur.q;
+    queryLabel.textContent = cur.q;
+    searchFilter.hidden = !cur.q;
 
     clear(chipsBox);
     function chip(label, count, active, onClick, key, ariaLabel) {
@@ -600,7 +586,7 @@ export function renderExplore() {
       emptyEl.appendChild(el("p", null, cur.q ? "没有与「" + cur.q + "」匹配的成员作品，换个词试试，或清除搜索浏览全部。" : "换个分类试试，或查看全部作品。"));
       var act = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, cur.q ? "清除搜索" : "查看全部作品");
       act.addEventListener("click", function () {
-        if (cur.q) { exploreNav({ q: "" }); try { searchInput.focus(); } catch (_) {} }
+        if (cur.q) clearQuery();
         else exploreNav({ cat: "", view: "recommended" });
       });
       emptyEl.appendChild(el("div", { class: "empty-actions btn-row" }, [
@@ -651,8 +637,11 @@ export function renderExplore() {
   }
   explorePaint = paint;
 
-  searchInput.addEventListener("input", function () { exploreNav({ q: searchInput.value }); });
-  clearBtn.addEventListener("click", function () { exploreNav({ q: "" }); try { searchInput.focus(); } catch (_) {} });
+  function clearQuery() {
+    exploreNav({ q: "" });
+    document.getElementById("shell-search-trigger")?.focus();
+  }
+  clearBtn.addEventListener("click", clearQuery);
   document.getElementById("view-recommended").addEventListener("click", function () { if (exploreParams().view !== "recommended") exploreNav({ view: "recommended" }); });
   document.getElementById("view-latest").addEventListener("click", function () { if (exploreParams().view !== "latest") exploreNav({ view: "latest" }); });
   shuffleBtn.addEventListener("click", function () {

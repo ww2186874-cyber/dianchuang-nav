@@ -1,4 +1,4 @@
-/* >>> 段 17/17 · admin · 原 community.css L3295–L3799（505 行，未重排） >>> */
+/* >>> 段 17/17 · admin · 原 community.css L3210–L3711（502 行，未重排） >>> */
 /* 选择器族：管理台（v2）：.admin-page、.admin-card、.admin- 全套；.admin-report-row / .admin-kind（S100 段内新增）；@media ≤700 */
 /* ════════════════════════════════════════════════════════
    S83 管理台（#/admin）：白卡 + 看板 + 账号审批 + 内容管理
@@ -327,7 +327,6 @@ body { background: var(--bg); color: var(--ink); }
 .topbar-inner { grid-template-columns: max-content minmax(220px, 360px) minmax(0, 1fr); }
 .top-actions { justify-self: end; }
 .brand-name { font-size: 17px; font-weight: 700; letter-spacing: -.02em; }
-html[data-theme="dark"] .brand img { filter: grayscale(1) brightness(2.15); }
 .shell-search-trigger { height: 36px; border-radius: 10px; background: var(--card); color: var(--muted); }
 .shell-search-trigger:hover { border-color: var(--accent); color: var(--ink-2); }
 .shell-search-kbd { color: var(--faint); background: var(--bg-2); border-color: var(--rule); font-size: 10px; }
@@ -354,7 +353,6 @@ html[data-theme="dark"] .brand img { filter: grayscale(1) brightness(2.15); }
 .hero-sub, .wiki-subtitle { color: var(--muted); }
 .hero-cta .btn-primary { box-shadow: 0 8px 24px -14px var(--accent); }
 .tag-dot { background: var(--accent); }
-.wiki-hero { border-radius: 12px; }
 .wiki-kicker { color: var(--muted); }
 .wiki-title { font-size: clamp(46px, 5vw, 76px); }
 .wiki-pill { min-height: 38px; padding: 0 18px; font-size: 13px; background: var(--hero-pill-bg); border-color: var(--hero-pill-border); color: var(--hero-fg); }
@@ -406,7 +404,6 @@ a.admin-row-title:hover, .detail-body a, .detail-body a:hover, .back-link:hover 
     radial-gradient(720px 420px at 50% 28%, rgba(124, 58, 237, .10), transparent 70%),
     radial-gradient(960px 540px at 50% 80%, rgba(37, 99, 235, .08), transparent 72%);
 }
-.wiki-hero-glow { background: radial-gradient(circle, var(--grad-a) 0%, transparent 68%); opacity: .2; }
 .wiki-card-icon svg { width: 16px; height: 16px; }
 
 /* 状态/选择：装饰性选中改蓝；危险/成功/警告仍走 --red/--green/--amber */

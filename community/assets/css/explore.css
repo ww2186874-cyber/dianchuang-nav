@@ -1,4 +1,4 @@
-/* >>> 段 3/17 · explore · 原 community.css L674–L1219（546 行，未重排） >>> */
+/* >>> 段 3/17 · explore · 原 community.css L687–L1172（486 行，未重排） >>> */
 /* 选择器族：.explore-、.search-、.filter-、.chip、.feed-、.card-cover、.card-body、.card-flags、.type-chip、.src-badge、.author-chip、.mini-avatar、.empty-block；骨架 .sk-；.tool-run-、.media-anchor；@keyframes item-in/sk-shimmer */
 /* ════════════════════════════════════════════════════════
    07 成员作品（最终卡片版）
@@ -24,61 +24,6 @@
 }
 .explore-stat:empty { display: none; }
 
-.search-box {
-  margin-top: 28px;
-  height: 54px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 18px;
-  background: var(--card);
-  border: 1px solid var(--rule-2);
-  border-radius: 999px;
-  box-shadow: 0 1px 2px rgba(27, 24, 19, .03);
-  transition: border-color .2s, box-shadow .2s;
-}
-/* 探索页搜索框跟随版心宽度，但不超过 1400px：宽屏不再被拉到 2000+，且保持左对齐于版心 */
-.search-box:focus-within {
-  border-color: var(--red);
-  box-shadow: 0 0 0 3px rgba(176, 42, 34, .12);
-}
-.search-ic { color: var(--faint); flex: none; }
-.search-box input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  font-family: inherit;
-  font-size: 16px; /* ≥16px 防 iOS 缩放 */
-  color: var(--ink);
-  outline: none;
-}
-.search-box input::placeholder { color: var(--faint); }
-.search-box input::-webkit-search-cancel-button { -webkit-appearance: none; }
-#search-clear, #wiki-search-clear {
-  flex: none;
-  width: 28px; height: 28px;
-  border: 0;
-  border-radius: 50%;
-  background: rgba(27, 24, 19, .06);
-  color: var(--muted);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition: background-color .15s, color .15s;
-}
-#search-clear:hover, #wiki-search-clear:hover { background: rgba(27, 24, 19, .12); color: var(--ink); }
-.search-kbd {
-  flex: none;
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--faint);
-  border: 1px solid var(--rule-2);
-  border-radius: 6px;
-  padding: 1px 8px;
-  background: var(--bg);
-}
-/* 搜索行：搜索框贴版心左线，计数贴内容右线并垂直居中；窄屏让搜索整行、计数换到下一行右侧 */
 .explore-search-row {
   display: flex;
   align-items: center;
@@ -87,13 +32,8 @@
   margin-top: 28px;
 }
 .explore-head .explore-search-row h1 { flex: none; margin: 0 12px 0 0; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--ink); white-space: nowrap; }
-.explore-search-row .search-box { margin-top: 0; flex: 1 1 auto; min-width: 0; }
-@media (max-width: 900px) {
-  /* S113：≤900 搜索行两行口径 = 行1 h1 + 计数（靠右）、行2 搜索框整行；用 order 保证不依赖 DOM 顺序 */
-  .explore-head .explore-search-row h1 { order: 1; }
-  .explore-search-row .explore-stat { order: 2; }
-  .explore-search-row .search-box { order: 3; flex-basis: 100%; }
-}
+.explore-query { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.query-label { overflow-wrap: anywhere; }
 .search-status { margin-top: 12px; min-height: 22px; font-size: 13px; color: var(--faint); }
 .demo-note {
   margin-top: 8px;
