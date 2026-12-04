@@ -105,7 +105,7 @@
   margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--faint);
   border: 1px solid var(--rule-2); border-radius: 999px; padding: 1px 7px;
 }
-.wiki-card-desc { margin: 8px 0 4px; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+/* S132：首页卡不再渲染分类说明（data/links.js 的 description 保留，不在卡片重复解释性小字）。 */
 /* 首页预览保留资料详情和存在的直达操作；分类页使用完整资源行。 */
 .wiki-category-link { color: var(--ink); text-decoration: none; min-height: 40px; border-radius: inherit; }
 /* 分类链接覆盖整卡，只有预览中的原生链接需位于其上。 */

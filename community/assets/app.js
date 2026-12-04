@@ -1,17 +1,17 @@
-import { clear, el } from "./js/v124/base.js";
-import { hasActiveUploads } from "./js/v124/upload.js";
-import { Api, appEl, bannerEl, bindDialogEvents, closeAuthDialog, dlg, gate, isAdminHint, isSecureContext, navigate, onRoute, openPublishEntry, publishTopEl, renderNav, resetAuthScopedState, setHooks, setLoginNotice, setProfile, setRouteTable, setSession, state, toast } from "./js/v124/core.js";
-import { renderHome, renderLogin, renderRegister, renderStatus, resetAccountState } from "./js/v124/account.js";
-import { disposeExploreLoadMore, renderExplore } from "./js/v124/explore.js";
-import { renderWiki, renderWikiDoc } from "./js/v124/wiki.js";
-import { initTheme } from "./js/v124/theme.js";
-import { disposeSearchLoadMore, initShell, renderSearch } from "./js/v124/search.js";
-import { redirectToToolRun, renderPost } from "./js/v124/detail.js";
-import { disposeProfileLoadMore, renderMe, renderProfileEdit, renderUser } from "./js/v124/profile.js";
-import { renderMeEdit, renderMeNew } from "./js/v124/publish.js";
-import { clearAdminDetailCache, renderAdmin, resetAdminState } from "./js/v124/admin.js";
+import { clear, el } from "./js/v125/base.js";
+import { hasActiveUploads } from "./js/v125/upload.js";
+import { Api, appEl, bannerEl, bindDialogEvents, closeAuthDialog, dlg, gate, isAdminHint, isSecureContext, navigate, onRoute, openPublishEntry, publishTopEl, renderNav, resetAuthScopedState, setHooks, setLoginNotice, setProfile, setRouteTable, setSession, state, toast } from "./js/v125/core.js";
+import { renderHome, renderLogin, renderRegister, renderStatus, resetAccountState } from "./js/v125/account.js";
+import { disposeExploreLoadMore, renderExplore } from "./js/v125/explore.js";
+import { renderWiki, renderWikiDoc } from "./js/v125/wiki.js";
+import { initTheme } from "./js/v125/theme.js";
+import { disposeSearchLoadMore, initShell, renderSearch } from "./js/v125/search.js";
+import { redirectToToolRun, renderPost } from "./js/v125/detail.js";
+import { disposeProfileLoadMore, renderMe, renderProfileEdit, renderUser } from "./js/v125/profile.js";
+import { renderMeEdit, renderMeNew } from "./js/v125/publish.js";
+import { clearAdminDetailCache, renderAdmin, resetAdminState } from "./js/v125/admin.js";
 /* 电创导航 · 成员社区 前端入口 main（app.js 拆分 R14 收尾：只保留启动、路由表与钩子装配、鉴权事件）
- * 模块：assets/js/v124/ 下 base/row/markdown/upload/stores/core/account/explore/wiki/theme/search/media/detail/profile/publish/admin；
+ * 模块：assets/js/v125/ 下 base/row/markdown/upload/stores/core/account/explore/wiki/theme/search/media/detail/profile/publish/admin；
  *      import 边白名单与 state 归属见 docs/contracts（app-modules 契约由终验收尾轮建立）。
  * 依据：docs/contracts/member-community.md §3、§4.6、§9.1、§10、§12、§13
  *

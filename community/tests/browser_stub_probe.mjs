@@ -759,22 +759,26 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   })(), JSON.stringify(await ev(ws, "window.__skel || []")));
   rec("explore_page_heading", await ev(ws, `(() => {
     const h1 = document.querySelector('#explore-title');
-    const row = document.querySelector('.explore-head .explore-search-row');
+    const main = document.querySelector('.explore-head .explore-head-main');
     const stat = document.getElementById('explore-stat');
-    return !!h1 && h1.textContent.trim() === '成员作品'
-      && !!row && row.querySelector('h1') === h1 && !!stat && !!stat.closest('.explore-search-row')
+    return !!h1 && h1.textContent.trim() === '作品'
+      && !!main && main.querySelector('h1') === h1 && !!stat && stat.closest('.explore-head-main') === main
+      && !!document.querySelector('.explore-head .explore-kicker')
       && !document.querySelector('.explore-sub')
       && document.title === '电创导航 · 成员作品';
   })()`));
   rec("explore_header_declutter", await ev(ws, `(() => {
     const head = document.querySelector('.explore-head');
     if (!head) return false;
-    const h1 = head.querySelector('.explore-search-row h1');
+    const h1 = document.getElementById('explore-title');
     const cs = h1 ? getComputedStyle(h1) : null;
-    return !!h1 && h1.textContent.trim() === '成员作品'
-      && h1 === document.getElementById('explore-title')
-      && cs && cs.fontSize === '15px' && cs.fontWeight === '600'
-      && !document.querySelector('.explore-sub') && !document.querySelector('.explore-head-top');
+    const stat = document.getElementById('explore-stat');
+    return !!h1 && h1.textContent.trim() === '作品'
+      && cs && parseFloat(cs.fontSize) >= 36 && cs.fontWeight === '700'
+      && cs.backgroundImage.indexOf('linear-gradient') >= 0
+      && getComputedStyle(head).paddingTop === '10px'
+      && !!stat && stat.closest('.explore-head-main')
+      && !document.querySelector('.explore-sub');
   })()`));
   rec("explore_two_line_header", await ev(ws, `(() => {
     const head = document.querySelector('.explore-head');
@@ -784,7 +788,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
     const gap = Math.round(filter.getBoundingClientRect().top - head.getBoundingClientRect().bottom);
     const firstCard = document.querySelector('.feed-item');
     const cardTop = firstCard ? Math.round(firstCard.getBoundingClientRect().top) : -1;
-    return padTop === 28 && gap >= 12 && gap <= 20 && cardTop > 0 && cardTop < 320;
+    return padTop === 10 && gap >= 12 && gap <= 20 && cardTop > 0 && cardTop < 320;
   })()`));
   rec("explore_card_badges", await ev(ws, `(() => {
     const boxes = Array.from(document.querySelectorAll('.feed-item .feed-badges'));
@@ -819,7 +823,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
     for (const sheet of Array.from(document.styleSheets)) {
       let rules; try { rules = sheet.cssRules; } catch (_) { continue; }
       for (const r of Array.from(rules || [])) {
-        if (r.selectorText && r.selectorText.indexOf('.explore-head h1:focus-visible') >= 0 && /outline/.test(r.cssText)) return true;
+        if (r.selectorText && r.selectorText.indexOf('.explore-title:focus-visible') >= 0 && /outline/.test(r.cssText)) return true;
       }
     }
     return false;
@@ -827,12 +831,12 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 780, deviceScaleFactor: 1, mobile: false });
   await raf2();
   rec("explore_360_single_search", await ev(ws, `(() => {
-    const h1 = document.querySelector('.explore-search-row h1').getBoundingClientRect();
+    const h1 = document.getElementById('explore-title').getBoundingClientRect();
     const stat = document.getElementById('explore-stat').getBoundingClientRect();
     const card = document.querySelector('.feed-item').getBoundingClientRect();
     return !document.querySelector('#view input[type=search]')
       && document.getElementById('shell-search-trigger').offsetWidth > 0
-      && Math.abs((stat.top + stat.height / 2) - (h1.top + h1.height / 2)) <= 2
+      && stat.left > h1.left && stat.top >= h1.top - 1 && stat.bottom <= h1.bottom + 1
       && card.top > 0 && card.top < 420 && document.documentElement.scrollWidth <= innerWidth + 1;
   })()`));
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -991,7 +995,7 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   })();
   rec("explore_metrics_1920", exMetrics1920.columns === 3 && !exMetrics1920.overflow, JSON.stringify(exMetrics1920));
   rec("explore_metrics_2550", exMetrics2550.columns === 3 && exMetrics2550.ok, JSON.stringify(exMetrics2550));
-  /* 宽屏保留单个顶栏搜索，正文计数贴网格右线并与标题垂直居中。 */
+  /* 宽屏保留单个顶栏搜索，正文计数位于大标题右侧并与标题同排。 */
   const searchCap2550 = await (async () => {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 2550, height: 1307, deviceScaleFactor: 1, mobile: false });
     await raf2();
@@ -1000,9 +1004,10 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
       const f = document.querySelector('.feed').getBoundingClientRect();
       const st = document.querySelector('.explore-stat').getBoundingClientRect();
       const h = document.querySelector('.explore-head').getBoundingClientRect();
+      const t = document.getElementById('explore-title').getBoundingClientRect();
       const bar = document.getElementById('topbar').getBoundingClientRect();
       const inTopbar = s.left >= bar.left - 1 && s.right <= bar.right + 1 && s.top >= bar.top - 1 && s.bottom <= bar.bottom + 1;
-      return { vw: innerWidth, inTopbar, search: { l: Math.round(s.left), r: Math.round(s.right), w: Math.round(s.width) }, onlySearch: !document.querySelector('#view input[type=search]'), titleY: Math.round(document.querySelector('#explore-title').getBoundingClientRect().top + document.querySelector('#explore-title').offsetHeight / 2), feed: { l: Math.round(f.left), r: Math.round(f.right) }, stat: { l: Math.round(st.left), r: Math.round(st.right), cy: Math.round(st.top + st.height / 2) }, head: { l: Math.round(h.left), r: Math.round(h.right) }, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+      return { vw: innerWidth, inTopbar, search: { l: Math.round(s.left), r: Math.round(s.right), w: Math.round(s.width) }, onlySearch: !document.querySelector('#view input[type=search]'), title: { l: Math.round(t.left), r: Math.round(t.right), top: Math.round(t.top), bottom: Math.round(t.bottom) }, feed: { l: Math.round(f.left), r: Math.round(f.right) }, stat: { l: Math.round(st.left), r: Math.round(st.right), cy: Math.round(st.top + st.height / 2) }, head: { l: Math.round(h.left), r: Math.round(h.right) }, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
     })()`);
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await raf2(); return mm;
@@ -1010,8 +1015,9 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   rec("explore_single_search_2550", searchCap2550.onlySearch && searchCap2550.search.w > 0
     && searchCap2550.inTopbar
     && !searchCap2550.overflow, JSON.stringify(searchCap2550));
-  rec("explore_stat_right_2550", searchCap2550.stat.r === searchCap2550.feed.r && searchCap2550.head.r === searchCap2550.feed.r
-    && Math.abs(searchCap2550.stat.cy - searchCap2550.titleY) <= 2, JSON.stringify(searchCap2550));
+  rec("explore_stat_near_title_2550", searchCap2550.head.r === searchCap2550.feed.r
+    && searchCap2550.stat.l > searchCap2550.title.r - 1
+    && searchCap2550.stat.cy > searchCap2550.title.top && searchCap2550.stat.cy < searchCap2550.title.bottom, JSON.stringify(searchCap2550));
   const exMetrics360 = await (async () => {
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
     await raf2(); await shot(ws, "stub-explore-360.png");
@@ -1020,13 +1026,13 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
       const s = document.getElementById('shell-search-trigger').getBoundingClientRect();
       const f = document.querySelector('.feed').getBoundingClientRect();
       const st = document.querySelector('.explore-stat').getBoundingClientRect();
-      const h1 = document.querySelector('.explore-search-row h1').getBoundingClientRect();
-      const sameRowH1 = Math.abs((st.top + st.height / 2) - (h1.top + h1.height / 2)) <= 2;
+      const h1 = document.getElementById('explore-title').getBoundingClientRect();
+      const sameRowH1 = st.left > h1.left && st.top >= h1.top - 1 && st.bottom <= h1.bottom + 1;
       const searchInTopbar = s.width > 0 && s.bottom <= document.getElementById('topbar').getBoundingClientRect().bottom + 1;
       return { cols: grid.split(' ').length, searchInTopbar, sameRowH1,
         ok: grid.split(' ').length === 1 && document.documentElement.scrollWidth <= innerWidth + 1
           && !document.querySelector('#view input[type=search]') && searchInTopbar
-          && Math.round(st.right) === Math.round(f.right) && sameRowH1 };
+          && sameRowH1 };
     })()`);
     await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await raf2(); return mm;
@@ -1206,16 +1212,16 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   })();
   rec("explore_trace_stable", traceStable.same, JSON.stringify(traceStable));
 
-  /* 版心：标题区 / 简介 / 搜索 / 筛选 / 网格同宽同边界（1440）；计数与搜索同处一行、贴右线 */
+  /* 版心：标题区 / 搜索 / 筛选 / 网格同宽同边界（1440）；计数为题旁小字并落在标题行内 */
   const sameMeasure = await ev(ws, `(() => {
-    const box = (s) => { const n = document.querySelector(s); if (!n) return null; const b = n.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width), cy: Math.round(b.top + b.height / 2) }; };
-    const head = box('.explore-head'), feed = box('.feed'), search = box('#shell-search-trigger'), filter = box('.filter-bar'), stat = box('.explore-stat'), h1 = box('.explore-search-row h1');
+    const box = (s) => { const n = document.querySelector(s); if (!n) return null; const b = n.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width), cy: Math.round(b.top + b.height / 2), top: Math.round(b.top), bottom: Math.round(b.bottom) }; };
+    const head = box('.explore-head'), feed = box('.feed'), search = box('#shell-search-trigger'), filter = box('.filter-bar'), stat = box('.explore-stat'), h1 = box('#explore-title');
     if (!head || !feed || !search || !filter || !stat || !h1) return null;
     return {
       head, feed, search, filter, stat, h1,
       ok: head.l === feed.l && head.r === feed.r && h1.l === feed.l
-        && search.w > 0 && !document.querySelector('#view input[type=search]') && stat.r === feed.r
-        && Math.abs(stat.cy - h1.cy) <= 2
+        && search.w > 0 && !document.querySelector('#view input[type=search]')
+        && stat.l > h1.r - 1 && stat.cy > h1.top && stat.cy < h1.bottom
         && filter.l === feed.l && filter.r === feed.r
         && feed.l > 0 && feed.r < innerWidth
     };
@@ -1337,13 +1343,15 @@ rec("harness_role_before_app", (await ev(ws, `localStorage.getItem('dc-stub-role
   rec("explore_stat_single_count", await (async () => {
     const stat = await ev(ws, `(() => {
       const s = document.querySelector('.explore-stat'); const f = document.querySelector('.feed');
-      if (!s || !f) return null;
-      const a = s.getBoundingClientRect(), b = f.getBoundingClientRect();
-      return { text: s.textContent.trim(), right: Math.round(a.right), feedRight: Math.round(b.right), above: a.top < b.top };
+      const h = document.getElementById('explore-title');
+      if (!s || !f || !h) return null;
+      const a = s.getBoundingClientRect(), b = f.getBoundingClientRect(), c = h.getBoundingClientRect();
+      return { text: s.textContent.trim(), above: a.top < b.top, inHeadMain: !!s.closest('.explore-head-main'),
+        nearTitle: a.left > c.left && a.top >= c.top - 1 && a.bottom <= c.bottom + 1 };
     })()`);
     const status = (await txt("#search-status")) || "";
     const allChip = (await txt("#cat-filters .chip")) || "";
-    return !!stat && stat.text === "6 条成员作品" && Math.abs(stat.right - stat.feedRight) <= 1 && stat.above
+    return !!stat && stat.text === "6 条作品" && stat.above && stat.inHeadMain && stat.nearTitle
       && status === "" && allChip === "全部分类" && ((await txt("#view")) || "").indexOf("推荐 · ") < 0;
   })());
   /* 三个控件同一套 pill：字号/圆角/底色一致，「换一批」与分类 chip 同色 */
@@ -1614,7 +1622,7 @@ mark("S120-main-start");
     const community = nav.querySelector('a.shell-community-link');
     return !!document.getElementById('shell-search-trigger') && !!document.getElementById('theme-toggle')
       && triggers.length === 1 && triggers[0].getAttribute('aria-controls') === 'shell-menu-resources'
-      && triggers[0].getAttribute('aria-expanded') === 'false' && items.length === 8
+      && triggers[0].getAttribute('aria-expanded') === 'false' && items.length === 4
       && community?.getAttribute('href') === '#/explore' && !community.hasAttribute('aria-haspopup')
       && !community.hasAttribute('aria-expanded') && !document.getElementById('shell-menu-community')
       && !nav.querySelector('a[href="#/me"], a[href="#/status"]') && !/入社申请|竞赛资料|联系我们/.test(nav.textContent);
@@ -1849,6 +1857,7 @@ mark("S120-main-start");
     return {
       id: card.dataset.cat, href: link?.getAttribute('href'), name: link?.textContent,
       count: card.querySelector('.wiki-card-n')?.textContent.trim(),
+      desc: !!card.querySelector('.wiki-card-desc'),
       links: [...card.querySelectorAll('a,button,[tabindex]')].map(n => n.tagName + ':' + (n.className || '')),
       previews: [...card.querySelectorAll('.wiki-entry-list .res-row')].map(row => ({
         insideCardLink: !!link?.contains(row), id: row.dataset.row,
@@ -1860,13 +1869,15 @@ mark("S120-main-start");
     };
   })`);
   const nonEmptyCats = categories.filter(c => c.entries.length);
+  const nonEmptyIds = nonEmptyCats.map(c => c.id);
   rec("wiki_categories_visible", categories.length === 7 && nonEmptyCats.length === 3
     && wikiCards.length === nonEmptyCats.length
     && nonEmptyCats.every((c, i) => wikiCards[i].id === c.id && wikiCards[i].href === '#/wiki?cat=' + c.id
-      && wikiCards[i].name?.includes(c.name) && wikiCards[i].count === String(c.entries.length)), wikiCards);
+      && wikiCards[i].name?.includes(c.name) && wikiCards[i].count === String(c.entries.length) && !wikiCards[i].desc), wikiCards);
   await hashNav('#/wiki?cat=lab');
   const emptyCategoryPage = await waitFor(`!!document.querySelector('#view-wiki-category .wiki-category-sidebar')
-    && document.querySelector('#shell-menu-resources [aria-current]')?.getAttribute('href') === '#/wiki?cat=lab'
+    && !document.querySelector('#shell-menu-resources a[href="#/wiki?cat=lab"]')
+    && document.querySelector('#shell-menu-resources [aria-current]') === null
     && !!document.querySelector('.wiki-category-content .empty-block')`, 4000);
   await hashNav('#/wiki');
   await waitFor(`document.querySelectorAll('${wikiCardSelector}').length === 3`, 4000);
@@ -1890,7 +1901,10 @@ mark("S120-main-start");
     return true;
   };
   const categoryReady = id => `!!document.querySelector('#view-wiki-category .wiki-category-sidebar')
-    && document.querySelector('#shell-menu-resources [aria-current]')?.getAttribute('href') === ${JSON.stringify('#/wiki?cat=' + id)}`;
+    && location.hash.indexOf(${JSON.stringify('#/wiki?cat=' + id)}) === 0
+    && (${JSON.stringify(nonEmptyIds)}.indexOf(${JSON.stringify(id)}) >= 0
+      ? document.querySelector('#shell-menu-resources [aria-current]')?.getAttribute('href') === ${JSON.stringify('#/wiki?cat=' + id)}
+      : !document.querySelector('#shell-menu-resources [aria-current]'))`;
   const homePreviewsMatch = nonEmptyCats.every(cat => {
     const card = wikiCards.find(c => c.id === cat.id);
     return card && card.previews.length === cat.entries.length && cat.entries.every(it => card.previews.some(row =>
@@ -1987,8 +2001,9 @@ mark("S120-main-start");
     const page = visitedCategories[i];
     const first = cat.entries.find(it => it.id === wikiCards.find(c => c.id === cat.id)?.previews[0]?.id);
     const baseHref = '#/wiki?cat=' + cat.id;
+    const expectMenu = nonEmptyIds.indexOf(cat.id) >= 0 ? [baseHref] : [];
     if (!page.opened || !page.ready || !page.returned || page.hash !== baseHref || page.category !== cat.name
-      || page.menu.length !== 1 || page.menu[0] !== baseHref || page.links.length !== cat.entries.length) return false;
+      || JSON.stringify(page.menu) !== JSON.stringify(expectMenu) || page.links.length !== cat.entries.length) return false;
     if (!first) return page.empty && !page.hasArticle && page.itemId === null && !page.current.length && page.title === cat.name;
     return cat.entries.every(it => page.links.some(a => a.id === it.id && a.title === it.title && a.href === baseHref + '&item=' + it.id))
       && !page.empty && page.links[0].id === first.id && page.itemId === first.id && page.current.length === 1 && page.current[0] === first.id
@@ -4157,9 +4172,9 @@ mark("post_s107");
   rec("shell_menu_resource_categories", await ev(ws, `(() => {
     const menu = document.querySelector('#shell-nav .shell-menu');
     const links = Array.from(menu.querySelectorAll('.shell-menu-item')).map(a => [a.textContent.trim(), a.getAttribute('href')]);
-    return links.length === 8 && links[0][0] === '全部资源库'
+    return links.length === 4 && links[0][0] === '全部' && links[0][1] === '#/wiki'
       && links.slice(1).every((x, i) => x[1].indexOf('#/wiki?cat=') === 0)
-      && new Set(links.slice(1).map(x => x[1])).size === 7;
+      && links.slice(1).map(x => x[1].split('cat=')[1]).join(',') === 'tools,hardware-components,learning-courses';
   })()`));
   const communityOpened = await clickWikiLink('#shell-nav a.shell-community-link[href="#/explore"]')
     && await waitFor(`location.hash === '#/explore' && !!document.querySelector('#view-explore .feed-item')
@@ -4534,7 +4549,7 @@ mark("post_s107");
   const libraryMenu = await menuCycle('resources');
   rec("s124_library_menu_exact_selection_and_chevron", libraryMenu.current.length === 1 && libraryMenu.current[0] === '#/wiki?cat=tools'
     && libraryMenu.expanded && libraryMenu.restored && libraryMenu.down !== libraryMenu.up
-    && libraryMenu.gaps.length === 7 && libraryMenu.gaps.every(gap => gap > 0), libraryMenu);
+    && libraryMenu.gaps.length === 3 && libraryMenu.gaps.every(gap => gap > 0), libraryMenu);
   await openPanel();
   await send(ws, "Input.insertText", { text: "ESP32" });
   await waitFor(`!!document.querySelector('[data-key^="work:"]')`, 4000);

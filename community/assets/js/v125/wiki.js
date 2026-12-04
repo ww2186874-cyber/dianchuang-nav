@@ -98,8 +98,7 @@ function categoryCard(cat, q) {
       el("h2", { id: "wiki-cat-" + cat.id }, cat.name),
       el("span", { class: "wiki-card-n", "aria-label": count + " 条资料" }, String(count)),
       svgIcon("arrow-right", 15)
-    ]),
-    cat.description ? el("p", { class: "wiki-card-desc" }, cat.description) : null
+    ])
   ]);
   if (!q && rows.length) {
     card.appendChild(el("div", { class: "wiki-entry-list" }, rows.map(function (it) {

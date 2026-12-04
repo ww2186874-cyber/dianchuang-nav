@@ -487,7 +487,7 @@ export function renderExplore() {
   var queryLabel = el("span", { class: "query-label" }, p.q);
   var clearBtn = el("button", { id: "search-clear", class: "btn btn-ghost btn-sm", type: "button" }, "清除搜索");
   var searchFilter = el("div", { class: "explore-query", hidden: !p.q }, [queryLabel, clearBtn]);
-  var statusEl = el("p", { class: "search-status", id: "search-status", "aria-live": "polite" });
+  var statusEl = el("p", { class: "search-status", id: "search-status", "aria-live": "polite", hidden: true });
   var statEl = el("p", { class: "explore-stat", id: "explore-stat" });
   var chipsBox = el("div", { class: "filter-group", role: "group", "aria-label": "分类", id: "cat-filters" });
   var shuffleBtn = el("button", { class: "chip", type: "button", id: "shuffle" }, "换一批");
@@ -498,10 +498,14 @@ export function renderExplore() {
   var feedEl = el("ul", { class: "feed", id: "feed", "aria-label": "内容流" });
   var emptyEl = el("div", { class: "empty-block", id: "feed-empty", hidden: true });
 
-  var h1 = heading("h1", "成员作品");
+  var h1 = heading("h1", "作品");
   h1.id = "explore-title";
+  h1.className = "explore-title";
+  var searchRow = el("div", { class: "explore-search-row", hidden: !p.q }, [searchFilter]);
   var head = el("header", { class: "explore-head" }, [
-    el("div", { class: "explore-search-row" }, [h1, searchFilter, statEl]),
+    el("p", { class: "explore-kicker" }, "EXPLORE / WORKS"),
+    el("div", { class: "explore-head-main" }, [h1, statEl]),
+    searchRow,
     statusEl
   ]);
 
@@ -526,6 +530,8 @@ export function renderExplore() {
     var tokens = res.tokens;
     queryLabel.textContent = cur.q;
     searchFilter.hidden = !cur.q;
+    searchRow.hidden = !cur.q;
+    statusEl.hidden = !cur.q;
 
     clear(chipsBox);
     function chip(label, count, active, onClick, key, ariaLabel) {
@@ -546,7 +552,7 @@ export function renderExplore() {
         exploreNav({ cat: cur.cat === t ? "" : t }, { focusChip: cur.cat === t ? "all" : t });
       }, t));
     });
-    statEl.textContent = (!cur.q && exploreCache.total) ? exploreCache.total + " 条成员作品" : "";
+    statEl.textContent = (!cur.q && exploreCache.total) ? exploreCache.total + " 条作品" : "";
 
     var recBtn = document.getElementById("view-recommended");
     var latestBtn = document.getElementById("view-latest");

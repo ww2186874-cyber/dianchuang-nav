@@ -46,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v124/base.js", "assets/js/v124/row.js", "assets/js/v124/markdown.js", "assets/js/v124/upload.js", "assets/js/v124/stores.js", "assets/js/v124/core.js", "assets/js/v124/account.js", "assets/js/v124/explore.js", "assets/js/v124/wiki.js", "assets/js/v124/theme.js", "assets/js/v124/search.js", "assets/js/v124/media.js", "assets/js/v124/detail.js", "assets/js/v124/profile.js", "assets/js/v124/publish.js", "assets/js/v124/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v125/base.js", "assets/js/v125/row.js", "assets/js/v125/markdown.js", "assets/js/v125/upload.js", "assets/js/v125/stores.js", "assets/js/v125/core.js", "assets/js/v125/account.js", "assets/js/v125/explore.js", "assets/js/v125/wiki.js", "assets/js/v125/theme.js", "assets/js/v125/search.js", "assets/js/v125/media.js", "assets/js/v125/detail.js", "assets/js/v125/profile.js", "assets/js/v125/publish.js", "assets/js/v125/admin.js"]
 
 # S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
 #   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==
@@ -666,7 +666,7 @@ def main():
           'class: "explore-stat", id: "explore-stat"' in app_js
           and 'chip("全部分类", null' in app_js
           and '"推荐 · "' not in app_js and '"共 "' not in read_module("explore")
-          and 'statEl.textContent = (!cur.q && exploreCache.total) ? exploreCache.total + " 条成员作品" : "";' in app_js)
+          and 'statEl.textContent = (!cur.q && exploreCache.total) ? exploreCache.total + " 条作品" : "";' in app_js)
     check("P10h 卡片时间为相对时间 / MM-DD，评论数为图标+数字且 0 条不渲染",
           "function fmtRelativeDate" in app_js and "fmtRelativeDate(row.published_at)" in app_js
           and "fmtDate(row.published_at)" not in app_js.split("function exploreCard")[1].split("function exploreEmptyIcon")[0]
@@ -715,12 +715,15 @@ def main():
             and ".media-anchor .anchor-trace" in css_x and "opacity: .10;" in css_x
             and ".media-anchor .anchor-glyph { position: relative; display: inline-flex; opacity: .15; }" in css_x)
 
-    check("P10k 作品标题与计数共行，旧关键词筛选兼容清除",
-          'el("div", { class: "explore-search-row" }, [h1, searchFilter, statEl])' in app_js
+    check("P10k 作品页头：题旁计数、关键词筛选兼容清除（S132 大标题结构）",
+          'heading("h1", "作品")' in app_js and 'h1.className = "explore-title"' in app_js
+          and 'el("p", { class: "explore-kicker" }, "EXPLORE / WORKS")' in app_js
+          and 'el("div", { class: "explore-head-main" }, [h1, statEl])' in app_js
+          and 'var searchRow = el("div", { class: "explore-search-row", hidden: !p.q }, [searchFilter]);' in app_js
           and 'h1.id = "explore-title"' in app_js and 'id: "search-input"' not in read_module("explore")
           and 'exploreNav({ q: "" })' in read_module("explore")
-          and "align-items: center" in css_x.split(".explore-search-row {")[1].split("}")[0]
-          and "outline: none" not in css_x.split(".explore-head h1 {")[1].split("}")[0])
+          and "align-items: flex-end" in css_x.split(".explore-head-main {")[1].split("}")[0]
+          and "outline: none" not in css_x.split(".explore-title {")[1].split("}")[0])
     check("P10l 顶栏独立铺满，正文居中限宽（无 is-explore 特例）",
           "--page-pad: clamp(24px, 2vw, 40px)" in css_x
           and "--page-max: calc(1200px + 2 * var(--page-pad))" in css_x
@@ -1601,7 +1604,7 @@ def main():
           and 'ev.key === "Escape"' in app_js and "if (ev.target === wrap) close();" in app_js
           and "trigger.focus({ preventScroll: true })" in app_js)
     # S113. 富文本详情 + explore/wiki 页头收口（rich-detail v1.0 §2/§3/§7/§9/§13）
-    md_js = read("assets/js/v124/markdown.js") if exists("assets/js/v124/markdown.js") else ""
+    md_js = read("assets/js/v125/markdown.js") if exists("assets/js/v125/markdown.js") else ""
     ts_md_path = os.path.join(ROOT, "..", "supabase", "functions", "_shared", "markdown.ts")
     sql_0031_path = os.path.join(ROOT, "..", "supabase", "migrations", "0031_rich_detail_backend.sql")
     ts_md = open(ts_md_path, encoding="utf-8").read() if os.path.isfile(ts_md_path) else ""
@@ -1675,11 +1678,15 @@ def main():
           and "MIME_LABEL[a.mime_type]" in app_js
           and "downloadAttachment(a, dl)" in app_js
           and 'href: toolRunUrl(post.id) }, "运行"' in app_js)
-    check("S113-5 explore 页头几何：padding-top 28、搜索行第一，h1 15px/600/mr12、focus-visible 焦点环、filter-bar 间距 14",
-          ".explore-head { padding-top: 28px; }" in css_x
+    check("S113-5 explore 页头几何：kicker + accent 渐变大标题 + 题旁计数 + 默认隐藏搜索行",
+          ".explore-head { padding-top: 10px; }" in css_x
+          and ".explore-kicker {" in css_x and ".explore-head-main {" in css_x
+          and "font-size: clamp(38px, 4.6vw, 64px)" in css_x
+          and "linear-gradient(100deg, var(--grad-a) 4%, var(--grad-b) 78%)" in css_x
+          and ".explore-title:focus-visible { outline: 2px solid var(--accent);" in css_x
+          and ".explore-search-row[hidden] { display: none; }" in css_x
           and ".filter-bar {" in css_x and "margin-top: 14px;" in css_x.split(".filter-bar {")[1].split("}")[0]
-          and ".explore-head .explore-search-row h1 { flex: none; margin: 0 12px 0 0; font-size: 15px; font-weight: 600;" in css_x
-          and ".explore-head h1:focus-visible { outline: 2px solid var(--red);" in css_x)
+          and "searchRow.hidden = !cur.q;" in app_js and "statusEl.hidden = !cur.q;" in app_js)
     check("S113-8 360 作品标题与计数同排，关键词筛选标签可换行",
           ".explore-query { display: flex; align-items: center; flex-wrap: wrap;" in css_x
           and ".query-label { overflow-wrap: anywhere; }" in css_x
@@ -2372,9 +2379,9 @@ def main():
     check("S117-49 首页入口改为学习课程/官方工具", 'href="#/wiki?cat=learning-courses"' in html
           and 'href="#/wiki?cat=tools"' in html and "学习课程" in html and "官方工具" in html)
     check("S117-50 顶栏资源入口保活（阶段 2 搜索触发 + shell-nav 容器）", 'id="shell-search-trigger"' in html and 'id="shell-nav"' in html)
-    check("S117-51 版本 v124 全点位（主题/搜索模块同版）",
-          all(('assets/css/' + n + '.css?v=124') in html for n in CSS_SEGMENTS)
-          and 'assets/app.js?v=124' in html and any(x.endswith("/search.js") for x in APP_JS_MANIFEST))
+    check("S117-51 版本 v125 全点位（主题/搜索模块同版）",
+          all(('assets/css/' + n + '.css?v=125') in html for n in CSS_SEGMENTS)
+          and 'assets/app.js?v=125' in html and any(x.endswith("/search.js") for x in APP_JS_MANIFEST))
     check("S117-52 manifest 含 theme/search（17 项）", any(x.endswith("/theme.js") for x in APP_JS_MANIFEST) and any(x.endswith("/search.js") for x in APP_JS_MANIFEST) and len(APP_JS_MANIFEST) == 17)
     check("S117-53 契约明确零 DB 迁移/存量只读", "零 DB 迁移" in contract_md and "存量 route/site 只读" in contract_md)
     check("S117-54 契约明确 #/k pack 保留与官方-only 详情", "#/k/<pack-id>" in contract_md and "官方-only" in contract_md)
@@ -2385,7 +2392,7 @@ def main():
     check("S117-59 清除搜索保留分类、视图及正在阅读的资料", 'id: "wiki-search-clear"' in wiki_js and "清除搜索" in wiki_js
           and 'wikiHref(state.routeParams.cat, "", state.routeParams.view === "recent", selectedItem)' in wiki_js
           and 'state.routeParams.item = selectedItem || "";' in wiki_js)
-    check("S117-60 分类卡计数/说明字段", "wiki-card-n" in wiki_js and "wiki-card-desc" in wiki_js)
+    check("S117-60 分类卡计数（S132 起不再渲染分类说明字段）", "wiki-card-n" in wiki_js and "wiki-card-desc" not in wiki_js)
     check("S131-1 首页空分类不渲染（渲染层过滤）",
           'navData().categories.filter(function (cat) { return navItemsOf(cat.id).length > 0; })' in wiki_js
           and 'navData().categories.map(function (cat) { return categoryCard(cat, q); })' not in wiki_js)
@@ -2442,7 +2449,7 @@ def main():
           and "grid-template-columns: 210px minmax(0, 1fr)" not in c)(read_css()))
     check("R1 导航/页头新名（作品 / 资源）+ raw 旧名负向（wiki hero 新形态）",
           'id="shell-search-trigger"' in html and 'id="shell-nav"' in html
-          and 'heading("h1", "成员作品")' in app_js
+          and 'heading("h1", "作品")' in app_js
           and 'var HERO_TITLE = "资源库";' in app_js
           and re.search(r'el\("h1", \{ id: "wiki-title", class: "wiki-title"[^}]*\}, HERO_TITLE\)', app_js) is not None
           and "社区探索" not in app_js and "知识库" not in app_js
@@ -2464,9 +2471,12 @@ def main():
           "initShell" in search_js and "renderSearch" in search_js
           and "disposeSearchLoadMore" in search_js
           and any(x.endswith("/search.js") for x in APP_JS_MANIFEST))
-    check("S120-5 资源库菜单来自 NAV_DATA 七分类（不硬编码名称）",
-          "navData().categories" in search_js and "c.name || c.id" in search_js
-          and "全部资源库" in search_js and "cat=" in search_js)
+    check("S120-5 资源库菜单来自 NAV_DATA 非空分类（不硬编码名称，S132 起隐藏空分类）",
+          "navData().categories.filter(function (c) { return navItemsOf(c.id).length > 0; })" in search_js
+          and "navItemsOf" in search_js and "c.name || c.id" in search_js
+          and 'label: "全部"' in search_js and "cat=" in search_js)
+    check("S132-1 菜单首项文案「全部」且不再出现「全部资源库」",
+          'label: "全部"' in search_js and "全部资源库" not in search_js)
     check("S120-6 社区直达作品广场，账号入口由头像菜单负责",
           'class: "shell-nav-trigger shell-community-link", href: "#/explore", "data-nav": "explore"' in search_js
           and 'href: "#/me"' not in search_js and 'href: "#/status"' not in search_js)
@@ -2530,9 +2540,9 @@ def main():
     check("S120-26 CSS 无废弃 210px 栅格、壳层样式入段",
           "210px minmax" not in read_css() and ".shell-search-trigger" in read_css()
           and ".search-dialog" in read_css())
-    check("S120-27 v124 26 点位 + manifest 17",
-          html.count("?v=124") == 22 and read("tool-run.html").count("?v=124") == 3
-          and "&v=124" in read_module("base") and len(APP_JS_MANIFEST) == 17)
+    check("S120-27 v125 26 点位 + manifest 17",
+          html.count("?v=125") == 22 and read("tool-run.html").count("?v=125") == 3
+          and "&v=125" in read_module("base") and len(APP_JS_MANIFEST) == 17)
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)

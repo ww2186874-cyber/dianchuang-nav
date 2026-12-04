@@ -92,7 +92,7 @@
 
 **验证分层（2026-12-03，用户决定）**：不再每轮跑完整浏览器回归，按改动范围分层取证；L0/L1 每轮，L2 按触发条件，L3 仅在触碰 dev 链路时执行：
 
-- **L0 每轮必做**：`python community/tests/static_checks.py`（**542 项**，约 1.3s）+ 改动模块 `node --check` + `git diff` 审查。
+- **L0 每轮必做**：`python community/tests/static_checks.py`（**543 项**，约 1.3s）+ 改动模块 `node --check` + `git diff` 审查。
 - **L1 每轮按需**：改动区域专项探针 / `browser_probe`（约 43s）。
 - **L2 完整浏览器回归**（canonical `browser_stub_probe` **487 项** + 辅助探针，S128 全量实测 208.9 秒）：触发条件任一即跑——① 共享/核心模块改动（`base`/`app`/`markdown`/`publish`/路由/auth 等，按 [app-modules.md](app-modules.md) §3 DAG 上游判断）；② 每 3 轮至少一次检查点；③ **push / 上线前强制，无豁免**。
 - **精简口径（2026-12-05，用户指示）**：日常轮次默认 L0 + canonical stub 全量 + 针对性真页面冒烟；完整 L2（六个专用探针 + 多宽度/多主题人工复核）只在 push 前或用户明确要求时执行。
@@ -162,7 +162,7 @@
 | 资源 | 当前值 | 规则 |
 | --- | --- | --- |
 | 根 `index.html` | **无 ?v** | 仅极简跳转页，不加载 CSS/JS/数据；不适用版本号 |
-| 社区 `community/` 资源 | **`?v=124`** | 全部登记点位同值（共 26 处：index 22 + tool-run 3 + 深链 1）。点位清单：① `community/index.html` **22 处**——**17 条 CSS 段 link**（`assets/css/{base,home,explore,detail,wiki,profile-base,base-components,upload-avatar,status-apply,admin-base,dialog-toast,responsive,profile-overrides,publish,media-viewer,member,admin}.css`，**顺序即级联顺序**）+ `vendor/supabase-js-2.119.2.min.js`、`config.js`、`../data/links.js`、`assets/api.js`、`assets/app.js` 各 1 处；② `community/tool-run.html` 三处——`assets/tool-run.css`、`config.js`、`assets/tool-run.js`；③ `community/assets/js/v124/base.js` 的工具深链 `toolRunUrl()` 的 `&v=` 参数（跳转 `tool-run.html?post=<id>&v=N`）。**④ 模块版本目录（S96 起）**：前端 **16 个模块**放在 `community/assets/js/v<N>/`（S120 起新增 `search.js`），目录版本必须与 `?v=N` 同值（静态 S96-3 断言），模块之间只允许同目录 `./<name>.js` 相对 import。**⑤ 样式分段（S97 起）**：单文件 `community/assets/community.css` 已退场，样式改由 `community/assets/css/` 下 **17 段**承载——按原文件连续行区间切分、**不重排**，每段首 2 行为段头注释（段号 / 原行区间 / 选择器族），`static_checks.read_css()` 剥离段头后按 link 序拼接成原文本；段目录**不带版本号**，但 17 条 link 必须全部同值 `?v=N`，段序 == link 序 == 级联序（S97-1…7）。升版规则：CSS/JS/数据/config/vendor 任一变化 → 全部登记点位同步 +1 并强刷验证（打包成一轮只加一次；不再只数「六处」）；升版除上述点位外还要 `git mv` 模块目录、改 `assets/app.js` 的 12 条 import 与 `community/tests/static_checks.py` 的 `APP_JS_MANIFEST` 16 条模块路径（+ main = 17 项）（`CSS_SEGMENTS` 17 条只在增删/改名段时改），完整 7 步清单见 [app-modules.md](app-modules.md) §7 |
+| 社区 `community/` 资源 | **`?v=125`** | 全部登记点位同值（共 26 处：index 22 + tool-run 3 + 深链 1）。点位清单：① `community/index.html` **22 处**——**17 条 CSS 段 link**（`assets/css/{base,home,explore,detail,wiki,profile-base,base-components,upload-avatar,status-apply,admin-base,dialog-toast,responsive,profile-overrides,publish,media-viewer,member,admin}.css`，**顺序即级联顺序**）+ `vendor/supabase-js-2.119.2.min.js`、`config.js`、`../data/links.js`、`assets/api.js`、`assets/app.js` 各 1 处；② `community/tool-run.html` 三处——`assets/tool-run.css`、`config.js`、`assets/tool-run.js`；③ `community/assets/js/v125/base.js` 的工具深链 `toolRunUrl()` 的 `&v=` 参数（跳转 `tool-run.html?post=<id>&v=N`）。**④ 模块版本目录（S96 起）**：前端 **16 个模块**放在 `community/assets/js/v<N>/`（S120 起新增 `search.js`），目录版本必须与 `?v=N` 同值（静态 S96-3 断言），模块之间只允许同目录 `./<name>.js` 相对 import。**⑤ 样式分段（S97 起）**：单文件 `community/assets/community.css` 已退场，样式改由 `community/assets/css/` 下 **17 段**承载——按原文件连续行区间切分、**不重排**，每段首 2 行为段头注释（段号 / 原行区间 / 选择器族），`static_checks.read_css()` 剥离段头后按 link 序拼接成原文本；段目录**不带版本号**，但 17 条 link 必须全部同值 `?v=N`，段序 == link 序 == 级联序（S97-1…7）。升版规则：CSS/JS/数据/config/vendor 任一变化 → 全部登记点位同步 +1 并强刷验证（打包成一轮只加一次；不再只数「六处」）；升版除上述点位外还要 `git mv` 模块目录、改 `assets/app.js` 的 12 条 import 与 `community/tests/static_checks.py` 的 `APP_JS_MANIFEST` 16 条模块路径（+ main = 17 项）（`CSS_SEGMENTS` 17 条只在增删/改名段时改），完整 7 步清单见 [app-modules.md](app-modules.md) §7 |
 | `og-image.png` | `?v=26` | 品牌资产保留；仅图片本身变化时升级，不与社区 N 同步 |
 
 注意：改站点名/副标题需同步重生成 `og-image.png`（1200×630）；根跳转页与社区资源版本完全独立。
@@ -264,7 +264,7 @@
 
 ### G.3 已解决（S1–S93）
 
-见 [maintenance-log.md](maintenance-log.md)（S94 起；[S1–S93 已归档](../archive/maintenance-log-s1-s93.md)，只追加）：执行日志按轮次记录解决了什么、证据与边界。本文件只保留已知边界（G.1）与待办债务（G.2）。S123 搜索弹层的三项缺陷已关闭（[复测入口](shell-search.md#search-panel-handoff)）。S124 的交互约定和验证边界见[统一搜索与资源库导航](shell-search.md#unified-search)，S125 至 S127 的首页预览、整卡链接、分类内阅读及空态见[资源库分类页](wiki-rebuild.md#category-pages)。S128 的全宽外框和顶栏操作见[现行顶栏约定](shell-search.md#shell-nav-current)。S129 已修复资源库首页标题红框，见[复测入口](wiki-rebuild.md#category-pages)。S130 恢复[居中正文](#c5-全宽顶栏与居中正文)，待办债务无新增或关闭。S131 调整[资源库首页整卡交互与空分类展示](wiki-rebuild.md#category-pages)，待办债务无新增或关闭。
+见 [maintenance-log.md](maintenance-log.md)（S94 起；[S1–S93 已归档](../archive/maintenance-log-s1-s93.md)，只追加）：执行日志按轮次记录解决了什么、证据与边界。本文件只保留已知边界（G.1）与待办债务（G.2）。S123 搜索弹层的三项缺陷已关闭（[复测入口](shell-search.md#search-panel-handoff)）。S124 的交互约定和验证边界见[统一搜索与资源库导航](shell-search.md#unified-search)，S125 至 S127 的首页预览、整卡链接、分类内阅读及空态见[资源库分类页](wiki-rebuild.md#category-pages)。S128 的全宽外框和顶栏操作见[现行顶栏约定](shell-search.md#shell-nav-current)。S129 已修复资源库首页标题红框，见[复测入口](wiki-rebuild.md#category-pages)。S130 恢复[居中正文](#c5-全宽顶栏与居中正文)，待办债务无新增或关闭。S131 调整[资源库首页整卡交互与空分类展示](wiki-rebuild.md#category-pages)，待办债务无新增或关闭。S132 让顶栏资源菜单只列非空分类、首项改「全部」，去掉首页卡内分类说明，并把探索页页头改为「作品」大标题 + 题旁计数，待办债务无新增或关闭。
 
 ---
 
@@ -297,6 +297,7 @@ S99 收尾时发现提交消息里的 BEL 事故并重建历史链（详见 [归
 | S129 资源库首页标题焦点 | S128 `a2413a9` | 见[维护日志](maintenance-log.md) S129 | 撤销本轮提交可恢复 v121 的标题焦点样式和缓存登记。 |
 | S130 全宽顶栏与居中正文 | S129 `2452ed2` | 见[维护日志](maintenance-log.md) S130 | 撤销本轮提交可恢复 v122 的全宽正文、版心断言和缓存登记。 |
 | S131 资源库首页整卡交互与空分类 | S130 `adc4669` | 见[维护日志](maintenance-log.md) S131 | 撤销本轮提交可恢复 v123 的卡内独立条目链接、七张分类卡（含空分类）与缓存登记。 |
+| S132 顶栏菜单隐藏空分类、卡内去说明与探索页页头 | S131 `1f83407` | 见[维护日志](maintenance-log.md) S132 | 撤销本轮提交可恢复 v124 的八项资源菜单（含空分类）、「全部资源库」文案、卡内分类说明及探索页「成员作品」小标题页头，及缓存登记。 |
 
 - S112（富文本后端：`0031_rich_detail_backend.sql` + `009_rich_detail_checks.sql` + `rich-detail.md` 契约 + Edge `_shared/markdown.ts` 与 20 函数重部署）：回滚点 = 本轮提交父提交 `7d5c632`；DB 侧回滚前必须先处理 >8192B 的 details 行，再按 0031 头部 down 路径重建（迁移头已写明）。
 - S114（富文本编辑体验：`markdown.js` 客户端校验/编辑器 + 0032 + 010 + Edge 对齐 + 20/20 重部署）：回滚点 = 本轮提交父提交 `76768fc`；**前端回退 = 撤销本提交**（`community/` 与 26 处版本点位一并回到 v110）。注意 0032 已改 dev DB 校验行为（颜色开闭同 token、围栏计入块预算）：仅回退代码而不处理 DB，会让 Edge/DB 与前端提示口径不一致——需评估是否在同一事务内恢复 0031 的 `_content_markdown_ok` 定义（0032 头部 down 路径已写明）。

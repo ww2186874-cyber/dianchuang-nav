@@ -4,34 +4,34 @@
    07 成员作品（最终卡片版）
    ════════════════════════════════════════════════════════ */
 .explore-wrap { width: 100%; max-width: none; margin: 0; }
-.explore-head { padding-top: 28px; }
-.explore-head h1 {
-  margin-top: 16px;
-  font-size: clamp(38px, 1.1vw + 22.2px, 48px);
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: .01em;
+.explore-head { padding-top: 10px; }
+/* S132：复用 wiki hero 页头语言：kicker + accent 渐变大标题 + 题旁弱化计数。 */
+.explore-kicker {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 0 10px; font-family: var(--mono); font-size: 11px; letter-spacing: .18em;
+  text-transform: uppercase; color: var(--muted);
 }
-.explore-head h1:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; border-radius: 4px; }
-/* 作品统计：贴内容右线（与搜索行同一行垂直居中；窄屏换行后仍贴右线）；只有这一处总数 */
+.explore-kicker::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); flex: none; }
+.explore-head-main { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 2px 16px; }
+.explore-title {
+  margin: 0; font-size: clamp(38px, 4.6vw, 64px); line-height: 1; letter-spacing: -.045em; font-weight: 700;
+  color: transparent; background: linear-gradient(100deg, var(--grad-a) 4%, var(--grad-b) 78%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+.explore-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+/* 作品统计：题旁小字，只有这一处总数；搜索态让位给状态行。 */
 .explore-stat {
-  flex: none;
-  margin-left: auto;
-  font-size: 13px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  margin: 0 0 9px; font-size: 12.5px; color: var(--muted);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .explore-stat:empty { display: none; }
 
 .explore-search-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  margin-top: 28px;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px;
+  margin-top: 14px;
 }
-.explore-head .explore-search-row h1 { flex: none; margin: 0 12px 0 0; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--ink); white-space: nowrap; }
+.explore-search-row[hidden] { display: none; }
+/* 旧 15px 小标题与「标题-计数同行右侧对齐」规则由 S132 页头取代。 */
 .explore-query { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .query-label { overflow-wrap: anywhere; }
 .search-status { margin-top: 12px; min-height: 22px; font-size: 13px; color: var(--faint); }

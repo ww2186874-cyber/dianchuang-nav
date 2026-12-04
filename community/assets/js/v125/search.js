@@ -3,7 +3,7 @@
 // 成员：现有 API 无 profiles 搜索，不显示该组（契约 shell-search §4.5）。
 import { clear, createLoadMoreController, debounce, el, emptyBlock, EXPLORE_TYPES, FEED_TYPE_LABEL, fmtDate, heading, svgIcon } from "./base.js";
 import { Api, focusHeading, navigate, state, viewEl } from "./core.js";
-import { navData, navHasContent, resolveOfficialUrl } from "./stores.js";
+import { navData, navHasContent, navItemsOf, resolveOfficialUrl } from "./stores.js";
 import { resourceRow } from "./row.js";
 import { currentTheme, toggleTheme } from "./theme.js";
 
@@ -481,8 +481,8 @@ function buildShellNav() {
     "aria-expanded": "false", "aria-controls": "shell-menu-resources"
   }, ["资源库", el("span", { class: "shell-nav-chevron", "aria-hidden": "true" })]);
   var menu = el("div", { class: "shell-menu", id: "shell-menu-resources", role: "menu", "aria-label": "资源库", hidden: true });
-  var cats = navData().categories;
-  var items = [{ label: "全部资源库", href: "#/wiki" }].concat(cats.map(function (c) {
+  var cats = navData().categories.filter(function (c) { return navItemsOf(c.id).length > 0; });
+  var items = [{ label: "全部", href: "#/wiki" }].concat(cats.map(function (c) {
     return { label: c.name || c.id, href: "#/wiki?cat=" + encodeURIComponent(c.id) };
   }));
   var links = items.map(function (it) {
