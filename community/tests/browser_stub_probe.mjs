@@ -649,15 +649,15 @@ async function main() {
     return ok;
   };
   /* S120：同文档 hash 导航，避免每个 /search 用例整页 boot。 */
-  const hashNav = async (hash) => {
+  const hashNav = async (hash, minText = 20) => {
     await ev(ws, `location.hash = ${JSON.stringify(hash)}`);
     await waitFor(`location.hash.indexOf(${JSON.stringify(hash.split('?')[0])}) === 0`, 5000);
     await waitFor(`!document.querySelector('#view .is-skeleton, #view .skeleton, #view .sk-card, #view .sk-row')`, 15000);
-    await waitFor(`!!document.getElementById('view') && document.getElementById('view').textContent.trim().length > 20`, 15000);
+    await waitFor(`!!document.getElementById('view') && document.getElementById('view').textContent.trim().length > ${minText}`, 15000);
   };
   const setVal = (id, v) => ev(ws, `(() => { const n = document.getElementById(${JSON.stringify(id)}); if (!n) return false; n.value = ${JSON.stringify(v)}; n.dispatchEvent(new Event('input', { bubbles: true })); n.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   const overflow = () => ev(ws, `(() => { const de = document.documentElement; return { w: window.innerWidth, sw: de.scrollWidth, over: de.scrollWidth > window.innerWidth + 1 }; })()`);
-  const waitFor = async (expr, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(ws, expr)) return true; await sleep(150); } return false; };
+  const waitFor = async (expr, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(ws, expr)) return true; await sleep(60); } return false; };
   /* 双 rAF：等布局/样式落定（rAF 在隐藏页可能不跑，用 160ms 兜底，避免探针挂死） */
   const raf2 = () => ev(ws, "new Promise(r => { let done = false; const fin = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(() => requestAnimationFrame(fin)); setTimeout(fin, 160); })");
   /* 事件驱动等待短句：路由就绪 / 元素出现 / hash 前缀 */
@@ -1878,7 +1878,7 @@ mark("S120-main-start");
     && wikiCards.length === nonEmptyCats.length
     && nonEmptyCats.every((c, i) => wikiCards[i].id === c.id && wikiCards[i].href === '#/wiki?cat=' + c.id
       && wikiCards[i].name?.includes(c.name) && wikiCards[i].count === String(c.entries.length) && !wikiCards[i].desc), wikiCards);
-  await hashNav('#/wiki?cat=lab');
+  await hashNav('#/wiki?cat=lab', 6);
   const emptyCategoryPage = await waitFor(`!!document.querySelector('#view-wiki-category .wiki-category-sidebar')
     && !document.querySelector('#shell-menu-resources a[href="#/wiki?cat=lab"]')
     && document.querySelector('#shell-menu-resources [aria-current]') === null
@@ -1978,7 +1978,7 @@ mark("S120-main-start");
     const card = wikiCards.find(c => c.id === cat.id);
     let opened;
     if (card) opened = await clickWikiLink(wikiCardSelector + '[data-cat="' + cat.id + '"] a.wiki-category-link');
-    else { await hashNav('#/wiki?cat=' + cat.id); opened = true; }
+    else { await hashNav('#/wiki?cat=' + cat.id, 6); opened = true; }
     const ready = await waitFor(categoryReady(cat.id), 2500);
     const page = await ev(ws, `(() => {
       const area = document.querySelector('.wiki-category-content');
@@ -2040,7 +2040,7 @@ mark("S120-main-start");
   rec("wiki_deeplink_new_route", await goWiki('#/me/new/route', `location.hash === '#/me' || location.hash.indexOf('#/u/11111111-1111-1111-1111-111111111111') === 0`));
   rec("wiki_deeplink_share_tab", await goWiki('#/u/33333333-3333-3333-3333-333333333333?tab=share',
     `location.hash === '#/u/33333333-3333-3333-3333-333333333333'`));
-  await nav("#/wiki");
+  await hashNav("#/wiki");
   rec("wiki_no_member_surface", await ev(ws, `!document.querySelector('.is-member') && !document.querySelector('#src-filters')
     && !document.querySelector('#wiki-tabs') && !document.querySelector('.wiki-dir')`));
   const categoryLayout = [];
@@ -2076,7 +2076,7 @@ mark("S120-main-start");
     rec('wiki_' + width + '_no_overflow', runs.length === 2 && runs.every(r => r.homeFits && r.categoryPage), runs);
   }
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  await nav("#/k/tacker-dap-v3");
+  await hashNav("#/k/tacker-dap-v3");
   rec("wiki_k_official_detail", await ev(ws, `(() => {
     const h = document.querySelector('.detail-article h1');
     const p = document.getElementById('resource-primary');
@@ -2084,15 +2084,15 @@ mark("S120-main-start");
       && p?.getAttribute('href').indexOf('github.com/ww2186874-cyber/dianchuang-nav/releases/download/tacker-dap-v3/') >= 0
       && document.getElementById('resource-back-link')?.getAttribute('href') === '#/wiki?cat=hardware-components';
   })()`));
-  await nav("#/k/jiben-gaoshu-d1-shang-qizhong");
+  await hashNav("#/k/jiben-gaoshu-d1-shang-qizhong");
   await waitFor(`!!document.querySelector('.pack-row.is-target')`, 6000);
   rec("wiki_k_pack_deeplink", (await count(".pack-row")) === 4 && (await ev(ws, `!!document.querySelector('.pack-row.is-target')`)));
-  await nav("#/k/mspm0-pin-planner");
+  await hashNav("#/k/mspm0-pin-planner");
   rec("wiki_k_tool_link", await ev(ws, `document.getElementById('resource-primary')?.getAttribute('href') === '../tools/mspm0-pin-planner.html'`));
-  await nav("#/explore");
+  await hashNav("#/explore");
   rec("theme_global_leave", await ev(ws, `document.documentElement.getAttribute('data-theme') === 'light' && !document.body.classList.contains('is-wiki-dark')`));
 // ── 详情 + 评论 ──
-  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
+  await hashNav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
   await waitFor(`!!document.querySelector("#detail-title") && document.querySelectorAll(".detail-article.page-card").length === 1`, 8000);
   await waitFor(`document.querySelectorAll(".comment").length === 2 && !!document.getElementById("cm-body")`, 8000);
   rec("detail_page_card", (await count(".detail-article.page-card")) === 1
@@ -2112,7 +2112,7 @@ mark("S120-main-start");
   rec("post_360_no_overflow", await (async () => { await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true }); await raf2(); const o = await overflow(); await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); return !o.over; })());
 
   // 路线详情为 08 版
-  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0003");
+  await hashNav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0003");
   await waitFor(`document.querySelectorAll('.stage-block').length === 2 && !!document.querySelector('.detail-cols.is-08')`, 12000);
   rec("route_detail_stages", (await count(".stage-block")) === 2 && (await count(".detail-cols.is-08")) === 1);
   rec("route_detail_body", await ev(ws, `(() => {
@@ -2128,7 +2128,7 @@ mark("S120-main-start");
   })()`));
 
 // ── S113 富文本详情（rich-detail v1.0 §2/§3/§5/§7/§9.2） ──
-  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013");
+  await hashNav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013");
   await waitFor(`!!document.querySelector('.detail-body') && document.querySelectorAll('.md-figure').length === 1`, 8000);
   const mdDom = JSON.parse(await ev(ws, `JSON.stringify((function(){
     const body = document.querySelector('.detail-body');
@@ -2223,7 +2223,7 @@ mark("S120-main-start");
     JSON.stringify(rail360));
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await raf2();
-  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0014");
+  await hashNav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0014");
   await waitFor(`!!document.querySelector('.detail-body')`, 8000);
   const mdPlain = JSON.parse(await ev(ws, `JSON.stringify((function(){
     const body = document.querySelector('.detail-body');
@@ -2246,7 +2246,7 @@ mark("S120-main-start");
     JSON.stringify({ rail: mdDom.railFiles, badges: listMark.badges }));
 
 // ── 成员公开主页（S82：新头部 / tab / 作品行） ──
-await nav("#/u/33333333-3333-3333-3333-333333333333");
+await hashNav("#/u/33333333-3333-3333-3333-333333333333");
 await waitFor(`!!document.querySelector('.member-head')`, 8000);
 rec("user_member_head", (await count(".member-head")) === 1 && (await count(".member-avatar")) === 1 && (await count(".member-main")) === 1);
 rec("user_public_nick", ((await txt(".member-name")) || "").indexOf("硬件学长") >= 0
@@ -2286,7 +2286,7 @@ rec("user_tab_counts_sum", await ev(ws, `(() => {
   const total = ns[0], sum = ns.slice(1).reduce((a, b) => a + b, 0);
   return ns.length === 6 && total === 5 && total === sum;
 })()`));
-await nav("#/u/33333333-3333-3333-3333-333333333333?tab=boards");
+await hashNav("#/u/33333333-3333-3333-3333-333333333333?tab=boards");
 await waitFor(`document.querySelectorAll('.work-row').length >= 1`, 8000);
 rec("user_boards_one", (await count(".work-row")) === 1);
 rec("user_row_parts", await ev(ws, `(() => {
@@ -2315,13 +2315,13 @@ const url = await (async () => {
     return (await ev(ws, `location.hash`)).indexOf("#/p/") === 0;
   })();
   rec("user_work_opens_detail", url);
-  await nav("#/u/22222222-2222-2222-2222-222222222222");
+  await hashNav("#/u/22222222-2222-2222-2222-222222222222");
   await waitFor(`!!document.querySelector('.p-empty')`, 8000);
 rec("user_empty_honest", ((await txt(".p-empty")) || "").indexOf("还没有作品") >= 0 && (await count(".p-empty .btn-primary")) === 0);
 rec("user_empty_centered", await ev(ws, `(() => { const b = document.querySelector('.p-empty.is-centered'); const g = document.querySelector('.p-empty-glyph'); return !!b && !!g; })()`));
 
 // ── 我的主页（owner，S82） ──
-await nav("#/me");
+await ev(ws, `location.hash = "#/me"`); /* #/me 会 replaceState 到 #/u/<self>，不能按 hash 前缀等 */
   await waitFor(`location.hash.indexOf('#/u/11111111-1111-1111-1111-111111111111') === 0 && !!document.getElementById('owner-edit')`, 12000);
   rec("owner_me_alias", (await ev(ws, `location.hash`)).indexOf("#/u/11111111-1111-1111-1111-111111111111") === 0);
 rec("owner_edit_button", (await count("#owner-edit")) === 1 && (await txt("#owner-edit")) === "编辑资料");
@@ -2454,7 +2454,7 @@ rec("tab_drafts_hidden_public", await (async () => {
     if (b) { b.click(); return true; } return false;
   })()`);
 
-  await nav("#/me");
+  await ev(ws, `location.hash = "#/me"`); /* 同上：#/me 归一为 #/u/<self> */
   await waitFor(`!!document.querySelector("#owner-quota .member-stat-n")`, 8000);
   const quotaSnap = await ev(ws, `(() => {
     const cell = document.getElementById('owner-quota');
@@ -2466,7 +2466,7 @@ rec("tab_drafts_hidden_public", await (async () => {
   rec("stub_quota_line", !!quotaSnap && quotaSnap.n === "1.0 MB" && quotaSnap.label === "已用空间"
       && quotaSnap.title.indexOf("500.0 MB") >= 0, JSON.stringify(quotaSnap));
 
-  await nav("#/me/new/board");
+  await hashNav("#/me/new/board");
   rec("stub_attach_block", await waitFor(`!!document.querySelector('.attach-block')`));
   /* 强制整页重载，确保标题为空且加载最新 app.js（避免同 base 仅 hash 导航的旧表单/缓存）。 */
   currentBase = LOCAL + "?stub=" + Date.now() + "t";
@@ -2509,13 +2509,13 @@ rec("tab_drafts_hidden_public", await (async () => {
   await setFile("input[data-entry=file]", "其实是图片.pdf", "image/png", 100);
 rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").indexOf("图片请用上方图片入口") >= 0, await txt("#toast"));
 
-  await nav("#/me/profile");
+  await hashNav("#/me/profile");
   await waitFor(`!!document.querySelector('.avatar-edit input[type=file]')`, 12000);
   rec("stub_avatar_input", await setFile(".avatar-edit input[type=file]", "头像.png", "image/png", 70));
   rec("stub_avatar_ready", await waitFor(`(window.__stubUploads||[]).some(u=>u.kind==='avatar'&&u.status==='ready')`, 8000));
   rec("stub_avatar_nav_img", await waitFor(`(() => { const i=document.querySelector('.avatar-btn-img'); return !!i && (i.src||'').indexOf('aliyuncs.com')>=0; })()`, 5000));
 
-  await nav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
+  await hashNav("#/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001");
   rec("stub_detail_attach_section", await waitFor(`!!document.querySelector('#rail-attachments') && document.querySelectorAll('#rail-attachments .rail-file').length === 1`, 5000));
   rec("stub_detail_attach_name", ((await txt("#rail-attachments")) || "").indexOf("原理图.pdf") >= 0);
   rec("stub_detail_attach_size", ((await txt("#rail-attachments")) || "").indexOf("2.0 KB") >= 0, await txt("#rail-attachments"));
@@ -2527,7 +2527,7 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 360, height: 780, deviceScaleFactor: 1, mobile: true });
   await raf2();
   rec("stub_detail_360_no_overflow", !(await overflow()).over, JSON.stringify(await overflow()));
-  await nav("#/me/new/board");
+  await hashNav("#/me/new/board");
   await waitFor(`!!document.getElementById('cf-title')`, 8000);
   rec("stub_new_360_no_overflow", !(await overflow()).over, JSON.stringify(await overflow()));
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -3231,7 +3231,7 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   await waitFor(`document.querySelectorAll('.admin-content-row').length === 15`, 8000);
   rec("admin_content_search", await ev(ws, `[...document.querySelectorAll('.admin-content-row .admin-row-title')].every(function(x){return x.textContent.indexOf('合成')>=0;})`));
   await setVal("admin-content-type", "model");
-  await waitFor(`document.querySelectorAll('.admin-content-row').length === 3`, 8000);
+  await waitFor(`(() => { const rows = [...document.querySelectorAll('.admin-content-row')]; return rows.length > 0 && rows.length < 20 && rows.every(r => r.querySelector('.admin-type-chip')?.textContent === '模型'); })()`, 8000);
   rec("admin_content_type_filter", await ev(ws, `[...document.querySelectorAll('.admin-content-row .admin-type-chip')].every(function(x){return x.textContent==='模型';})`));
   await setVal("admin-content-type", "");
   await setVal("admin-content-search", "");
@@ -3918,9 +3918,11 @@ await ev(ws, `window.scrollTo(0, 0)`);
   for (let i = 0; i < 5; i++) {
     await ev(ws, `window.scrollTo(0, 0)`); await raf2();
     await ev(ws, `(() => { const r = document.querySelector('.profile-panel .load-more-row'); if (!r) return false; r.scrollIntoView({ block: 'center' }); return true; })()`);
-    const grew = await waitFor(`document.querySelectorAll('.profile-panel .work-row').length >= ${s107Rows + 20}`, 8000);
+    const beforeRows = s107Rows;
+    await waitFor(`document.querySelectorAll('.profile-panel .work-row').length >= ${beforeRows + 20}
+      || (document.querySelector('.profile-panel .load-more-row') || {}).dataset?.loadMoreState === 'paused'`, 8000);
     s107Rows = await ev(ws, `document.querySelectorAll('.profile-panel .work-row').length`);
-    s107CapPages.push(grew);
+    s107CapPages.push(s107Rows >= beforeRows + 20);
     await sleep(200);
   }
   const s107CapState = await ev(ws, `(() => {
@@ -4078,7 +4080,7 @@ mark("post_s107");
   rec("footer_long_after_content", longWiki.docH > longWiki.vh && !longWiki.over && longWiki.footerAfterView
     && Math.abs(longWiki.fbDoc - longWiki.docH) <= 2, JSON.stringify({ longWiki }));
   await send(ws, "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  await nav("#/k/jiben-gaoshu-y1");
+  await hashNav("#/k/jiben-gaoshu-y1");
   rec("wiki_k_sections", await ev(ws, `(() => {
     const art = document.querySelector('.detail-article');
     return !!art && art.querySelectorAll('.dc-section').length >= 2
@@ -4504,7 +4506,7 @@ mark("post_s107");
   await waitFor(`!document.getElementById('shell-search-overlay').hidden`, 3000);
   await ev(ws, `window.__stubRpcDelay = { rn: 'posts_list_published', ms: 400, times: 1 }`);
   await ev(ws, `(() => { const i = document.getElementById('shell-search-input'); i.value = 'ESP32'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
-  await waitFor(`document.querySelectorAll('.search-group[aria-label="资料"] [role="option"]').length >= 2`, 3000);
+  await waitFor(`document.querySelectorAll('.search-group[aria-label="资料"] [role="option"]').length >= 1`, 3000);
   await ev(ws, `document.getElementById('shell-search-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`);
   const activeKeyBefore = await ev(ws, `document.querySelector('[role="option"][aria-selected="true"]')?.getAttribute('data-key')`);
   await sleep(650);
