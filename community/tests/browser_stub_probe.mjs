@@ -94,7 +94,7 @@ const STUB = `(function(){
       return inst;
     };
   })();
-  window.__stubListCalls=0; window.__stubRpcDelay=null; window.__stubRpcFail=null;
+  window.__stubListCalls=0; window.__stubRpcDelay=null; window.__stubRpcFail=null; window.__stubReviewFail={}; window.__stubReviewCalls=[];
   var now=Math.floor(Date.now()/1000);
   var session={access_token:'stub.'+uid,refresh_token:'stub-r',token_type:'bearer',expires_in:1000000,expires_at:now+1000000,
     user:{id:uid,email:'stub@example.com',app_metadata:ROLE==='admin'?{role:'admin'}:{},user_metadata:{},aud:'authenticated',role:'authenticated'}};
@@ -315,6 +315,9 @@ const STUB = `(function(){
       return {ok:true,data:{},request_id:'r'};
     }
     if(name==='admin-review'){
+      (window.__stubReviewCalls=window.__stubReviewCalls||[]).push(b.target_user_id);
+      var rvf=(window.__stubReviewFail||{})[b.target_user_id];
+      if(rvf)return {error:rvf,request_id:'r'};
       var rv=profiles[b.target_user_id];
       if(!rv)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
       rv.status=b.decision==='approve'?'approved':'rejected';
@@ -443,6 +446,7 @@ var s106Rows=rs.slice(0,lim).map(rowOf);
     if(fm){
       var b={};try{b=JSON.parse(init.body||'{}');}catch(e){}
       var hres=handleFunction(fm[1],b);
+      if(hres && hres.error && fm[1]==='admin-review') return json(hres,500);
       if(fm[1]==='admin-read'){
         return new Promise(function(resolve){setTimeout(function(){resolve(json(hres));},180);});
       }
@@ -2167,11 +2171,26 @@ mark("S120-main-start");
     const targetId = marker ? marker[1] : null;
     const dl = () => (window.__stubDlCalls || []);
     /* 同帖图集与正文插图引用同一 attachment：先等自然 error 重签静默 600ms，
-       只统计测试窗口内目标附件的调用，避免 gallery/头像自然重签混入（阈值不变）。 */
-    let quietFrom = Date.now(), quietLen = dl().length;
+       只统计测试窗口内目标附件的调用，避免 gallery/头像自然重签混入（阈值不变）。
+       静默循环有显式 3s cap：持续有新调用时不再无限等待，超限判失败并回带证据。 */
+    const startLen = dl().length;
+    const t0 = Date.now();
+    let quietFrom = t0, quietLen = startLen, timedOut = false;
     while (Date.now() - quietFrom < 600) {
+      if (Date.now() - t0 >= 3000) { timedOut = true; break; }
       await new Promise(r => setTimeout(r, 100));
       if (dl().length !== quietLen) { quietLen = dl().length; quietFrom = Date.now(); }
+    }
+    const quietMs = Date.now() - quietFrom, windowMs = Date.now() - t0;
+    if (timedOut) {
+      const storm = dl().slice(startLen);
+      return {
+        timedOut: timedOut, capMs: 3000, windowMs: windowMs, quietMs: quietMs,
+        calls: storm.length, ids: storm.map(c => c.attachment_id),
+        firstAt: storm.length ? storm[0].at - t0 : null,
+        lastAt: storm.length ? storm[storm.length - 1].at - t0 : null,
+        targetId: targetId, hasSrc: !!img.getAttribute('src')
+      };
     }
     const before = dl().length;
     img.dispatchEvent(new Event('error'));
@@ -2180,9 +2199,9 @@ mark("S120-main-start");
     await new Promise(r => setTimeout(r, 400));
     const during = dl().slice(before);
     const calls = targetId ? during.filter(c => c.attachment_id === targetId).length : during.length;
-    return { calls: calls, allCalls: during.length, targetId: targetId, ids: during.map(c => c.attachment_id), hasSrc: !!img.getAttribute('src'), resignedFlag: img.__mdResigned === true };
+    return { calls: calls, allCalls: during.length, targetId: targetId, ids: during.map(c => c.attachment_id), hasSrc: !!img.getAttribute('src'), resignedFlag: img.__mdResigned === true, capMs: 3000, windowMs: windowMs };
   })()`);
-  rec("md_image_resign", mdResign && mdResign.hasSrc && mdResign.calls <= 1 && mdResign.resignedFlag === true, JSON.stringify(mdResign));
+  rec("md_image_resign", mdResign && !mdResign.timedOut && mdResign.hasSrc && mdResign.calls <= 1 && mdResign.resignedFlag === true, JSON.stringify(mdResign));
   rec("md_xss_cases", mdDom.badLinks === 0 && mdDom.badSrc === 0 && mdDom.bTag === 0 && mdDom.scriptTag === 0
     && mdDom.textHasEntity && mdDom.textHasScriptLiteral
     && mdDom.mdText.indexOf('javascript:alert(1)') >= 0 && mdDom.mdText.indexOf('{red}') >= 0,
@@ -3057,15 +3076,51 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   await setVal("admin-account-status", "pending");
   await waitFor(`document.querySelectorAll('.admin-account-row').length === 2`, 8000);
 
-  /* 批量批准：选择 + 确认 + 自动刷新 */
+  /* 批量批准：选择 + 确认 + 自动刷新；T24 部分失败 → 失败项保留勾选 + 行级原因，重试只提交失败项 */
   await ev(ws, `(() => { document.querySelectorAll('.admin-account-row .admin-check').forEach(function(c){ c.click(); }); return true; })()`);
   await waitFor(`!!document.querySelector('.admin-batch:not([hidden])')`, 4000);
   rec("admin_batch_bar", ((await txt(".admin-batch")) || "").indexOf("已选 2 项") >= 0);
+  const batchIds = await ev(ws, `[...document.querySelectorAll('.admin-account-row')].map(function(r){ return r.getAttribute('data-user-id'); })`);
+  const failId = batchIds[1];
+  await ev(ws, `window.__stubReviewFail = { ${JSON.stringify(failId)}: { code: 'NETWORK', message: 'x', request_id: 'r' } }; true`);
   await clickText("#view", "批量批准");
   await waitFor(`!!document.querySelector('#dlg[open]')`, 4000);
   await clickText("#dlg", "确认批准");
   await waitFor(`!document.querySelector('#dlg[open]')`, 8000);
+  const batchToast = await waitFor(`((document.getElementById('toast')||{}).textContent || '').indexOf('已批准 1 个，失败 1 个') >= 0`, 5000);
+  await waitFor(`(document.querySelector('.admin-stat[data-key="pending"] .admin-stat-n')||{}).textContent === '1'`, 8000);
+  await waitFor(`!!document.querySelector('.admin-account-row .admin-row-error')`, 8000);
+  const batchPartial = JSON.parse(await ev(ws, `JSON.stringify((function(){
+    const row = document.querySelector('.admin-account-row');
+    const cb = row && row.querySelector('.admin-check');
+    return {
+      rows: document.querySelectorAll('.admin-account-row').length,
+      rowId: row && row.getAttribute('data-user-id'),
+      rowTitle: row && (row.querySelector('.admin-row-title')||{}).textContent,
+      rowError: row && (row.querySelector('.admin-row-error')||{}).textContent,
+      checked: !!(cb && cb.checked),
+      selected: !!(row && row.classList.contains('is-selected')),
+      batchText: (document.querySelector('.admin-batch')||{}).textContent || '',
+      pending: (document.querySelector('.admin-stat[data-key="pending"] .admin-stat-n')||{}).textContent
+    };
+  })())`));
+  rec("admin_batch_partial_failure", batchToast && batchPartial.rows === 1 && batchPartial.rowId === failId
+    && batchPartial.checked && batchPartial.selected
+    && (batchPartial.rowError || '').indexOf('网络异常') >= 0
+    && (batchPartial.batchText || '').indexOf('已选 1 项') >= 0
+    && batchPartial.pending === '1', JSON.stringify(batchPartial));
+  const reviewCallsBefore = await ev(ws, "(window.__stubReviewCalls || []).length");
+  await ev(ws, `window.__stubReviewFail = {}; true`);
+  await clickText("#view", "批量批准");
+  await waitFor(`!!document.querySelector('#dlg[open]')`, 4000);
+  const retryDialog = ((await txt("#dlg")) || "");
+  rec("admin_batch_retry_scoped", retryDialog.indexOf("确认批准选中的 1 个申请") >= 0, retryDialog.slice(0, 120));
+  await clickText("#dlg", "确认批准");
+  await waitFor(`!document.querySelector('#dlg[open]')`, 8000);
   await waitFor(`(document.querySelector('.admin-stat[data-key="pending"] .admin-stat-n')||{}).textContent === '0'`, 8000);
+  const retryReviewCalls = await ev(ws, `(window.__stubReviewCalls || []).slice(${reviewCallsBefore})`);
+  rec("admin_batch_retry_failed_only", Array.isArray(retryReviewCalls) && retryReviewCalls.length === 1
+    && retryReviewCalls[0] === failId, JSON.stringify({ retryReviewCalls, failId, before: reviewCallsBefore }));
   rec("admin_batch_approve", await ev(ws, `(document.querySelector('.admin-empty .p-empty-text')||{}).textContent === '当前没有待审批的申请'`));
   await setVal("admin-account-status", "approved");
   await waitFor(`document.querySelectorAll('.admin-account-row').length === 7`, 8000);
@@ -3946,6 +4001,46 @@ mark("post_s107");
     && document.querySelectorAll('${categoryItems}').length === 2
     && document.querySelector('${categoryArticle} .src-badge')?.textContent === '官方策展'
     && document.querySelector('${categoryArticle} .dc-meta-list')?.textContent.includes('电子创新协会')`));
+  /* T45（S135 核实）：当前 wiki 为官方-only 本地渲染，行/计数/清除按钮同步生成；
+     本断言钉住「同一渲染检查点出现、无先出行后补计数的中间态」，零 RPC 作为前置条件。 */
+  await hashNav('#/wiki');
+  await waitFor(`document.querySelectorAll('${wikiCardSelector}').length === 3`, 3000);
+  const wikiPaint = await ev(ws, `(async () => {
+    const rpc0 = (window.__stubRpc || []).length;
+    const t0 = performance.now();
+    const snap = () => ({
+      rows: document.querySelectorAll('#wiki-query-results .res-row').length,
+      total: (document.getElementById('wiki-total') || {}).textContent || '',
+      clear: !!document.getElementById('wiki-search-clear')
+    });
+    const samples = [];
+    let intermediate = null, terminalAt = -1;
+    const obs = new MutationObserver(function () {
+      const s = snap();
+      samples.push(s);
+      if (s.rows > 0 && (!s.clear || s.total.indexOf('共 2 条') < 0) && !intermediate) intermediate = s;
+      if (terminalAt < 0 && s.rows === 2 && s.clear && s.total.indexOf('共 2 条') >= 0) terminalAt = performance.now() - t0;
+    });
+    const root = document.getElementById('view') || document.body;
+    obs.observe(root, { childList: true, subtree: true });
+    location.hash = '#/wiki?q=%E5%BC%95%E8%84%9A';
+    const deadline = t0 + 3000;
+    while (performance.now() < deadline) {
+      const s = snap();
+      if (s.rows === 2 && s.clear && s.total.indexOf('共 2 条') >= 0) break;
+      await new Promise(r => setTimeout(r, 25));
+    }
+    obs.disconnect();
+    const finalSnap = snap();
+    return { rpc0: rpc0, rpc1: (window.__stubRpc || []).length, terminalAt: terminalAt,
+      intermediate: intermediate, samples: samples.length, sampleStates: samples.slice(0, 3),
+      finalSnap: finalSnap, hash: location.hash };
+  })()`);
+  rec("wiki_search_paint_single_checkpoint", wikiPaint && wikiPaint.rpc0 === wikiPaint.rpc1
+    && wikiPaint.terminalAt >= 0 && wikiPaint.intermediate === null
+    && wikiPaint.finalSnap.rows === 2 && wikiPaint.finalSnap.clear === true
+    && wikiPaint.finalSnap.total.indexOf('共 2 条') >= 0
+    && String(wikiPaint.hash).indexOf('#/wiki?q=') === 0, JSON.stringify(wikiPaint));
   const localRpcStart = await ev(ws, "(window.__stubRpc || []).length");
   await hashNav('#/wiki?q=%E5%BC%95%E8%84%9A');
   rec("s117_wiki_search_local_no_rpc", await ev(ws, `document.querySelectorAll('#wiki-query-results .res-row.is-tools').length === 2

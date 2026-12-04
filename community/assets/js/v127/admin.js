@@ -9,7 +9,7 @@ import { Api, dlg, errorBox, focusHeading, isAdminHint, makeField, maybeHandleAu
 
 var adminState = {
   tab: "accounts", counts: null,
-  accounts: { q: "", status: "pending", page: 0, rows: [], hasMore: false, selected: {} },
+  accounts: { q: "", status: "pending", page: 0, rows: [], hasMore: false, selected: {}, errors: {} },
   content: { q: "", type: "", status: "all", sort: "updated_desc", page: 0, rows: [], hasMore: false, selected: {} },
   reports: { kind: "report", status: "pending", page: 0, rows: [], hasMore: false }
 };
@@ -77,7 +77,7 @@ export function clearAdminDetailCache() {
 export function resetAdminState() {
   clearAdminDetailCache();
   adminState.counts = null;
-  adminState.accounts = { q: "", status: "pending", page: 0, rows: [], hasMore: false, selected: {} };
+  adminState.accounts = { q: "", status: "pending", page: 0, rows: [], hasMore: false, selected: {}, errors: {} };
   adminState.content = { q: "", type: "", status: "all", sort: "updated_desc", page: 0, rows: [], hasMore: false, selected: {} };
   adminState.reports = { kind: "report", status: "pending", page: 0, rows: [], hasMore: false };
 }
@@ -542,6 +542,7 @@ export function loadAdminAccounts(silent) {
   if (!adminAccountListEl) return;
   var seq = ++adminAccountSeq;
   if (!silent) {
+    st.errors = {};
     clear(adminAccountListEl);
     adminAccountListEl.appendChild(adminSkeleton(5, false));
     clear(adminAccountPagerEl);
@@ -585,7 +586,7 @@ export function adminAccountRow(row) {
   var st = adminState.accounts;
   var id = row.user_id;
   var li = el("li", {
-    class: "admin-row admin-account-row", "data-user-id": id,
+    class: "admin-row admin-account-row" + (st.selected[id] ? " is-selected" : ""), "data-user-id": id,
     "data-status": row.status || ""
   });
   var selectable = st.status === "pending" && row.status === "pending";
@@ -615,6 +616,7 @@ export function adminAccountRow(row) {
   ]));
   var note = String(row.apply_note || "").trim();
   if (note) main.appendChild(el("p", { class: "admin-row-note", title: note }, note));
+  if (st.errors[id]) main.appendChild(el("p", { class: "admin-row-error", role: "alert" }, Api.friendly(st.errors[id])));
   li.appendChild(main);
 
   var statusBadge = badge(row.status);
@@ -804,18 +806,30 @@ export function openAdminBatchApprove(trigger) {
     okClass: "btn-approve",
     trigger: trigger,
     onRun: async function () {
-      var failed = 0;
+      var results = [];
       for (var i = 0; i < ids.length; i++) {
         var r = await Api.adminReview(ids[i], "approve");
-        if (!r.ok) failed += 1;
+        results.push({ id: ids[i], ok: !!r.ok, error: r.ok ? null : r.error });
       }
-      return { ok: true, data: { failed: failed } };
+      return { ok: true, data: { results: results } };
     },
     onSuccess: function (data) {
-      var done = ids.length - data.failed;
-      toast(done > 0 ? "已批准 " + done + " 个申请" : "批准失败，请稍后重试");
-      for (var k = 0; k < ids.length; k++) adminDetailCache.delete(ids[k]);
+      var results = (data && Array.isArray(data.results)) ? data.results : [];
+      var errors = {}, failed = 0, done = 0;
       st.selected = {};
+      results.forEach(function (res) {
+        if (res.ok) {
+          done += 1;
+          delete st.errors[res.id];
+          adminDetailCache.delete(res.id);
+          return;
+        }
+        failed += 1;
+        st.selected[res.id] = true;
+        errors[res.id] = res.error;
+      });
+      st.errors = errors;
+      toast(failed ? "已批准 " + done + " 个，失败 " + failed + " 个" : "已批准 " + done + " 个");
       st.page = 0;
       loadAdminAccounts(true);
       loadAdminCounts();

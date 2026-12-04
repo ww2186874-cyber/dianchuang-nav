@@ -1,10 +1,10 @@
 # 电创导航 · 前端模块契约（app.js 拆分）
 
-> 版本：**v1.23（2026-12-05，S133 用户可见「成员作品」统一为「作品」，`?v=126`）**　适用代码：`community/assets/app.js`（main）+ `community/assets/js/v126/` 下 16 个模块 + `community/assets/css/` 下 17 段样式（§7.1）
+> 版本：**v1.24（2026-12-05，S135 前端小债轮 T33/T24/T45/T50，`?v=127`）**　适用代码：`community/assets/app.js`（main）+ `community/assets/js/v127/` 下 16 个模块 + `community/assets/css/` 下 17 段样式（§7.1）
 > 本文件是前端模块结构的**并行契约**：依赖方向、state 归属、路由注入协议、共享 UI 签名冻结、DOM id 归属、版本协议、样式归属与共享段单写者规则、测试归属。
 > 规格（功能/数据/权限）仍以 [member-community-spec.md](member-community-spec.md) 为准；维护纪律见 [maintenance.md](maintenance.md)（版本号见 §D，测试入口见 §C）。
 
-拆分背景：S96 的 R1–R14 把原先单文件 `community/assets/app.js`（约 304KB）拆成 1 个入口 + 16 个模块（S120 当前：S96 初拆后由 S110/S113/S117/S120 依次增 `row`/`markdown`/`theme`/`search`；`git log f334fc0^..d7a85ae` 可逆向逐轮回滚）。拆分**只搬不改**：语句与注释文本保持不变，仅去掉原 IIFE 两格缩进；本轮起修改前端必须遵守下面的归属与依赖规则。当前 main 为 **173 行 / 7,436 B**（S96 R14 终态 163 行；S113 新增 markdown 由 detail 直接 import，main 不增行）。
+拆分背景：S96 的 R1–R14 把原先单文件 `community/assets/app.js`（约 304KB）拆成 1 个入口 + 16 个模块（S120 当前：S96 初拆后由 S110/S113/S117/S120 依次增 `row`/`markdown`/`theme`/`search`；`git log f334fc0^..d7a85ae` 可逆向逐轮回滚）。拆分**只搬不改**：语句与注释文本保持不变，仅去掉原 IIFE 两格缩进；本轮起修改前端必须遵守下面的归属与依赖规则。当前 main 为 **161 行 / 6,714 B**（S96 R14 终态 163 行；S113 新增 markdown 由 detail 直接 import，main 不增行；S135 升版仅改 import 路径与头注释，行数不变）。
 
 ---
 
@@ -12,27 +12,27 @@
 **S100 增补**：`report-post`（详情页 `railCard` 内「举报内容」按钮，`detail.js` 创建并绑定 `openReportDialog('post', …)`）；管理台举报/申诉列表的 `admin-report-row` / `data-report-id` / `data-status` / `data-kind` 为 S100 新增的结构类（非 id）。
 ## 1. 模块清单
 
-当前 **16 个模块**（`assets/js/v126/`）；`APP_JS_MANIFEST` 含 main 共 **17 项**。模块清单以本表为准，计数不写进标题（避免锚点随数量变化）。
+当前 **16 个模块**（`assets/js/v127/`）；`APP_JS_MANIFEST` 含 main 共 **17 项**。模块清单以本表为准，计数不写进标题（避免锚点随数量变化）。
 
 | 模块 | 文件 | 定位 | 主要导出（节选） |
 | --- | --- | --- | --- |
 | main | `assets/app.js` | 唯一入口：启动、路由表装配、钩子注入、鉴权事件、全局兜底监听；不含任何视图函数 | `boot`（内部）/`setRouteTable`/`setHooks`/`handleAuthEvent` |
-| base | `assets/js/v126/base.js` | 常量表 + 纯 DOM/格式化助手 + 共享 UI 组件 + 加载更多控制器（**无依赖叶子**） | `el`/`clear`/`card`/`heading`/`svgIcon`/`emptyBlock`/`badge`/`typeBadge`/`commentCountChip`/`safeLink`/`fmtDate`/`fmtBytes`/`EXPLORE_TYPES`/`createLoadMoreController`/`AUTO_PAGE_CAP` |
-| row | `assets/js/v126/row.js` | **资源库官方条目行（S117；S131 增 `preview` 只读模式）**：纯展示叶子，只依赖 base；不发请求/不读状态/不碰路由；`kind` 徽标/精选/出处；`preview:true` 时标题为纯文本、无条目链接 | `resourceRow`/`rowMetaLine`/`rowTags`/`rowKindLabel`/`resourceNote` |
-| markdown | `assets/js/v126/markdown.js` | **富文本子集渲染与客户端校验（S113 渲染 / S114 校验）**：只依赖 base（DAG：detail/publish→markdown→base）；禁 innerHTML，文本一律 createTextNode；插图 src 仅来自调用方注入回调；`checkMarkdown` 与 Edge/DB 同规则（颜色开闭同 token、围栏计入块预算） | `renderMarkdown`/`plainSummary`/`checkMarkdown`/`markdownDetailsBytes`/`isMarkdownHttps`/`MD_LIMITS` |
-| upload | `assets/js/v126/upload.js` | 上传校验/压缩/直传/签名/头像节点/在途上传表 | `hasActiveUploads`/`validateUploadFile`/`uploadOneFile`/`imageUrlFor`/`avatarNode` |
-| stores | `assets/js/v126/stores.js` | explore 缓存/seed/滚动记忆、`data/links.js` 读取与失效 | `exploreCache`/`getExploreSeed`/`noteExploreRouteChange`/`invalidateExplore`/`invalidateWiki`/`navData` |
-| core | `assets/js/v126/core.js` | toast/表单字段/导航/会话/**state 单例**/对话框/路由/guard；**不 import 任何视图** | `state`/`Api`/`viewEl`/`navigate`/`onRoute`/`setRouteTable`/`setHooks`/`openDialog`/`maybeHandleAuthError` |
-| account | `assets/js/v126/account.js` | 首页、登录、注册并申请、本人状态页；`accountState` 私有态 | `renderHome`/`renderLogin`/`renderRegister`/`renderStatus`/`resetAccountState` |
-| explore | `assets/js/v126/explore.js` | 探索页取数/卡片/筛选/换一批/滚动记忆/加载更多（S106 接控制器：哨兵自动 + 按钮兜底） | `renderExplore`/`exploreParams`/`loadMoreExplore`/`disposeExploreLoadMore` |
-| wiki | `assets/js/v126/wiki.js` | [资源库首页与分类内阅读](wiki-rebuild.md#category-pages)（S131 首页仅非空分类卡，整卡单一入口）、最近更新、`#/k` 官方详情与资料包深链 | `renderWiki`/`renderWikiDoc` |
-| theme | `assets/js/v126/theme.js` | 阶段 2 全站主题：`html[data-theme=dark|light]`、深色默认 + `dc-theme` 持久化；不读系统偏好 | `currentTheme`/`applyTheme`/`initTheme`/`toggleTheme` |
-| search | `assets/js/v126/search.js` | 阶段 2 全站壳层搜索与 `/search` 视图：资料本地 NAV_DATA、作品复用 list/count RPC、按来源排列两组；S132 起资源菜单只列非空分类、首项「全部」；现行交互见[统一搜索](shell-search.md#unified-search) | `initShell`/`renderSearch`/`disposeSearchLoadMore` |
-| media | `assets/js/v126/media.js` | 图集/lightbox/只读附件/下载/头像编辑器；`galleryState` 私有态（S113 补 ids / roving 键盘 / 重签 / 合并灯箱回调） | `openLightbox`/`attachmentReadonlyList`/`downloadAttachment`/`avatarEditor`/`postGallery` |
-| detail | `assets/js/v126/detail.js` | 内容详情与路线详情、评论、工具深链跳转；S113 正文走 markdown 渲染器、图集置顶、rail 附件下载列表、图片重签 | `renderPost`/`redirectToToolRun`/`renderTypeDetail` |
-| profile | `assets/js/v126/profile.js` | 公开主页、我的主页、资料编辑 dialog；owner 发布/撤回/删除入口；内容区只保留「作品」类型 tab；资源分享已停用 | `renderUser`/`renderMe`/`renderProfileEdit`/`openProfileDialog`/`disposeProfileLoadMore` |
-| publish | `assets/js/v126/publish.js` | 图片/附件入口、内容表单（S114 Markdown 工具栏 / 实时预览 / 结构校验 / 预算计数与超限行号定位）、新建/编辑页；route/site 作者入口已停用 | `renderMeNew`/`renderMeEdit`/`contentForm` |
-| admin | `assets/js/v126/admin.js` | 管理台：看板计数、账号审批、内容管理、自定义下拉、管理对话框；`adminState` 私有态 | `renderAdmin`/`loadAdminAccounts`/`loadAdminContent`/`resetAdminState` |
+| base | `assets/js/v127/base.js` | 常量表 + 纯 DOM/格式化助手 + 共享 UI 组件 + 加载更多控制器（**无依赖叶子**） | `el`/`clear`/`card`/`heading`/`svgIcon`/`emptyBlock`/`badge`/`typeBadge`/`commentCountChip`/`safeLink`/`fmtDate`/`fmtBytes`/`EXPLORE_TYPES`/`createLoadMoreController`/`AUTO_PAGE_CAP` |
+| row | `assets/js/v127/row.js` | **资源库官方条目行（S117；S131 增 `preview` 只读模式）**：纯展示叶子，只依赖 base；不发请求/不读状态/不碰路由；`kind` 徽标/精选/出处；`preview:true` 时标题为纯文本、无条目链接 | `resourceRow`/`rowMetaLine`/`rowTags`/`rowKindLabel`/`resourceNote` |
+| markdown | `assets/js/v127/markdown.js` | **富文本子集渲染与客户端校验（S113 渲染 / S114 校验）**：只依赖 base（DAG：detail/publish→markdown→base）；禁 innerHTML，文本一律 createTextNode；插图 src 仅来自调用方注入回调；`checkMarkdown` 与 Edge/DB 同规则（颜色开闭同 token、围栏计入块预算） | `renderMarkdown`/`plainSummary`/`checkMarkdown`/`markdownDetailsBytes`/`isMarkdownHttps`/`MD_LIMITS` |
+| upload | `assets/js/v127/upload.js` | 上传校验/压缩/直传/签名/头像节点/在途上传表 | `hasActiveUploads`/`validateUploadFile`/`uploadOneFile`/`imageUrlFor`/`avatarNode` |
+| stores | `assets/js/v127/stores.js` | explore 缓存/seed/滚动记忆、`data/links.js` 读取与失效 | `exploreCache`/`getExploreSeed`/`noteExploreRouteChange`/`invalidateExplore`/`invalidateWiki`/`navData` |
+| core | `assets/js/v127/core.js` | toast/表单字段/导航/会话/**state 单例**/对话框/路由/guard；**不 import 任何视图** | `state`/`Api`/`viewEl`/`navigate`/`onRoute`/`setRouteTable`/`setHooks`/`openDialog`/`maybeHandleAuthError` |
+| account | `assets/js/v127/account.js` | 首页、登录、注册并申请、本人状态页；`accountState` 私有态 | `renderHome`/`renderLogin`/`renderRegister`/`renderStatus`/`resetAccountState` |
+| explore | `assets/js/v127/explore.js` | 探索页取数/卡片/筛选/换一批/滚动记忆/加载更多（S106 接控制器：哨兵自动 + 按钮兜底） | `renderExplore`/`exploreParams`/`loadMoreExplore`/`disposeExploreLoadMore` |
+| wiki | `assets/js/v127/wiki.js` | [资源库首页与分类内阅读](wiki-rebuild.md#category-pages)（S131 首页仅非空分类卡，整卡单一入口）、最近更新、`#/k` 官方详情与资料包深链 | `renderWiki`/`renderWikiDoc` |
+| theme | `assets/js/v127/theme.js` | 阶段 2 全站主题：`html[data-theme=dark|light]`、深色默认 + `dc-theme` 持久化；不读系统偏好 | `currentTheme`/`applyTheme`/`initTheme`/`toggleTheme` |
+| search | `assets/js/v127/search.js` | 阶段 2 全站壳层搜索与 `/search` 视图：资料本地 NAV_DATA、作品复用 list/count RPC、按来源排列两组；S132 起资源菜单只列非空分类、首项「全部」；现行交互见[统一搜索](shell-search.md#unified-search) | `initShell`/`renderSearch`/`disposeSearchLoadMore` |
+| media | `assets/js/v127/media.js` | 图集/lightbox/只读附件/下载/头像编辑器；`galleryState` 私有态（S113 补 ids / roving 键盘 / 重签 / 合并灯箱回调） | `openLightbox`/`attachmentReadonlyList`/`downloadAttachment`/`avatarEditor`/`postGallery` |
+| detail | `assets/js/v127/detail.js` | 内容详情与路线详情、评论、工具深链跳转；S113 正文走 markdown 渲染器、图集置顶、rail 附件下载列表、图片重签 | `renderPost`/`redirectToToolRun`/`renderTypeDetail` |
+| profile | `assets/js/v127/profile.js` | 公开主页、我的主页、资料编辑 dialog；owner 发布/撤回/删除入口；内容区只保留「作品」类型 tab；资源分享已停用 | `renderUser`/`renderMe`/`renderProfileEdit`/`openProfileDialog`/`disposeProfileLoadMore` |
+| publish | `assets/js/v127/publish.js` | 图片/附件入口、内容表单（S114 Markdown 工具栏 / 实时预览 / 结构校验 / 预算计数与超限行号定位）、新建/编辑页；route/site 作者入口已停用 | `renderMeNew`/`renderMeEdit`/`contentForm` |
+| admin | `assets/js/v127/admin.js` | 管理台：看板计数、账号审批、内容管理、自定义下拉、管理对话框；`adminState` 私有态 | `renderAdmin`/`loadAdminAccounts`/`loadAdminContent`/`resetAdminState` |
 
 合计 16 个模块（导出名由 S96-4 去重断言）。
 
@@ -260,23 +260,23 @@ R6 把 `accountState.registerError` 的清理从 app.js 挪进 `hooks.onRouteRes
 
 | # | 段文件 | 原行区间 | 行数 | 主属模块 | 覆盖的选择器族与备注 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `assets/css/base.css` | L1–330 | 330 | core（+main） | 文件头、`@font-face`、`:root` token、reset/焦点/skip-link、`.app`/`.main`/`.view`/`.container` 骨架、顶栏、页脚、通用 `.btn-`、`[data-reveal]` |
-| 2 | `assets/css/home.css` | L331–574 | 244 | account（首页） | `.hero`/`.hero-visual`/`.float-tag`/`.entry`/`.works-grid`/`.work-card`；`@keyframes hero-rise`/`tag-float`/`hint-bob` |
-| 3 | `assets/css/explore.css` | L575–1105 | 531 | explore | `.explore-`/`.search-`/`.filter-`/`.chip`/`.feed-`/`.card-cover`/`.author-chip`/骨架 `.sk-`、`.tool-run-`、`.media-anchor` |
-| 4 | `assets/css/detail.css` | L1106–1349 | 244 | detail | `.detail-`/`.back-link`/`.dc-`/`.comments`/`.composer`；含早期 `.admin-row`/`.admin-actions`（后由 admin 段覆盖，S97-3 校验无倒序） |
-| 5 | `assets/css/wiki.css` | L1350–1620 | 271 | wiki | `.wiki-`/`.directory-`/`.res-`/`.route-card`/`.tool-card`/`.site-`/`.global-group`；资料详情 `.dc-meta-line`/`.stage-`/`.pack-` |
-| 6 | `assets/css/profile-base.css` | L1621–1849 | 229 | profile | `.member-head`、`.member-`（旧版）、`.p-route`/`.p-work`、`.me-`、`.profile-card`、`.content-row`、`.status-card`/`.status-chip`/`.status-list` |
-| 7 | `assets/css/base-components.css` | L1850–1945 | 96 | account（共享组件） | `.page-head`/`.page-panel`/`.card`/`.pane-kicker`/`.banner`/`.badge`/`.form`/`.field`/`.form-actions`/`.form-foot` |
-| 8 | `assets/css/upload-avatar.css` | L1946–2012 | 67 | publish + media（见备注） | `.attach-`（publish 附件入口）、`.avatar-edit`/`.avatar-`（media 头像编辑器）、`.profile-quota`、`.error-box`/`.empty`/`.loading`/`.spinner`（共享态） |
-| 9 | `assets/css/status-apply.css` | L2013–2037 | 25 | account（入社申请） | `.status-body`/`.status-layout`/`.status-side`/`.status-main`；`@media ≤900/≤420` |
-| 10 | `assets/css/admin-base.css` | L2038–2106 | 69 | admin（旧基础层） | `.kv`/`.admin-toolbar`/`.admin-count`/`.app-list`/`.app-row`/`.admin-guard`/`.tabs`/`.post-`/`.tag-` 等（v2 由 admin 段覆盖） |
-| 11 | `assets/css/dialog-toast.css` | L2107–2188 | 82 | core | `.dlg`、`@supports ::-webkit-scrollbar`、`@keyframes toast-in`、`.toast`、`.env-gate`/`.gate-` |
-| 12 | `assets/css/responsive.css` | L2189–2388 | 200 | **共享（全站断点）** | 全站 `@media ≥1600/≥2200/≤1599/≤1100/≤900` + `prefers-reduced-motion`；跨域，整块保留原位 |
-| 13 | `assets/css/profile-overrides.css` | L2389–2471 | 83 | profile（**跨域覆盖层**） | 我的主页重排（E-23/24/25）`.me-`/`.content-preview`/`.public-preview`；`.page-card`/`.section-card` 白卡底座（影响 wiki/detail/member） |
-| 14 | `assets/css/publish.css` | L2472–2792 | 321 | publish | `.publish-group`/`.publish-type`、卡片对比 `.card:hover` 组、`.feed-title` 断点、`.form-minimal`（字段/更多选项/上传区/按钮/图片入口） |
-| 15 | `assets/css/media-viewer.css` | L2793–2894 | 102 | media（+detail 封面） | `.feed-media .feed-cover`、`.gallery-`、`body.lightbox-open`、`.lightbox-`、`.feed-teaser`；`@media ≤700` |
-| 16 | `assets/css/member.css` | L2895–3100 | 206 | profile（成员主页 S91） | `.profile-wrap`/`.profile-header-card`/`.member-`/`.member-stats`/`.profile-tabs`/`.status-seg`/`.res-share`/`.work-grid`/`.work-row`/`.icon-btn`/`.p-empty` |
-| 17 | `assets/css/admin.css` | L3101–3336 | 236 | admin（管理台 v2） | `.admin-page`/`.admin-card`/`.admin-` 全套；`@media ≤700` |
+| 1 | `assets/css/base.css` | L1–453 | 453 | core（+main） | 文件头、`@font-face`、`:root` token、reset/焦点/skip-link、`.app`/`.main`/`.view`/`.container` 骨架、顶栏、页脚、通用 `.btn-`、`[data-reveal]` |
+| 2 | `assets/css/home.css` | L454–687 | 234 | account（首页） | `.hero`/`.hero-visual`/`.float-tag`/`.entry`/`.works-grid`/`.work-card`；`@keyframes hero-rise`/`tag-float`/`hint-bob` |
+| 3 | `assets/css/explore.css` | L688–1173 | 486 | explore | `.explore-`/`.search-`/`.filter-`/`.chip`/`.feed-`/`.card-cover`/`.author-chip`/骨架 `.sk-`、`.tool-run-`、`.media-anchor` |
+| 4 | `assets/css/detail.css` | L1174–1480 | 307 | detail | `.detail-`/`.back-link`/`.dc-`/`.comments`/`.composer`；含早期 `.admin-row`/`.admin-actions`（后由 admin 段覆盖，S97-3 校验无倒序） |
+| 5 | `assets/css/wiki.css` | L1481–1689 | 209 | wiki | `.wiki-`/`.directory-`/`.res-`/`.route-card`/`.tool-card`/`.site-`/`.global-group`；资料详情 `.dc-meta-line`/`.stage-`/`.pack-` |
+| 6 | `assets/css/profile-base.css` | L1690–1869 | 180 | profile | `.member-head`、`.member-`（旧版）、`.p-route`/`.p-work`、`.me-`、`.profile-card`、`.content-row`、`.status-card`/`.status-chip`/`.status-list` |
+| 7 | `assets/css/base-components.css` | L1870–1964 | 95 | account（共享组件） | `.page-head`/`.page-panel`/`.card`/`.pane-kicker`/`.banner`/`.badge`/`.form`/`.field`/`.form-actions`/`.form-foot` |
+| 8 | `assets/css/upload-avatar.css` | L1965–2030 | 66 | publish + media（见备注） | `.attach-`（publish 附件入口）、`.avatar-edit`/`.avatar-`（media 头像编辑器）、`.profile-quota`、`.error-box`/`.empty`/`.loading`/`.spinner`（共享态） |
+| 9 | `assets/css/status-apply.css` | L2031–2054 | 24 | account（入社申请） | `.status-body`/`.status-layout`/`.status-side`/`.status-main`；`@media ≤900/≤420` |
+| 10 | `assets/css/admin-base.css` | L2055–2122 | 68 | admin（旧基础层） | `.kv`/`.admin-toolbar`/`.admin-count`/`.app-list`/`.app-row`/`.admin-guard`/`.tabs`/`.post-`/`.tag-` 等（v2 由 admin 段覆盖） |
+| 11 | `assets/css/dialog-toast.css` | L2123–2267 | 145 | core | `.dlg`、`@supports ::-webkit-scrollbar`、`@keyframes toast-in`、`.toast`、`.env-gate`/`.gate-` |
+| 12 | `assets/css/responsive.css` | L2268–2485 | 218 | **共享（全站断点）** | 全站 `@media ≥1600/≥2200/≤1599/≤1100/≤900` + `prefers-reduced-motion`；跨域，整块保留原位 |
+| 13 | `assets/css/profile-overrides.css` | L2486–2567 | 82 | profile（**跨域覆盖层**） | 我的主页重排（E-23/24/25）`.me-`/`.content-preview`/`.public-preview`；`.page-card`/`.section-card` 白卡底座（影响 wiki/detail/member） |
+| 14 | `assets/css/publish.css` | L2568–2887 | 320 | publish | `.publish-group`/`.publish-type`、卡片对比 `.card:hover` 组、`.feed-title` 断点、`.form-minimal`（字段/更多选项/上传区/按钮/图片入口） |
+| 15 | `assets/css/media-viewer.css` | L2888–2989 | 102 | media（+detail 封面） | `.feed-media .feed-cover`、`.gallery-`、`body.lightbox-open`、`.lightbox-`、`.feed-teaser`；`@media ≤700` |
+| 16 | `assets/css/member.css` | L2990–3198 | 209 | profile（成员主页 S91） | `.profile-wrap`/`.profile-header-card`/`.member-`/`.member-stats`/`.profile-tabs`/`.status-seg`/`.res-share`/`.work-grid`/`.work-row`/`.icon-btn`/`.p-empty` |
+| 17 | `assets/css/admin.css` | L3199–3705 | 507 | admin（管理台 v2） | `.admin-page`/`.admin-card`/`.admin-` 全套；`@media ≤700` |
 
 **共享段单写者协调（S97 起）**
 

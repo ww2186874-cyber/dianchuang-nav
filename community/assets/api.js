@@ -428,11 +428,6 @@
     finally { if (timer) clearTimeout(timer); }
   }
 
-  /* 工具运行页 iframe 源：Edge tool-serve 直出（公开，无需登录态） */
-  function toolServeUrl(postId) {
-    return String(url || "").replace(/\/$/, "") + "/functions/v1/tool-serve?post=" + encodeURIComponent(postId);
-  }
-
   async function getPost(id) {
     if (!client) return { ok: false, error: notConfigured() };
     try {
@@ -797,7 +792,6 @@
     countMyPosts: countMyPosts,
     myPostCounts: myPostCounts,
     getPost: getPost,
-  toolServeUrl: toolServeUrl,
     listComments: listComments,
     getPublicProfile: getPublicProfile,
     listMyPosts: listMyPosts,
