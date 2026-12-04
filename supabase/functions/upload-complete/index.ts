@@ -1,7 +1,8 @@
 // 电创导航 · 成员社区 Edge Functions
 // upload-complete：条件更新取得核验权 → HEAD Content-Length → magic bytes（ZIP 尾部窗口）
-// → commit_upload 结算。失败时删对象、释放预留并返回 UPLOAD_VERIFY_FAILED。
-// 依据：docs/contracts/member-community.md v1.2.0 §9.3、§11.2、§11.3、§12.2 #8
+// → 写正式 verified/verification_method → commit_upload 结算。
+// 失败时删对象、释放预留并返回 UPLOAD_VERIFY_FAILED。
+// 依据：docs/contracts/member-community.md v1.2.0 §9.3、§11.2、§11.3、§12.2 #8；S137 / T16
 
 import { AppError } from "../_shared/errors.ts";
 import {
@@ -50,6 +51,8 @@ interface AttachmentRow {
   size_bytes: number;
   quota_settled: boolean;
   status: string;
+  verified?: boolean;
+  verification_method?: string | null;
 }
 
 interface CommitRpcResult {
@@ -59,8 +62,6 @@ interface CommitRpcResult {
 
 const HEAD_PROBE_TIMEOUT_MS = 5_000;
 const RANGE_TIMEOUT_MS = 5_000;
-/** 现有表无 verified 列；用 declared_sha256 的固定 64 个 0 标记“未二次校验”，避免新增迁移。 */
-const UNVERIFIED_SHA256 = "0".repeat(64);
 
 export async function handleUploadComplete(req: Request): Promise<Response> {
   const requestId = getRequestId(req);
@@ -111,7 +112,7 @@ export async function handleUploadComplete(req: Request): Promise<Response> {
     } else {
       const current = await dbSelectOne<AttachmentRow>("attachments", {
         select:
-          "id,owner_id,post_id,kind,object_key,file_name,mime_type,size_bytes,quota_settled,status",
+          "id,owner_id,post_id,kind,object_key,file_name,mime_type,size_bytes,quota_settled,status,verified",
         filters: {
           id: `eq.${input.attachmentId}`,
           owner_id: `eq.${user.id}`,
@@ -123,6 +124,7 @@ export async function handleUploadComplete(req: Request): Promise<Response> {
           status: "ready",
           size_bytes: current.size_bytes,
           mime_type: current.mime_type,
+          verified: current.verified === true,
         }, requestId, req);
       }
       throw new AppError("STATE_CONFLICT");
@@ -188,6 +190,19 @@ export async function handleUploadComplete(req: Request): Promise<Response> {
       verified = false;
     }
 
+    // 正式核验标记：取得核验权后、结算前写入。ready 行因此必有 verification_method；
+    // K6 已接受边界保留：HEAD/Range 网络抖动时 verified=false + degraded_upstream，仍按
+    // PostPolicy 锁定的 key/size/Content-Type 放行，不再借用 declared_sha256 哨兵。
+    const marked = await dbUpdateRows<{ id: string }>("attachments", {
+      id: `eq.${attachment.id}`,
+      owner_id: `eq.${user.id}`,
+      status: "eq.verifying",
+    }, {
+      verified,
+      verification_method: verified ? "head_range" : "degraded_upstream",
+    }, "id");
+    if (marked.length !== 1) throw new AppError("STATE_CONFLICT");
+
     const committed = await dbRpc<CommitRpcResult>("commit_upload", {
       p_attachment_id: attachment.id,
       p_owner_id: user.id,
@@ -197,17 +212,6 @@ export async function handleUploadComplete(req: Request): Promise<Response> {
       throw new AppError("INTERNAL");
     }
 
-    if (!verified) {
-      try {
-        await dbUpdateRows("attachments", {
-          id: `eq.${attachment.id}`,
-          owner_id: `eq.${user.id}`,
-        }, { declared_sha256: UNVERIFIED_SHA256 }, "id");
-      } catch {
-        // 标记失败不把已上传对象误判为失败；前端仍按未校验响应处理。
-      }
-    }
-
     // 头像替换：旧对象先删、再结算 deleting→deleted；失败留给 cleanup 重试。
     await cleanupReplacedAvatars(committed, user.id, oss);
 
@@ -215,7 +219,7 @@ export async function handleUploadComplete(req: Request): Promise<Response> {
       status: "ready",
       size_bytes: ready.size_bytes,
       mime_type: ready.mime_type,
-      verified,
+      verified: typeof ready.verified === "boolean" ? ready.verified : verified,
     }, requestId, req);
   } catch (error) {
     return jsonError(error, requestId, req);

@@ -618,18 +618,26 @@ def main() -> int:
                 fail(f"{rel} missing rate-limit pattern {pattern}")
 
     upload_complete = text("upload-complete/index.ts")
+    upload_complete_code = code_only(upload_complete)
     for needle in [
         "HEAD_PROBE_TIMEOUT_MS = 5_000",
         "RANGE_TIMEOUT_MS = 5_000",
-        "UNVERIFIED_SHA256",
+        "verification_method",
+        '"head_range"',
+        '"degraded_upstream"',
         "verified",
-        "declared_sha256",
     ]:
-        if needle not in upload_complete:
-            fail(f"upload-complete missing fallback marker {needle}")
-    if "headObject(" not in upload_complete or "readRange(" not in upload_complete:
+        if needle not in upload_complete_code:
+            fail(f"upload-complete missing formal verification marker {needle}")
+    if "headObject(" not in upload_complete_code or "readRange(" not in upload_complete_code:
         fail("upload-complete must still try HEAD/Range verification first")
-    if "console.error(" in upload_complete:
+    if "UNVERIFIED_SHA256" in upload_complete_code or "declared_sha256" in upload_complete_code:
+        fail("upload-complete must not use the legacy declared_sha256 sentinel")
+    marker_pos = upload_complete_code.find('verification_method: verified ? "head_range"')
+    commit_pos = upload_complete_code.find('"commit_upload"')
+    if marker_pos < 0 or commit_pos < 0 or marker_pos > commit_pos:
+        fail("upload-complete must persist verification marker before commit_upload settlement")
+    if "console.error(" in upload_complete_code:
         fail("upload-complete must not keep debug stage logs")
 
     stage3_required_rpcs = {

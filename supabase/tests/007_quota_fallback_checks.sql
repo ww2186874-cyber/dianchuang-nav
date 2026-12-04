@@ -111,13 +111,14 @@ values (
 -- A1：已结算（used 已含 1000）
 insert into public.attachments (
   id, owner_id, post_id, kind, object_key, file_name, mime_type,
-  size_bytes, quota_settled, status
+  size_bytes, quota_settled, status, verified, verification_method
 ) values (
   '9a000000-0000-4000-8000-000000000101',
   '9a000000-0000-4000-8000-000000000001',
   '9a000000-0000-4000-8000-000000000010', 'post_file',
   'u/9a000000-0000-4000-8000-000000000001/9a000000-0000-4000-8000-000000000101.pdf',
-  'dc-test-a1.pdf', 'application/pdf', 1000, true, 'ready'
+  'dc-test-a1.pdf', 'application/pdf', 1000, true, 'ready',
+  true, 'head_range'
 );
 
 -- ---------------------------------------------------------------------------
@@ -144,13 +145,14 @@ begin
   where id = '9a000000-0000-4000-8000-000000000001';
   insert into public.attachments (
     id, owner_id, post_id, kind, object_key, file_name, mime_type,
-    size_bytes, quota_settled, status
+    size_bytes, quota_settled, status, verified, verification_method
   ) values (
     '9a000000-0000-4000-8000-000000000102',
     '9a000000-0000-4000-8000-000000000001',
     '9a000000-0000-4000-8000-000000000010', 'post_file',
     'u/9a000000-0000-4000-8000-000000000001/9a000000-0000-4000-8000-000000000102.pdf',
-    'dc-test-a2.pdf', 'application/pdf', 500, false, 'ready'
+    'dc-test-a2.pdf', 'application/pdf', 500, false, 'ready',
+    true, 'head_range'
   );
   delete from public.attachments
   where id = '9a000000-0000-4000-8000-000000000102';
@@ -163,13 +165,14 @@ begin
   /* 3) 正常 release 路径不双扣：deleting→deleted 已置 settled=false，再物理删行不回退 */
   insert into public.attachments (
     id, owner_id, post_id, kind, object_key, file_name, mime_type,
-    size_bytes, quota_settled, status
+    size_bytes, quota_settled, status, verified, verification_method
   ) values (
     '9a000000-0000-4000-8000-000000000103',
     '9a000000-0000-4000-8000-000000000001',
     '9a000000-0000-4000-8000-000000000010', 'post_file',
     'u/9a000000-0000-4000-8000-000000000001/9a000000-0000-4000-8000-000000000103.pdf',
-    'dc-test-a3.pdf', 'application/pdf', 400, true, 'ready'
+    'dc-test-a3.pdf', 'application/pdf', 400, true, 'ready',
+    true, 'head_range'
   );
   update public.profiles set quota_bytes_used = 1200
   where id = '9a000000-0000-4000-8000-000000000001';
@@ -212,13 +215,14 @@ begin
   /* 4) 防误删守卫：仍有非 deleted 附件时拒绝删帖；收尾后级联删除不回退 used */
   insert into public.attachments (
     id, owner_id, post_id, kind, object_key, file_name, mime_type,
-    size_bytes, quota_settled, status
+    size_bytes, quota_settled, status, verified, verification_method
   ) values (
     '9a000000-0000-4000-8000-000000000104',
     '9a000000-0000-4000-8000-000000000001',
     '9a000000-0000-4000-8000-000000000010', 'post_file',
     'u/9a000000-0000-4000-8000-000000000001/9a000000-0000-4000-8000-000000000104.pdf',
-    'dc-test-a4.pdf', 'application/pdf', 300, true, 'ready'
+    'dc-test-a4.pdf', 'application/pdf', 300, true, 'ready',
+    true, 'head_range'
   );
   update public.profiles set quota_bytes_used = 1100
   where id = '9a000000-0000-4000-8000-000000000001';
@@ -264,12 +268,13 @@ begin
   where id = '9a000000-0000-4000-8000-000000000001';
   insert into public.attachments (
     id, owner_id, post_id, kind, object_key, file_name, mime_type,
-    size_bytes, quota_settled, status
+    size_bytes, quota_settled, status, verified, verification_method
   ) values (
     '9a000000-0000-4000-8000-000000000105',
     '9a000000-0000-4000-8000-000000000001', null, 'avatar',
     'u/9a000000-0000-4000-8000-000000000001/9a000000-0000-4000-8000-000000000105.png',
-    'dc-test-a5.png', 'image/png', 500, true, 'ready'
+    'dc-test-a5.png', 'image/png', 500, true, 'ready',
+    true, 'head_range'
   );
   delete from public.attachments
   where id = '9a000000-0000-4000-8000-000000000105';

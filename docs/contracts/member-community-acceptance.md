@@ -113,7 +113,7 @@
 | C13a | CORS：纯表单 POST（无自定义头） | 允许来源可直传；非允许源**不返回 `Access-Control-Allow-Origin`**（浏览器侧读不到响应），但 OSS 简单表单 POST 仍可能已写入对象；上传须持有效 PostPolicy 签名（仅获批成员经 `upload-init` 可得），跨域写入残余风险有限。**预期经用户 2026-11-28 明确同意按直传架构实际修正** | 已接受（E-15，按修正预期通过；残余风险已记账） |
 | C13b | CORS：带 `x-oss-*` 自定义头的 OPTIONS 预检 | 预检通过、允许头精确匹配；未允许头被拒 | 通过（E-16：用户已在阿里云控制台把桶 `dianchuang-nav-files` 的 CORS `AllowedHeader` 由 `*` 收窄为 `content-type`；复验——允许源 `content-type` 预检 200 且 `ACAO`/`ACAH: content-type`，`x-probe-not-allowed` 预检 403 且不回显该头，非允许源 403；当前直传流程只发 `Content-Type`，不用自定义头，收窄不影响现有上传） |
 | C14 | 头像替换 | 旧头像 `deleting` 并删对象、新头像 `ready`；只约束 `ready` 的唯一索引不冲突；配额净变化正确 | 通过（E-14） |
-| C15 | 合法 ZIP（带注释 ≤64 KiB）、ZIP64、前导空白/注释 PDF；以及注释 >64 KiB、尾部被截断的 ZIP | 合法文件全部 `ready`（尾部窗口/前 1024 字节规则正确，不误杀）；非法尾部按 `FILE_TYPE_UNSUPPORTED`/`UPLOAD_VERIFY_FAILED` 拒绝并清理 | 通过（E-14） |
+| C15 | 合法 ZIP（带注释 ≤64 KiB）、ZIP64、前导空白/注释 PDF；以及注释 >64 KiB、尾部被截断的 ZIP | 合法文件全部 `ready`（尾部窗口/前 1024 字节规则正确，不误杀）；非法尾部按 `FILE_TYPE_UNSUPPORTED`/`UPLOAD_VERIFY_FAILED` 拒绝并清理 | 通过（E-14）；**S137 补 ZIP64/截断样本**：合法 ZIP64（708 B，含 ZIP64 EOCD + locator）与尾部截断 ZIP（139 B）已在 dev 真实链路走通 init→直传→complete；但当前 5/5 upload-complete 均走 K6 降级（`verified=false/degraded_upstream`，含 PNG 对照），截断样本按降级放行，C15 的「截断拒绝」E2E 未观测；用同一前 1024 B / 尾 65,558 B 窗口对上传对象字节判定为 ZIP64=true、截断=false。待 HEAD/Range 恢复后复验（S139/task-12）。 |
 | C16 | 两个并发 `upload-complete` 同一附件 | 只有一个结算成功；另一个幂等返回或 `STATE_CONFLICT`；配额只计一次 | 通过（E-14） |
 | C17 | 并发替换头像（两个 complete 同时） | 最终仅一个 `ready` 头像；`profiles.avatar_attachment_id` 指向它；旧对象进入 `deleting`；配额无重复计入 | 通过（E-14） |
 | C18 | 删除草稿后核对 OSS 与配额 | 对象不存在（HEAD 404）、`used` 精确回退、`attachments` 为 `deleted` | 通过（E-14） |

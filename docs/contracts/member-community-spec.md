@@ -526,7 +526,9 @@
 | `quota_settled` | `boolean` | not null default `false` | `true` = 该附件 `size_bytes` 已计入 `profiles.quota_bytes_used`（删除结算时**只**对 `true` 扣一次）；`false` = 从未计入（`failed`/未完成上传） |
 | `status` | `text` | not null default `'reserved'`；`in ('reserved','uploading','verifying','ready','failed','deleting','deleted')` | 状态机见 9.3；第一版无 `uploaded` 过渡态 |
 | `upload_expires_at` | `timestamptz` | 可空 | reservation 超时时间（默认 +20 分钟） |
-| `declared_sha256` | `text` | 可空；`~ '^[0-9a-f]{64}$'` | **仅记录**，服务端不复核，不作为安全依据 |
+| `verified` | `boolean` | not null default `false`；`true` 仅与 `verification_method='head_range'` 同时成立 | 服务端 HEAD + Range magic 已通过；`false` 表示未完成核验或 K6 网络抖动降级（见 11.3） |
+| `verification_method` | `text` | 可空；`in ('head_range','degraded_upstream')`；`status='ready'` 时非空 | `head_range`=完整核验通过；`degraded_upstream`=K6 已接受的上游抖动降级；未完成核验为 null |
+| `declared_sha256` | `text` | 可空；`~ '^[0-9a-f]{64}$'` | 仅客户端声明的 SHA-256；服务端不复核、不作为安全依据，也不承载校验状态（历史 `64×0` 哨兵已由 0033 清除） |
 | `created_at` / `updated_at` | `timestamptz` | not null default `now()` | — |
 
 表级 CHECK（必须）：
@@ -536,6 +538,9 @@
 - `attachments_avatar_size`：`kind <> 'avatar' or size_bytes <= 2097152`（头像 2 MiB）
 - `attachments_ext_matches_mime`：`object_key` 后缀与 `mime_type` 一致（jpg/jpeg↔image/jpeg，png↔image/png，webp↔image/webp，pdf↔application/pdf，zip↔application/zip）
 - `attachments_settled_flag`：`quota_settled = false or status in ('ready','deleting')`（只有“已计入且未扣回”的行才可为 true，防止失败的/已删的行被误扣）
+- `attachments_verification_method_check`：`verification_method is null or verification_method in ('head_range','degraded_upstream')`
+- `attachments_verification_consistent`：`verified=false + (null 或 degraded_upstream)` 或 `verified=true + head_range`
+- `attachments_ready_verification`：`status <> 'ready' or verification_method is not null`
 
 索引（必须）：
 
@@ -895,7 +900,7 @@ deleting ──删除失败──► 保持 deleting（重试，上限后告警�
 | `reserved` | 已建记录、未开始上传 | 否（`quota_settled=false`） | 是 | 否 |
 | `uploading` | 已下发 PostPolicy | 否（`false`） | 是 | 否 |
 | `verifying` | 已取得核验权（状态已从 `uploading` 原子切走），正在 HEAD/Range | 否（`false`） | 是 | 否 |
-| `ready` | 核验通过，可下载 | 是（`quota_settled=true`） | 否 | 是（随内容/作者可见性） |
+| `ready` | 核验通过，可下载；核验结果由 `verified` / `verification_method` 记录，`deleting`/`deleted` 保留进入删除前的值 | 是（`quota_settled=true`） | 否 | 是（随内容/作者可见性） |
 | `failed` | 失败/超时/取消（待清理对象） | 否（`false`，**删除时不扣**） | 否 | 否 |
 | `deleting` | 待删对象（对象键必须保留到删除成功） | 保持进入时的值：`true` = 已计入、删除时扣一次；`false` = 从未计入、删除时不扣 | 否 | 否 |
 | `deleted` | 已删（结算后 `quota_settled=false`；状态守卫防重复） | 否 | 否 | 否 |
@@ -1046,7 +1051,8 @@ published/hidden ──本人删除（需仍获批）──► （行删除）
    - **先取得核验权**（防并发重复结算）：`update attachments set status='verifying' where id = ? and owner_id = auth.uid() and status = 'uploading' returning *`；若 0 行：已是 `ready` → 幂等返回 200；`verifying` → `STATE_CONFLICT`（另一请求处理中）；其他 → `STATE_CONFLICT`/`NOT_FOUND`。
    - `HEAD` 对象取 `Content-Length`；必须**精确等于** `size_bytes`，否则删除对象 → `release_upload()`（带状态守卫）→ `failed` → `UPLOAD_VERIFY_FAILED`。
    - `Range GET` 校验头部特征（11.3）；ZIP 额外读尾部窗口校验 EOCD；不符 → 删除对象 → 释放预留 → `FILE_TYPE_UNSUPPORTED`/`UPLOAD_VERIFY_FAILED`。
-   - 通过：单事务锁 `profiles` 行与相关 `attachments` 行，置 `ready`、`quota_settled=true`、`reserved -= size`、`used += size`；头像按 9.3 的顺序替换（旧头像先 `deleting`，最后写 `profiles.avatar_attachment_id`）。
+   - 核验完成（magic 通过）或 K6 降级后、调用 `commit_upload` 前，先写正式核验列：通过 → `verified=true, verification_method='head_range'`；HEAD/Range 超时或网络错误 → `verified=false, verification_method='degraded_upstream'`（K6 保留）；失败路径不变（删对象、释放预留、`failed`）。
+   - 随后单事务锁 `profiles` 行与相关 `attachments` 行，置 `ready`、`quota_settled=true`、`reserved -= size`、`used += size`；头像按 9.3 的顺序替换（旧头像先 `deleting`，最后写 `profiles.avatar_attachment_id`）。
    - 幂等：已 `ready` 重复调用返回同一结果（200），不重复扣配额。
 
 4. **`upload-cancel` / 清理**
@@ -1062,6 +1068,8 @@ published/hidden ──本人删除（需仍获批）──► （行删除）
 | WebP | `52 49 46 46 .... 57 45 42 50`（RIFF…WEBP） | 前 12 字节 |
 | PDF | `%PDF-`（`25 50 44 46 2D`） | **在前 1024 字节内**查找（允许前导空白/BOM 等合法变体），不只看首 5 字节 |
 | ZIP | `50 4B 03 04` 或 `50 4B 05 06`（空包） | 前 4 字节 + **尾部窗口 65,558 字节**（64 KiB 注释上限 65,535 + 22 字节 EOCD，`Range: bytes=-65558`）内查找经典 EOCD `50 4B 05 06`；ZIP64 文件同样以经典 EOCD 结尾，若个别工具缺失，则接受 ZIP64 EOCD 记录 `50 4B 06 06` 或定位器 `50 4B 06 07`。找不到 → 失败 |
+
+> **正式标记（S137 / 0033）**：核验通过写 `verified=true, verification_method='head_range'`；HEAD/Range 超时或网络错误走 K6 降级 `verified=false, verification_method='degraded_upstream'`；`ready` 行必须带 `verification_method`，不得再用 `declared_sha256=64×0` 表达“未二次校验”。
 
 **ZIP 校验边界（必须写清）**：
 

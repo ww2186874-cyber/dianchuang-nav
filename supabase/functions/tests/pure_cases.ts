@@ -884,6 +884,14 @@ export function runStage3MagicCases(): void {
     "zip64 eocd accepted",
   );
   assert(
+    isMagicBytesValid(
+      "application/zip",
+      zipHead,
+      bytes([0x50, 0x4b, 0x06, 0x07, 0x00]),
+    ),
+    "zip64 locator accepted",
+  );
+  assert(
     !isMagicBytesValid("application/zip", zipHead, new TextEncoder().encode("nope")),
     "zip missing eocd",
   );

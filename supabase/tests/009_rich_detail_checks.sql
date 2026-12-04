@@ -94,32 +94,32 @@ update public.posts
  where id in ('9e000000-0000-4000-8000-000000001003', '9e000000-0000-4000-8000-000000001004');
 
 -- 附件（object_key 必须符合 0021 格式约束；owner/quota 约束随行）
-insert into public.attachments (id, owner_id, post_id, kind, object_key, file_name, mime_type, size_bytes, quota_settled, status)
+insert into public.attachments (id, owner_id, post_id, kind, object_key, file_name, mime_type, size_bytes, quota_settled, status, verified, verification_method)
 values
   ('9e000000-0000-4000-8000-00000000a001', '9e000000-0000-4000-8000-000000000001',
    '9e000000-0000-4000-8000-000000001001', 'post_file',
    'u/9e000000-0000-4000-8000-000000000001/9e000000-0000-4000-8000-00000000b001.png',
-   'dc-test-md-图.png', 'image/png', 1024, true, 'ready'),
+   'dc-test-md-图.png', 'image/png', 1024, true, 'ready', true, 'head_range'),
   ('9e000000-0000-4000-8000-00000000a002', '9e000000-0000-4000-8000-000000000001',
    '9e000000-0000-4000-8000-000000001001', 'post_file',
    'u/9e000000-0000-4000-8000-000000000001/9e000000-0000-4000-8000-00000000b002.pdf',
-   'dc-test-md-手册.pdf', 'application/pdf', 2048, true, 'ready'),
+   'dc-test-md-手册.pdf', 'application/pdf', 2048, true, 'ready', true, 'head_range'),
   ('9e000000-0000-4000-8000-00000000a003', '9e000000-0000-4000-8000-000000000001',
    '9e000000-0000-4000-8000-000000001002', 'post_file',
    'u/9e000000-0000-4000-8000-000000000001/9e000000-0000-4000-8000-00000000b003.png',
-   'dc-test-md-他帖图.png', 'image/png', 1024, true, 'ready');
+   'dc-test-md-他帖图.png', 'image/png', 1024, true, 'ready', true, 'head_range');
 
 -- P3 的两个附件（列表新列断言用）
-insert into public.attachments (id, owner_id, post_id, kind, object_key, file_name, mime_type, size_bytes, quota_settled, status)
+insert into public.attachments (id, owner_id, post_id, kind, object_key, file_name, mime_type, size_bytes, quota_settled, status, verified, verification_method)
 values
   ('9e000000-0000-4000-8000-00000000a011', '9e000000-0000-4000-8000-000000000001',
    '9e000000-0000-4000-8000-000000001003', 'post_file',
    'u/9e000000-0000-4000-8000-000000000001/9e000000-0000-4000-8000-00000000b011.png',
-   'dc-test-md-封面.png', 'image/png', 1024, true, 'ready'),
+   'dc-test-md-封面.png', 'image/png', 1024, true, 'ready', true, 'head_range'),
   ('9e000000-0000-4000-8000-00000000a012', '9e000000-0000-4000-8000-000000000001',
    '9e000000-0000-4000-8000-000000001003', 'post_file',
    'u/9e000000-0000-4000-8000-000000000001/9e000000-0000-4000-8000-00000000b012.pdf',
-   'dc-test-md-附.pdf', 'application/pdf', 2048, true, 'ready');
+   'dc-test-md-附.pdf', 'application/pdf', 2048, true, 'ready', true, 'head_range');
 
 -- 负例草稿：他帖附件 / 未完成附件 / 非图片附件 / 非法链接 / 非法颜色 / 超长 body
 insert into public.posts (id, author_id, type, title, summary, details, status)
