@@ -688,6 +688,7 @@
 | `admin_attachment_begin_delete()` / `admin_attachment_finish_delete()` / `admin_post_purge_begin()` / `admin_post_purge_finish()`（0034） | 是 | `public, pg_temp` | 不授 | 不授 | 执行 |
 | `comments_list_mine()`（0035） | 否（security invoker） | `public, pg_temp` | 不授 | 执行 | 执行 |
 | `admin_dashboard_counts()`（0028/0035） | 是 | `public, pg_temp` | 不授 | 不授 | 执行 |
+| `admin_audit_log()` / `admin_storage_stats()`（0037） | 是 | `public, pg_temp` | 不授 | 不授 | 执行 |
 
 说明：
 
@@ -1208,7 +1209,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | 8 | `POST /upload-complete` | 附件所有者 JWT | `{attachment_id}` | `{status:"ready", size_bytes, mime_type}` | 先条件更新取核验权；**幂等**（已 ready 返回同结果）；并发另一请求 → `STATE_CONFLICT` |
 | 9 | `POST /upload-cancel` | 附件所有者 JWT | `{attachment_id}` | `{status:"deleted"}` | 幂等 |
 | 10 | `POST /attachment-download-url` | **匿名可调用**（`verify_jwt=false`，可选身份） | `{attachment_id}` | `{url, expires_at, filename, content_type, disposition}` | 只读；不可见 → `NOT_FOUND`（不区分不存在/无权限，防枚举）；匿名按 7.11 的 IP-HMAC 限流 |
-| 11 | `POST /admin-read` | 管理员 JWT（实时校 status） | `{action, ...}`，`action` ∈ pending_applications / application_detail / audit / member_quota / hidden_content / hidden_comments / dashboard_counts / account_history / admin_content | 按 action 返回白名单字段；`application_detail` 含真名/学号/备注/联系方式，`account_history` 额外含 `apply_note` 摘要（§12.2.1） | 只读；非管理员 → `FORBIDDEN`；每次最多 200 条 |
+| 11 | `POST /admin-read` | 管理员 JWT（实时校 status） | `{action, ...}`，`action` ∈ pending_applications / application_detail / audit / member_quota / hidden_content / hidden_comments / dashboard_counts / account_history / admin_content / audit_log / storage_stats / attachments | 按 action 返回白名单字段；`application_detail` 含真名/学号/备注/联系方式，`account_history` 额外含 `apply_note` 摘要（§12.2.1） | 只读；非管理员 → `FORBIDDEN`；每次最多 200 条 |
 | 12 | `POST /admin-review` | 管理员 JWT（实时校 status） | `{target_user_id, decision, reason}`，`decision` ∈ approve / reject / disable / enable | `{status}` | 重复批准同一结果 → 200 幂等；昵称冲突 → `VALIDATION_FAILED`；`reject` 仅 `pending`（approved → `STATE_CONFLICT`，改走 disable）；唯一管理员 reject 自己 / 最后一名管理员 → `FORBIDDEN` |
 | 13 | `POST /admin-moderate` | 管理员 JWT（实时校 status） | `{target_type, target_id, action, reason}`，**本阶段** target_type ∈ post / comment，action ∈ hide / restore / feature / unfeature | `{status}` | 重复隐藏/恢复/精选 → 200 幂等；attachment delete 见 13a，硬删帖见 13b |
 | 13a | `POST /admin-moderate`（新增 target/action 组合） | 管理员 JWT | `{target_type:"attachment", target_id:<attachment uuid>, action:"delete", reason:"..."}`；reason 必填 1–500 | `{status:"deleted", changed:boolean, removed_objects:number, quota_released:boolean}` | 已 deleted → 200 changed=false；reserved/uploading/verifying → 409；OSS/结算失败 → 502 且保留 deleting 可重试 |
@@ -1220,6 +1221,14 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 
 > `hidden_comments`（S141，独立 action）：请求 `{action:"hidden_comments", limit?, offset?}`；不接受 `status/q/type/sort`（传了 `VALIDATION_FAILED`）；响应 `{comments:[{id, post_id, post_title, post_status, author_id, author_nickname, body, status, created_at, updated_at}], has_more}`；只含 `comments.status='hidden'`，分页 ≤200，不返回 `object_key`/私密字段。
 
+| action | 请求 | 响应 |
+| --- | --- | --- |
+| `audit_log`（S145） | `{action:"audit_log", action_filter?:"all"|<action>, limit?, offset?}`；`action_filter` 缺省/all=全部；分页 ≤200 | `{rows:[{id, actor_user_id, actor_nickname, action, target_type, target_id, reason, request_id, created_at, metadata}], has_more}`；metadata 见 §12.2.1 白名单 |
+| `storage_stats`（S145） | `{action:"storage_stats"}`；无筛选 | `{totals:{members,attachments,bytes,quota_bytes_used,quota_reserved_bytes,degraded_count,degraded_bytes}, by_status:[{status,count,bytes}], by_kind:[{kind,count,bytes}], members:[{user_id,nickname,status,quota_bytes_used,quota_reserved_bytes,quota_limit,attachment_count,attachment_bytes}]}` |
+| `attachments`（S145） | `{action:"attachments", status?:"all"|reserved|uploading|verifying|ready|failed|deleting|deleted, kind?:"post_file"|"avatar", author_id?:uuid, limit?, offset?}` | `{attachments:[{id,post_id,author_id,kind,file_name,mime_type,size_bytes,status,verified,verification_method,created_at}], has_more}`；**不含 `object_key`** |
+
+> `audit_log` 的 metadata 在数据库内按 action 白名单脱敏（仅标量，未知键丢弃）；`storage_stats` 的 `totals/by_status/by_kind` 统计全部 attachment 行（含 `deleted` 元数据，当前配额占用看 `quota_bytes_used`）；`attachments` 列表的 `author_id` 由 `owner_id` 映射；附件删除复用 S140 的 `admin-moderate attachment delete`，不新增删除 API。
+
 > 既有 `action:"delete"` 仍为软删除；`purge` 为不可恢复硬删除，两者前端必须分开入口与强确认。
 
 ### 12.2.1 `admin-read` 响应字段白名单与缓存
@@ -1229,6 +1238,9 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | `pending_applications` | `user_id, nickname, status, created_at` | 列表不返回私密字段 |
 | `application_detail` | `user_id, nickname, status, created_at, approved_at, real_name, student_id, apply_note, contact` | 仅管理员；**真名 / 学号 / 联系方式只在此 action 返回**；不返回邮箱/令牌 |
 | `audit` | `id, actor_user_id, action, target_type, target_id, reason, request_id, created_at, metadata` | `metadata` 只含白名单键；分页 ≤200 |
+| `audit_log` | `rows[{id, actor_user_id, actor_nickname, action, target_type, target_id, reason, request_id, created_at, metadata}]` + `has_more` | metadata 在数据库内按 action 白名单脱敏（见下）；分页 ≤200 |
+| `storage_stats` | `totals{members,attachments,bytes,quota_bytes_used,quota_reserved_bytes,degraded_count,degraded_bytes}`；`by_status[{status,count,bytes}]`；`by_kind[{kind,count,bytes}]`；`members[{user_id,nickname,status,quota_bytes_used,quota_reserved_bytes,quota_limit,attachment_count,attachment_bytes}]` | 仅管理员；无 `object_key`/邮箱/真名/学号 |
+| `attachments` | `attachments[{id,post_id,author_id,kind,file_name,mime_type,size_bytes,status,verified,verification_method,created_at}]` + `has_more` | 仅管理员；**不含 `object_key`**；status/kind/author_id 筛选 + 分页 ≤200 |
 | `member_quota` | `user_id, nickname, status, quota_bytes_used, quota_reserved_bytes, quota_limit` | `quota_limit` 固定 `524288000` |
 | `hidden_content` | posts：`id, type, title, status, author_id, is_featured, updated_at`；comments：`id, post_id, author_id, body, status, created_at`；attachments：`id, post_id, kind, file_name, mime_type, size_bytes, status` | 不返回 `object_key` |
 | `hidden_comments` | `comments[{id, post_id, post_title, post_status, author_id, author_nickname, body, status, created_at, updated_at}]` + `has_more` | 仅管理员；只含 `comments.status='hidden'`；不返回 `object_key`/邮箱/私密字段 |
@@ -1239,6 +1251,25 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 - 所有 `admin-read` 响应必须带 `Cache-Control: no-store` 与 `Vary: Authorization`；私密数据不得被浏览器/代理缓存。
 - 非管理员：403，响应体仅 `{error:{code,message,request_id}}`，**不含**真名/学号/备注/联系方式/邮箱/对象键。
 - 分页 `limit<=200` + `offset`；大批量导出另立项，不做无上限返回。
+
+#### `audit_log` metadata 白名单（S145）
+
+`audit_log` 的 metadata 在数据库内按 action 白名单键过滤，且只保留字符串/数字/布尔标量；数组/对象、未知键一律丢弃；绝不返回 `object_key` / `signed_url` / token / email / 私密字段。未知/未列 action → 空对象（fail-safe）。
+
+| action | 允许 metadata 键 |
+| --- | --- |
+| `account_approve` | `from_status,to_status,source,granted_role` |
+| `account_reject` / `account_disable` / `account_enable` | `from_status,to_status` |
+| `account_delete` | `removed_objects` |
+| `password_reset_link` | 空对象 |
+| `post_hide` / `post_restore` / `post_feature` / `post_unfeature` | `from_status,to_status,from_featured,to_featured` |
+| `post_delete` | `from_status,to_status,from_featured,to_featured,hard_delete,attachments_removed` |
+| `comment_hide` / `comment_restore` / `comment_delete` | `from_status,to_status` |
+| `attachment_delete` | `kind,size_bytes,post_id,from_status,to_status,quota_released` |
+| `cleanup_run` | `mode,scanned,deleted,failed,error` |
+| `report_uphold` / `report_dismiss` | `target_type,target_id,reason,hidden` |
+| `appeal_approve` / `appeal_reject` | `target_type,target_id,restored` |
+| 未知/未列 action | 空对象（fail-safe） |
 
 ### 12.3 公开读与客户端直写（PostgREST）
 

@@ -226,6 +226,7 @@ def main() -> int:
     for field in (
         "pending_applications", "application_detail", "audit", "member_quota",
         "hidden_content", "hidden_comments", "dashboard_counts", "account_history", "admin_content",
+        "audit_log", "storage_stats", "attachments",
         "real_name", "student_id", "quota_limit",
     ):
         if field not in admin_read_code:
@@ -741,6 +742,37 @@ def main() -> int:
         for needle in ("t37opt_", "posts_tags_gin_idx", "btrim(coalesce(p_q", "jsonb_path_ops"):
             if needle not in t14:
                 fail(f"014 checks missing {needle}")
+
+    # S145：T22 审计日志 + 存储统计后端（0037 + 015）。
+    migration37 = SUPABASE / "migrations" / "0037_admin_audit_storage.sql"
+    test15 = SUPABASE / "tests" / "015_admin_audit_storage_checks.sql"
+    for path in (migration37, test15):
+        if not path.is_file():
+            fail(f"missing S145 SQL file: {path.relative_to(PROJECT).as_posix()}")
+    if migration37.is_file():
+        sql37 = read(migration37)
+        for needle in (
+            "admin_audit_log",
+            "admin_storage_stats",
+            "security definer",
+            "search_path = public, pg_temp",
+            "jsonb_object_agg",
+            "signed_url",
+            "object_key",
+            "revoke all",
+            "grant execute",
+            "service_role",
+        ):
+            if needle not in sql37:
+                fail(f"0037 migration missing {needle}")
+    if test15.is_file():
+        t15 = read(test15)
+        for needle in (
+            "t22_", "admin_audit_log", "admin_storage_stats",
+            "signed_url", "object_key", "quota_bytes_used",
+        ):
+            if needle not in t15:
+                fail(f"015 checks missing {needle}")
 
     stage3_required_rpcs = {
         "upload-init/index.ts": ("reserve_upload",),

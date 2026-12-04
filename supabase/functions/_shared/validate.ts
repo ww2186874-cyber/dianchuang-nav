@@ -21,7 +21,43 @@ export type AdminReadAction =
   | "account_history"
   | "admin_content"
   | "reports"
-  | "appeals";
+  | "appeals"
+  | "audit_log"
+  | "storage_stats"
+  | "attachments";
+
+export type AdminAttachmentStatus =
+  | "all"
+  | "reserved"
+  | "uploading"
+  | "verifying"
+  | "ready"
+  | "failed"
+  | "deleting"
+  | "deleted";
+export type AdminAttachmentKind = "post_file" | "avatar";
+export const ADMIN_AUDIT_ACTIONS = [
+  "account_approve",
+  "account_reject",
+  "account_disable",
+  "account_enable",
+  "account_delete",
+  "password_reset_link",
+  "post_hide",
+  "post_restore",
+  "post_feature",
+  "post_unfeature",
+  "post_delete",
+  "comment_hide",
+  "comment_restore",
+  "comment_delete",
+  "attachment_delete",
+  "cleanup_run",
+  "report_uphold",
+  "report_dismiss",
+  "appeal_approve",
+  "appeal_reject",
+] as const;
 
 export type AdminAccountStatus = "pending" | "approved" | "rejected" | "all";
 export type AdminContentStatus = "all" | "published" | "hidden" | "featured";
@@ -55,6 +91,10 @@ export interface AdminReviewInput {
 export interface AdminReadInput {
   action: AdminReadAction;
   targetUserId?: string;
+  auditAction?: string;
+  attachmentStatus?: AdminAttachmentStatus;
+  kind?: AdminAttachmentKind;
+  authorId?: string;
   limit: number;
   offset: number;
   status?: AdminAccountStatus | AdminContentStatus;
@@ -366,7 +406,10 @@ export function validateAdminReadInput(
     action !== "account_history" &&
     action !== "admin_content" &&
     action !== "reports" &&
-    action !== "appeals"
+    action !== "appeals" &&
+    action !== "audit_log" &&
+    action !== "storage_stats" &&
+    action !== "attachments"
   ) {
     throw new AppError("VALIDATION_FAILED");
   }
@@ -377,6 +420,12 @@ export function validateAdminReadInput(
     targetUserId = body.target_user_id as string;
   }
 
+  let authorId: string | undefined;
+  if (body.author_id !== undefined && body.author_id !== null) {
+    if (!isUuid(body.author_id)) throw new AppError("VALIDATION_FAILED");
+    authorId = body.author_id as string;
+  }
+
   if (action === "application_detail" && !targetUserId) {
     throw new AppError("VALIDATION_FAILED");
   }
@@ -385,6 +434,89 @@ export function validateAdminReadInput(
   const status = optionalTrimmedString(body.status, 20, true) ?? undefined;
   const type = optionalTrimmedString(body.type, 20, true) ?? undefined;
   const sort = optionalTrimmedString(body.sort, 20, true) ?? undefined;
+  const auditAction = optionalTrimmedString(body.action_filter, 32, true) ??
+    undefined;
+  const kind = optionalTrimmedString(body.kind, 20, true) ?? undefined;
+
+  if (action === "audit_log") {
+    if (typeof body.action_filter !== "undefined" && body.action_filter !== null &&
+        auditAction === undefined) {
+      throw new AppError("VALIDATION_FAILED");
+    }
+    if (
+      status !== undefined || q !== undefined || type !== undefined ||
+      sort !== undefined || kind !== undefined || authorId !== undefined ||
+      targetUserId !== undefined
+    ) {
+      throw new AppError("VALIDATION_FAILED");
+    }
+    if (auditAction !== undefined && auditAction !== "all" &&
+        (ADMIN_AUDIT_ACTIONS as readonly string[]).indexOf(auditAction) < 0) {
+      throw new AppError("VALIDATION_FAILED");
+    }
+    return {
+      action,
+      targetUserId,
+      auditAction,
+      limit: parseLimit(body.limit),
+      offset: parseOffset(body.offset),
+      status: undefined,
+      q: undefined,
+      type: undefined,
+      sort: undefined,
+    };
+  }
+
+  if (action === "attachments") {
+    const allowedStatus = [
+      "all", "reserved", "uploading", "verifying", "ready", "failed",
+      "deleting", "deleted",
+    ];
+    if (status !== undefined && allowedStatus.indexOf(status) < 0) {
+      throw new AppError("VALIDATION_FAILED");
+    }
+    if (kind !== undefined && kind !== "post_file" && kind !== "avatar") {
+      throw new AppError("VALIDATION_FAILED");
+    }
+    if (
+      q !== undefined || type !== undefined || sort !== undefined ||
+      auditAction !== undefined || targetUserId !== undefined
+    ) {
+      throw new AppError("VALIDATION_FAILED");
+    }
+    return {
+      action,
+      targetUserId: undefined,
+      authorId,
+      attachmentStatus: status as AdminAttachmentStatus | undefined,
+      kind: kind as AdminAttachmentKind | undefined,
+      limit: parseLimit(body.limit),
+      offset: parseOffset(body.offset),
+      status: undefined,
+      q: undefined,
+      type: undefined,
+      sort: undefined,
+    };
+  }
+
+  if (action === "storage_stats") {
+    if (
+      status !== undefined || q !== undefined || type !== undefined ||
+      sort !== undefined || kind !== undefined || authorId !== undefined ||
+      auditAction !== undefined || targetUserId !== undefined
+    ) {
+      throw new AppError("VALIDATION_FAILED");
+    }
+    return {
+      action,
+      limit: parseLimit(body.limit),
+      offset: parseOffset(body.offset),
+      status: undefined,
+      q: undefined,
+      type: undefined,
+      sort: undefined,
+    };
+  }
 
   if (action === "account_history") {
     const allowedStatus = ["pending", "approved", "rejected", "all"];
@@ -418,7 +550,8 @@ export function validateAdminReadInput(
     }
   } else if (
     status !== undefined || q !== undefined || type !== undefined ||
-    sort !== undefined
+    sort !== undefined || kind !== undefined || authorId !== undefined ||
+    auditAction !== undefined
   ) {
     // 其余 action 不接受筛选参数，避免静默忽略调用方误传的字段。
     throw new AppError("VALIDATION_FAILED");
@@ -427,6 +560,7 @@ export function validateAdminReadInput(
   return {
     action: action as AdminReadAction,
     targetUserId,
+    authorId,
     limit: parseLimit(body.limit),
     offset: parseOffset(body.offset),
     status: status as AdminReadInput["status"],

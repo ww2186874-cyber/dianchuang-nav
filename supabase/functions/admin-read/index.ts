@@ -11,6 +11,8 @@
 // + 目标摘要；不返回私密字段），dashboard_counts 增 reports_pending / appeals_pending。
 // S141 新增：hidden_comments（隐藏评论列表：帖子标题/状态 + 作者昵称 + 分页），
 // dashboard_counts 增 hidden_comments；不返回 email/私密字段。
+// S145 新增：audit_log（metadata 按 action 白名单脱敏）、storage_stats（quota/附件聚合）、
+// attachments（白名单附件列表，不含 object_key；删除复用 admin-moderate attachment delete）。
 
 import {
   enforceAllowedOrigin,
@@ -66,6 +68,33 @@ interface AttachmentRow {
   status: string;
 }
 
+interface AuditLogRow {
+  id: number;
+  actor_user_id: string | null;
+  actor_nickname: string | null;
+  action: string;
+  target_type: string;
+  target_id: string;
+  reason: string | null;
+  request_id: string | null;
+  created_at: string;
+  metadata: Record<string, unknown>;
+}
+
+interface AdminAttachmentRow {
+  id: string;
+  post_id: string | null;
+  owner_id: string;
+  kind: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number;
+  status: string;
+  verified: boolean;
+  verification_method: string | null;
+  created_at: string;
+}
+
 export async function handleAdminRead(req: Request): Promise<Response> {
   const requestId = getRequestId(req);
 
@@ -103,6 +132,12 @@ export async function handleAdminRead(req: Request): Promise<Response> {
         return jsonSuccess(await adminReports(input), requestId, req);
       case "appeals":
         return jsonSuccess(await adminAppeals(input), requestId, req);
+      case "audit_log":
+        return jsonSuccess(await auditLog(admin.user.id, input), requestId, req);
+      case "storage_stats":
+        return jsonSuccess(await storageStats(admin.user.id), requestId, req);
+      case "attachments":
+        return jsonSuccess(await adminAttachments(input), requestId, req);
       default:
         throw new AppError("VALIDATION_FAILED");
     }
@@ -351,6 +386,78 @@ async function dashboardCounts(actorId: string) {
     reports_pending: toCount(source.reports_pending),
     appeals_pending: toCount(source.appeals_pending),
     hidden_comments: toCount(source.hidden_comments),
+  };
+}
+
+async function auditLog(actorId: string, input: AdminReadInput) {
+  const rpcLimit = Math.min(input.limit + 1, 200);
+  const rows = await dbRpc<AuditLogRow[]>("admin_audit_log", {
+    p_actor_id: actorId,
+    p_action: input.auditAction ?? null,
+    p_limit: rpcLimit,
+    p_offset: input.offset,
+  });
+  if (!Array.isArray(rows)) throw new AppError("UPSTREAM_ERROR");
+  const hasMore = rows.length > input.limit;
+  return {
+    rows: rows.slice(0, input.limit).map((row) => ({
+      id: row.id,
+      actor_user_id: row.actor_user_id,
+      actor_nickname: row.actor_nickname,
+      action: row.action,
+      target_type: row.target_type,
+      target_id: row.target_id,
+      reason: row.reason,
+      request_id: row.request_id,
+      created_at: row.created_at,
+      metadata: row.metadata ?? {},
+    })),
+    has_more: hasMore,
+  };
+}
+
+async function storageStats(actorId: string) {
+  const raw = await dbRpc<Record<string, unknown>>("admin_storage_stats", {
+    p_actor_id: actorId,
+  });
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new AppError("UPSTREAM_ERROR");
+  }
+  return raw;
+}
+
+async function adminAttachments(input: AdminReadInput) {
+  const filters: Record<string, string> = {};
+  if (input.attachmentStatus && input.attachmentStatus !== "all") {
+    filters.status = `eq.${input.attachmentStatus}`;
+  }
+  if (input.kind) filters.kind = `eq.${input.kind}`;
+  if (input.authorId) filters.owner_id = `eq.${input.authorId}`;
+
+  const rows = await dbSelect<AdminAttachmentRow>("attachments", {
+    select:
+      "id,post_id,owner_id,kind,file_name,mime_type,size_bytes,status,verified,verification_method,created_at",
+    filters,
+    order: "created_at.desc,id.asc",
+    limit: Math.min(input.limit + 1, 200),
+    offset: input.offset,
+  });
+  const hasMore = rows.length > input.limit;
+  return {
+    attachments: rows.slice(0, input.limit).map((row) => ({
+      id: row.id,
+      post_id: row.post_id,
+      author_id: row.owner_id,
+      kind: row.kind,
+      file_name: row.file_name,
+      mime_type: row.mime_type,
+      size_bytes: row.size_bytes,
+      status: row.status,
+      verified: row.verified,
+      verification_method: row.verification_method,
+      created_at: row.created_at,
+    })),
+    has_more: hasMore,
   };
 }
 

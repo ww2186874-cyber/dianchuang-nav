@@ -360,6 +360,46 @@ export function runValidationCases(): void {
     "VALIDATION_FAILED",
   );
 
+  const auditLog = validateAdminReadInput({
+    action: "audit_log",
+    action_filter: "post_hide",
+    limit: 20,
+  });
+  assert(
+    auditLog.action === "audit_log" && auditLog.auditAction === "post_hide",
+    "audit log input",
+  );
+  assertCode(
+    () =>
+      validateAdminReadInput({ action: "audit_log", action_filter: "not_an_action" }),
+    "VALIDATION_FAILED",
+  );
+
+  const attachments = validateAdminReadInput({
+    action: "attachments",
+    status: "ready",
+    kind: "post_file",
+    author_id: "00000000-0000-0000-0000-000000000001",
+  });
+  assert(
+    attachments.action === "attachments" &&
+      attachments.attachmentStatus === "ready" &&
+      attachments.kind === "post_file" &&
+      attachments.authorId === "00000000-0000-0000-0000-000000000001",
+    "attachments input",
+  );
+  assertCode(
+    () => validateAdminReadInput({ action: "attachments", status: "bad" }),
+    "VALIDATION_FAILED",
+  );
+
+  const storageStats = validateAdminReadInput({ action: "storage_stats" });
+  assert(storageStats.action === "storage_stats", "storage stats input");
+  assertCode(
+    () => validateAdminReadInput({ action: "storage_stats", status: "ready" }),
+    "VALIDATION_FAILED",
+  );
+
   const writeDelete = validateAdminContentWriteInput({
     action: "delete",
     post_id: "00000000-0000-0000-0000-000000000001",
