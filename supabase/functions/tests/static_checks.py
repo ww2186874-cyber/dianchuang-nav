@@ -225,7 +225,7 @@ def main() -> int:
     admin_read_code = code_only(admin_read)
     for field in (
         "pending_applications", "application_detail", "audit", "member_quota",
-        "hidden_content", "dashboard_counts", "account_history", "admin_content",
+        "hidden_content", "hidden_comments", "dashboard_counts", "account_history", "admin_content",
         "real_name", "student_id", "quota_limit",
     ):
         if field not in admin_read_code:
@@ -482,6 +482,7 @@ def main() -> int:
         "REPORT_REASONS",
         '"reports"',
         '"appeals"',
+        '"hidden_comments"',
     ):
         if token not in validate_body:
             fail(f"_shared/validate.ts missing S100 token {token}")
@@ -679,6 +680,37 @@ def main() -> int:
         ):
             if needle not in sql34:
                 fail(f"0034 migration missing {needle}")
+
+    # S141：T25 隐藏评论看板/列表 + T42 我的评论/评论申诉。
+    if "hidden_comments" not in admin_read:
+        fail("admin-read missing hidden_comments action")
+    if "hiddenComments" not in admin_read:
+        fail("admin-read missing hiddenComments handler")
+    if '"hidden_comments"' not in text("_shared/validate.ts"):
+        fail("validate missing hidden_comments action")
+    migration35 = SUPABASE / "migrations" / "0035_governance_comments.sql"
+    test13 = SUPABASE / "tests" / "013_governance_comments_checks.sql"
+    for path in (migration35, test13):
+        if not path.is_file():
+            fail(f"missing S141 SQL file: {path.relative_to(PROJECT).as_posix()}")
+    if migration35.is_file():
+        sql35 = read(migration35)
+        for needle in (
+            "comments_list_mine",
+            "hidden_comments",
+            "comments_hidden_keyset_idx",
+            "security invoker",
+            "revoke all",
+            "grant execute",
+            "service_role",
+        ):
+            if needle not in sql35:
+                fail(f"0035 migration missing {needle}")
+    if test13.is_file():
+        t13 = read(test13)
+        for needle in ("t25_", "t42_", "comments_list_mine", "hidden_comments", "appeal_create"):
+            if needle not in t13:
+                fail(f"013 checks missing {needle}")
 
     stage3_required_rpcs = {
         "upload-init/index.ts": ("reserve_upload",),

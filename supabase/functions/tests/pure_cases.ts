@@ -349,6 +349,17 @@ export function runValidationCases(): void {
     "VALIDATION_FAILED",
   );
 
+  const hiddenComments = validateAdminReadInput({
+    action: "hidden_comments",
+    limit: 20,
+  });
+  assert(hiddenComments.action === "hidden_comments", "hidden comments input");
+  assertCode(
+    () =>
+      validateAdminReadInput({ action: "hidden_comments", status: "hidden" }),
+    "VALIDATION_FAILED",
+  );
+
   const writeDelete = validateAdminContentWriteInput({
     action: "delete",
     post_id: "00000000-0000-0000-0000-000000000001",

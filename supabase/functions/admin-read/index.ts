@@ -9,6 +9,8 @@
 // admin_content（内容搜索/类型/状态/排序/分页 + 作者昵称 + 封面 id）。
 // S100 新增：reports / appeals（举报、申诉列表：状态筛选 + 分页 + 举报人/申诉人昵称
 // + 目标摘要；不返回私密字段），dashboard_counts 增 reports_pending / appeals_pending。
+// S141 新增：hidden_comments（隐藏评论列表：帖子标题/状态 + 作者昵称 + 分页），
+// dashboard_counts 增 hidden_comments；不返回 email/私密字段。
 
 import {
   enforceAllowedOrigin,
@@ -89,6 +91,8 @@ export async function handleAdminRead(req: Request): Promise<Response> {
         return jsonSuccess(await memberQuota(input), requestId, req);
       case "hidden_content":
         return jsonSuccess(await hiddenContent(input), requestId, req);
+      case "hidden_comments":
+        return jsonSuccess(await hiddenComments(input), requestId, req);
       case "dashboard_counts":
         return jsonSuccess(await dashboardCounts(admin.user.id), requestId, req);
       case "account_history":
@@ -206,6 +210,67 @@ function mapQuota(row: QuotaRow) {
   };
 }
 
+async function hiddenComments(input: AdminReadInput) {
+  const rows = await dbSelect<{
+    id: string;
+    post_id: string;
+    author_id: string;
+    body: string;
+    status: string;
+    created_at: string;
+    updated_at: string;
+  }>("comments", {
+    select: "id,post_id,author_id,body,status,created_at,updated_at",
+    filters: { status: "eq.hidden" },
+    order: "updated_at.desc,id.asc",
+    limit: input.limit + 1,
+    offset: input.offset,
+  });
+
+  const hasMore = rows.length > input.limit;
+  const page = rows.slice(0, input.limit);
+  const postIds = [...new Set(page.map((row) => row.post_id))];
+  const authorIds = [...new Set(page.map((row) => row.author_id))];
+
+  const posts = postIds.length === 0 ? [] : await dbSelect<{
+    id: string;
+    title: string;
+    status: string;
+  }>("posts", {
+    select: "id,title,status",
+    filters: { id: `in.(${postIds.join(",")})` },
+    limit: postIds.length,
+    offset: 0,
+  });
+  const authors = authorIds.length === 0 ? [] : await dbSelect<{
+    id: string;
+    nickname: string | null;
+  }>("profiles", {
+    select: "id,nickname",
+    filters: { id: `in.(${authorIds.join(",")})` },
+    limit: authorIds.length,
+    offset: 0,
+  });
+  const postMap = new Map(posts.map((row) => [row.id, row]));
+  const authorMap = new Map(authors.map((row) => [row.id, row.nickname]));
+
+  return {
+    comments: page.map((row) => ({
+      id: row.id,
+      post_id: row.post_id,
+      post_title: postMap.get(row.post_id)?.title ?? null,
+      post_status: postMap.get(row.post_id)?.status ?? null,
+      author_id: row.author_id,
+      author_nickname: authorMap.get(row.author_id) ?? null,
+      body: row.body,
+      status: row.status,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    })),
+    has_more: hasMore,
+  };
+}
+
 async function hiddenContent(input: AdminReadInput) {
   // 三个集合共用一个 limit 预算，避免一次返回 >200 条；每类至少 1 条。
   const perTypeLimit = Math.max(1, Math.floor(input.limit / 3));
@@ -285,6 +350,7 @@ async function dashboardCounts(actorId: string) {
     total: toCount(source.total),
     reports_pending: toCount(source.reports_pending),
     appeals_pending: toCount(source.appeals_pending),
+    hidden_comments: toCount(source.hidden_comments),
   };
 }
 

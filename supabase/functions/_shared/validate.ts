@@ -16,6 +16,7 @@ export type AdminReadAction =
   | "audit"
   | "member_quota"
   | "hidden_content"
+  | "hidden_comments"
   | "dashboard_counts"
   | "account_history"
   | "admin_content"
@@ -360,6 +361,7 @@ export function validateAdminReadInput(
     action !== "audit" &&
     action !== "member_quota" &&
     action !== "hidden_content" &&
+    action !== "hidden_comments" &&
     action !== "dashboard_counts" &&
     action !== "account_history" &&
     action !== "admin_content" &&

@@ -601,7 +601,7 @@
 | `status` | `text` | not null default `'published'`；`in ('published','hidden')` | 无「审核中」 |
 | `created_at` / `updated_at` | `timestamptz` | not null default `now()` | 不做评论编辑，`updated_at` 仅管理隐藏时变化 |
 
-索引（必须）：`comments_post`：`(post_id, created_at) where status = 'published'`；`comments_author`：`(author_id, created_at desc)`。
+索引（必须）：`comments_post`：`(post_id, created_at) where status = 'published'`；`comments_author`：`(author_id, created_at desc)`；`comments_author_keyset_idx`：`(author_id, created_at desc, id desc)`；`comments_hidden_keyset_idx`：`(updated_at desc, id asc) where status = 'hidden'`（S141）。
 
 ### 7.9 管理员身份的来源（安全硬要求）
 
@@ -686,6 +686,8 @@
 | `prevent_unsafe_post_delete()` / `prevent_unsafe_profile_delete()` | 否（`security invoker`，仅触发器调用） | `public, pg_temp` | 不授 | 不授 | 不授（触发器调用不需要 EXECUTE） |
 | `purge_rate_counters()`（0015 调用，顺延至阶段 3） | 是 | `public, pg_temp` | 不授 | 不授 | 执行 |
 | `admin_attachment_begin_delete()` / `admin_attachment_finish_delete()` / `admin_post_purge_begin()` / `admin_post_purge_finish()`（0034） | 是 | `public, pg_temp` | 不授 | 不授 | 执行 |
+| `comments_list_mine()`（0035） | 否（security invoker） | `public, pg_temp` | 不授 | 执行 | 执行 |
+| `admin_dashboard_counts()`（0028/0035） | 是 | `public, pg_temp` | 不授 | 不授 | 执行 |
 
 说明：
 
@@ -707,6 +709,7 @@
 | `post_update_published()` | `p_actor_id uuid, p_post_id uuid, p_title text, p_summary text, p_details jsonb, p_attachment_ids uuid[] default '{}'` | `jsonb`：`{status:"published",updated_at}`；附件关联变化 `STATE_CONFLICT`；错误 token 同上 |
 | `comment_create()` | `p_actor_id uuid, p_post_id uuid, p_body text` | `jsonb`：`{comment:{id,created_at}}`；仅 published 且作者 approved |
 | `admin_moderate()` | `p_actor_id uuid, p_target_type text, p_target_id uuid, p_action text, p_reason text default null, p_request_id text default null` | `jsonb`：`{status}`；action 仅 hide/restore/feature/unfeature；target_type 仅 post/comment |
+| `comments_list_mine()` | `p_status text default null, p_cursor_created timestamptz default null, p_cursor_id uuid default null, p_limit int default 20` | `table (id, post_id, post_title, post_status, body, status, created_at, appeal_status)`；`security invoker`；RLS `comments_select_own`/`appeals_select_own`；limit 1–100；非法 `p_status` 返回空集 |
 
 - `commit_upload()` 锁 `profiles` 后要求 `status='approved'`；`disabled` / `deleting` 账号不能完成上传或换头像。清理/释放走 `release_upload()`，不受 approved 限制，保证注销与停用仍可收尾。
 - 重签：Edge 读取同一 `attachment_id` 行（`status='uploading'` 且未超时）重新生成 PostPolicy，**不**再次调用 `reserve_upload()`，不重复预留。
@@ -1197,7 +1200,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | 8 | `POST /upload-complete` | 附件所有者 JWT | `{attachment_id}` | `{status:"ready", size_bytes, mime_type}` | 先条件更新取核验权；**幂等**（已 ready 返回同结果）；并发另一请求 → `STATE_CONFLICT` |
 | 9 | `POST /upload-cancel` | 附件所有者 JWT | `{attachment_id}` | `{status:"deleted"}` | 幂等 |
 | 10 | `POST /attachment-download-url` | **匿名可调用**（`verify_jwt=false`，可选身份） | `{attachment_id}` | `{url, expires_at, filename, content_type, disposition}` | 只读；不可见 → `NOT_FOUND`（不区分不存在/无权限，防枚举）；匿名按 7.11 的 IP-HMAC 限流 |
-| 11 | `POST /admin-read` | 管理员 JWT（实时校 status） | `{action, ...}`，`action` ∈ pending_applications / application_detail / audit / member_quota / hidden_content / dashboard_counts / account_history / admin_content | 按 action 返回白名单字段；`application_detail` 含真名/学号/备注/联系方式，`account_history` 额外含 `apply_note` 摘要（§12.2.1） | 只读；非管理员 → `FORBIDDEN`；每次最多 200 条 |
+| 11 | `POST /admin-read` | 管理员 JWT（实时校 status） | `{action, ...}`，`action` ∈ pending_applications / application_detail / audit / member_quota / hidden_content / hidden_comments / dashboard_counts / account_history / admin_content | 按 action 返回白名单字段；`application_detail` 含真名/学号/备注/联系方式，`account_history` 额外含 `apply_note` 摘要（§12.2.1） | 只读；非管理员 → `FORBIDDEN`；每次最多 200 条 |
 | 12 | `POST /admin-review` | 管理员 JWT（实时校 status） | `{target_user_id, decision, reason}`，`decision` ∈ approve / reject / disable / enable | `{status}` | 重复批准同一结果 → 200 幂等；昵称冲突 → `VALIDATION_FAILED`；`reject` 仅 `pending`（approved → `STATE_CONFLICT`，改走 disable）；唯一管理员 reject 自己 / 最后一名管理员 → `FORBIDDEN` |
 | 13 | `POST /admin-moderate` | 管理员 JWT（实时校 status） | `{target_type, target_id, action, reason}`，**本阶段** target_type ∈ post / comment，action ∈ hide / restore / feature / unfeature | `{status}` | 重复隐藏/恢复/精选 → 200 幂等；attachment delete 见 13a，硬删帖见 13b |
 | 13a | `POST /admin-moderate`（新增 target/action 组合） | 管理员 JWT | `{target_type:"attachment", target_id:<attachment uuid>, action:"delete", reason:"..."}`；reason 必填 1–500 | `{status:"deleted", changed:boolean, removed_objects:number, quota_released:boolean}` | 已 deleted → 200 changed=false；reserved/uploading/verifying → 409；OSS/结算失败 → 502 且保留 deleting 可重试 |
@@ -1206,6 +1209,8 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | 15 | `POST /account-delete` | 本人 JWT / 管理员代删 | `{confirm:"DELETE_MY_ACCOUNT"}` 或 `{target_user_id, confirm}` | `{status:"deleting"}` 或 `{status:"deleted"}` | 幂等：`deleting` 继续处理；全部对象删成功才 `deleted`；失败返回 `UPSTREAM_ERROR` 并保留 `deleting`；最后一名管理员 → `FORBIDDEN` |
 | 16 | `POST /cleanup-uploads` | `x-cleanup-token` 或管理员 JWT | `{mode}`，`mode` ∈ expired / orphans / all | `{scanned, deleted, failed}` | 幂等（按状态与时间窗收敛） |
 | 17 | `POST /rest/v1/rpc/get_my_quota` | 用户 JWT | `{}` | `{used, reserved, limit}` | 只读；只返回本人 |
+
+> `hidden_comments`（S141，独立 action）：请求 `{action:"hidden_comments", limit?, offset?}`；不接受 `status/q/type/sort`（传了 `VALIDATION_FAILED`）；响应 `{comments:[{id, post_id, post_title, post_status, author_id, author_nickname, body, status, created_at, updated_at}], has_more}`；只含 `comments.status='hidden'`，分页 ≤200，不返回 `object_key`/私密字段。
 
 > 既有 `action:"delete"` 仍为软删除；`purge` 为不可恢复硬删除，两者前端必须分开入口与强确认。
 
@@ -1218,7 +1223,8 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | `audit` | `id, actor_user_id, action, target_type, target_id, reason, request_id, created_at, metadata` | `metadata` 只含白名单键；分页 ≤200 |
 | `member_quota` | `user_id, nickname, status, quota_bytes_used, quota_reserved_bytes, quota_limit` | `quota_limit` 固定 `524288000` |
 | `hidden_content` | posts：`id, type, title, status, author_id, is_featured, updated_at`；comments：`id, post_id, author_id, body, status, created_at`；attachments：`id, post_id, kind, file_name, mime_type, size_bytes, status` | 不返回 `object_key` |
-| `dashboard_counts` | `pending, hidden, featured, total`（RPC `admin_dashboard_counts`） | 只返回计数；`hidden` 目前只统计 `posts.status='hidden'`（不含隐藏评论，见 maintenance §G.2 T25） |
+| `hidden_comments` | `comments[{id, post_id, post_title, post_status, author_id, author_nickname, body, status, created_at, updated_at}]` + `has_more` | 仅管理员；只含 `comments.status='hidden'`；不返回 `object_key`/邮箱/私密字段 |
+| `dashboard_counts` | `pending, hidden, hidden_comments, featured, total, reports_pending, appeals_pending`（RPC `admin_dashboard_counts`） | 只返回计数；`hidden` 仍只统计 `posts.status='hidden'`（旧语义不变），`hidden_comments` 单独统计全部 `comments.status='hidden'` |
 | `account_history` | `rows[{user_id, nickname, status, created_at, approved_at, apply_note}]` + `has_more` | **列表含 `apply_note` 摘要**（截断展示，S83 起）；真名 / 学号 / 联系方式仍只在 `application_detail`；支持 `status` / `q` / 分页 |
 | `admin_content` | posts / comments / attachments 三组，字段同 `hidden_content` 白名单 | 管理台内容管理列表；不返回 `object_key` |
 
@@ -1234,6 +1240,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | --- | --- |
 | 公开列表（S94；**S109 扩 p_sort**） | `POST /rest/v1/rpc/posts_list_published`（`p_type` / `p_types` / `p_q` / `p_tag` / `p_author` / `p_cursor_published` / `p_cursor_id` / `p_limit` / **`p_sort`**；`p_sort=published`（默认）键集 `published_at desc, id asc` 与 S94 完全一致，`p_sort=updated` 键集 `updated_at desc, id asc` 且**游标值仍走 `p_cursor_published`**；非法 `p_sort` → `VALIDATION_FAILED`；limit 函数内夹紧 ≤50；返回 `author` 与 RPC 内算的 `comment_count`）；计数 `posts_count_published`（同过滤条件下的总数）、`posts_counts_published`（按类型矩阵，前端「全部 = Σ五类」） |
 | 我的内容（S94） | `POST /rest/v1/rpc/posts_list_mine`（`p_status` / `p_types` / `p_q` / `p_cursor_updated` / `p_cursor_id` / `p_limit`；键集 `updated_at desc, id desc`；limit ≤100）；计数 `posts_counts_mine`（状态×类型矩阵）、`posts_count_mine`（状态∩类型∩关键词）；RLS `posts_select_own` 生效，**函数仅授 authenticated / service_role**（已显式 `revoke … from anon`） |
+| 我的评论（S141） | `POST /rest/v1/rpc/comments_list_mine`（`p_status` / `p_cursor_created` / `p_cursor_id` / `p_limit`；`p_status` ∈ null / published / hidden；键集 `created_at desc, id desc`；limit 1–100；返回 `id, post_id, post_title, post_status, body, status, created_at, appeal_status`；仅本人含 hidden，RLS `comments_select_own`/`appeals_select_own` 生效；非法 `p_status` 返回空集、不抛 400；帖子对调用者不可见时 `post_title/post_status` 为 null，前端占位/回退） |
 | 内容详情 | `GET /rest/v1/posts?id=eq.<id>&select=id,type,title,summary,details,status,published_at,created_at,attachments(id,kind,file_name,mime_type,size_bytes,status)`（附件策略过滤） |
 | 评论 | `GET /rest/v1/comments?post_id=eq.<id>&select=id,body,created_at,author:profiles(id,nickname)&order=created_at.asc` |
 | 成员公开资料 | `GET /rest/v1/profiles?id=eq.<id>&select=id,nickname,avatar_attachment_id,bio,direction,homepage_url,status` |
@@ -1270,6 +1277,8 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 **RLS（6 条）**：`reports_insert_own`（仅 `reporter_id = auth.uid()` 且 approved）、`reports_select_own`、`reports_admin_all`；`appeals_insert_own`、`appeals_select_own`、`appeals_admin_all`。表权限 `revoke all from anon, authenticated` 后按策略授予；service_role 走 RPC。
 
 **RPC（security definer，固定 search_path）**：`report_create`（去重命中 `unique_violation` → `STATE_CONFLICT`）、`report_review`（uphold → 目标 published 时联动隐藏并写审计；dismiss → rejected）、`appeal_create`、`appeal_review`（approve → hidden 目标恢复并写审计）；`admin_dashboard_counts(p_actor_id)` 增 `reports_pending` / `appeals_pending`。四个 RPC 均 `revoke all from public, anon, authenticated` 后仅 `grant execute … to service_role`（§B.7）。
+
+> **评论申诉（S141 起正式入口）**：0028 的 `appeal_create` 已支持 `target_type='comment'`（owner + 仅 hidden + 每目标唯一），Edge `appeal-create` 已接受 comment；S141 新增「我的评论」列表（`comments_list_mine`）作为 owner 入口，`appeal_status` 回显申诉状态。管理员 `appeal-review` 批准后联动 `admin_moderate(restore)` 恢复评论并写 `appeal_approve` + `comment_restore` 审计；不改变既有状态机/唯一约束/权限口径。
 
 **Edge（4 个，`verify_jwt=true`）**：`report-create`（requireUser + 20/h）、`report-review`（requireAdmin + 120/h）、`appeal-create`（requireUser + 10/h）、`appeal-review`（requireAdmin + 120/h）；`admin-read` v3 新增 `reports` / `appeals` 两个 action（状态筛选 + 分页 + 举报人/申诉人昵称 + 目标摘要 ≤60 字，不返回私密字段）。
 
