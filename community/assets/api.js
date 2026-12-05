@@ -357,6 +357,13 @@
     });
   }
 
+  /* T55：管理员生成一次性密码恢复链接（不落库；redirect_to 必须在后端白名单内）。 */
+  function adminPasswordReset(targetUserId, redirectTo) {
+    var body = { target_user_id: targetUserId };
+    if (redirectTo) body.redirect_to = redirectTo;
+    return callFunction("admin-password-reset", body);
+  }
+
   // ── 公开读 / 成员写 / 评论 / 管理（v1.2.0 内容切片） ──
   // 全部显式列；posts→profiles 仅一条 FK（author_id），无需 hint；
   // 不嵌入 attachments（本阶段无 OSS），避免双向 FK 歧义与 N+1。
@@ -819,6 +826,7 @@
     adminContentWrite: adminContentWrite,
     adminReview: adminReview,
     accountDelete: accountDelete,
+    adminPasswordReset: adminPasswordReset,
     listPublished: listPublished,
     listPublishedPage: listPublishedPage,
     countPublished: countPublished,

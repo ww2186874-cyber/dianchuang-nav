@@ -687,6 +687,11 @@ export function adminAccountRow(row) {
     enableBtn.addEventListener("click", function () { openAdminAccountStateDialog(row, "enable", enableBtn); });
     acts.appendChild(enableBtn);
   }
+  if (row.status === "approved" || row.status === "disabled") {
+    var resetBtn = el("button", { class: "btn btn-ghost btn-sm admin-reset-password", type: "button" }, "重置密码");
+    resetBtn.addEventListener("click", function () { openAdminPasswordResetDialog(row, resetBtn); });
+    acts.appendChild(resetBtn);
+  }
   if (row.status === "approved" || row.status === "disabled" || row.status === "deleting") {
     var deleteBtn = el("button", { class: "btn btn-danger btn-sm admin-delete", type: "button" }, "删除");
     deleteBtn.addEventListener("click", function () { openAdminAccountDeleteDialog(row, deleteBtn); });
@@ -794,6 +799,59 @@ export async function approveAdminAccount(d, btn, errSlot) {
     clear(errSlot);
     errSlot.appendChild(errorBox(r.error));
   }
+}
+
+export function openAdminPasswordResetDialog(row, trigger) {
+  var slot = el("div", null);
+  var errSlot = el("div", null);
+  var closeBtn = el("button", {
+    class: "btn btn-ghost", type: "button",
+    onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } }
+  }, "关闭");
+  adminDialog("重置密码", [slot, errSlot], [closeBtn], trigger);
+  slot.appendChild(el("div", { class: "loading" }, [
+    el("span", { class: "spinner", "aria-hidden": "true" }), "正在生成链接…"
+  ]));
+  var base = "/community/";
+  var m = String(location.pathname || "").match(/^(.*\/community\/)/);
+  if (m) base = m[1];
+  var redirectTo = location.origin + base + "reset.html";
+  Api.adminPasswordReset(row.user_id, redirectTo).then(function (r) {
+    if (!slot.isConnected) return;
+    clear(slot);
+    if (!r.ok) {
+      if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
+      slot.appendChild(errorBox(r.error, function () { openAdminPasswordResetDialog(row, trigger); }));
+      return;
+    }
+    var data = r.data || {};
+    var link = String(data.link || "");
+    slot.appendChild(el("p", { class: "admin-count" }, "有效期至 " + fmtDate(data.expires_at)));
+    var linkInput = el("input", {
+      type: "text", readonly: "readonly", value: link, "aria-label": "重置链接",
+      autocomplete: "off", spellcheck: "false"
+    });
+    var linkBox = el("div", { class: "search-box admin-search" }, linkInput);
+    slot.appendChild(linkBox);
+    var copyBtn = el("button", { class: "btn btn-primary btn-sm", type: "button", disabled: link ? null : "disabled" }, "复制链接");
+    var copyErr = el("p", { class: "admin-row-error", role: "alert", hidden: true });
+    copyBtn.addEventListener("click", function () {
+      copyErr.hidden = true;
+      function done() { toast("已复制链接"); }
+      function fail() { copyErr.textContent = "复制失败，请手动复制。"; copyErr.hidden = false; linkInput.focus(); linkInput.select(); }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(done).catch(fail);
+      } else {
+        try { linkInput.focus(); linkInput.select(); document.execCommand("copy"); done(); } catch (_) { fail(); }
+      }
+    });
+    slot.appendChild(copyBtn);
+    slot.appendChild(copyErr);
+    /* 链接敏感：dialog 关闭即从 DOM 清掉，不写 adminState / 本地存储 */
+    try {
+      dlg.addEventListener("close", function () { linkInput.value = ""; }, { once: true });
+    } catch (_) { /* ignore */ }
+  });
 }
 
 export function openAdminAccountStateDialog(row, decision, trigger) {

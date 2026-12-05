@@ -46,7 +46,7 @@ def exists(rel):
     return os.path.isfile(os.path.join(ROOT, rel))
 
 # R1：app.js 拆分清单（manifest 按序拼接；拆分前只有入口文件）
-APP_JS_MANIFEST = ["assets/app.js", "assets/js/v131/base.js", "assets/js/v131/row.js", "assets/js/v131/markdown.js", "assets/js/v131/upload.js", "assets/js/v131/stores.js", "assets/js/v131/core.js", "assets/js/v131/account.js", "assets/js/v131/explore.js", "assets/js/v131/wiki.js", "assets/js/v131/theme.js", "assets/js/v131/search.js", "assets/js/v131/media.js", "assets/js/v131/detail.js", "assets/js/v131/profile.js", "assets/js/v131/publish.js", "assets/js/v131/admin.js"]
+APP_JS_MANIFEST = ["assets/app.js", "assets/js/v132/base.js", "assets/js/v132/row.js", "assets/js/v132/markdown.js", "assets/js/v132/upload.js", "assets/js/v132/stores.js", "assets/js/v132/core.js", "assets/js/v132/account.js", "assets/js/v132/explore.js", "assets/js/v132/wiki.js", "assets/js/v132/theme.js", "assets/js/v132/search.js", "assets/js/v132/media.js", "assets/js/v132/detail.js", "assets/js/v132/profile.js", "assets/js/v132/publish.js", "assets/js/v132/admin.js"]
 
 # S97：community.css 已按域拆成 community/assets/css/ 下 17 段（2026-12-02）。
 #   拆法是「按原单文件的连续行区间切分、不重排」：CSS_SEGMENTS 的顺序 ==
@@ -1604,7 +1604,7 @@ def main():
           and 'ev.key === "Escape"' in app_js and "if (ev.target === wrap) close();" in app_js
           and "trigger.focus({ preventScroll: true })" in app_js)
     # S113. 富文本详情 + explore/wiki 页头收口（rich-detail v1.0 §2/§3/§7/§9/§13）
-    md_js = read("assets/js/v131/markdown.js") if exists("assets/js/v131/markdown.js") else ""
+    md_js = read("assets/js/v132/markdown.js") if exists("assets/js/v132/markdown.js") else ""
     ts_md_path = os.path.join(ROOT, "..", "supabase", "functions", "_shared", "markdown.ts")
     sql_0031_path = os.path.join(ROOT, "..", "supabase", "migrations", "0031_rich_detail_backend.sql")
     ts_md = open(ts_md_path, encoding="utf-8").read() if os.path.isfile(ts_md_path) else ""
@@ -1804,17 +1804,20 @@ def main():
 
     # V. 版本口径一致性：index 六处 / tool-run 三处 / app.js 工具深链 &v 同值
     #    期望值一律从文件解析（asset_v），本检查不硬编码具体版本号；登记点位见 maintenance §D
+    reset_html = read("reset.html") if exists("reset.html") else ""
     v_index = re.findall(r"\?v=(\d+)", html)
     v_tool_run = re.findall(r"\?v=(\d+)", tool_run)
+    v_reset = re.findall(r"\?v=(\d+)", reset_html)
     v_app_js = re.findall(r"[?&]v=(\d+)", app_js)
-    check("V1 资源版本口径统一：index 5 处 + css 分段 %d 处 + tool-run 三处 + app.js 深链 &v 同值"
+    check("V1 资源版本口径统一：index 5 处 + css 分段 %d 处 + tool-run 三处 + reset 四处 + app.js 深链 &v 同值"
           % len(CSS_SEGMENTS),
           bool(asset_v)
           and len(v_index) == 5 + len(CSS_SEGMENTS) and set(v_index) == {asset_v}
           and len(v_tool_run) == 3 and set(v_tool_run) == {asset_v}
+          and len(v_reset) == 4 and set(v_reset) == {asset_v}
           and len(v_app_js) >= 1 and set(v_app_js) == {asset_v},
           f"index={sorted(set(v_index))}/{len(v_index)} tool-run={sorted(set(v_tool_run))}/{len(v_tool_run)} "
-          f"app.js={sorted(set(v_app_js))}/{len(v_app_js)}（应为同一值）")
+          f"reset={sorted(set(v_reset))}/{len(v_reset)} app.js={sorted(set(v_app_js))}/{len(v_app_js)}（应为同一值）")
     check("V2 app.js 工具深链形态稳定：tool-run.html?post=<id>&v=<版本>",
           'return "tool-run.html?post=" + encodeURIComponent(postId) + "&v=' in app_js)
 
@@ -2380,9 +2383,9 @@ def main():
     check("S117-49 首页入口改为学习课程/官方工具", 'href="#/wiki?cat=learning-courses"' in html
           and 'href="#/wiki?cat=tools"' in html and "学习课程" in html and "官方工具" in html)
     check("S117-50 顶栏资源入口保活（阶段 2 搜索触发 + shell-nav 容器）", 'id="shell-search-trigger"' in html and 'id="shell-nav"' in html)
-    check("S117-51 版本 v131 全点位（主题/搜索模块同版）",
-          all(('assets/css/' + n + '.css?v=131') in html for n in CSS_SEGMENTS)
-          and 'assets/app.js?v=131' in html and any(x.endswith("/search.js") for x in APP_JS_MANIFEST))
+    check("S117-51 版本 v132 全点位（主题/搜索模块同版）",
+          all(('assets/css/' + n + '.css?v=132') in html for n in CSS_SEGMENTS)
+          and 'assets/app.js?v=132' in html and any(x.endswith("/search.js") for x in APP_JS_MANIFEST))
     check("S117-52 manifest 含 theme/search（17 项）", any(x.endswith("/theme.js") for x in APP_JS_MANIFEST) and any(x.endswith("/search.js") for x in APP_JS_MANIFEST) and len(APP_JS_MANIFEST) == 17)
     check("S117-53 契约明确零 DB 迁移/存量只读", "零 DB 迁移" in contract_md and "存量 route/site 只读" in contract_md)
     check("S117-54 契约明确 #/k pack 保留与官方-only 详情", "#/k/<pack-id>" in contract_md and "官方-only" in contract_md)
@@ -2541,9 +2544,10 @@ def main():
     check("S120-26 CSS 无废弃 210px 栅格、壳层样式入段",
           "210px minmax" not in read_css() and ".shell-search-trigger" in read_css()
           and ".search-dialog" in read_css())
-    check("S120-27 v131 26 点位 + manifest 17",
-          html.count("?v=131") == 22 and read("tool-run.html").count("?v=131") == 3
-          and "&v=131" in read_module("base") and len(APP_JS_MANIFEST) == 17)
+    check("S120-27 v132 30 点位 + manifest 17",
+          html.count("?v=132") == 22 and read("tool-run.html").count("?v=132") == 3
+          and read("reset.html").count("?v=132") == 4
+          and "&v=132" in read_module("base") and len(APP_JS_MANIFEST) == 17)
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     total = len(RESULTS)

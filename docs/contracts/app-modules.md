@@ -1,6 +1,6 @@
 # 电创导航 · 前端模块契约（app.js 拆分）
 
-> 版本：**v1.28（2026-12-05，S151 T56 账号生命周期 UI，`?v=131`）**　适用代码：`community/assets/app.js`（main）+ `community/assets/js/v131/` 下 16 个模块 + `community/assets/css/` 下 17 段样式（§7.1）
+> 版本：**v1.29（2026-12-05，S152 T55 密码重置前端链路，`?v=132`）**　适用代码：`community/assets/app.js`（main）+ `community/assets/js/v132/` 下 16 个模块 + `community/assets/css/` 下 17 段样式（§7.1）
 > 本文件是前端模块结构的**并行契约**：依赖方向、state 归属、路由注入协议、共享 UI 签名冻结、DOM id 归属、版本协议、样式归属与共享段单写者规则、测试归属。
 > 规格（功能/数据/权限）仍以 [member-community-spec.md](member-community-spec.md) 为准；维护纪律见 [maintenance.md](maintenance.md)（版本号见 §D，测试入口见 §C）。
 
@@ -12,27 +12,27 @@
 **S100 增补**：`report-post`（详情页 `railCard` 内「举报内容」按钮，`detail.js` 创建并绑定 `openReportDialog('post', …)`）；管理台举报/申诉列表的 `admin-report-row` / `data-report-id` / `data-status` / `data-kind` 为 S100 新增的结构类（非 id）。
 ## 1. 模块清单
 
-当前 **16 个模块**（`assets/js/v131/`）；`APP_JS_MANIFEST` 含 main 共 **17 项**。模块清单以本表为准，计数不写进标题（避免锚点随数量变化）。
+当前 **16 个模块**（`assets/js/v132/`）；`APP_JS_MANIFEST` 含 main 共 **17 项**。模块清单以本表为准，计数不写进标题（避免锚点随数量变化）。
 
 | 模块 | 文件 | 定位 | 主要导出（节选） |
 | --- | --- | --- | --- |
 | main | `assets/app.js` | 唯一入口：启动、路由表装配、钩子注入、鉴权事件、全局兜底监听；不含任何视图函数 | `boot`（内部）/`setRouteTable`/`setHooks`/`handleAuthEvent` |
-| base | `assets/js/v131/base.js` | 常量表 + 纯 DOM/格式化助手 + 共享 UI 组件 + 加载更多控制器（**无依赖叶子**） | `el`/`clear`/`card`/`heading`/`svgIcon`/`emptyBlock`/`badge`/`typeBadge`/`commentCountChip`/`safeLink`/`fmtDate`/`fmtBytes`/`EXPLORE_TYPES`/`createLoadMoreController`/`AUTO_PAGE_CAP` |
-| row | `assets/js/v131/row.js` | **资源库官方条目行（S117；S131 增 `preview` 只读模式）**：纯展示叶子，只依赖 base；不发请求/不读状态/不碰路由；`kind` 徽标/精选/出处；`preview:true` 时标题为纯文本、无条目链接 | `resourceRow`/`rowMetaLine`/`rowTags`/`rowKindLabel`/`resourceNote` |
-| markdown | `assets/js/v131/markdown.js` | **富文本子集渲染与客户端校验（S113 渲染 / S114 校验）**：只依赖 base（DAG：detail/publish→markdown→base）；禁 innerHTML，文本一律 createTextNode；插图 src 仅来自调用方注入回调；`checkMarkdown` 与 Edge/DB 同规则（颜色开闭同 token、围栏计入块预算） | `renderMarkdown`/`plainSummary`/`checkMarkdown`/`markdownDetailsBytes`/`isMarkdownHttps`/`MD_LIMITS` |
-| upload | `assets/js/v131/upload.js` | 上传校验/压缩/直传/签名/头像节点/在途上传表 | `hasActiveUploads`/`validateUploadFile`/`uploadOneFile`/`imageUrlFor`/`avatarNode` |
-| stores | `assets/js/v131/stores.js` | explore 缓存/seed/滚动记忆、`data/links.js` 读取与失效 | `exploreCache`/`getExploreSeed`/`noteExploreRouteChange`/`invalidateExplore`/`invalidateWiki`/`navData` |
-| core | `assets/js/v131/core.js` | toast/表单字段/导航/会话/**state 单例**/对话框/路由/guard；**不 import 任何视图** | `state`/`Api`/`viewEl`/`navigate`/`onRoute`/`setRouteTable`/`setHooks`/`openDialog`/`maybeHandleAuthError` |
-| account | `assets/js/v131/account.js` | 首页、登录、注册并申请、本人状态页；`accountState` 私有态 | `renderHome`/`renderLogin`/`renderRegister`/`renderStatus`/`resetAccountState` |
-| explore | `assets/js/v131/explore.js` | 探索页取数/卡片/筛选/换一批/滚动记忆/加载更多（S106 接控制器：哨兵自动 + 按钮兜底） | `renderExplore`/`exploreParams`/`loadMoreExplore`/`disposeExploreLoadMore` |
-| wiki | `assets/js/v131/wiki.js` | [资源库首页与分类内阅读](wiki-rebuild.md#category-pages)（S131 首页仅非空分类卡，整卡单一入口）、最近更新、`#/k` 官方详情与资料包深链 | `renderWiki`/`renderWikiDoc` |
-| theme | `assets/js/v131/theme.js` | 阶段 2 全站主题：`html[data-theme=dark|light]`、深色默认 + `dc-theme` 持久化；不读系统偏好 | `currentTheme`/`applyTheme`/`initTheme`/`toggleTheme` |
-| search | `assets/js/v131/search.js` | 阶段 2 全站壳层搜索与 `/search` 视图：资料本地 NAV_DATA、作品复用 list/count RPC、按来源排列两组；S132 起资源菜单只列非空分类、首项「全部」；现行交互见[统一搜索](shell-search.md#unified-search) | `initShell`/`renderSearch`/`disposeSearchLoadMore` |
-| media | `assets/js/v131/media.js` | 图集/lightbox/只读附件/下载/头像编辑器；`galleryState` 私有态（S113 补 ids / roving 键盘 / 重签 / 合并灯箱回调） | `openLightbox`/`attachmentReadonlyList`/`downloadAttachment`/`avatarEditor`/`postGallery` |
-| detail | `assets/js/v131/detail.js` | 内容详情与路线详情、评论、工具深链跳转；S113 正文走 markdown 渲染器、图集置顶、rail 附件下载列表、图片重签 | `renderPost`/`redirectToToolRun`/`renderTypeDetail` |
-| profile | `assets/js/v131/profile.js` | 公开主页、我的主页、资料编辑 dialog；owner 发布/撤回/删除入口；owner 内容区「作品 / 我的评论」切换（评论键集分页），公开主页仅作品；资源分享已停用 | `renderUser`/`renderMe`/`renderProfileEdit`/`openProfileDialog`/`disposeProfileLoadMore` |
-| publish | `assets/js/v131/publish.js` | 图片/附件入口、内容表单（S114 Markdown 工具栏 / 实时预览 / 结构校验 / 预算计数与超限行号定位）、新建/编辑页；route/site 作者入口已停用 | `renderMeNew`/`renderMeEdit`/`contentForm` |
-| admin | `assets/js/v131/admin.js` | 管理台：看板计数、账号审批、账号生命周期（停用/启用/删除，原因必填/强确认）、内容管理、举报/申诉、审计日志、存储管理（统计/成员/附件列表+删除）、自定义下拉、管理对话框；`adminState` 私有态 | `renderAdmin`/`loadAdminAccounts`/`loadAdminContent`/`resetAdminState` |
+| base | `assets/js/v132/base.js` | 常量表 + 纯 DOM/格式化助手 + 共享 UI 组件 + 加载更多控制器（**无依赖叶子**） | `el`/`clear`/`card`/`heading`/`svgIcon`/`emptyBlock`/`badge`/`typeBadge`/`commentCountChip`/`safeLink`/`fmtDate`/`fmtBytes`/`EXPLORE_TYPES`/`createLoadMoreController`/`AUTO_PAGE_CAP` |
+| row | `assets/js/v132/row.js` | **资源库官方条目行（S117；S131 增 `preview` 只读模式）**：纯展示叶子，只依赖 base；不发请求/不读状态/不碰路由；`kind` 徽标/精选/出处；`preview:true` 时标题为纯文本、无条目链接 | `resourceRow`/`rowMetaLine`/`rowTags`/`rowKindLabel`/`resourceNote` |
+| markdown | `assets/js/v132/markdown.js` | **富文本子集渲染与客户端校验（S113 渲染 / S114 校验）**：只依赖 base（DAG：detail/publish→markdown→base）；禁 innerHTML，文本一律 createTextNode；插图 src 仅来自调用方注入回调；`checkMarkdown` 与 Edge/DB 同规则（颜色开闭同 token、围栏计入块预算） | `renderMarkdown`/`plainSummary`/`checkMarkdown`/`markdownDetailsBytes`/`isMarkdownHttps`/`MD_LIMITS` |
+| upload | `assets/js/v132/upload.js` | 上传校验/压缩/直传/签名/头像节点/在途上传表 | `hasActiveUploads`/`validateUploadFile`/`uploadOneFile`/`imageUrlFor`/`avatarNode` |
+| stores | `assets/js/v132/stores.js` | explore 缓存/seed/滚动记忆、`data/links.js` 读取与失效 | `exploreCache`/`getExploreSeed`/`noteExploreRouteChange`/`invalidateExplore`/`invalidateWiki`/`navData` |
+| core | `assets/js/v132/core.js` | toast/表单字段/导航/会话/**state 单例**/对话框/路由/guard；**不 import 任何视图** | `state`/`Api`/`viewEl`/`navigate`/`onRoute`/`setRouteTable`/`setHooks`/`openDialog`/`maybeHandleAuthError` |
+| account | `assets/js/v132/account.js` | 首页、登录、注册并申请、本人状态页；`accountState` 私有态 | `renderHome`/`renderLogin`/`renderRegister`/`renderStatus`/`resetAccountState` |
+| explore | `assets/js/v132/explore.js` | 探索页取数/卡片/筛选/换一批/滚动记忆/加载更多（S106 接控制器：哨兵自动 + 按钮兜底） | `renderExplore`/`exploreParams`/`loadMoreExplore`/`disposeExploreLoadMore` |
+| wiki | `assets/js/v132/wiki.js` | [资源库首页与分类内阅读](wiki-rebuild.md#category-pages)（S131 首页仅非空分类卡，整卡单一入口）、最近更新、`#/k` 官方详情与资料包深链 | `renderWiki`/`renderWikiDoc` |
+| theme | `assets/js/v132/theme.js` | 阶段 2 全站主题：`html[data-theme=dark|light]`、深色默认 + `dc-theme` 持久化；不读系统偏好 | `currentTheme`/`applyTheme`/`initTheme`/`toggleTheme` |
+| search | `assets/js/v132/search.js` | 阶段 2 全站壳层搜索与 `/search` 视图：资料本地 NAV_DATA、作品复用 list/count RPC、按来源排列两组；S132 起资源菜单只列非空分类、首项「全部」；现行交互见[统一搜索](shell-search.md#unified-search) | `initShell`/`renderSearch`/`disposeSearchLoadMore` |
+| media | `assets/js/v132/media.js` | 图集/lightbox/只读附件/下载/头像编辑器；`galleryState` 私有态（S113 补 ids / roving 键盘 / 重签 / 合并灯箱回调） | `openLightbox`/`attachmentReadonlyList`/`downloadAttachment`/`avatarEditor`/`postGallery` |
+| detail | `assets/js/v132/detail.js` | 内容详情与路线详情、评论、工具深链跳转；S113 正文走 markdown 渲染器、图集置顶、rail 附件下载列表、图片重签 | `renderPost`/`redirectToToolRun`/`renderTypeDetail` |
+| profile | `assets/js/v132/profile.js` | 公开主页、我的主页、资料编辑 dialog；owner 发布/撤回/删除入口；owner 内容区「作品 / 我的评论」切换（评论键集分页），公开主页仅作品；资源分享已停用 | `renderUser`/`renderMe`/`renderProfileEdit`/`openProfileDialog`/`disposeProfileLoadMore` |
+| publish | `assets/js/v132/publish.js` | 图片/附件入口、内容表单（S114 Markdown 工具栏 / 实时预览 / 结构校验 / 预算计数与超限行号定位）、新建/编辑页；route/site 作者入口已停用 | `renderMeNew`/`renderMeEdit`/`contentForm` |
+| admin | `assets/js/v132/admin.js` | 管理台：看板计数、账号审批、账号生命周期（停用/启用/删除，原因必填/强确认）、重置密码（一次性链接，关闭即清）、内容管理、举报/申诉、审计日志、存储管理（统计/成员/附件列表+删除）、自定义下拉、管理对话框；`adminState` 私有态 | `renderAdmin`/`loadAdminAccounts`/`loadAdminContent`/`resetAdminState` |
 
 合计 16 个模块（导出名由 S96-4 去重断言）。
 
@@ -241,15 +241,16 @@ R6 把 `accountState.registerError` 的清理从 app.js 挪进 `hooks.onRouteRes
 
 ## 7. 版本协议（`assets/js/v<N>/`、`assets/css/` 与 `?v=N`）
 
-- **同值**：模块目录 `assets/js/v<N>/` 的 `N` 必须等于 `community/index.html` 里 app.js 的 `?v=N`（S96-3 断言）；样式段目录 `community/assets/css/` 本身**不带版本号**，但 17 条 `<link>` 必须全部与同一个 `?v=N`（V1 断言：index 5 处 + CSS 段 17 处 + tool-run 3 处 + 深链 1 处同值）。
+- **同值**：模块目录 `assets/js/v<N>/` 的 `N` 必须等于 `community/index.html` 里 app.js 的 `?v=N`（S96-3 断言）；样式段目录 `community/assets/css/` 本身**不带版本号**，但 17 条 `<link>` 必须全部与同一个 `?v=N`（V1 断言：index 5 处 + CSS 段 17 处 + tool-run 3 处 + **reset.html 4 处** + 深链 1 处同值）。
 - **升版 = 一次机械替换 + 一次强刷验证**（当前版本见[维护约定](maintenance.md) §D）：
   1. `git mv community/assets/js/v<旧> community/assets/js/v<新>`；
   2. `assets/app.js` 12 条 import 的 `./js/v<旧>/` → `./js/v<新>/`（含头部注释里的目录名；`stores`/`media` 不经 main，无 import 行）；
   3. `community/index.html` **22 处** `?v=`：17 条 CSS 段 link + `vendor` / `config` / `../data/links.js` / `assets/api.js` / `assets/app.js` 各 1 处；
-  4. `community/tool-run.html` 3 处 `?v=`（tool-run.css / config / tool-run.js）；
+  4. `community/tool-run.html` 3 处 `?v=`（tool-run.css / config / tool-run.js）；`community/reset.html` 4 处 `?v=`（vendor / config / reset.css / reset.js）；
   5. `base.js` 的 `toolRunUrl()` 深链参数 `&v=<新>`；
   6. `community/tests/static_checks.py` 的 `APP_JS_MANIFEST` 16 条模块路径 + main（共 17 项；`CSS_SEGMENTS` 17 条只在**增删或改名段**时改）；
   7. 跑 §8 全量回归；浏览器强刷（`?v=` 只解决静态资源缓存，不解决 Service Worker——项目无 SW）。
+- `community/reset.html` + `assets/reset.js` 是独立页，**不入 16 模块 DAG**，不登记 `APP_JS_MANIFEST`。
 - **样式分段的额外纪律**（S97 起，细节见 §7.1）：段文件只在**段内**改，禁止重排段序或跨段搬迁规则——段序 == `index.html` 的 link 序 == 级联序，是级联等价的构造性保证（S97-1/2/3/4 会红）。**段头注释**：每个文件首 2 行，第一行固定 `/* >>> 段 <n>/17 · <name> · 原 community.css L<a>–L<b>（<ln> 行，未重排） >>> */`，第二行族描述**不许出现 `*`、每行只能有一个行尾 `*/`**——族描述里拼出 `*` + `/` 会提前终止块注释，把紧随其后的规则丢给 CSS 解析器（实测：`.hero*/.float-tag` 曾让 home 段的 `.hero` 丢规则、`min-height` 计算值变 `auto`；S97-7 断言防复发）。`@font-face` 只在 base 段且路径按新层级写 `../../../assets/title-sc.ttf`（S97-5）；各段禁止 `@import`（link 即入口，S97-6）。
 - 版本号统一由 [maintenance.md](maintenance.md) §D 记录当前值；**本文件不复制当前数字以外的历史**。
 - 已知痕迹：`base.js`、`stores.js` 顶部保留 36 行空行（R2/R4 拆分工具按原 `app.js` 行号对齐的痕迹），无功能影响；清理属代码卫生，需与升版同轮做，不为它单独升版。

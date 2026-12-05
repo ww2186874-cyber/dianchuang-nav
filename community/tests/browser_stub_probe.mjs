@@ -384,6 +384,11 @@ const STUB = `(function(){
       }
       return {ok:true,data:{},request_id:'r'};
     }
+    if(name==='admin-password-reset'){
+      (window.__stubPasswordResetCalls=window.__stubPasswordResetCalls||[]).push({target_user_id:b.target_user_id,redirect_to:b.redirect_to});
+      if(window.__stubPasswordResetError)return {error:window.__stubPasswordResetError,request_id:'r'};
+      return {ok:true,data:{link:'https://example.test/recovery#access_token=stub-recovery-access&refresh_token=stub-recovery-refresh&type=recovery',expires_at:'2026-12-05T12:00:00Z'},request_id:'r'};
+    }
     if(name==='account-delete'){
       if(b.confirm!=='DELETE_MY_ACCOUNT')return {error:{code:'VALIDATION_FAILED',message:'x',request_id:'r'}};
       var adp=profiles[b.target_user_id];
@@ -510,6 +515,22 @@ const STUB = `(function(){
     function json(body,status){return Promise.resolve(new Response(JSON.stringify(body),{status:status||200,headers:{'Content-Type':'application/json'}}));}
     if(path.indexOf('/rest/v1/rpc/get_my_quota')===0){return json([{used:1048576,reserved:0,limit:524288000}]);}
     /* S94：服务端分页/计数/搜索 RPC（桩实现按同一份 posts 夹具过滤） */
+    if(path.indexOf('/auth/v1/token')===0){
+      (window.__stubAuthCalls=window.__stubAuthCalls||[]).push({path:path,method:method,grant:sp.get('grant_type')||''});
+      var stubUser={id:'33333333-3333-3333-3333-333333333333',aud:'authenticated',role:'authenticated',
+        email:'reset-stub@example.invalid',app_metadata:{provider:'email',providers:['email']},
+        user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
+      return json({access_token:'eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjQxMDI0NDQ4MDAsInN1YiI6IjMzMzMzMzMzLTMzMzMtMzMzMy0zMzMzLTMzMzMzMzMzMzMzMyIsInJvbGUiOiJhdXRoZW50aWNhdGVkIn0.sig',token_type:'bearer',expires_in:3600,
+        expires_at:Math.floor(Date.now()/1000)+3600,refresh_token:'stub-recovery-refresh',user:stubUser});
+    }
+    if(path.indexOf('/auth/v1/user')===0){
+      (window.__stubAuthCalls=window.__stubAuthCalls||[]).push({path:path,method:method,grant:''});
+      var stubUser2={id:'33333333-3333-3333-3333-333333333333',aud:'authenticated',role:'authenticated',
+        email:'reset-stub@example.invalid',app_metadata:{provider:'email',providers:['email']},
+        user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
+      if(method==='PUT'){var ub={};try{ub=JSON.parse(init.body||'{}');}catch(e){};window.__stubUpdatedPassword=ub.password||'';return json(stubUser2);}
+      return json(stubUser2);
+    }
     if(path.indexOf('/rest/v1/rpc/')===0){
       var rn=path.split('/rest/v1/rpc/')[1];
       (window.__stubRpc=window.__stubRpc||[]).push(rn);
@@ -570,7 +591,7 @@ var s106Rows=rs.slice(0,lim).map(rowOf);
       var b={};try{b=JSON.parse(init.body||'{}');}catch(e){}
       (window.__stubFnCalls=window.__stubFnCalls||[]).push({name:fm[1],body:b});
       var hres=handleFunction(fm[1],b);
-      if(hres && hres.error && (fm[1]==='admin-review'||fm[1]==='admin-moderate'||fm[1]==='admin-content-write'||fm[1]==='account-delete')) return json(hres,500);
+      if(hres && hres.error && (fm[1]==='admin-review'||fm[1]==='admin-moderate'||fm[1]==='admin-content-write'||fm[1]==='account-delete'||fm[1]==='admin-password-reset')) return json(hres,500);
       if(hres && hres.error && fm[1]==='attachment-download-url') return json(hres,404);
       if(fm[1]==='admin-read'){
         return new Promise(function(resolve){setTimeout(function(){resolve(json(hres));},180);});
@@ -3996,8 +4017,32 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
     const adminBtns = adminRow ? Array.from(adminRow.querySelectorAll('.admin-row-actions button')).map(function (b) { return b.textContent.trim(); }) : [];
     return { btn: btn, adminBtns: adminBtns };
   })()`);
-  rec("account_disable_entry", !!t56Entry && t56Entry.btn.join(',') === '查看,停用,删除'
-    && t56Entry.adminBtns.join(',') === '查看,停用,删除', JSON.stringify(t56Entry));
+  rec("account_disable_entry", !!t56Entry && t56Entry.btn.join(',') === '查看,停用,重置密码,删除'
+    && t56Entry.adminBtns.join(',') === '查看,停用,重置密码,删除', JSON.stringify(t56Entry));
+  await t56RowAction(T56_ACCT, "重置密码");
+  await waitFor(`!!document.querySelector('#dlg input[aria-label="重置链接"]')`, 6000);
+  const pwdReset = await ev(ws, `(() => {
+    const input = document.querySelector('#dlg input[aria-label="重置链接"]');
+    const calls = window.__stubPasswordResetCalls || [];
+    return { link: input ? input.value : '', readOnly: input ? input.readOnly : false,
+      expires: (document.querySelector('#dlg .admin-count')||{}).textContent || '',
+      copy: !!Array.from(document.querySelectorAll('#dlg button')).find(function (b) { return b.textContent.trim() === '复制链接'; }),
+      calls: calls.length, redirect: calls.length ? calls[calls.length-1].redirect_to : '', target: calls.length ? calls[calls.length-1].target_user_id : '' };
+  })()`);
+  rec("password_reset_entry", !!pwdReset && pwdReset.readOnly && (pwdReset.link || '').indexOf('access_token=') > 0
+    && (pwdReset.expires || '').indexOf('有效期至') >= 0 && pwdReset.copy
+    && pwdReset.calls >= 1 && pwdReset.target === T56_ACCT
+    && pwdReset.redirect === 'http://127.0.0.1:8123/community/reset.html', JSON.stringify(pwdReset));
+  await clickText("#dlg", "关闭");
+  await waitFor(`!document.querySelector('#dlg[open]')`, 3000);
+  await ev(ws, `window.__stubPasswordResetError = { code: 'RATE_LIMITED', message: 'x', request_id: 'r' }; true`);
+  await t56RowAction(T56_ACCT, "重置密码");
+  const pwdResetErr = await waitFor(`((document.getElementById('dlg')||{}).textContent||'').indexOf('请求过于频繁') >= 0`, 6000);
+  rec("password_reset_error", pwdResetErr);
+  await ev(ws, `window.__stubPasswordResetError = null; true`);
+  await clickText("#dlg", "关闭");
+  await waitFor(`!document.querySelector('#dlg[open]')`, 3000);
+
   await t56RowAction(T56_ACCT, "停用");
   await waitFor(`!!document.getElementById('admin-disable-reason')`, 4000);
   await clickText("#dlg", "确认停用");
@@ -4016,7 +4061,7 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
     const row = document.querySelector('.admin-account-row[data-user-id="${T56_ACCT}"]');
     return Array.from(row.querySelectorAll('.admin-row-actions button')).map(function (b) { return b.textContent.trim(); });
   })()`);
-  rec("account_enable_entry", Array.isArray(t56DisabledEntry) && t56DisabledEntry.join(',') === '查看,启用,删除', JSON.stringify(t56DisabledEntry));
+  rec("account_enable_entry", Array.isArray(t56DisabledEntry) && t56DisabledEntry.join(',') === '查看,启用,重置密码,删除', JSON.stringify(t56DisabledEntry));
   await t56RowAction(T56_ACCT, "启用");
   await waitFor(`!!document.getElementById('admin-enable-reason')`, 4000);
   await setVal("admin-enable-reason", "复核通过");
@@ -4069,6 +4114,61 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   await clickText("#dlg", "取消");
   await waitFor(`!document.querySelector('#dlg[open]')`, 3000);
   await ev(ws, `window.__stubRemoveAccount('dddddddd-5555-5555-5555-555555555502'); true`);
+
+  /* ── T55：独立 reset.html 关键行为（stub auth） ── */
+  const resetBase = 'http://127.0.0.1:8123/community/reset.html';
+  const RESET_JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjQxMDI0NDQ4MDAsInN1YiI6IjMzMzMzMzMzLTMzMzMtMzMzMy0zMzMzLTMzMzMzMzMzMzMzMyIsInJvbGUiOiJhdXRoZW50aWNhdGVkIn0.sig';
+  const resetStamp = '?stub=' + Date.now();
+  await send(ws, "Page.navigate", { url: resetBase + resetStamp + '#access_token=' + RESET_JWT + '&refresh_token=stub-refresh-token&type=recovery' });
+  await waitFor(`document.readyState === 'complete' && !!document.getElementById('reset-form')`, 15000);
+  await waitFor(`!document.getElementById('reset-form').hidden`, 8000);
+  const resetPage = await ev(ws, `(() => {
+    const inp = document.getElementById('reset-password');
+    const scripts = Array.from(document.querySelectorAll('script[src]')).map(function (s) { return s.getAttribute('src') || ''; });
+    const versions = scripts.map(function (s) { return (s.match(/[?&]v=(\d+)/) || [])[1] || ''; });
+    return { hash: location.hash, path: location.pathname,
+      inputFont: inp ? getComputedStyle(inp).fontSize : '',
+      inlineScripts: document.querySelectorAll('script:not([src])').length,
+      csp: (document.querySelector('meta[http-equiv="Content-Security-Policy"]')||{}).content || '',
+      versions: versions,
+      storage: Object.keys(localStorage).filter(function (k) { return /^sb-|auth-token|reset/i.test(k); }),
+      leaked: Object.keys(localStorage).some(function (k) { try { return String(localStorage.getItem(k)).indexOf('eyJhbGci') >= 0; } catch (e) { return false; } }),
+      authCalls: (window.__stubAuthCalls || []).length
+    };
+  })()`);
+  rec("reset_page_token_stripped", !!resetPage && resetPage.hash === '' && /\/community\/reset\.html$/.test(resetPage.path)
+    && resetPage.storage.length === 0 && resetPage.leaked === false, JSON.stringify(resetPage));
+  rec("reset_page_form", !!resetPage && resetPage.inputFont === '16px' && resetPage.inlineScripts === 0
+    && resetPage.csp.indexOf("script-src 'self'") >= 0 && resetPage.csp.indexOf("'unsafe-inline'") < 0
+    && resetPage.versions.length === 3 && new Set(resetPage.versions).size === 1, JSON.stringify(resetPage));
+  await ev(ws, `(() => {
+    const inp = document.getElementById('reset-password');
+    inp.value = 'short'; inp.dispatchEvent(new Event('input', { bubbles: true }));
+    document.getElementById('reset-form').requestSubmit();
+    return true;
+  })()`);
+  const resetShort = await waitFor(`((document.getElementById('reset-error')||{}).textContent||'').indexOf('至少 8 位') >= 0`, 4000);
+  await ev(ws, `(() => {
+    const inp = document.getElementById('reset-password');
+    inp.value = 'NewPass12345'; inp.dispatchEvent(new Event('input', { bubbles: true }));
+    document.getElementById('reset-form').requestSubmit();
+    return true;
+  })()`);
+  const resetDone = await waitFor(`!document.getElementById('reset-done').hidden`, 10000);
+  const resetResult = await ev(ws, `(() => ({
+    hash: location.hash,
+    done: !document.getElementById('reset-done').hidden,
+    formHidden: document.getElementById('reset-form').hidden,
+    updated: window.__stubUpdatedPassword || '',
+    links: Array.from(document.querySelectorAll('#reset-done a')).map(function (a) { return a.getAttribute('href'); })
+  }))()`);
+  rec("reset_page_update", resetShort && resetDone && resetResult.hash === '' && resetResult.formHidden
+    && resetResult.updated === 'NewPass12345'
+    && resetResult.links.join(',') === './index.html#/login,./index.html#/me', JSON.stringify(resetResult));
+  await send(ws, "Page.navigate", { url: resetBase + resetStamp });
+  await waitFor(`document.readyState === 'complete' && !!document.getElementById('reset-invalid')`, 15000);
+  const resetInvalid = await waitFor(`!document.getElementById('reset-invalid').hidden`, 5000);
+  rec("reset_page_invalid_token", resetInvalid);
 
   mark("post_admin");
   /* ── S95：加载更多不得把整个视图头再渲染一遍（探索/成员主页/资源库） ── */

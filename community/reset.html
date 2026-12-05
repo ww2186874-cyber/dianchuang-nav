@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; frame-src 'none'; connect-src 'self' https://dlveuxllnuydzlpmzcqn.supabase.co https://wkmhpfcsgixhxoabhwns.supabase.co https://dianchuang-nav-files.oss-cn-hangzhou.aliyuncs.com https://dianchuang-nav-dev-files.oss-cn-hangzhou.aliyuncs.com; img-src 'self'; font-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>电创导航 · 重置密码</title>
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#faf7f1">
+<link rel="icon" href="../assets/favicon.ico" sizes="32x32">
+<link rel="stylesheet" href="assets/reset.css?v=132">
+</head>
+<body>
+<main class="reset-wrap">
+  <section class="reset-card" aria-labelledby="reset-title">
+    <h1 id="reset-title" class="reset-title">重置密码</h1>
+    <p id="reset-status" class="reset-status" role="status">正在校验链接…</p>
+
+    <form id="reset-form" class="reset-form" novalidate hidden>
+      <label for="reset-password">新密码</label>
+      <input id="reset-password" name="password" type="password" minlength="8" maxlength="72"
+             autocomplete="new-password" required>
+      <p class="reset-hint">至少 8 位</p>
+      <p id="reset-error" class="reset-error" role="alert" hidden></p>
+      <button id="reset-submit" class="reset-submit" type="submit">更新密码</button>
+    </form>
+
+    <div id="reset-done" class="reset-done" hidden>
+      <p class="reset-done-text">密码已更新。</p>
+      <p class="reset-links">
+        <a class="reset-link" href="./index.html#/login">去登录</a>
+        <a class="reset-link" href="./index.html#/me">我的主页</a>
+      </p>
+    </div>
+
+    <div id="reset-invalid" class="reset-invalid" hidden>
+      <p class="reset-invalid-text">链接无效或已过期。</p>
+      <p class="reset-links"><a class="reset-link" href="./index.html#/login">去登录</a></p>
+    </div>
+  </section>
+</main>
+<script src="vendor/supabase-js-2.119.2.min.js?v=132"></script>
+<script src="config.js?v=132"></script>
+<script src="assets/reset.js?v=132"></script>
+</body>
+</html>

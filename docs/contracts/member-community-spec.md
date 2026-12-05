@@ -998,7 +998,7 @@ published/hidden ──本人删除（需仍获批）──► （行删除）
 ### 10.4 密码找回（人工）
 
 - **不配置 SMTP**，**不提供**自助「忘记密码」邮件流程；UI 必须写明「请联系管理员重置」。
-> **实现进度（T55）**：后端已支持可选 `redirect_to` 精确白名单（生产 Pages / 本地 `reset.html` 两条），Auth Admin `generate_link` 使用顶层 `redirect_to`（dev 实测 `options.redirectTo` 被忽略）；服务端不落库/不日志/不进 metadata。**前端 reset 页面、根跳转页 hash 兜底与管理台入口仍待实施**：reset 页/根 hash 兜底由 task-40 跟踪，管理台入口见 T56；方案 A 不改 Auth Site URL。
+> **实现（T55，S152/S153）**：后端 `redirect_to` 精确白名单（S149，prod Pages / dev reset 两条）；前端 `community/reset.html` + `assets/reset.js`（独立页，不入 16 模块 DAG）：recovery token 只从 hash/query 读一次后立即 `history.replaceState` 清除，客户端 `persistSession:false`/`autoRefreshToken:false`/`detectSessionInUrl:false`，token 不落 localStorage/不写日志；CSP `script-src 'self'`、无 inline；新密码 16px 输入、8–72 位；成功清 hash 并给「去登录/我的主页」，无效/过期/更新失败给必要错误态。管理台账号 tab「重置密码」：`admin-password-reset` 生成一次性 link + `expires_at`，`redirect_to` 按当前社区路径拼 reset.html，dialog 关闭即清、不持久化；错误码 NOT_FOUND/UPSTREAM_ERROR/RATE_LIMITED/VALIDATION_FAILED 友好提示。根 `index.html` JS 跳转保留 `location.hash`，meta refresh 原样。真实 dev 走通：临时 dc-test-* 账号→生成链接→设新密→新密可登录/旧密失效/hash 清→清理账号，基线 5/300/60/237/2/1。prod Auth `uri_allow_list` 加 prod reset URL 仍为 Gate A。
 >
 > **上线 Gate A 注记**：prod Auth `uri_allow_list` 必须包含 `https://ww2186874-cyber.github.io/dianchuang-nav/community/reset.html`；属 prod Auth 配置变更，需用户批准；本轮未改 prod，未验证 Dashboard 值（CLI 不可读，人工核对）。
 

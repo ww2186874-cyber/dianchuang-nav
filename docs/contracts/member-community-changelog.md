@@ -41,6 +41,7 @@
 
 | 版本 | 日期 | 作者 | 变更 | 影响范围 |
 | --- | --- | --- | --- | --- |
+| v1.2.85 | 2026-12-05 | 社区集成（T55：密码重置前端链路） | 新增独立 `reset.html`/`reset.js`/`reset.css`（token 读一次即清、`persistSession:false`、CSP `script-src 'self'`、16px 输入）；管理台账号 tab「重置密码」入口（链接/过期时间一次性展示、关闭即清、复制）；`?v=131→132`、点位 26→30；真实 dev reset 走通后临时账号已清。 | §10.4 密码找回、缓存 `?v=132` |
 | v1.2.84 | 2026-12-05 | 社区集成（S151 T56：管理台账号生命周期 UI） | 管理台账号 tab 新增停用/启用/删除行级入口与「全部」状态筛选；停用/启用原因必填，停用隐藏内容、启用不自动恢复；删除强确认、`confirm:"DELETE_MY_ACCOUNT"`、成功态仅 `deleted`、502 保留 deleting 可重试、管理员目标 403；重置入口留 T55。`?v=130→131`、模块目录 v131。 | §10.3 审批/账号生命周期、§12.2 #15、缓存 `?v=131` |
 | v1.2.83 | 2026-12-05 | 唯一社区集成子代理（S149；lead 指派 jack 实施、chen 集成） | T55 后端：`admin-password-reset` 支持可选 `redirect_to` 精确白名单（prod Pages / 本地 `reset.html` 两条；query/hash/尾斜杠/外部拒绝）；Auth Admin `generate_link` 用顶层 `redirect_to`（`options.redirectTo` 被忽略）；审计无 link/token；dev 20/20 部署（北京 09:02:35–09:03:04，admin-password-reset v9），Edge 三件套全绿；前端 reset 页/根 hash 兜底/管理台入口待 task-40；prod Auth `uri_allow_list` 加 prod reset URL 属 Gate A；prod 零写入。 | spec §10.4/§12.2 #14、maintenance §G.2 T55；?v 不变（130） |
 | v1.2.82 | 2026-12-05 | 社区集成（S148 T2 专项落账；lead 指派 liu 验证、chen 集成） | acceptance E1/E2/E3/E8/E9/F8 六行改判通过（E-35）；E9 按「防线前移」口径（存储三路原样文本 + 写入期拒绝三路，无可存储 HTML 通道）；F8 API 链路通过、浏览器全流程待 T55；G.2 T2 保持开启（本地项全部完成，F1 HTTPS 留上线轮）；新增 T55（密码重置前端链路）与 T56（管理员账号生命周期 UI）缺口；纯文档，无代码/DB/Edge，prod 零写入。 | acceptance §18；maintenance §G.2 T2/T55/T56、§F；spec §10.3/§10.4；?v 不变（130） |
