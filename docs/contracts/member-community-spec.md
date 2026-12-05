@@ -996,7 +996,9 @@ published/hidden ──本人删除（需仍获批）──► （行删除）
 ### 10.4 密码找回（人工）
 
 - **不配置 SMTP**，**不提供**自助「忘记密码」邮件流程；UI 必须写明「请联系管理员重置」。
-> **实现缺口（S148 / T55）**：管理台暂无「重置密码」入口，亦无 reset 页面；`detectSessionInUrl=false` 且 `site_url` 指根跳转页，浏览器直接打开 action_link 会丢 hash。当前仅 API 链路可用；管理台入口、reset 页与链接 hash 保留方案由 task-37 设计提案、lead 裁决后实施（不改变下方「不落库/不进日志」约束）。
+> **实现进度（T55）**：后端已支持可选 `redirect_to` 精确白名单（生产 Pages / 本地 `reset.html` 两条），Auth Admin `generate_link` 使用顶层 `redirect_to`（dev 实测 `options.redirectTo` 被忽略）；服务端不落库/不日志/不进 metadata。**前端 reset 页面、根跳转页 hash 兜底与管理台入口仍待实施**：reset 页/根 hash 兜底由 task-40 跟踪，管理台入口见 T56；方案 A 不改 Auth Site URL。
+>
+> **上线 Gate A 注记**：prod Auth `uri_allow_list` 必须包含 `https://ww2186874-cyber.github.io/dianchuang-nav/community/reset.html`；属 prod Auth 配置变更，需用户批准；本轮未改 prod，未验证 Dashboard 值（CLI 不可读，人工核对）。
 
 - 管理员通过服务端生成一次性恢复链接（Auth Admin `generateLink({type:'recovery'})` 一类能力，实施时按官方 API 落地），**只返回给管理员界面一次性展示**：
   - 不写入数据库、不写入审计 `metadata`、不写入日志；
@@ -1224,7 +1226,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | 13 | `POST /admin-moderate` | 管理员 JWT（实时校 status） | `{target_type, target_id, action, reason}`，**本阶段** target_type ∈ post / comment，action ∈ hide / restore / feature / unfeature | `{status}` | 重复隐藏/恢复/精选 → 200 幂等；attachment delete 见 13a，硬删帖见 13b |
 | 13a | `POST /admin-moderate`（新增 target/action 组合） | 管理员 JWT | `{target_type:"attachment", target_id:<attachment uuid>, action:"delete", reason:"..."}`；reason 必填 1–500 | `{status:"deleted", changed:boolean, removed_objects:number, quota_released:boolean}` | 已 deleted → 200 changed=false；reserved/uploading/verifying → 409；OSS/结算失败 → 502 且保留 deleting 可重试 |
 | 13b | `POST /admin-content-write`（新增 action） | 管理员 JWT | `{action:"purge", post_id:<post uuid>, reason:"..."}`；reason 必填 1–500 | `{status:"deleted", changed:boolean, removed_objects:number, attachments_removed:number}` | 已不存在 → 200 changed=false；进行中附件 → 409；OSS/结算失败 → 502，帖子保持 deleted、附件 deleting 可重试 |
-| 14 | `POST /admin-password-reset` | 管理员 JWT（实时校 status） | `{target_user_id}` | `{link, expires_at}`（仅本次展示） | **不幂等**（每次新链接），不落库不记日志 |
+| 14 | `POST /admin-password-reset` | 管理员 JWT（实时校 status） | `{target_user_id, redirect_to?}`；`redirect_to` 仅两条精确白名单（prod Pages `reset.html` / 本地 `127.0.0.1:8123` `reset.html`）；query/hash/尾斜杠/外部一律 `VALIDATION_FAILED` | `{link, expires_at}`（仅本次展示） | **不幂等**（每次新链接），不落库不记日志；缺省 `redirect_to` 保持 Site URL 原行为 |
 | 15 | `POST /account-delete` | 本人 JWT / 管理员代删 | `{confirm:"DELETE_MY_ACCOUNT"}` 或 `{target_user_id, confirm}` | `{status:"deleting"}` 或 `{status:"deleted"}` | 幂等：`deleting` 继续处理；全部对象删成功才 `deleted`；失败返回 `UPSTREAM_ERROR` 并保留 `deleting`；最后一名管理员 → `FORBIDDEN` |
 | 16 | `POST /cleanup-uploads` | `x-cleanup-token` 或管理员 JWT | `{mode}`，`mode` ∈ expired / orphans / all | `{scanned, deleted, failed}` | 幂等（按状态与时间窗收敛） |
 | 17 | `POST /rest/v1/rpc/get_my_quota` | 用户 JWT | `{}` | `{used, reserved, limit}` | 只读；只返回本人 |

@@ -10,6 +10,13 @@ export const PASSWORD_RESET_LINK_TTL_SECONDS = 3_600;
 export const CLEANUP_TOKEN_HEADER = "x-cleanup-token";
 export const ACCOUNT_DELETE_CONFIRM = "DELETE_MY_ACCOUNT";
 
+// T55：恢复链接 redirect_to 的精确白名单（生产 Pages + 本地 dev 静态服务）。
+// 不在表内的值一律拒绝；Auth 侧对未授权 URL 会静默回退 site_url，不能依赖它。
+export const PASSWORD_RESET_REDIRECTS = [
+  "https://ww2186874-cyber.github.io/dianchuang-nav/community/reset.html",
+  "http://127.0.0.1:8123/community/reset.html",
+] as const;
+
 export interface AttachmentIdInput {
   attachmentId: string;
 }
@@ -71,6 +78,7 @@ export function validateCleanupInput(
 
 export interface AdminPasswordResetInput {
   targetUserId: string;
+  redirectTo?: string;
 }
 
 export function validateAdminPasswordResetInput(
@@ -79,7 +87,19 @@ export function validateAdminPasswordResetInput(
   if (!isUuidText(body.target_user_id)) {
     throw new AppError("VALIDATION_FAILED");
   }
-  return { targetUserId: body.target_user_id };
+  const redirectTo = body.redirect_to;
+  if (redirectTo !== undefined && redirectTo !== null) {
+    if (
+      typeof redirectTo !== "string" ||
+      !PASSWORD_RESET_REDIRECTS.some((url) => url === redirectTo)
+    ) {
+      throw new AppError("VALIDATION_FAILED");
+    }
+  }
+  return {
+    targetUserId: body.target_user_id,
+    redirectTo: redirectTo ?? undefined,
+  };
 }
 
 /** pending/rejected/disabled/deleting 映射到 §13 的账号错误码。 */

@@ -52,6 +52,7 @@ import {
   buildPasswordResetResponse,
   DOWNLOAD_URL_TTL_SECONDS,
   PASSWORD_RESET_LINK_TTL_SECONDS,
+  PASSWORD_RESET_REDIRECTS,
   validateAccountDeleteInput,
   validateAdminPasswordResetInput,
   validateAttachmentIdInput,
@@ -889,6 +890,34 @@ export function runStage3UploadValidationCases(): void {
     () => validateAdminPasswordResetInput({ target_user_id: "x" }),
     "VALIDATION_FAILED",
   );
+  const resetNoRedirect = validateAdminPasswordResetInput({
+    target_user_id: "00000000-0000-0000-0000-000000000001",
+  });
+  assert(resetNoRedirect.redirectTo === undefined, "reset without redirect_to");
+  const resetDev = validateAdminPasswordResetInput({
+    target_user_id: "00000000-0000-0000-0000-000000000001",
+    redirect_to: PASSWORD_RESET_REDIRECTS[1],
+  });
+  assert(resetDev.redirectTo === PASSWORD_RESET_REDIRECTS[1], "reset dev redirect");
+  const resetProd = validateAdminPasswordResetInput({
+    target_user_id: "00000000-0000-0000-0000-000000000001",
+    redirect_to: PASSWORD_RESET_REDIRECTS[0],
+  });
+  assert(resetProd.redirectTo === PASSWORD_RESET_REDIRECTS[0], "reset prod redirect");
+  for (const bad of [
+    "https://evil.example/community/reset.html",
+    "http://127.0.0.1:8123/community/reset.html?x=1",
+    "http://127.0.0.1:8123/community/reset.html#x",
+  ]) {
+    assertCode(
+      () =>
+        validateAdminPasswordResetInput({
+          target_user_id: "00000000-0000-0000-0000-000000000001",
+          redirect_to: bad,
+        }),
+      "VALIDATION_FAILED",
+    );
+  }
 }
 
 export function runStage3ObjectKeyCases(): void {

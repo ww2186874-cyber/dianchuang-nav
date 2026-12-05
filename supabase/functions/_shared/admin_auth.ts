@@ -30,6 +30,7 @@ export async function getAuthAdminUser(
 
 export async function generateRecoveryLink(
   email: string,
+  redirectTo?: string,
 ): Promise<{ actionLink: string }> {
   const res = await fetch(
     `${getSupabaseConfig().url}/auth/v1/admin/generate_link`,
@@ -39,7 +40,12 @@ export async function generateRecoveryLink(
         ...serviceHeaders(),
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ type: "recovery", email }),
+      body: JSON.stringify({
+        type: "recovery",
+        email,
+        // T55 实证：Auth 只认顶层 redirect_to；options.redirectTo 会被忽略。
+        ...(redirectTo ? { redirect_to: redirectTo } : {}),
+      }),
     },
   );
   if (res.status === 404) throw new AppError("NOT_FOUND");

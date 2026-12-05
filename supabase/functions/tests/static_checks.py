@@ -568,6 +568,14 @@ def main() -> int:
     stage3_validate = text("_shared/stage3_validate.ts")
     if "DOWNLOAD_URL_TTL_SECONDS = 120" not in stage3_validate:
         fail("download URL TTL must be exactly 120 seconds")
+    for needle in (
+        "PASSWORD_RESET_REDIRECTS",
+        "https://ww2186874-cyber.github.io/dianchuang-nav/community/reset.html",
+        "http://127.0.0.1:8123/community/reset.html",
+        "redirect_to",
+    ):
+        if needle not in stage3_validate:
+            fail(f"stage3_validate missing T55 marker {needle}")
 
     cleanup = text("cleanup-uploads/index.ts")
     if "constantTimeEqual" not in cleanup:
@@ -812,6 +820,15 @@ def main() -> int:
             fail("admin-password-reset persists link/metadata")
     if "action_link" in reset_code:
         fail("admin-password-reset should reference actionLink, not raw action_link")
+    if "input.redirectTo" not in reset_code:
+        fail("admin-password-reset must pass optional redirectTo")
+    admin_auth = text("_shared/admin_auth.ts")
+    if "redirect_to: redirectTo" not in admin_auth:
+        fail("generateRecoveryLink must use top-level redirect_to")
+    if "options" in admin_auth and "redirectTo" in admin_auth:
+        # 注释可说明 options 被忽略；实现不得把 options.redirectTo 作为请求体。
+        if "options: { redirectTo" in admin_auth:
+            fail("generateRecoveryLink must not send options.redirectTo")
 
     config_path = SUPABASE / "config.toml"
     if not config_path.is_file():

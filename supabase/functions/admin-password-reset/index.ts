@@ -51,7 +51,10 @@ export async function handleAdminPasswordReset(
       throw new AppError("NOT_FOUND");
     }
 
-    const { actionLink } = await generateRecoveryLink(target.email);
+    const { actionLink } = await generateRecoveryLink(
+      target.email,
+      input.redirectTo,
+    );
 
     // 只记录动作与目标；链接本身不落库、不进 metadata。
     await dbInsertRow("admin_actions", {
