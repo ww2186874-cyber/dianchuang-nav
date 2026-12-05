@@ -41,6 +41,7 @@
 
 | 版本 | 日期 | 作者 | 变更 | 影响范围 |
 | --- | --- | --- | --- | --- |
+| v1.2.82 | 2026-12-05 | 社区集成（S148 T2 专项落账；lead 指派 liu 验证、chen 集成） | acceptance E1/E2/E3/E8/E9/F8 六行改判通过（E-35）；E9 按「防线前移」口径（存储三路原样文本 + 写入期拒绝三路，无可存储 HTML 通道）；F8 API 链路通过、浏览器全流程待 T55；G.2 T2 保持开启（本地项全部完成，F1 HTTPS 留上线轮）；新增 T55（密码重置前端链路）与 T56（管理员账号生命周期 UI）缺口；纯文档，无代码/DB/Edge，prod 零写入。 | acceptance §18；maintenance §G.2 T2/T55/T56、§F；spec §10.3/§10.4；?v 不变（130） |
 | v1.2.81 | 2026-12-05 | 社区集成（S147 F3：管理台审计日志/存储管理/附件列表） | 管理台 tab 增至 5 个：审计日志（action 筛选/分页/metadata 文本展示）、存储管理（totals、状态/类型分布、成员配额、附件筛选与删除）；附件删除复用 `admin-moderate attachment delete`，不显示 `object_key`；深链白名单同步 `?tab=audit|storage`；角色管理/分级权限不做。`?v=129→130`、模块目录 v130。 | §10.9 管理台审计与存储、缓存 `?v=130` |
 | v1.2.80 | 2026-12-05 | 社区集成（S146 F2：主页「我的评论」tab + 评论申诉 dialog） | 主页 owner 内容区新增「作品 / 我的评论」平级切换；我的评论走 `comments_list_mine` 键集分页（20/页，`createLoadMoreController` 第四条路径），帖子不可见时占位、隐藏评论按 `appeal_status` 提供申诉 dialog / 处理中 / 已通过禁用态；公开主页与作品类型 tab 不变。`?v=128→129`、模块目录 v129。 | §4.3 成员主页内容区、§12.2/§12.5 评论与申诉前端入口、缓存 `?v=129` |
 | v1.2.79 | 2026-12-05 | 唯一社区集成子代理（S145；lead 指派 jack 实施、chen 集成） | T22 后端余项：迁移 0037 新增 `admin_audit_log`（metadata 按 action 白名单脱敏、筛选/分页）与 `admin_storage_stats`（成员 quota、附件 status/kind/字节、降级、总计）；`admin-read` 新增 `audit_log` / `storage_stats` / `attachments`（不含 `object_key`，删除复用 S140）；Edge 20/20 重部署（2026-12-04 23:24:43 UTC）；tests/015 + 001–015/Edge 三件套全绿；dc-test-* 冒烟与基线清理（jack）；前端审计/存储/附件 UI 交 F3；角色/分级权限暂缓；prod 零写入。 | spec §12.2/§12.2.1、maintenance §G.2 T22；?v 不变（128） |
