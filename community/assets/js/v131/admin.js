@@ -24,7 +24,8 @@ export var ADMIN_PAGE_SIZE = 20;
 export var ADMIN_ACCOUNT_STATUS = [
   { value: "pending", label: "待审批" },
   { value: "approved", label: "已批准" },
-  { value: "rejected", label: "已拒绝" }
+  { value: "rejected", label: "已拒绝" },
+  { value: "all", label: "全部" }
 ];
 export var ADMIN_CONTENT_STATUS = [
   { value: "all", label: "全部" },
@@ -673,9 +674,25 @@ export function adminAccountRow(row) {
   statusBadge.classList.add("admin-account-badge");
   li.appendChild(statusBadge);
 
+  var acts = el("div", { class: "admin-row-actions" });
   var viewBtn = el("button", { class: "btn btn-ghost btn-sm admin-view-btn", type: "button" }, "查看");
   viewBtn.addEventListener("click", function () { openAdminAccountDetail(row, viewBtn); });
-  li.appendChild(viewBtn);
+  acts.appendChild(viewBtn);
+  if (row.status === "approved") {
+    var disableBtn = el("button", { class: "btn btn-ghost btn-sm admin-disable", type: "button" }, "停用");
+    disableBtn.addEventListener("click", function () { openAdminAccountStateDialog(row, "disable", disableBtn); });
+    acts.appendChild(disableBtn);
+  } else if (row.status === "disabled") {
+    var enableBtn = el("button", { class: "btn btn-approve btn-sm admin-enable", type: "button" }, "启用");
+    enableBtn.addEventListener("click", function () { openAdminAccountStateDialog(row, "enable", enableBtn); });
+    acts.appendChild(enableBtn);
+  }
+  if (row.status === "approved" || row.status === "disabled" || row.status === "deleting") {
+    var deleteBtn = el("button", { class: "btn btn-danger btn-sm admin-delete", type: "button" }, "删除");
+    deleteBtn.addEventListener("click", function () { openAdminAccountDeleteDialog(row, deleteBtn); });
+    acts.appendChild(deleteBtn);
+  }
+  li.appendChild(acts);
   return li;
 }
 
@@ -777,6 +794,79 @@ export async function approveAdminAccount(d, btn, errSlot) {
     clear(errSlot);
     errSlot.appendChild(errorBox(r.error));
   }
+}
+
+export function openAdminAccountStateDialog(row, decision, trigger) {
+  var st = adminState.accounts;
+  var id = row.user_id;
+  var disable = decision === "disable";
+  var errSlot = el("div", null);
+  var reason = makeField({
+    id: "admin-" + decision + "-reason",
+    label: disable ? "停用原因（必填）" : "启用原因（必填）",
+    textarea: true, rows: 3, maxlength: 500, required: true, autocomplete: "off"
+  });
+  var cancel = el("button", {
+    class: "btn btn-ghost", type: "button",
+    onclick: function () { try { dlg.close(); } catch (_) { /* ignore */ } }
+  }, "取消");
+  var ok = el("button", { class: "btn " + (disable ? "btn-danger" : "btn-approve"), type: "button" },
+    disable ? "确认停用" : "确认启用");
+  ok.addEventListener("click", async function () {
+    var text = reason.getValue().trim();
+    if (!text) { reason.setError((disable ? "停用" : "启用") + "必须填写原因。"); reason.input.focus(); return; }
+    if (text.length > 500) { reason.setError("原因不能超过 500 字。"); reason.input.focus(); return; }
+    reason.setError("");
+    ok.disabled = true; cancel.disabled = true; ok.textContent = "处理中…";
+    var r = await Api.adminReview(id, decision, text);
+    if (r.ok) {
+      setLastFocused(null);
+      try { dlg.close(); } catch (_) { /* ignore */ }
+      delete st.errors[id];
+      adminDetailCache.delete(id);
+      toast(disable ? "已停用" : "已启用");
+      loadAdminAccounts(true);
+      loadAdminCounts();
+      return;
+    }
+    ok.disabled = false; cancel.disabled = false; ok.textContent = disable ? "确认停用" : "确认启用";
+    if (maybeHandleAuthError(r.error)) { try { dlg.close(); } catch (_) { /* ignore */ } return; }
+    st.errors[id] = r.error;
+    renderAdminAccountRows();
+    clear(errSlot);
+    errSlot.appendChild(errorBox(r.error));
+  });
+  adminDialog(disable ? "停用账号" : "启用账号", [
+    el("p", null, (disable ? "确定停用「" : "确定启用「") + (row.nickname || "该账号") + "」？"),
+    reason.root, errSlot
+  ], [cancel, ok], trigger);
+}
+
+export function openAdminAccountDeleteDialog(row, trigger) {
+  var st = adminState.accounts;
+  var id = row.user_id;
+  adminConfirmDialog({
+    title: "删除账号", okLabel: "确认删除", okClass: "btn-danger", trigger: trigger,
+    body: [el("p", null, "确定删除「" + (row.nickname || "该账号") + "」？账号与内容将被永久删除，不可恢复。")],
+    onRun: async function () {
+      var r = await Api.accountDelete(id);
+      if (r.ok && (!r.data || r.data.status !== "deleted")) {
+        r = { ok: false, error: { code: "INTERNAL", message: "响应格式异常" } };
+      }
+      if (!r.ok) {
+        st.errors[id] = r.error;
+        renderAdminAccountRows();
+      }
+      return r;
+    },
+    onSuccess: function () {
+      delete st.errors[id];
+      adminDetailCache.delete(id);
+      toast("已删除");
+      loadAdminAccounts(true);
+      loadAdminCounts();
+    }
+  });
 }
 
 export function openAdminRejectDialog(d, trigger) {

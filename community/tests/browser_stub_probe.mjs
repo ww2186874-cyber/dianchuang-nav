@@ -196,6 +196,9 @@ const STUB = `(function(){
   window.__stubUploads=[]; window.__stubFunctions=[]; window.__stubOss=[]; window.__stubOpens=[];
   window.__stubReports=reports; window.__stubAppeals=appeals;
   window.__stubFindPost=function(id){return findAnyPost(id);}; window.__stubDlCalls=[];
+  window.__stubAddAccount=function(x){profiles[x.id]={id:x.id,nickname:x.nickname||'测试账号',status:x.status||'approved',created_at:x.created_at||'2026-05-01T00:00:00Z',approved_at:x.approved_at||null,avatar_attachment_id:null,bio:null,direction:null,homepage_url:null};};
+  window.__stubSetAccountStatus=function(id,st){if(profiles[id])profiles[id].status=st;}; window.__stubRemoveAccount=function(id){delete profiles[id];};
+  window.__stubProfileStatus=function(id){return profiles[id]?profiles[id].status:null;};
   window.__stubAttachments=attachments; window.__stubFnCalls=[];
   function findUpload(id){for(var i=0;i<window.__stubUploads.length;i++)if(window.__stubUploads[i].id===id)return window.__stubUploads[i];return null;}
   var hiddenComment=comments[2];
@@ -381,12 +384,45 @@ const STUB = `(function(){
       }
       return {ok:true,data:{},request_id:'r'};
     }
+    if(name==='account-delete'){
+      if(b.confirm!=='DELETE_MY_ACCOUNT')return {error:{code:'VALIDATION_FAILED',message:'x',request_id:'r'}};
+      var adp=profiles[b.target_user_id];
+      if(b.target_user_id===UA)return {error:{code:'FORBIDDEN',message:'x',request_id:'r'}};
+      var adOwned=attachments.filter(function(a){return a.owner_id===b.target_user_id&&a.status!=='deleted';});
+      if(window.__stubAccountDeleteFail){
+        if(adp)adp.status='deleting';
+        return {error:{code:'UPSTREAM_ERROR',message:'x',request_id:'r'}};
+      }
+      if(adp){
+        delete profiles[b.target_user_id];
+        posts=posts.filter(function(p){return p.author_id!==b.target_user_id;});
+        mdPosts=mdPosts.filter(function(p){return p.author_id!==b.target_user_id;});
+        adminMore=adminMore.filter(function(p){return p.author_id!==b.target_user_id;});
+        comments=comments.filter(function(c){return c.author_id!==b.target_user_id;});
+        attachments=attachments.filter(function(a){return a.owner_id!==b.target_user_id;});
+      }
+      return {ok:true,data:{status:'deleted',removed_objects:adOwned.length},request_id:'r'};
+    }
     if(name==='admin-review'){
       (window.__stubReviewCalls=window.__stubReviewCalls||[]).push(b.target_user_id);
       var rvf=(window.__stubReviewFail||{})[b.target_user_id];
       if(rvf)return {error:rvf,request_id:'r'};
       var rv=profiles[b.target_user_id];
       if(!rv)return {error:{code:'NOT_FOUND',message:'x',request_id:'r'}};
+      if(b.decision==='disable'){
+        if(rv.id===UA)return {error:{code:'FORBIDDEN',message:'x',request_id:'r'}};
+        if(rv.status==='disabled')return {ok:true,data:{status:'disabled'},request_id:'r'};
+        if(rv.status!=='approved')return {error:{code:'STATE_CONFLICT',message:'x',request_id:'r'}};
+        rv.status='disabled';
+        adminAllPosts().forEach(function(p){if(p.author_id===rv.id&&p.status==='published'){p.status='hidden';p.is_featured=false;}});
+        return {ok:true,data:{status:'disabled'},request_id:'r'};
+      }
+      if(b.decision==='enable'){
+        if(rv.status==='approved')return {ok:true,data:{status:'approved'},request_id:'r'};
+        if(rv.status!=='disabled')return {error:{code:'STATE_CONFLICT',message:'x',request_id:'r'}};
+        rv.status='approved';
+        return {ok:true,data:{status:'approved'},request_id:'r'};
+      }
       rv.status=b.decision==='approve'?'approved':'rejected';
       return {ok:true,data:{status:rv.status},request_id:'r'};
     }
@@ -534,7 +570,7 @@ var s106Rows=rs.slice(0,lim).map(rowOf);
       var b={};try{b=JSON.parse(init.body||'{}');}catch(e){}
       (window.__stubFnCalls=window.__stubFnCalls||[]).push({name:fm[1],body:b});
       var hres=handleFunction(fm[1],b);
-      if(hres && hres.error && (fm[1]==='admin-review'||fm[1]==='admin-moderate'||fm[1]==='admin-content-write')) return json(hres,500);
+      if(hres && hres.error && (fm[1]==='admin-review'||fm[1]==='admin-moderate'||fm[1]==='admin-content-write'||fm[1]==='account-delete')) return json(hres,500);
       if(hres && hres.error && fm[1]==='attachment-download-url') return json(hres,404);
       if(fm[1]==='admin-read'){
         return new Promise(function(resolve){setTimeout(function(){resolve(json(hres));},180);});
@@ -3134,7 +3170,7 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
       selColor:sel?getComputedStyle(sel).color:null
     };
   })())`));
-  rec("admin_dropdown_open", adminDd.role === 'listbox' && adminDd.options === 3 && adminDd.expanded === 'true' && !!adminDd.active
+  rec("admin_dropdown_open", adminDd.role === 'listbox' && adminDd.options === 4 && adminDd.expanded === 'true' && !!adminDd.active
     && adminDd.selected === '待审批' && adminDd.radius === '10px' && adminDd.chevronRight >= 10
     && adminDd.menuRadius === '12px' && adminDd.menuShadow !== 'none' && adminDd.gap === 6
     && adminDd.itemPad === '10px 14px' && adminDd.selBg === 'rgb(239, 246, 255)' && adminDd.selColor === 'rgb(29, 78, 216)', JSON.stringify(adminDd));
@@ -3308,7 +3344,9 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   await setVal("admin-account-status", "approved");
   await waitFor(`document.querySelectorAll('.admin-account-row').length === 7`, 8000);
   rec("admin_account_history", await ev(ws, `document.querySelectorAll('.admin-account-row .badge-approved').length === 7`));
+
   await setVal("admin-account-status", "pending");
+
   await waitFor(`!!document.querySelector('.admin-empty')`, 8000);
   await shot(ws, "stub-admin-accounts-1440.png");
 
@@ -3922,6 +3960,115 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
     JSON.stringify({ reasonErr: adminAttReason, gone: adminAttGone, refreshed: adminAttRefreshed }));
   await setVal("admin-attach-status", "all");
   await waitFor(`document.querySelectorAll('[data-role="storage-totals"] .admin-stat').length === 7`, 6000);
+
+  /* ── T56 账号生命周期：停用 / 启用 / 删除（置于内容/治理断言之后，避免运行期夹具影响计数） ── */
+  await ev(ws, `document.getElementById('admin-tab-accounts').click()`);
+  await waitFor(`!!document.getElementById('admin-account-status')`, 8000);
+  await setVal("admin-account-status", "approved");
+  await waitFor(`document.querySelectorAll('.admin-account-row').length >= 1`, 8000);
+  const T56_ACCT = 'dddddddd-5555-5555-5555-555555555501';
+  const T56_DISABLED = 'dddddddd-5555-5555-5555-555555555502';
+  const T56_DELETE = 'dddddddd-5555-5555-5555-555555555503';
+  const T56_ADMIN = '22222222-2222-2222-2222-222222222222';
+  async function t56RowAction(id, text) {
+    return ev(ws, `(() => {
+      const row = document.querySelector('.admin-account-row[data-user-id="' + ${JSON.stringify(id)} + '"]');
+      if (!row) return 'NO_ROW';
+      const b = Array.from(row.querySelectorAll('.admin-row-actions button')).find(function (x) { return x.textContent.trim() === ${JSON.stringify(text)}; });
+      if (!b) return 'NO_BTN';
+      b.click();
+      return 'OK';
+    })()`);
+  }
+  await ev(ws, `(() => {
+    window.__stubAddAccount({id:${JSON.stringify(T56_ACCT)},nickname:'待停用成员',status:'approved'});
+    window.__stubAddAccount({id:${JSON.stringify(T56_DISABLED)},nickname:'已停用成员',status:'disabled'});
+    window.__stubBulkAdd([{id:'dddddddd-5555-5555-5555-5555555555aa',type:'board',title:'停用测试帖',author_id:${JSON.stringify(T56_ACCT)}}]);
+    return true;
+  })()`);
+  await setVal("admin-account-status", "all");
+  await setVal("admin-account-status", "approved");
+  await waitFor(`!!document.querySelector('.admin-account-row[data-user-id="${T56_ACCT}"]')`, 8000);
+  const t56Entry = await ev(ws, `(() => {
+    const row = document.querySelector('.admin-account-row[data-user-id="${T56_ACCT}"]');
+    const btn = row ? Array.from(row.querySelectorAll('.admin-row-actions button')).map(function (b) { return b.textContent.trim(); }) : [];
+    const adminRow = document.querySelector('.admin-account-row[data-user-id="${T56_ADMIN}"]');
+    const adminBtns = adminRow ? Array.from(adminRow.querySelectorAll('.admin-row-actions button')).map(function (b) { return b.textContent.trim(); }) : [];
+    return { btn: btn, adminBtns: adminBtns };
+  })()`);
+  rec("account_disable_entry", !!t56Entry && t56Entry.btn.join(',') === '查看,停用,删除'
+    && t56Entry.adminBtns.join(',') === '查看,停用,删除', JSON.stringify(t56Entry));
+  await t56RowAction(T56_ACCT, "停用");
+  await waitFor(`!!document.getElementById('admin-disable-reason')`, 4000);
+  await clickText("#dlg", "确认停用");
+  const t56DisableGuard = await waitFor(`((document.getElementById('dlg')||{}).textContent||'').indexOf('停用必须填写原因') >= 0`, 3000);
+  await setVal("admin-disable-reason", "违规行为");
+  await clickText("#dlg", "确认停用");
+  const t56Disabled = await waitFor(`window.__stubProfileStatus('${T56_ACCT}') === 'disabled'
+    && (window.__stubFindPost('dddddddd-5555-5555-5555-5555555555aa')||{}).status === 'hidden'`, 8000);
+  const t56DisableToast = await waitFor(`((document.getElementById('toast')||{}).textContent||'').indexOf('已停用') >= 0`, 5000);
+  rec("account_disable_success", t56DisableGuard && t56Disabled && t56DisableToast,
+    JSON.stringify({ guard: t56DisableGuard, disabled: t56Disabled, toast: t56DisableToast }));
+
+  await setVal("admin-account-status", "all");
+  await waitFor(`!!document.querySelector('.admin-account-row[data-user-id="${T56_ACCT}"][data-status="disabled"]')`, 8000);
+  const t56DisabledEntry = await ev(ws, `(() => {
+    const row = document.querySelector('.admin-account-row[data-user-id="${T56_ACCT}"]');
+    return Array.from(row.querySelectorAll('.admin-row-actions button')).map(function (b) { return b.textContent.trim(); });
+  })()`);
+  rec("account_enable_entry", Array.isArray(t56DisabledEntry) && t56DisabledEntry.join(',') === '查看,启用,删除', JSON.stringify(t56DisabledEntry));
+  await t56RowAction(T56_ACCT, "启用");
+  await waitFor(`!!document.getElementById('admin-enable-reason')`, 4000);
+  await setVal("admin-enable-reason", "复核通过");
+  await clickText("#dlg", "确认启用");
+  const t56Enabled = await waitFor(`window.__stubProfileStatus('${T56_ACCT}') === 'approved'`, 8000);
+  const t56NoRestore = await ev(ws, `(window.__stubFindPost('dddddddd-5555-5555-5555-5555555555aa')||{}).status === 'hidden'`);
+  const t56EnableToast = await waitFor(`((document.getElementById('toast')||{}).textContent||'').indexOf('已启用') >= 0`, 5000);
+  rec("account_enable_success", t56Enabled && t56NoRestore && t56EnableToast,
+    JSON.stringify({ enabled: t56Enabled, hiddenStays: t56NoRestore, toast: t56EnableToast }));
+
+  await t56RowAction(T56_ACCT, "删除");
+  await waitFor(`!!document.querySelector('#dlg[open]')`, 4000);
+  const t56DeleteDialog = await ev(ws, `(() => ({
+    text: (document.getElementById('dlg')||{}).textContent || '',
+    reason: !!document.getElementById('admin-disable-reason') || !!document.getElementById('admin-enable-reason'),
+    title: (document.getElementById('dlg-title')||{}).textContent || ''
+  }))()`);
+  rec("account_delete_guard", !!t56DeleteDialog && t56DeleteDialog.title === '删除账号'
+    && t56DeleteDialog.text.indexOf('不可恢复') >= 0 && t56DeleteDialog.reason === false, JSON.stringify(t56DeleteDialog));
+  await clickText("#dlg", "确认删除");
+  const t56Deleted = await waitFor(`window.__stubProfileStatus('${T56_ACCT}') === null
+    && !document.querySelector('.admin-account-row[data-user-id="${T56_ACCT}"]')`, 8000);
+  const t56DeleteToast = await waitFor(`((document.getElementById('toast')||{}).textContent||'').indexOf('已删除') >= 0`, 5000);
+  rec("account_delete_success", t56Deleted && t56DeleteToast, JSON.stringify({ deleted: t56Deleted, toast: t56DeleteToast }));
+
+  await ev(ws, `(() => { window.__stubAddAccount({id:${JSON.stringify(T56_DELETE)},nickname:'重试删除成员',status:'approved'}); window.__stubAccountDeleteFail = true; return true; })()`);
+  await setVal("admin-account-status", "approved");
+  await waitFor(`!!document.querySelector('.admin-account-row[data-user-id="${T56_DELETE}"]')`, 8000);
+  await t56RowAction(T56_DELETE, "删除");
+  await waitFor(`!!document.querySelector('#dlg[open]')`, 4000);
+  await clickText("#dlg", "确认删除");
+  const t56RetryError = await waitFor(`((document.getElementById('dlg')||{}).textContent||'').indexOf('后端服务暂时不可用') >= 0`, 6000);
+  const t56RetryState = await waitFor(`window.__stubProfileStatus('${T56_DELETE}') === 'deleting'`, 5000);
+  rec("account_delete_failure_retryable", t56RetryError && t56RetryState,
+    JSON.stringify({ dialogError: t56RetryError, deleting: t56RetryState }));
+  await ev(ws, `window.__stubAccountDeleteFail = false; true`);
+  await clickText("#dlg", "确认删除");
+  const t56Retried = await waitFor(`window.__stubProfileStatus('${T56_DELETE}') === null`, 8000);
+  rec("account_delete_retry_success", t56Retried);
+
+  await setVal("admin-account-status", "all");
+  await waitFor(`!!document.querySelector('.admin-account-row[data-user-id="${T56_ADMIN}"]')`, 8000);
+  await t56RowAction(T56_ADMIN, "删除");
+  await waitFor(`!!document.querySelector('#dlg[open]')`, 4000);
+  await clickText("#dlg", "确认删除");
+  const t56AdminForbidden = await waitFor(`((document.getElementById('dlg')||{}).textContent||'').indexOf('没有权限执行该操作') >= 0`, 6000);
+  const t56AdminStatus = await ev(ws, `window.__stubProfileStatus('${T56_ADMIN}')`);
+  rec("account_delete_admin_forbidden", t56AdminForbidden && t56AdminStatus === 'approved',
+    JSON.stringify({ error: t56AdminForbidden, status: t56AdminStatus }));
+  await clickText("#dlg", "取消");
+  await waitFor(`!document.querySelector('#dlg[open]')`, 3000);
+  await ev(ws, `window.__stubRemoveAccount('dddddddd-5555-5555-5555-555555555502'); true`);
 
   mark("post_admin");
   /* ── S95：加载更多不得把整个视图头再渲染一遍（探索/成员主页/资源库） ── */

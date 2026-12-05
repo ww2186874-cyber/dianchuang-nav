@@ -860,6 +860,8 @@
 deleting ──对象删除失败──► 保持 deleting（保留对象键重试；不可恢复使用）
 ```
 
+> **API 成功态（S151 同步）**：`account-delete` 成功仅返回 `{status:"deleted", removed_objects}`；`deleting` 为失败/进行中的内部态，不是成功响应。
+
 | 迁移 | 触发者 | 前置 | 副作用 |
 | --- | --- | --- | --- |
 | → `pending` | 用户注册 / `rejected` 重交（`account-apply`） | 邮箱账号存在 | 该登录态无额外读权限（公开内容可退出后匿名读）；重交只允许 `pending`/`rejected`，**不允许**把 `approved` 降回 `pending` |
@@ -991,7 +993,7 @@ published/hidden ──本人删除（需仍获批）──► （行删除）
 - **详情缓存（S83 起）**：`application_detail` 按 `user_id` 缓存在**当前管理页/当前管理员会话内存**，首次仍请求，重复打开不重复请求；审批/拒绝成功后删除对应项；退出/换用户（`hooks.onAuthReset`）与离开管理路由（`hooks.onRouteLeave`）清空。**手动刷新不清详情缓存**（S96 探针实测：刷新后再「查看」仍 0 新增请求）。私密字段不得写入 localStorage/sessionStorage 或跨会话持久化。
 - **手动刷新（S83 起）**：入口是 44px 图标按钮（`aria-label`/`title="刷新"`，刷新中 `is-busy` 旋转且 `disabled`）；刷新走**非静默**取数——清空列表、显示骨架、清空分页，失败时落错误块 + 「重试」，按钮随即解锁。「保留旧列表 + 局部刷新状态」的旧口径已作废；审批成功后的静默重取见上一条。
 
-> **实现缺口（S148 / T56）**：管理台账号 tab 当前仅 pending 批准/拒绝与详情查看；停用/启用/删除/重置密码无前端入口（后端 API 已有，审计标签已登记对应 action）。待 task-37 契约清单在账号 tab 补入口；角色管理/分级权限仍按用户决定暂缓。
+**账号生命周期 UI（S151 / T56）**：账号 tab 行级入口按状态——`approved` →「停用/删除」、`disabled` →「启用/删除」、`deleting` →「删除」（失败重试）；状态下拉含「全部」（`account_history` 不单列 disabled 过滤）。停用/启用必填 `reason` 1–500，走 `admin-review`（`decision:"disable"/"enable"`），成功静默重取列表与看板；停用把该成员 `published` 内容置 hidden、取消精选，启用不自动恢复。删除走 `account-delete`（`confirm:"DELETE_MY_ACCOUNT"`，无 reason 输入），强确认 dialog；成功仅 `{status:"deleted", removed_objects}`（**无 deleting 成功态**）；失败 502 `UPSTREAM_ERROR` 时数据库保留 `deleting` 可重试；管理员目标一律 `FORBIDDEN`。重置密码入口不在本轮（T55 / task-40）。
 
 ### 10.4 密码找回（人工）
 
@@ -1227,7 +1229,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 | 13a | `POST /admin-moderate`（新增 target/action 组合） | 管理员 JWT | `{target_type:"attachment", target_id:<attachment uuid>, action:"delete", reason:"..."}`；reason 必填 1–500 | `{status:"deleted", changed:boolean, removed_objects:number, quota_released:boolean}` | 已 deleted → 200 changed=false；reserved/uploading/verifying → 409；OSS/结算失败 → 502 且保留 deleting 可重试 |
 | 13b | `POST /admin-content-write`（新增 action） | 管理员 JWT | `{action:"purge", post_id:<post uuid>, reason:"..."}`；reason 必填 1–500 | `{status:"deleted", changed:boolean, removed_objects:number, attachments_removed:number}` | 已不存在 → 200 changed=false；进行中附件 → 409；OSS/结算失败 → 502，帖子保持 deleted、附件 deleting 可重试 |
 | 14 | `POST /admin-password-reset` | 管理员 JWT（实时校 status） | `{target_user_id, redirect_to?}`；`redirect_to` 仅两条精确白名单（prod Pages `reset.html` / 本地 `127.0.0.1:8123` `reset.html`）；query/hash/尾斜杠/外部一律 `VALIDATION_FAILED` | `{link, expires_at}`（仅本次展示） | **不幂等**（每次新链接），不落库不记日志；缺省 `redirect_to` 保持 Site URL 原行为 |
-| 15 | `POST /account-delete` | 本人 JWT / 管理员代删 | `{confirm:"DELETE_MY_ACCOUNT"}` 或 `{target_user_id, confirm}` | `{status:"deleting"}` 或 `{status:"deleted"}` | 幂等：`deleting` 继续处理；全部对象删成功才 `deleted`；失败返回 `UPSTREAM_ERROR` 并保留 `deleting`；最后一名管理员 → `FORBIDDEN` |
+| 15 | `POST /account-delete` | 本人 JWT / 管理员代删 | `{confirm:"DELETE_MY_ACCOUNT"}` 或 `{target_user_id, confirm}` | **成功 `{status:"deleted", removed_objects}`（无 deleting 成功态）** | 幂等：数据库 `deleting` 仅内部重试态；全部对象删除成功才返回 `deleted`；失败 502 `UPSTREAM_ERROR` 保留 `deleting` 可重试；管理员目标 → `FORBIDDEN` |
 | 16 | `POST /cleanup-uploads` | `x-cleanup-token` 或管理员 JWT | `{mode}`，`mode` ∈ expired / orphans / all | `{scanned, deleted, failed}` | 幂等（按状态与时间窗收敛） |
 | 17 | `POST /rest/v1/rpc/get_my_quota` | 用户 JWT | `{}` | `{used, reserved, limit}` | 只读；只返回本人 |
 

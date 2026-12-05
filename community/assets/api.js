@@ -349,6 +349,14 @@
     return callFunction("admin-review", body);
   }
 
+  /* T56：管理员删除账号（服务端要求精确确认串；目标为管理员一律 FORBIDDEN）。 */
+  function accountDelete(targetUserId) {
+    return callFunction("account-delete", {
+      target_user_id: targetUserId,
+      confirm: "DELETE_MY_ACCOUNT"
+    });
+  }
+
   // ── 公开读 / 成员写 / 评论 / 管理（v1.2.0 内容切片） ──
   // 全部显式列；posts→profiles 仅一条 FK（author_id），无需 hint；
   // 不嵌入 attachments（本阶段无 OSS），避免双向 FK 歧义与 N+1。
@@ -810,6 +818,7 @@
     adminDashboardCounts: adminDashboardCounts,
     adminContentWrite: adminContentWrite,
     adminReview: adminReview,
+    accountDelete: accountDelete,
     listPublished: listPublished,
     listPublishedPage: listPublishedPage,
     countPublished: countPublished,
