@@ -176,10 +176,10 @@ const STUB = `(function(){
     {id:'cccccccc-cccc-cccc-cccc-cccccccc0003',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',author_id:UAU,author:author(UAU),body:'隐藏评论',status:'hidden',created_at:'2026-02-04T00:00:00Z'}
   ];
   var attachments=[
-    {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0001',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',owner_id:UAU,kind:'post_file',file_name:'原理图.pdf',mime_type:'application/pdf',size_bytes:2048,status:'ready',created_at:'2026-02-01T00:00:00Z'},
-    {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0013',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013',owner_id:UAU,kind:'post_file',file_name:'插图.png',mime_type:'image/png',size_bytes:1234,status:'ready',created_at:'2026-02-02T00:00:00Z'},
-    {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0014',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013',owner_id:UAU,kind:'post_file',file_name:'说明.pdf',mime_type:'application/pdf',size_bytes:3072,status:'ready',created_at:'2026-02-03T00:00:00Z'},
-    {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeeeaaaa',post_id:null,owner_id:UAU,kind:'avatar',file_name:'avatar.png',mime_type:'image/png',size_bytes:1024,status:'ready',created_at:'2026-01-01T00:00:00Z'}
+    {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0001',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0001',owner_id:UAU,kind:'post_file',file_name:'原理图.pdf',mime_type:'application/pdf',size_bytes:2048,status:'ready',verified:true,verification_method:'sha256',created_at:'2026-02-01T00:00:00Z'},
+    {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0013',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013',owner_id:UAU,kind:'post_file',file_name:'插图.png',mime_type:'image/png',size_bytes:1234,status:'ready',verified:true,verification_method:'sha256',created_at:'2026-02-02T00:00:00Z'},
+    {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0014',post_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0013',owner_id:UAU,kind:'post_file',file_name:'说明.pdf',mime_type:'application/pdf',size_bytes:3072,status:'ready',verified:false,verification_method:null,created_at:'2026-02-03T00:00:00Z'},
+    {id:'eeeeeeee-eeee-eeee-eeee-eeeeeeeeaaaa',post_id:null,owner_id:UAU,kind:'avatar',file_name:'avatar.png',mime_type:'image/png',size_bytes:1024,status:'ready',verified:true,verification_method:'content_type',created_at:'2026-01-01T00:00:00Z'}
   ];
   /* S100 治理夹具：3 条待处理举报 + 1 条已处理；1 条待处理申诉（UAU 的隐藏站）。
      stub 每次整页重载都会重置夹具，因此“成员阶段新建的单据”只在该文档内断言；
@@ -205,6 +205,34 @@ const STUB = `(function(){
   function findPost(id){for(var i=0;i<posts.length;i++)if(posts[i].id===id)return posts[i];for(var j=0;j<mdPosts.length;j++)if(mdPosts[j].id===id)return mdPosts[j];return null;}
   function findAnyPost(id){var p=findPost(id);if(p)return p;for(var i=0;i<adminMore.length;i++)if(adminMore[i].id===id)return adminMore[i];return null;}
   function adminAllPosts(){return posts.concat(adminMore);}
+  var auditRows=[
+    {id:9001,actor_user_id:UA,actor_nickname:'管理员',action:'post_hide',target_type:'post',target_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002',reason:'违规内容',request_id:'req-stub-audit-1',created_at:'2026-03-30T00:00:00Z',metadata:{from_status:'published',to_status:'hidden',from_featured:false,to_featured:false}},
+    {id:9002,actor_user_id:UA,actor_nickname:'管理员',action:'attachment_delete',target_type:'attachment',target_id:'eeeeeeee-eeee-eeee-eeee-eeeeeeee0001',reason:'文件损坏',request_id:'req-stub-audit-2',created_at:'2026-03-29T00:00:00Z',metadata:{removed_objects:1}},
+    {id:9003,actor_user_id:UA,actor_nickname:'管理员',action:'account_approve',target_type:'account',target_id:UP2,reason:null,request_id:'req-stub-audit-3',created_at:'2026-03-28T00:00:00Z',metadata:{from_status:'pending',to_status:'approved'}}
+  ];
+  window.__stubAudit=auditRows;
+  function storageStatsNow(){
+    var all=attachments.slice();
+    function sum(list,f){return list.reduce(function(a,x){return a+(Number(x[f])||0);},0);}
+    var byStatus={},byKind={};
+    all.forEach(function(a){
+      var s=a.status||'ready';byStatus[s]=byStatus[s]||{status:s,count:0,bytes:0};byStatus[s].count++;byStatus[s].bytes+=Number(a.size_bytes)||0;
+      var k=a.kind||'post_file';byKind[k]=byKind[k]||{kind:k,count:0,bytes:0};byKind[k].count++;byKind[k].bytes+=Number(a.size_bytes)||0;
+    });
+    var members=Object.keys(profiles).map(function(id){
+      var p=profiles[id];var mine=all.filter(function(a){return a.owner_id===id;});
+      return {user_id:id,nickname:p.nickname,status:p.status,quota_bytes_used:id===UM?1048576:0,quota_reserved_bytes:0,quota_limit:524288000,attachment_count:mine.length,attachment_bytes:sum(mine,'size_bytes')};
+    });
+    var degraded=all.filter(function(a){return a.status==='ready'&&a.verified!==true;});
+    return {
+      totals:{members:members.length,attachments:all.length,bytes:sum(all,'size_bytes'),
+        quota_bytes_used:members.reduce(function(a,m){return a+m.quota_bytes_used;},0),quota_reserved_bytes:0,
+        degraded_count:degraded.length,degraded_bytes:sum(degraded,'size_bytes')},
+      by_status:Object.keys(byStatus).map(function(k){return byStatus[k];}),
+      by_kind:Object.keys(byKind).map(function(k){return byKind[k];}),
+      members:members
+    };
+  }
   function adminCountsNow(){
     var all=adminAllPosts();
     return {
@@ -322,6 +350,22 @@ const STUB = `(function(){
         var hoff=b.offset||0,hlim=b.limit||20;
         var hpage=hc.slice(hoff,hoff+hlim);
         return {ok:true,data:{comments:hpage.map(function(c){var hp=findAnyPost(c.post_id);var au=profiles[c.author_id]||{};return {id:c.id,post_id:c.post_id,post_title:hp?hp.title:null,post_status:hp?hp.status:null,author_id:c.author_id,author_nickname:au.nickname||null,body:c.body,status:c.status,created_at:c.created_at,updated_at:c.updated_at||c.created_at};}),has_more:hc.length>hoff+hlim},request_id:'r'};
+      }
+      if(b.action==='audit_log'){
+        var arows=auditRows.slice();
+        if(b.action_filter&&b.action_filter!=='all')arows=arows.filter(function(a){return a.action===b.action_filter;});
+        var afl=b.offset||0,allim=b.limit||20;
+        return {ok:true,data:{rows:arows.slice(afl,afl+allim),has_more:arows.length>afl+allim},request_id:'r'};
+      }
+      if(b.action==='storage_stats')return {ok:true,data:storageStatsNow(),request_id:'r'};
+      if(b.action==='attachments'){
+        var alist=attachments.slice();
+        if(b.status&&b.status!=='all')alist=alist.filter(function(a){return a.status===b.status;});
+        if(b.kind)alist=alist.filter(function(a){return a.kind===b.kind;});
+        if(b.author_id)alist=alist.filter(function(a){return a.owner_id===b.author_id;});
+        alist.sort(function(a,c){var x=String(a.created_at||''),y=String(c.created_at||'');if(x===y)return String(a.id)<String(c.id)?-1:1;return x>y?-1:1;});
+        var aoff=b.offset||0,alim=b.limit||20;
+        return {ok:true,data:{attachments:alist.slice(aoff,aoff+alim).map(function(a){return {id:a.id,post_id:a.post_id,author_id:a.owner_id,kind:a.kind,file_name:a.file_name,mime_type:a.mime_type,size_bytes:a.size_bytes,status:a.status,verified:!!a.verified,verification_method:a.verification_method||null,created_at:a.created_at};}),has_more:alist.length>aoff+alim},request_id:'r'};
       }
       if(b.action==='pending_applications')return {ok:true,data:[],request_id:'r'};
       if(b.action==='dashboard_counts')return {ok:true,data:adminCountsNow(),request_id:'r'};
@@ -3033,10 +3077,12 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   })())`));
   rec("admin_counts_initial", adminStats.pending === '4' && adminStats.hidden === '4' && adminStats.featured === '3' && adminStats.total === '25' && adminStats.reports_pending === '3' && adminStats.appeals_pending === '1', JSON.stringify(adminStats));
   const adminTabsInfo = JSON.parse(await ev(ws, `JSON.stringify([...document.querySelectorAll('.admin-tabs .profile-tab')].map(function(t){return {tab:t.dataset.tab,sel:t.getAttribute('aria-selected'),n:t.querySelector('.tab-n').textContent.trim()};}))`));
-  rec("admin_tabs_counts", adminTabsInfo.length === 3 && adminTabsInfo[0].tab === 'accounts' && adminTabsInfo[0].sel === 'true'
+  rec("admin_tabs_counts", adminTabsInfo.length === 5 && adminTabsInfo[0].tab === 'accounts' && adminTabsInfo[0].sel === 'true'
     && adminTabsInfo[0].n === '4'
     && adminTabsInfo[1].tab === 'content' && adminTabsInfo[1].n === '25'
-    && adminTabsInfo[2].tab === 'reports' && adminTabsInfo[2].n === '4', JSON.stringify(adminTabsInfo));
+    && adminTabsInfo[2].tab === 'reports' && adminTabsInfo[2].n === '4'
+    && adminTabsInfo[3].tab === 'audit' && adminTabsInfo[3].n === ''
+    && adminTabsInfo[4].tab === 'storage' && adminTabsInfo[4].n === '', JSON.stringify(adminTabsInfo));
   const adminSkel = await ev(ws, "window.__askel || []");
   rec("admin_skeleton_seen", Array.isArray(adminSkel) && adminSkel.some(function(r){ return r.rows >= 5 && r.bars > 0 && r.role === 'status' && r.busy === 'true' && r.text.indexOf('正在加载') >= 0; }), JSON.stringify(adminSkel));
   rec("admin_skeleton_accounts", Array.isArray(adminSkel) && adminSkel.some(function(r){ return r.rows >= 5 && r.covers === 0; }) && !adminSkel.some(function(r){ return r.covers > 0; }), JSON.stringify(adminSkel));
@@ -3518,7 +3564,7 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
     });
     return { tabs: tabs, kind: kind, rows: rows };
   })()`);
-  rec("s100_admin_tab_reports", s100TabState.tabs.length === 3
+  rec("s100_admin_tab_reports", s100TabState.tabs.length === 5
     && s100TabState.tabs[2].tab === 'reports' && s100TabState.tabs[2].sel === 'true' && s100TabState.tabs[2].n === '4'
     && s100TabState.kind.length === 2 && s100TabState.kind[0].active === true && s100TabState.kind[0].pressed === 'true',
     JSON.stringify(s100TabState.tabs));
@@ -3785,6 +3831,97 @@ rec("stub_upload_reject_image_in_file_entry", ((await txt("#toast")) || "").inde
   })()`);
   rec("dangling_ref_admin_cover", !!s143AdminCover && !s143AdminCover.img && s143AdminCover.glyph, JSON.stringify(s143AdminCover));
   await setVal("admin-content-search", "");
+
+  /* ── F3：审计日志 / 存储管理（stub） ── */
+  await ev(ws, `document.getElementById('admin-tab-audit').click()`);
+  await waitFor(`document.querySelectorAll('.admin-audit-row').length === 3`, 8000);
+  const auditSnap = await ev(ws, `(() => {
+    const rows = Array.from(document.querySelectorAll('.admin-audit-row'));
+    const first = rows[0];
+    return {
+      hash: location.hash, tabSelected: document.getElementById('admin-tab-audit').getAttribute('aria-selected'),
+      rows: rows.length, links: document.querySelectorAll('.admin-audit-row a').length,
+      firstText: first ? first.textContent.replace(/\\s+/g, ' ') : '',
+      hasMeta: first ? first.textContent.indexOf('from_status=published') >= 0 : false
+    };
+  })()`);
+  rec("audit_log_tab", !!auditSnap && auditSnap.hash === '#/admin?tab=audit' && auditSnap.tabSelected === 'true'
+    && auditSnap.rows === 3 && auditSnap.links === 0 && auditSnap.hasMeta === true, JSON.stringify(auditSnap));
+  await setVal("admin-audit-action", "attachment_delete");
+  await waitFor(`document.querySelectorAll('.admin-audit-row').length === 1`, 6000);
+  const auditFiltered = await ev(ws, `(() => {
+    const row = document.querySelector('.admin-audit-row');
+    return { text: row ? row.textContent.replace(/\\s+/g, ' ') : '',
+      action: row ? row.getAttribute('data-action') : null };
+  })()`);
+  rec("audit_log_filter", !!auditFiltered && auditFiltered.action === 'attachment_delete'
+    && (auditFiltered.text || '').indexOf('删除附件') >= 0
+    && (auditFiltered.text || '').indexOf('removed_objects=1') >= 0, JSON.stringify(auditFiltered));
+  await setVal("admin-audit-action", "all");
+  await waitFor(`document.querySelectorAll('.admin-audit-row').length === 3`, 6000);
+
+  /* 存储管理：概览 + 成员 + 附件筛选/删除 */
+  await ev(ws, `document.getElementById('admin-tab-storage').click()`);
+  await waitFor(`document.querySelectorAll('[data-role="storage-totals"] .admin-stat').length === 7
+    && document.querySelectorAll('.admin-storage-member').length > 0
+    && document.querySelectorAll('[data-role="storage-kind"] .admin-row').length > 0
+    && document.querySelectorAll('[data-role="storage-status"] .admin-row').length > 0
+    && document.querySelectorAll('#admin-body .admin-attach-row').length > 0`, 10000);
+  const storageSnap = await ev(ws, `(() => {
+    const cells = {};
+    document.querySelectorAll('[data-role="storage-totals"] .admin-stat').forEach(function (c) {
+      cells[c.querySelector('.admin-stat-l').textContent] = c.querySelector('.admin-stat-n').textContent;
+    });
+    const rows = Array.from(document.querySelectorAll('#admin-body .admin-attach-row'));
+    return { hash: location.hash, cells: cells,
+      members: document.querySelectorAll('.admin-storage-member').length,
+      kinds: document.querySelectorAll('[data-role="storage-kind"] .admin-row').length,
+      statuses: document.querySelectorAll('[data-role="storage-status"] .admin-row').length,
+      attachments: rows.length,
+      degradedText: Array.from(document.querySelectorAll('#admin-body .admin-attach-row')).some(function (r) { return r.textContent.indexOf('待核验') >= 0; }),
+      verifiedText: Array.from(document.querySelectorAll('#admin-body .admin-attach-row')).some(function (r) { return r.textContent.indexOf('已验证') >= 0; })
+    };
+  })()`);
+  rec("storage_overview", !!storageSnap && storageSnap.hash === '#/admin?tab=storage'
+    && storageSnap.cells['成员'] === '9' && storageSnap.cells['待核验'] === '1'
+    && storageSnap.cells['待核验字节'] === '3.0 KB'
+    && storageSnap.members === 9 && storageSnap.kinds >= 2 && storageSnap.statuses >= 2
+    && storageSnap.attachments >= 3 && storageSnap.degradedText === true && storageSnap.verifiedText === true,
+    JSON.stringify(storageSnap));
+  await setVal("admin-attach-kind", "avatar");
+  await waitFor(`document.querySelectorAll('#admin-body .admin-attach-row').length === 1`, 6000);
+  const adminAttKind = await ev(ws, `(() => {
+    const row = document.querySelector('#admin-body .admin-attach-row');
+    return { text: row ? row.textContent.replace(/\\s+/g, ' ') : '', kind: row ? row.querySelector('.admin-type-chip').textContent : '' };
+  })()`);
+  rec("admin_attachments_kind_filter", !!adminAttKind && adminAttKind.kind === '头像'
+    && (adminAttKind.text || '').indexOf('avatar.png') >= 0, JSON.stringify(adminAttKind));
+  await setVal("admin-attach-kind", "");
+  await setVal("admin-attach-status", "deleted");
+  await waitFor(`document.querySelectorAll('#admin-body .admin-attach-row').length >= 2`, 6000);
+  const adminAttDeleted = await ev(ws, `(() => {
+    const rows = Array.from(document.querySelectorAll('#admin-body .admin-attach-row'));
+    return { rows: rows.length, allDeleted: rows.every(function (r) { return r.getAttribute('data-status') === 'deleted'; }) };
+  })()`);
+  rec("admin_attachments_status_filter", !!adminAttDeleted && adminAttDeleted.rows >= 2 && adminAttDeleted.allDeleted === true, JSON.stringify(adminAttDeleted));
+  await setVal("admin-attach-status", "ready");
+  await waitFor(`Array.from(document.querySelectorAll('#admin-body .admin-attach-row')).some(function (r) { return r.getAttribute('data-attachment-id') === 'eeeeeeee-eeee-eeee-eeee-eeeeeeee0013'; })`, 6000);
+  await ev(ws, `(() => {
+    const row = Array.from(document.querySelectorAll('#admin-body .admin-attach-row')).find(function (r) { return r.getAttribute('data-attachment-id') === 'eeeeeeee-eeee-eeee-eeee-eeeeeeee0013'; });
+    row.querySelector('.admin-attach-del').click();
+    return true;
+  })()`);
+  await waitFor(`!!document.getElementById('admin-attachment-reason')`, 4000);
+  await clickText("#dlg", "确认删除");
+  const adminAttReason = await waitFor(`((document.getElementById('dlg')||{}).textContent||'').indexOf('必须填写原因') >= 0`, 3000);
+  await setVal("admin-attachment-reason", "存储管理测试删除");
+  await clickText("#dlg", "确认删除");
+  const adminAttGone = await waitFor(`(window.__stubAttachments || []).some(function (a) { return a.id === 'eeeeeeee-eeee-eeee-eeee-eeeeeeee0013' && a.status === 'deleted'; })`, 8000);
+  const adminAttRefreshed = await waitFor(`!Array.from(document.querySelectorAll('#admin-body .admin-attach-row')).some(function (r) { return r.getAttribute('data-attachment-id') === 'eeeeeeee-eeee-eeee-eeee-eeeeeeee0013'; })`, 8000);
+  rec("admin_attachments_delete", adminAttReason && adminAttGone && adminAttRefreshed,
+    JSON.stringify({ reasonErr: adminAttReason, gone: adminAttGone, refreshed: adminAttRefreshed }));
+  await setVal("admin-attach-status", "all");
+  await waitFor(`document.querySelectorAll('[data-role="storage-totals"] .admin-stat').length === 7`, 6000);
 
   mark("post_admin");
   /* ── S95：加载更多不得把整个视图头再渲染一遍（探索/成员主页/资源库） ── */

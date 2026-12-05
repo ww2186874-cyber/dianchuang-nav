@@ -325,6 +325,9 @@
     if (opts.q) body.q = opts.q;
     if (opts.type) body.type = opts.type;
     if (opts.sort) body.sort = opts.sort;
+    if (opts.actionFilter) body.action_filter = opts.actionFilter;
+    if (opts.kind) body.kind = opts.kind;
+    if (opts.authorId) body.author_id = opts.authorId;
     return callFunction("admin-read", body);
   }
 

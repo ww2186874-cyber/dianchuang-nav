@@ -1030,6 +1030,12 @@ published/hidden ──本人删除（需仍获批）──► （行删除）
 - **永久删除**：内容行「⋯ → 永久删除」独立入口 + 强确认对话框，原因必填 1–500，走 `admin-content-write action="purge"`；仅该入口执行硬删/OSS 清理，既有「删除」保持软删，两者不得合并。
 - 以上入口仅为管理员 UI；后端权限仍由 `admin-read` / `admin-moderate` / `admin-content-write` 的实时管理员校验兜底。
 
+### 10.9 管理台审计日志与存储管理（S147）
+
+- **审计日志 tab**：`admin-read action="audit_log"`；动作筛选（`all` + 20 个白名单动作）与 20/页 offset 分页；行显示 actor 昵称、动作中文标签、目标类型与短 id、原因、`created_at`、`metadata` 键值。`metadata` 仅为数据库白名单脱敏后的键值文本，**不自行拼接 URL/token，不生成外链**。
+- **存储管理 tab**：`storage_stats` 展示 totals（成员/附件/字节/配额已用/预留/待核验数/待核验字节）、`by_status`/`by_kind` 计数与字节、成员全量配额行；`attachments` 按 `status`/`kind` 筛选、20/页，行显示文件名/类型/大小/状态/核验态/时间；行内删除复用 `admin-moderate attachment delete`（reason 必填 1–500，错误口径同 F1），成功后刷新附件列表与统计；不显示 `object_key`。`degraded_count = status='ready' && verified=false`，用于 T54 异常面可见化。
+- 成员角色管理、分级权限不在本版范围（2026-12-05 用户决定暂缓）。
+
 ---
 
 ## 11. 附件上传、核验、配额与清理
@@ -1229,6 +1235,8 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 
 > `audit_log` 的 metadata 在数据库内按 action 白名单脱敏（仅标量，未知键丢弃）；`storage_stats` 的 `totals/by_status/by_kind` 统计全部 attachment 行（含 `deleted` 元数据，当前配额占用看 `quota_bytes_used`）；`attachments` 列表的 `author_id` 由 `owner_id` 映射；附件删除复用 S140 的 `admin-moderate attachment delete`，不新增删除 API。
 
+> 前端（S147）：管理台「审计日志」「存储管理」两 tab 分别消费 `audit_log` 与 `storage_stats`/`attachments`；管理台深链 `?tab=audit|storage` 白名单见 core `parseRoute`。
+
 > 既有 `action:"delete"` 仍为软删除；`purge` 为不可恢复硬删除，两者前端必须分开入口与强确认。
 
 ### 12.2.1 `admin-read` 响应字段白名单与缓存
@@ -1251,6 +1259,7 @@ IP 维度不落原文：函数内用 `RATE_LIMIT_SALT` 做 HMAC 生成窗口键�
 - 所有 `admin-read` 响应必须带 `Cache-Control: no-store` 与 `Vary: Authorization`；私密数据不得被浏览器/代理缓存。
 - 非管理员：403，响应体仅 `{error:{code,message,request_id}}`，**不含**真名/学号/备注/联系方式/邮箱/对象键。
 - 分页 `limit<=200` + `offset`；大批量导出另立项，不做无上限返回。
+- 前端（S147）：`attachments` 列表不渲染 `object_key`；`audit_log` 的 `metadata` 仅文本展示，不拼 URL/token/外链。
 
 #### `audit_log` metadata 白名单（S145）
 

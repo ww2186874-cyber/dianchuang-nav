@@ -11,7 +11,12 @@ var adminState = {
   tab: "accounts", counts: null,
   accounts: { q: "", status: "pending", page: 0, rows: [], hasMore: false, selected: {}, errors: {} },
   content: { q: "", type: "", status: "all", sort: "updated_desc", page: 0, rows: [], hasMore: false, selected: {} },
-  reports: { kind: "report", status: "pending", page: 0, rows: [], hasMore: false }
+  reports: { kind: "report", status: "pending", page: 0, rows: [], hasMore: false },
+  audit: { action: "all", page: 0, rows: [], hasMore: false },
+  storage: {
+    stats: null,
+    attachments: { status: "all", kind: "", page: 0, rows: [], hasMore: false }
+  }
 };
 
 /* ══════════ 视图：管理台（S83 重构） ══════════ */
@@ -61,6 +66,28 @@ export var ADMIN_TYPE_LABEL = {
   board: "板卡", driver: "驱动", model: "模型", tool: "工具",
   other: "其他", route: "学习路线", site: "网站"
 };
+export var ADMIN_AUDIT_ACTION_LABEL = {
+  account_approve: "批准账号", account_reject: "拒绝账号", account_disable: "停用账号",
+  account_enable: "启用账号", account_delete: "删除账号", password_reset_link: "重置密码",
+  post_hide: "隐藏内容", post_restore: "恢复内容", post_feature: "精选内容",
+  post_unfeature: "取消精选", post_delete: "删除内容", comment_hide: "隐藏评论",
+  comment_restore: "恢复评论", comment_delete: "删除评论", attachment_delete: "删除附件",
+  cleanup_run: "清理任务", report_uphold: "举报成立", report_dismiss: "举报驳回",
+  appeal_approve: "申诉通过", appeal_reject: "申诉驳回"
+};
+export var ADMIN_AUDIT_FILTERS = [{ value: "all", label: "全部操作" }].concat(
+  Object.keys(ADMIN_AUDIT_ACTION_LABEL).map(function (k) { return { value: k, label: ADMIN_AUDIT_ACTION_LABEL[k] }; })
+);
+export var ADMIN_ATTACH_STATUS_OPTIONS = [
+  { value: "all", label: "全部状态" }, { value: "reserved", label: "待上传" },
+  { value: "uploading", label: "上传中" }, { value: "verifying", label: "校验中" },
+  { value: "ready", label: "就绪" }, { value: "failed", label: "失败" },
+  { value: "deleting", label: "删除中" }, { value: "deleted", label: "已删除" }
+];
+export var ADMIN_ATTACH_KIND_OPTIONS = [
+  { value: "", label: "全部类型" }, { value: "post_file", label: "附件" }, { value: "avatar", label: "头像" }
+];
+export var ADMIN_AUDIT_TARGET_LABEL = { post: "内容", comment: "评论", attachment: "附件", account: "账号", profile: "账号", system: "系统" };
 
 export var adminDetailCache = new Map(), adminDetailInflight = new Map();
 export var adminStatsEl = null, adminTabBarEl = null, adminBodyEl = null;
@@ -68,7 +95,11 @@ export var adminAccountListEl = null, adminAccountBatchEl = null, adminAccountPa
 export var adminContentListEl = null, adminContentBatchEl = null, adminContentPagerEl = null;
 export var adminHiddenCommentsBtn = null;
 export var adminReportListEl = null, adminReportPagerEl = null;
-export var adminAccountSeq = 0, adminContentSeq = 0, adminReportSeq = 0;
+export var adminAuditListEl = null, adminAuditPagerEl = null;
+export var adminStorageStatsEl = null, adminStorageStatusEl = null, adminStorageKindEl = null;
+export var adminStorageMemberListEl = null;
+export var adminStorageAttachListEl = null, adminStorageAttachPagerEl = null;
+export var adminAccountSeq = 0, adminContentSeq = 0, adminReportSeq = 0, adminAuditSeq = 0, adminStorageSeq = 0;
 
 export function clearAdminDetailCache() {
   adminDetailCache.clear();
@@ -81,6 +112,8 @@ export function resetAdminState() {
   adminState.accounts = { q: "", status: "pending", page: 0, rows: [], hasMore: false, selected: {}, errors: {} };
   adminState.content = { q: "", type: "", status: "all", sort: "updated_desc", page: 0, rows: [], hasMore: false, selected: {} };
   adminState.reports = { kind: "report", status: "pending", page: 0, rows: [], hasMore: false };
+  adminState.audit = { action: "all", page: 0, rows: [], hasMore: false };
+  adminState.storage = { stats: null, attachments: { status: "all", kind: "", page: 0, rows: [], hasMore: false } };
 }
 
 export function adminDebounce(fn, ms) {
@@ -390,14 +423,14 @@ export function updateAdminTabs() {
       ? (counts ? counts.pending : null)
       : (tab === "reports"
         ? (counts ? (Number(counts.reports_pending) || 0) + (Number(counts.appeals_pending) || 0) : null)
-        : (counts ? counts.total : null));
+        : (tab === "content" ? (counts ? counts.total : null) : null));
     var nEl = tabs[i].querySelector(".tab-n");
     if (nEl) nEl.textContent = (typeof n === "number" && isFinite(n)) ? String(n) : "";
   }
 }
 
 export function setAdminTab(tab, focusTab) {
-  if (tab !== "accounts" && tab !== "content" && tab !== "reports") return;
+  if (["accounts", "content", "reports", "audit", "storage"].indexOf(tab) < 0) return;
   if (adminState.tab === tab && adminBodyEl && adminBodyEl.childNodes.length) return;
   adminState.tab = tab;
   try { history.replaceState(null, "", "#/admin?tab=" + tab); } catch (_) { /* ignore */ }
@@ -452,14 +485,15 @@ export async function renderAdmin() {
   }, [
     adminTabBtn("accounts", "账号审批"),
     adminTabBtn("content", "内容管理"),
-    adminTabBtn("reports", "举报/申诉")
+    adminTabBtn("reports", "举报/申诉"),
+    adminTabBtn("audit", "审计日志"),
+    adminTabBtn("storage", "存储管理")
   ]);
   card.appendChild(adminTabBarEl);
   adminBodyEl = el("div", { class: "admin-body", id: "admin-body", role: "tabpanel" });
   card.appendChild(adminBodyEl);
-  adminState.tab = state.routeParams.tab === "content"
-    ? "content"
-    : (state.routeParams.tab === "reports" ? "reports" : "accounts");
+  var rTab = state.routeParams.tab;
+  adminState.tab = ["content", "reports", "audit", "storage"].indexOf(rTab) >= 0 ? rTab : "accounts";
   updateAdminTabs();
   renderAdminStats();
   adminBodyEl.appendChild(adminSkeleton(6, adminState.tab === "content"));
@@ -492,6 +526,8 @@ export function renderAdminBody() {
   clear(adminBodyEl);
   if (adminState.tab === "content") renderAdminContentPanel();
   else if (adminState.tab === "reports") renderAdminReportsPanel();
+  else if (adminState.tab === "audit") renderAdminAuditPanel();
+  else if (adminState.tab === "storage") renderAdminStoragePanel();
   else renderAdminAccountsPanel();
 }
 
@@ -1059,6 +1095,281 @@ export function renderAdminPager(slot, st, reload) {
   appendChildren(slot, [prev, el("span", { class: "admin-page-n" }, "第 " + (st.page + 1) + " 页"), next]);
 }
 
+/* ── F3：审计日志 / 存储管理 ── */
+function auditTargetText(row) {
+  var label = ADMIN_AUDIT_TARGET_LABEL[row.target_type] || row.target_type || "系统";
+  var id = row.target_id ? String(row.target_id) : "";
+  return { label: label, id: id };
+}
+function auditMetadataText(meta) {
+  if (!meta || typeof meta !== "object") return "";
+  return Object.keys(meta).map(function (k) {
+    var v = meta[k];
+    var text = (v && typeof v === "object") ? JSON.stringify(v) : String(v);
+    if (text.length > 80) text = text.slice(0, 80) + "…";
+    return k + "=" + text;
+  }).join(" · ");
+}
+export function renderAdminAuditPanel() {
+  var st = adminState.audit;
+  var filterSel = adminSelect("admin-audit-action", ADMIN_AUDIT_FILTERS, st.action, "操作类型");
+  var refreshBtn = adminRefreshBtn(function () { return loadAdminAudit(); });
+  var toolbar = el("div", { class: "admin-toolbar" }, [filterSel, refreshBtn]);
+  adminAuditListEl = el("div", { class: "admin-list" });
+  adminAuditPagerEl = el("div", { class: "admin-pager" });
+  appendChildren(adminBodyEl, [toolbar, adminAuditListEl, adminAuditPagerEl]);
+  filterSel.addEventListener("change", function () {
+    st.action = filterSel.value;
+    st.page = 0;
+    loadAdminAudit();
+  });
+  loadAdminAudit();
+}
+export function loadAdminAudit(silent) {
+  var st = adminState.audit;
+  if (!adminAuditListEl) return;
+  var seq = ++adminAuditSeq;
+  if (!silent) {
+    clear(adminAuditListEl);
+    adminAuditListEl.appendChild(adminSkeleton(6, false));
+    clear(adminAuditPagerEl);
+  }
+  return Api.adminRead("audit_log", {
+    actionFilter: st.action,
+    limit: ADMIN_PAGE_SIZE,
+    offset: st.page * ADMIN_PAGE_SIZE
+  }).then(function (r) {
+    if (seq !== adminAuditSeq || state.route !== "/admin" || adminState.tab !== "audit") return;
+    if (!r.ok) {
+      if (maybeHandleAuthError(r.error)) return;
+      clear(adminAuditListEl);
+      adminAuditListEl.appendChild(errorBox(r.error, function () { loadAdminAudit(); }));
+      return;
+    }
+    var data = r.data || {};
+    st.rows = Array.isArray(data.rows) ? data.rows : [];
+    st.hasMore = !!data.has_more;
+    if (!st.rows.length && st.page > 0) { st.page -= 1; return loadAdminAudit(); }
+    renderAdminAuditRows();
+    renderAdminPager(adminAuditPagerEl, st, loadAdminAudit);
+  });
+}
+export function renderAdminAuditRows() {
+  var st = adminState.audit;
+  clear(adminAuditListEl);
+  if (!st.rows.length) {
+    adminAuditListEl.appendChild(adminEmpty("没有审计记录", "inbox"));
+    return;
+  }
+  var list = el("ul", { class: "admin-rows" });
+  st.rows.forEach(function (row) {
+    var li = el("li", { class: "admin-row admin-audit-row", "data-action": row.action || "" });
+    li.appendChild(el("span", { class: "admin-check-spacer", "aria-hidden": "true" }));
+    var main = el("div", { class: "admin-row-main" });
+    var target = auditTargetText(row);
+    main.appendChild(el("div", { class: "admin-row-head" }, [
+      el("span", { class: "admin-type-chip" }, ADMIN_AUDIT_ACTION_LABEL[row.action] || row.action || "未知操作"),
+      el("span", { class: "admin-row-author" }, row.actor_nickname || "系统"),
+      el("span", { class: "admin-row-time", title: fmtDate(row.created_at) }, fmtDate(row.created_at))
+    ]));
+    main.appendChild(el("p", { class: "admin-row-meta" }, [
+      el("span", null, target.label),
+      target.id ? el("span", { class: "admin-row-author", title: target.id }, target.id.slice(0, 8)) : null
+    ]));
+    if (row.reason) main.appendChild(el("p", { class: "admin-row-note", title: row.reason }, row.reason));
+    var metaText = auditMetadataText(row.metadata);
+    if (metaText) main.appendChild(el("p", { class: "admin-row-meta" }, metaText));
+    li.appendChild(main);
+    list.appendChild(li);
+  });
+  adminAuditListEl.appendChild(list);
+}
+
+export function renderAdminStoragePanel() {
+  var st = adminState.storage;
+  var refreshBtn = adminRefreshBtn(function () { return loadAdminStorage(); });
+  var toolbar = el("div", { class: "admin-toolbar" }, [
+    el("span", { class: "admin-batch-text" }, "存储概览"), refreshBtn
+  ]);
+  adminStorageStatsEl = el("div", { class: "admin-stats", "data-role": "storage-totals" });
+  adminStorageStatusEl = el("div", { class: "admin-list", "data-role": "storage-status" });
+  adminStorageKindEl = el("div", { class: "admin-list", "data-role": "storage-kind" });
+  adminStorageMemberListEl = el("div", { class: "admin-list", "data-role": "storage-members" });
+  var statusSel = adminSelect("admin-attach-status", ADMIN_ATTACH_STATUS_OPTIONS, st.attachments.status, "附件状态");
+  var kindSel = adminSelect("admin-attach-kind", ADMIN_ATTACH_KIND_OPTIONS, st.attachments.kind, "附件类型");
+  var attRefresh = adminRefreshBtn(function () { return loadAdminStorageAttachments(); });
+  var attToolbar = el("div", { class: "admin-toolbar admin-toolbar-content" }, [statusSel, kindSel, attRefresh]);
+  adminStorageAttachListEl = el("div", { class: "admin-list" });
+  adminStorageAttachPagerEl = el("div", { class: "admin-pager" });
+  appendChildren(adminBodyEl, [
+    toolbar, adminStorageStatsEl,
+    el("p", { class: "admin-count" }, "按状态"), adminStorageStatusEl,
+    el("p", { class: "admin-count" }, "按类型"), adminStorageKindEl,
+    el("p", { class: "admin-count" }, "成员存储"), adminStorageMemberListEl,
+    el("p", { class: "admin-count" }, "附件列表"), attToolbar, adminStorageAttachListEl, adminStorageAttachPagerEl
+  ]);
+  statusSel.addEventListener("change", function () {
+    st.attachments.status = statusSel.value;
+    st.attachments.page = 0;
+    loadAdminStorageAttachments();
+  });
+  kindSel.addEventListener("change", function () {
+    st.attachments.kind = kindSel.value;
+    st.attachments.page = 0;
+    loadAdminStorageAttachments();
+  });
+  loadAdminStorage();
+}
+export function loadAdminStorage() {
+  return Promise.all([loadAdminStorageStats(), loadAdminStorageAttachments()]);
+}
+export function loadAdminStorageStats() {
+  return Api.adminRead("storage_stats").then(function (r) {
+    if (state.route !== "/admin" || adminState.tab !== "storage") return;
+    if (!r.ok) {
+      if (maybeHandleAuthError(r.error)) return;
+      clear(adminStorageStatsEl);
+      adminStorageStatsEl.appendChild(errorBox(r.error, function () { loadAdminStorageStats(); }));
+      return;
+    }
+    adminState.storage.stats = r.data || null;
+    renderAdminStorageStats();
+  });
+}
+function storageStatCell(value, label) {
+  return el("div", { class: "admin-stat" }, [
+    el("span", { class: "admin-stat-n" }, value),
+    el("span", { class: "admin-stat-l" }, label)
+  ]);
+}
+function renderStorageBreakdown(container, rows, keyName, labelOf) {
+  if (!container) return;
+  clear(container);
+  if (!rows || !rows.length) {
+    container.appendChild(adminEmpty("暂无数据", "inbox"));
+    return;
+  }
+  var list = el("ul", { class: "admin-rows" });
+  rows.forEach(function (row) {
+    var li = el("li", { class: "admin-row" });
+    li.appendChild(el("span", { class: "admin-check-spacer", "aria-hidden": "true" }));
+    li.appendChild(el("div", { class: "admin-row-main" }, el("div", { class: "admin-row-meta" },
+      (labelOf(row[keyName]) || row[keyName] || "未知") + " · " + adminCountText(row.count) + " 个 · " + fmtBytes(row.bytes))));
+    list.appendChild(li);
+  });
+  container.appendChild(list);
+}
+export function renderAdminStorageStats() {
+  if (!adminStorageStatsEl) return;
+  var stats = adminState.storage.stats || {};
+  var totals = stats.totals || {};
+  clear(adminStorageStatsEl);
+  appendChildren(adminStorageStatsEl, [
+    storageStatCell(adminCountText(totals.members), "成员"),
+    storageStatCell(adminCountText(totals.attachments), "附件"),
+    storageStatCell(fmtBytes(totals.bytes), "占用"),
+    storageStatCell(fmtBytes(totals.quota_bytes_used), "配额已用"),
+    storageStatCell(fmtBytes(totals.quota_reserved_bytes), "预留"),
+    storageStatCell(adminCountText(totals.degraded_count), "待核验"),
+    storageStatCell(fmtBytes(totals.degraded_bytes), "待核验字节")
+  ]);
+  renderStorageBreakdown(adminStorageStatusEl, stats.by_status, "status", function (s) {
+    return ({ ready: "就绪", reserved: "待上传", uploading: "上传中", verifying: "校验中", failed: "失败", deleting: "删除中", deleted: "已删除" })[s] || s;
+  });
+  renderStorageBreakdown(adminStorageKindEl, stats.by_kind, "kind", function (k) {
+    return k === "avatar" ? "头像" : k === "post_file" ? "附件" : k;
+  });
+  clear(adminStorageMemberListEl);
+  var members = Array.isArray(stats.members) ? stats.members : [];
+  if (!members.length) { adminStorageMemberListEl.appendChild(adminEmpty("暂无成员", "inbox")); return; }
+  var ul = el("ul", { class: "admin-rows" });
+  members.forEach(function (m) {
+    var li = el("li", { class: "admin-row admin-storage-member", "data-user-id": m.user_id });
+    li.appendChild(el("span", { class: "admin-check-spacer", "aria-hidden": "true" }));
+    var main = el("div", { class: "admin-row-main" });
+    main.appendChild(el("div", { class: "admin-row-head" }, [
+      el("span", { class: "admin-row-title" }, m.nickname || "（未命名）"),
+      el("span", { class: "admin-type-chip" }, ({ pending: "待审批", approved: "已获批", rejected: "已拒绝" })[m.status] || m.status || "未知")
+    ]));
+    main.appendChild(el("div", { class: "admin-row-meta" }, [
+      el("span", null, "已用 " + fmtBytes(m.quota_bytes_used) + " / " + fmtBytes(m.quota_limit)),
+      el("span", null, "预留 " + fmtBytes(m.quota_reserved_bytes)),
+      el("span", null, "附件 " + adminCountText(m.attachment_count) + " 个 · " + fmtBytes(m.attachment_bytes))
+    ]));
+    li.appendChild(main);
+    ul.appendChild(li);
+  });
+  adminStorageMemberListEl.appendChild(ul);
+}
+export function loadAdminStorageAttachments(silent) {
+  var st = adminState.storage.attachments;
+  if (!adminStorageAttachListEl) return;
+  var seq = ++adminStorageSeq;
+  if (!silent) {
+    clear(adminStorageAttachListEl);
+    adminStorageAttachListEl.appendChild(adminSkeleton(5, false));
+    clear(adminStorageAttachPagerEl);
+  }
+  return Api.adminRead("attachments", {
+    status: st.status,
+    kind: st.kind,
+    limit: ADMIN_PAGE_SIZE,
+    offset: st.page * ADMIN_PAGE_SIZE
+  }).then(function (r) {
+    if (seq !== adminStorageSeq || state.route !== "/admin" || adminState.tab !== "storage") return;
+    if (!r.ok) {
+      if (maybeHandleAuthError(r.error)) return;
+      clear(adminStorageAttachListEl);
+      adminStorageAttachListEl.appendChild(errorBox(r.error, function () { loadAdminStorageAttachments(); }));
+      return;
+    }
+    var data = r.data || {};
+    st.rows = Array.isArray(data.attachments) ? data.attachments : [];
+    st.hasMore = !!data.has_more;
+    if (!st.rows.length && st.page > 0) { st.page -= 1; return loadAdminStorageAttachments(); }
+    renderAdminStorageAttachments();
+    renderAdminPager(adminStorageAttachPagerEl, st, loadAdminStorageAttachments);
+  });
+}
+export function renderAdminStorageAttachments() {
+  var st = adminState.storage.attachments;
+  clear(adminStorageAttachListEl);
+  if (!st.rows.length) {
+    adminStorageAttachListEl.appendChild(adminEmpty("没有附件", "inbox"));
+    return;
+  }
+  var list = el("ul", { class: "admin-rows" });
+  st.rows.forEach(function (att) {
+    var li = el("li", { class: "admin-row admin-attach-row", "data-attachment-id": att.id, "data-status": att.status || "" });
+    li.appendChild(el("span", { class: "admin-check-spacer", "aria-hidden": "true" }));
+    var main = el("div", { class: "admin-row-main" });
+    main.appendChild(el("div", { class: "admin-row-head" }, [
+      el("span", { class: "admin-row-title", title: att.file_name || "" }, att.file_name || "（未命名附件）"),
+      el("span", { class: "admin-type-chip" }, att.kind === "avatar" ? "头像" : "附件")
+    ]));
+    var verifiedText = att.status === "ready" ? (att.verified ? "已验证" : "待核验") : "";
+    main.appendChild(el("div", { class: "admin-row-meta" }, [
+      el("span", null, ADMIN_ATTACH_STATUS_LABEL[att.status] || att.status || "未知"),
+      el("span", null, fmtBytes(att.size_bytes)),
+      verifiedText ? el("span", null, verifiedText) : null,
+      el("span", { class: "admin-row-time", title: fmtDate(att.created_at) }, fmtDate(att.created_at))
+    ]));
+    li.appendChild(main);
+    var acts = el("div", { class: "admin-row-actions" });
+    var del = el("button", { class: "admin-act admin-attach-del", type: "button" }, "删除");
+    del.addEventListener("click", function () {
+      openAdminDeleteAttachment({}, att, del, function () {
+        loadAdminStorageAttachments();
+        loadAdminStorageStats();
+      });
+    });
+    acts.appendChild(del);
+    li.appendChild(acts);
+    list.appendChild(li);
+  });
+  adminStorageAttachListEl.appendChild(list);
+}
+
 /* ── S100：举报 / 申诉 ── */
 export function renderAdminReportsPanel() {
   var st = adminState.reports;
@@ -1602,7 +1913,7 @@ function adminAttachmentRow(row, att) {
   return li;
 }
 
-function openAdminDeleteAttachment(row, att, trigger) {
+function openAdminDeleteAttachment(row, att, trigger, afterDelete) {
   var errSlot = el("div", null);
   var reason = makeField({
     id: "admin-attachment-reason", label: "原因（必填）", textarea: true, rows: 3,
@@ -1626,8 +1937,13 @@ function openAdminDeleteAttachment(row, att, trigger) {
       toast("已删除附件");
       delete imageUrlCache[att.id];
       invalidateExplore(); invalidateWiki();
-      loadAdminContent(true); loadAdminCounts();
-      openAdminAttachmentDialog(row, null);
+      if (typeof afterDelete === "function") {
+        loadAdminCounts();
+        afterDelete();
+      } else {
+        loadAdminContent(true); loadAdminCounts();
+        openAdminAttachmentDialog(row, null);
+      }
       return;
     }
     ok.disabled = false; cancel.disabled = false; ok.textContent = "确认删除";

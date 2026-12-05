@@ -505,7 +505,7 @@ export function parseRoute() {
   if (seg[0] === "admin") {
     var aParams = new URLSearchParams(qs);
     var aTab = aParams.get("tab") || "";
-    if (aTab !== "accounts" && aTab !== "content" && aTab !== "reports") {
+    if (["accounts", "content", "reports", "audit", "storage"].indexOf(aTab) < 0) {
       if (aTab) { try { history.replaceState(null, "", "#/admin"); } catch (_) { /* ignore */ } }
       state.routeParams.tab = "";
     } else {
