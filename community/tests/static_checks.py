@@ -234,7 +234,7 @@ def main():
     check("A2 根 index 跳社区且共享资源保留",
           "meta http-equiv=\"refresh\"" in root_html
           and "url=./community/" in root_html
-          and re.search(r"location\.replace\(['\"]\./community/['\"]\)", root_html)
+          and re.search(r"location\.replace\(['\"]\./community/['\"]\s*\+\s*location\.hash\)", root_html)
           and all(x not in root_html for x in ["assets/style.css", "assets/app.js", "data/links.js", "?v="])
           and not os.path.isfile(os.path.join(root_dir, "assets", "style.css"))
           and not os.path.isfile(os.path.join(root_dir, "assets", "app.js"))
